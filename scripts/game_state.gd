@@ -556,6 +556,9 @@ func defeat(type: String) -> Array[String]:
 		sum += int(value)
 	var xp := int((float(monster.max) + float(attributes.end) * 4 + float(attributes["for"]) * 4 + sum * 0.6) * 4)
 	player.experience += xp
+	var quest: Dictionary = player.get("quest", {})
+	if quest.get("target") == type:
+		quest.kills = mini(QUEST_TARGET, int(quest.kills) + 1)
 	record("%s 처치 · 경험치 +%d" % [monster.name, xp])
 	return []
 

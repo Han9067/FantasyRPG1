@@ -131,7 +131,7 @@ func run() -> void:
 	starts[0].pressed.emit()
 	check(adventure.path == "city" and game.player.city == 2, "enter selected city")
 	for button: BaseButton in adventure.screen.find_children("*", "BaseButton", true, false):
-		check(button.disabled, "city controls are inert")
+		check(not button.disabled, "world map control enabled: " + button.text)
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "peasant_tunic", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")

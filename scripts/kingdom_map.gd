@@ -96,5 +96,5 @@ func _gui_input(event: InputEvent) -> void:
 			distance = delta
 			closest = int(city.id)
 	if closest != 0:
-		city_selected.emit(closest)
 		accept_event()
+		city_selected.emit(closest)

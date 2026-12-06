@@ -211,7 +211,7 @@ func _button(parent: Node, value: String, action: Callable, primary := false) ->
 	button.text = value
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if action.is_valid():
-		button.pressed.connect(action)
+		button.pressed.connect(action, CONNECT_DEFERRED if parent.get_window() is PopupPanel else 0)
 	if primary:
 		button.add_theme_stylebox_override("normal", _button_skin(ButtonTone.GOLDEN, ButtonFace.RAISED, 10))
 		button.add_theme_stylebox_override("hover", _button_skin(ButtonTone.GOLDEN, ButtonFace.HOVER, 10))
@@ -598,18 +598,15 @@ func show_city(section := "overview") -> void:
 	service = section
 	_clear("city")
 	_world(true)
-	# City services are visible during this preview, but cannot be activated.
-	for button: BaseButton in screen.find_children("*", "BaseButton", true, false):
-		button.disabled = true
-	if section == "inventory" or section == "shops":
-		_item_popup(section)
+	if section != "overview":
+		_service_popup(section)
 
 
 func _world(in_game: bool) -> void:
 	var shell := _frame()
 	var nav := _nav(shell, "실바렌 왕국", Game.TITLE)
 	if in_game:
-		_label(nav, Game.date_label(), 16, MUTED)
+		_label(nav, Game.date_label(), 16, CREAM)
 		_button(nav, "저장", show_save)
 		_button(nav, "메인 메뉴", confirm_menu)
 	else:
@@ -628,10 +625,7 @@ func _world(in_game: bool) -> void:
 	left.add_child(map)
 	map.selected = selected_city
 	map.current = int(Game.player.city) if in_game else 0
-	if in_game:
-		map.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	else:
-		map.city_selected.connect(_city_select.bind(false))
+	map.city_selected.connect(_city_select.bind(in_game))
 	var chooser := _row(left)
 	_label(chooser, "도시", 15, MUTED)
 	var option := OptionButton.new()
@@ -642,30 +636,47 @@ func _world(in_game: bool) -> void:
 		if int(city.id) == selected_city:
 			option.select(option.item_count - 1)
 	option.item_selected.connect(func(index: int): _city_select(option.get_item_id(index), in_game))
-	var right := _panel(body, 17)
-	right.custom_minimum_size.x = 426
-	if not note.is_empty() and service not in ["inventory", "shops"]:
-		_label(right, note, 15, GOLD, true)
-		note = ""
-	if not in_game or selected_city != int(Game.player.city):
-		_city_detail(right, in_game)
+	var sidebar := _column(body)
+	sidebar.custom_minimum_size.x = 460
+	if not in_game:
+		var starting_city := _panel(sidebar, 17)
+		starting_city.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_city_detail(starting_city, false)
 		return
-	_profile(right)
-	_separator(right)
-	var buttons := _row(right)
-	for entry: Array in [["overview", "도시"], ["character", "캐릭터"], ["inventory", "인벤토리"], ["journal", "일지"]]:
-		var button := _button(buttons, entry[1], show_city.bind(entry[0]), service == entry[0])
+	var top := _panel(sidebar, 17)
+	var buttons := _row(top)
+	for entry: Array in [["character", "캐릭터"], ["inventory", "인벤토리"], ["journal", "일지"], ["companions", "동료"]]:
+		var button := _button(buttons, entry[1], show_city.bind(entry[0]))
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	match service:
-		"overview": _city_services(right)
-		"character": _character(right)
-		"inventory", "shops": _city_services(right)
-		"journal": _journal(right)
-		"inn": _inn(right)
-		"guild": _guild(right)
-		"explore": _explore(right)
-		"craft": _craft(right)
-		"square": _square(right)
+	_action_gauge(top)
+	var town := _panel(sidebar, 17)
+	town.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if service == "overview" and not note.is_empty():
+		_label(town, note, 15, OCHRE, true)
+		note = ""
+	if selected_city == int(Game.player.city):
+		_city_services(town)
+	else:
+		_city_detail(town, true)
+
+
+func _action_gauge(parent: Control) -> void:
+	var row := _row(parent)
+	_label(row, "행동력", 17)
+	var gauge := ProgressBar.new()
+	gauge.show_percentage = false
+	gauge.max_value = Game.stats().actionPoints
+	gauge.value = Game.player.actionPoints
+	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gauge.custom_minimum_size.y = 26
+	row.add_child(gauge)
+	var number := _label(gauge, "%d/%d" % [gauge.value, gauge.max_value], 16, Color.WHITE)
+	number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	number.add_theme_color_override("font_outline_color", DARK_BROWN)
+	number.add_theme_constant_override("outline_size", 4)
+	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _city_select(id: int, in_game: bool) -> void:
@@ -680,7 +691,8 @@ func _city_detail(parent: Node, in_game: bool) -> void:
 	var city := Game.city(selected_city)
 	_label(parent, city.englishName.to_upper(), 14, OCHRE)
 	_label(parent, city.name, 38)
-	_label(parent, city.description, 19, MUTED, true)
+	if not in_game:
+		_label(parent, city.description, 19, MUTED, true)
 	_spacer(parent, false)
 	if in_game:
 		var days := Game.travel_days(selected_city)
@@ -724,17 +736,23 @@ func _profile(parent: Node) -> void:
 
 func _city_services(parent: Node) -> void:
 	_label(parent, Game.city(Game.player.city).name, 29)
-	_label(parent, Game.city(Game.player.city).description, 16, MUTED, true)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 3
 	parent.add_child(grid)
-	for destination: Array in [
-		["explore", "탐험"], ["guild", "길드"], ["inn", "여관"], ["shops", "상점"],
-		["craft", "제작"], ["square", "광장"],
-	]:
-		var button := _button(grid, destination[1], show_city.bind(destination[0]), destination[0] == "explore")
+	for destination: String in ["guild", "inn", "smith", "tailor", "merchant", "bookstore", "market", "explore"]:
+		var caption: String = Game.data.merchants.get(destination, "탐험")
+		var action := show_city.bind(destination) if destination in ["guild", "inn", "explore"] else _open_shop.bind(destination)
+		var button := _button(grid, caption, action)
 		button.custom_minimum_size.y = 57
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _open_shop(shop: String) -> void:
+	merchant = shop
+	selected_item = {}
+	selected_stock = ""
+	stock_page = 0
+	show_city("shops")
 
 
 func _character(parent: Node) -> void:
@@ -780,26 +798,59 @@ func _character(parent: Node) -> void:
 
 func _journal(parent: Node) -> void:
 	var body := _scroll(parent)
-	_label(body, "여정 일지", 22, OCHRE)
 	for entry: String in Game.log_entries:
 		_label(body, entry, 16, INK, true)
 
 
-func _item_popup(section: String) -> void:
+func _companions(parent: Control) -> void:
+	var body := _scroll(parent)
+	_title_panel(body, "파티", 18)
+	var party: Dictionary = Game.player.get("party", {}) if Game.player.get("party") is Dictionary else {}
+	var members: Array = party.get("members", [])
+	if members.is_empty():
+		_label(body, "함께하는 파티원이 없습니다.", 16, MUTED)
+	for member in members:
+		_label(body, str(member.get("name", "") if member is Dictionary else member))
+	_title_panel(body, "몬스터", 18)
+	var monsters: Array = Game.player.get("companions", [])
+	if monsters.is_empty():
+		_label(body, "길들인 몬스터가 없습니다.", 16, MUTED)
+	for monster: Dictionary in monsters:
+		var row := _row(body)
+		var kind: String = monster.get("kind", "")
+		var art := Game.texture(Game.data.monster_art.get(kind, ""))
+		if art:
+			_texture_rect(row, art, Vector2(56, 56))
+		_label(row, str(monster.get("name", Game.data.monsters.get(kind, {}).get("name", kind))))
+
+
+func _service_popup(section: String) -> void:
 	var popup := PopupPanel.new()
 	popup.theme = theme
 	popup.transparent_bg = true
 	screen.add_child(popup)
 	var stack := _column(popup)
 	var header := _row(stack)
-	_title_panel(header, "인벤토리" if section == "inventory" else "상점 거래", 24)
+	var titles := {"inventory": "인벤토리", "character": "캐릭터", "journal": "일지", "companions": "동료", "guild": "길드", "inn": "여관", "explore": "탐험", "craft": "제작"}
+	_title_panel(header, titles.get(section, Game.data.merchants[merchant]), 24)
 	_spacer(header)
 	_button(header, "닫기", popup.hide)
 	popup.popup_hide.connect(popup.queue_free)
-	if section == "inventory":
-		_inventory(stack)
-	else:
-		_shop(stack)
+	match section:
+		"inventory": _inventory(stack)
+		"shops": _shop(stack)
+		_:
+			stack.custom_minimum_size = Vector2(540, 450)
+			match section:
+				"character":
+					_profile(stack)
+					_character(stack)
+				"journal": _journal(stack)
+				"companions": _companions(stack)
+				"guild": _guild(stack)
+				"inn": _inn(stack)
+				"explore": _explore(stack)
+				"craft": _craft(stack)
 	if not note.is_empty():
 		_label(stack, note, 15, INK)
 		note = ""
@@ -811,8 +862,8 @@ func _bag(parent: Control, layout: BagGrid.Layout, selection: Dictionary, handle
 	grid.layout = layout
 	grid.selected = selection
 	parent.add_child(grid)
-	grid.item_selected.connect(handler)
-	grid.item_moved.connect(handler)
+	grid.item_selected.connect(handler, CONNECT_DEFERRED)
+	grid.item_moved.connect(handler, CONNECT_DEFERRED)
 	return grid
 
 
@@ -895,11 +946,7 @@ func _inn(parent: Node) -> void:
 			Game.rest(int(days.value))
 			show_city("inn")
 		, true)
-	_button(parent, "여관에서 거래", func():
-		merchant = "inn"
-		selected_stock = ""
-		show_city("shops")
-	)
+	_button(parent, "여관에서 거래", _open_shop.bind("inn"))
 
 
 func _guild(parent: Node) -> void:
@@ -909,6 +956,7 @@ func _guild(parent: Node) -> void:
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label(column, "모험가 길드", 24, OCHRE)
 	_label(column, "의뢰 게시판", 16, MUTED)
+	_button(parent, "길드에서 거래", _open_shop.bind("guild"))
 	var quest: Dictionary = Game.player.quest
 	if quest.is_empty():
 		var target := ""
@@ -959,12 +1007,13 @@ func _shop(parent: Control) -> void:
 		if key == merchant:
 			choice.select(choice.item_count - 1)
 	heading.add_child(choice)
+	_button(heading, "제작", show_city.bind("craft"))
 	choice.item_selected.connect(func(index: int):
 		merchant = choice.get_item_metadata(index)
 		selected_stock = ""
 		stock_page = 0
 		show_city("shops")
-	)
+	, CONNECT_DEFERRED)
 	var stock := Game.stock(merchant)
 	var pages := maxi(1, ceili(stock.size() / float(Game.BAG_SIDE * Game.BAG_SIDE)))
 	stock_page = clampi(stock_page, 0, pages - 1)
@@ -1023,7 +1072,7 @@ func _craft(parent: Node) -> void:
 	choice.item_selected.connect(func(index: int):
 		selected_recipe = recipes[index - 1].id if index > 0 else ""
 		show_city("craft")
-	)
+	, CONNECT_DEFERRED)
 	if choice.selected < 1:
 		return
 	var recipe: Dictionary = recipes[choice.selected - 1]
