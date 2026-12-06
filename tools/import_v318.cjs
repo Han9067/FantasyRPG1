@@ -1,0 +1,149 @@
+// Run against the extracted v318 archive. Requires Node.js and @napi-rs/canvas.
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { createCanvas } = require("@napi-rs/canvas");
+
+const root = path.resolve(__dirname, "..");
+if (!process.argv[2]) throw new Error("Pass the extracted Fantasy_RPG_Project directory.");
+const dist = path.resolve(process.argv[2], "dist");
+const original = (file) => require(path.join(dist, file));
+const text = (file) => fs.readFileSync(path.join(dist, file), "utf8");
+const copy = (file) => {
+  const target = path.join(root, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.copyFileSync(path.join(dist, file), target);
+};
+const core = original("core.js");
+const field = original("field-core.js");
+const dungeon = original("dungeon.js");
+const map = original("world-map.json");
+const roads = original("world-roads.js").network(map.terrain, map.cities, map.roads);
+const fieldSource = text("field.js");
+const regions = vm.runInNewContext(
+  fieldSource.slice(fieldSource.indexOf(" const regions="), fieldSource.indexOf(" regions.push({id:'boss_test'")) + "\nregions",
+);
+const fieldBuilders = {
+  gnoll_den: field.gnollDenMap, abandoned_mine: field.abandonedMineMap,
+  goblin_den: (index, random) => field.specialMap(index, "dungeon", 2, random),
+  crypt: field.cryptMap, spider_cave: field.spiderMap, ash_forest: field.ashForestMap,
+  ash_forest_center: field.ashForestCenterMap, swamp_entrance: field.swampEntranceMap,
+  grootslang_raid: field.grootslangRaidMap, brown_plains: field.brownPlainsMap,
+  madris_grassland: field.madrisGrasslandMap, orc_forest: field.orcForestMap,
+};
+for (const region of regions) {
+  let seed = [...region.id].reduce((value, letter) => (31 * value + letter.charCodeAt(0)) >>> 0, 17);
+  const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2**32);
+  const build = fieldBuilders[region.id] || ((index, rng) => field.makeMap(index, rng, region.id));
+  region.floors = Array.from({ length: region.maps }, (_, index) => {
+    const area = build(index, random);
+    if (region.type === "던전") {
+      area.region = region.id;
+      dungeon.populate(area);
+    }
+    let trees = [];
+    if (["swamp_entrance", "grootslang_raid"].includes(region.id)) {
+      trees = field.woodlandTrees(index, area.monsters).filter((tree) => tree.variant > 0.55)
+        .map((tree) => ({ ...tree, style: 2 }));
+    } else if (field.isWoodland(region.id) || region.id === "orc_forest") {
+      const style = region.id.startsWith("ash_forest") ? 1 : 0;
+      trees = field.woodlandTrees(index, area.monsters).map((tree) => ({ ...tree, style }));
+    }
+    return {
+      width: area.width || field.WIDTH, height: area.height || field.HEIGHT,
+      monsters: area.monsters.map(({kind, x, y, boss}) => ({kind, x, y, boss})),
+      trees: trees.map(({x, y, style, variant}) => ({x, y, style, variant})),
+      walls: area.dungeon?.cells || [],
+      no_respawn: Boolean(area.noRespawn || area.dungeon),
+    };
+  });
+}
+const templates = Object.fromEntries(core.WEAPONS.starters.map((id) => [
+  id, core.create("이름 없는 모험가", 20, 0, id, core.defaultAttributes()),
+]));
+original("npc-data.js");
+
+const terrainFiles = [
+  "rotk-grass.png", "rotk-forest.png", "terrain-rotk-style.png",
+  "volcanic-ground-bridge.png", "mountain-triples.png",
+];
+const monsters = {
+  wolf: ["wolf-meadow.png"], boar: ["boar.png"], warg: ["warg-218.png"],
+  corrupted_golem: ["corrupted_golem-218.png"], wasteland_troll: ["wasteland_troll-288.png"],
+  chimera: ["chimera-288.png"], manticore: ["manticore-288.png"],
+  bear: ["bear-306.png"], dire_wolf: ["dire_wolf-306.png"], red_bear: ["red_bear-306.png"],
+  lizardman: ["lizardman-309.png"], giant_crocodile: ["giant_crocodile-309.png"],
+  basilisk: ["basilisk-310.png"], ogre: ["ogre-312.png"], grootslang: ["grootslang-316.png"],
+};
+for (const [id, [file]] of Object.entries(monsters)) {
+  monsters[id] = "assets/monsters/" + file;
+}
+const files = [
+  ...terrainFiles.map((file) => "assets/" + file),
+  "assets/menu-bright.png", "assets/fonts/maplestory-bold.ttf", "assets/home-main.png",
+  "assets/terrain/meadow-variants64.png", "assets/terrain/cave.png",
+  "assets/npcs/guild-receptionist.png",
+  ...Object.values(monsters),
+  ...Object.values(core.TYPES).flatMap((item) => [item.image, item.equippedImage]),
+  ...Object.values(core.ACTIVE_SKILLS).map((skill) => skill.icon),
+].filter((file) => file && fs.existsSync(path.join(dist, file)));
+new Set(files).forEach(copy);
+
+// Rasterize the archived procedural art. The shipped game uses only PNGs
+// and JSON from this conversion and needs neither Chromium nor the old JS.
+const slimeSource = text("game.js").split("\n").find((line) => line.startsWith("function slime("));
+const artworkSources = [text("sprites.js"), text("map.js"), text("raid.js"), slimeSource];
+const art = vm.runInNewContext(artworkSources.join("\n") + `
+const result = {};
+const bake = (name,w,h,draw) => {
+  const canvas = createCanvas(w,h);
+  draw(canvas.getContext("2d"));
+  result[name] = canvas.toDataURL().split(",")[1];
+};
+bake("adventurers", 384, 36*looks.length, ctx => {
+  for(let id=0;id<looks.length;id++) for(let frame=0;frame<12;frame++) {
+    const walk=frame>=4;
+    ctx.drawImage(characterFrame(id,walk ? (frame-4)*105+153 : frame*330+180,walk),frame*32,id*36);
+  }
+});
+bake("orc",40,45,ctx=>ctx.drawImage(orcFrame(200),0,0));
+for(const [id,palette] of [["slime","sky"],["mine_slime","mine"],["swamp_slime","swamp"],["slime_king","sky"]]) {
+  bake(id,48,48,ctx=>slime({x:24,y:29,hp:1,hitTime:-200,portrait:true},200,palette,ctx));
+}
+for(const id of ["goblin","hobgoblin","skeleton","skeleton_elite","skeleton_knight","gnoll"]) {
+  const skeleton = id.startsWith("skeleton");
+  bake(id,72,66,ctx=>RaidMap.monster(ctx,{
+    x:36,y:58,hp:1,portrait:true,kind:skeleton ? "skeleton" : id,
+    plateArmor:skeleton && id!=="skeleton",hitTime:-200,
+  },200));
+}
+bake("field-trees", 288, 120, ctx => {
+  for (let id=0; id<3; id++) {
+    CampMap.tree(ctx,{x:48+id*96,y:103,variant:0.35,ash:id===1,swamp:id===2});
+  }
+});
+for(const id of ["bandit","bandit_leader","red_hood_bandit","red_hood_bandit_leader"]) {
+  bake(id,32,36,ctx=>ctx.drawImage(humanMonsterFrame(id,200),0,0));
+}
+({result,looks:looks.map(({name,desc})=>({name,desc}))});
+`, {
+  createCanvas,
+  Image: class { set src(_value) {} },
+  WeaponData: core.WEAPONS,
+  GameCore: core,
+  rect(ctx,x,y,w,h,color) { ctx.fillStyle=color; ctx.fillRect(x,y,w,h); },
+  document: { createElement: () => createCanvas(32,36) },
+});
+for (const [name, png] of Object.entries(art.result)) {
+  fs.writeFileSync(path.join(root, "assets", name + ".png"), Buffer.from(png, "base64"));
+  if (name !== "adventurers" && name !== "field-trees") monsters[name] = "assets/" + name + ".png";
+}
+const dataset = {
+  map, roads: roads.segments, routes: roads.paths,
+  regions, looks: art.looks, items: core.TYPES, starters: core.WEAPONS.starters,
+  attributes: core.ATTRIBUTES, slots: core.EQUIP, reputation: core.REPUTATION,
+  merchants: core.SHOP_LOCATIONS, monsters: field.definitions, monster_art: monsters,
+  drops: field.DROPS, recipes: original("craft-data.js"), npcs: globalThis.NPCData,
+  skills: core.SKILL_DATA, active: core.ACTIVE_SKILLS, templates,
+};
+fs.writeFileSync(path.join(root, "data", "sylvaren.json"), JSON.stringify(dataset, null, 2) + "\n");

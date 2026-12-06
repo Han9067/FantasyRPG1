@@ -1,0 +1,505 @@
+extends Node
+
+const SAVE_PATH := "user://sylvaren-slots.cfg"
+const TITLE := "중세 판타지에서 살아가기"
+const MALE := [0, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+const FEMALE := [1, 2, 3, 13, 14, 15, 16, 17, 18, 19]
+const GRADES := "GFEDCBAS"
+const QUEST_TARGET := 3
+
+var data: Dictionary
+var player: Dictionary = {}
+var log_entries: Array[String] = []
+var _textures: Dictionary = {}
+
+
+func _ready() -> void:
+	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/sylvaren.json"))
+	assert(data.map.cities.size() == 14 and data.looks.size() == 64)
+
+
+func texture(path: String) -> Texture2D:
+	if path.is_empty():
+		return null
+	if not _textures.has(path):
+		var resource_path := "res://" + path
+		_textures[path] = load(resource_path) if ResourceLoader.exists(resource_path) else null
+	return _textures[path]
+
+
+func portrait(look: int, frame: int = 0) -> AtlasTexture:
+	var sprite := AtlasTexture.new()
+	sprite.atlas = texture("assets/adventurers.png")
+	sprite.region = Rect2(frame * 32, look * 36, 32, 36)
+	return sprite
+
+
+func looks_for(gender: int) -> Array:
+	var result := (MALE if gender == 0 else FEMALE).duplicate()
+	var first := 20 if gender == 0 else 42
+	result.append_array(range(first, first + 22))
+	return result
+
+
+func city(id: int) -> Dictionary:
+	for entry: Dictionary in data.map.cities:
+		if int(entry.id) == id:
+			return entry
+	return {}
+
+
+func start(identity: Dictionary, city_id: int) -> void:
+	player = data.templates[identity.weapon].duplicate(true)
+	for key: String in ["name", "age", "look", "gender", "attributes"]:
+		player[key] = identity[key]
+	player.city = city_id
+	player.start_city = city_id
+	player.quest = {}
+	player.visits = [city_id]
+	log_entries.clear()
+	var maximum := stats()
+	for resource: String in ["hp", "sp", "mp", "actionPoints"]:
+		player[resource] = maximum[resource]
+	record("%s에서 모험을 시작했습니다." % city(city_id).name)
+
+
+func stats() -> Dictionary:
+	var a: Dictionary = player.attributes
+	var result := {
+		"hp": int(a.vit) * 4, "sp": int(a.end) * 4, "mp": int(a["for"]) * 4,
+		"actionPoints": 100 + floori(float(a.vit) / 10),
+		"attack": floori(float(a.str) / 4), "defense": 0, "magicAttack": 0,
+	}
+	for item: Dictionary in player.items:
+		if not item.has("slot"):
+			continue
+		var definition: Dictionary = data.items[item.type]
+		for key: String in ["attack", "defense", "magicAttack"]:
+			result[key] += int(definition.get(key, 0))
+		for pair: Array in [["hp", "hpFlat"], ["sp", "spFlat"], ["mp", "mpFlat"]]:
+			result[pair[0]] += int(definition.get(pair[1], 0))
+	return result
+
+
+func item_at_slot(slot: String) -> Dictionary:
+	for item: Dictionary in player.items:
+		if item.get("slot") == slot:
+			return item
+	return {}
+
+
+func quantity(type: String) -> int:
+	var total := 0
+	for item: Dictionary in player.items:
+		if item.type == type and not item.has("slot"):
+			total += int(item.get("quantity", 1))
+	return total
+
+
+func _rect(item: Dictionary) -> Rect2i:
+	var definition: Dictionary = data.items[item.type]
+	return Rect2i(int(item.x), int(item.y), int(definition.w), int(definition.h))
+
+
+func can_place(item: Dictionary, at: Vector2i) -> bool:
+	var definition: Dictionary = data.items[item.type]
+	var area := Rect2i(at, Vector2i(int(definition.w), int(definition.h)))
+	if not Rect2i(0, 0, 10, 10).encloses(area):
+		return false
+	for other: Dictionary in player.items:
+		if not is_same(other, item) and not other.has("slot") and area.intersects(_rect(other)):
+			return false
+	return true
+
+
+func first_fit(item: Dictionary) -> Vector2i:
+	for y in range(10):
+		for x in range(10):
+			var at := Vector2i(x, y)
+			if can_place(item, at):
+				return at
+	return Vector2i(-1, -1)
+
+
+func move_item(item: Dictionary, at: Vector2i) -> bool:
+	if item.has("slot") or not can_place(item, at):
+		return false
+	item.x = at.x
+	item.y = at.y
+	return true
+
+
+func add_item(type: String) -> bool:
+	if not data.items.has(type):
+		return false
+	var definition: Dictionary = data.items[type]
+	if definition.get("category") == "ammo":
+		for existing: Dictionary in player.items:
+			if existing.type == type and not existing.has("slot"):
+				existing.quantity = int(existing.get("quantity", 1)) + 1
+				return true
+	var item := {"type": type}
+	var at := first_fit(item)
+	if at.x < 0:
+		return false
+	if int(definition.get("maxDurability", 0)) > 0:
+		item.durability = int(definition.maxDurability)
+	item.x = at.x
+	item.y = at.y
+	player.items.append(item)
+	return true
+
+
+func remove_item(item: Dictionary) -> void:
+	for index in range(player.items.size()):
+		if is_same(player.items[index], item):
+			player.items.remove_at(index)
+			return
+
+
+func consume_type(type: String) -> bool:
+	for item: Dictionary in player.items:
+		if item.type == type and not item.has("slot"):
+			if int(item.get("quantity", 1)) > 1:
+				item.quantity -= 1
+			else:
+				remove_item(item)
+			return true
+	return false
+
+
+func use_item(item: Dictionary) -> bool:
+	var definition: Dictionary = data.items[item.type]
+	var learned: String = definition.get("learnSkill", "")
+	if not learned.is_empty():
+		if item.has("slot") or not data.active.has(learned) or player.activeSkills.has(learned):
+			return false
+		player.activeSkills.append(learned)
+		var free_slot: int = player.quickSlots.find(null)
+		if free_slot >= 0:
+			player.quickSlots[free_slot] = "skill:" + learned
+		remove_item(item)
+		practice("reading", 1)
+		record("%s 기술을 배웠습니다." % data.active[learned].name)
+		return true
+	var resource: String = definition.get("heal", "")
+	if resource in ["action", "ap"]:
+		resource = "actionPoints"
+	if not resource in ["hp", "sp", "mp", "actionPoints"] or item.has("slot"):
+		return false
+	var maximum: int = stats()[resource]
+	if player[resource] >= maximum:
+		return false
+	player[resource] = mini(maximum, int(player[resource]) + int(definition.get("amount", 0)))
+	remove_item(item)
+	return true
+
+
+func equip(item: Dictionary) -> bool:
+	var definition: Dictionary = data.items[item.type]
+	var allowed: Array = definition.get("slots", [])
+	if allowed.is_empty() or item.has("slot"):
+		return false
+	var requirement: String = str(definition.get("requirement", "없음"))
+	if requirement not in ["없음", "0", ""]:
+		var parser := RegEx.create_from_string("^(체력|지구력|근력|민첩|기력|지성|매력|행운)\\s*(\\d+)\\s*(?:이상)?$")
+		for part in requirement.replace("，", ",").split(","):
+			var parsed := parser.search(part.strip_edges())
+			if parsed == null:
+				return false
+			for attribute: Array in data.attributes:
+				if attribute[1] == parsed.get_string(1) and int(player.attributes[attribute[0]]) < int(parsed.get_string(2)):
+					return false
+	var slot: String = allowed[0]
+	var left := item_at_slot("left")
+	var left_kind: String = data.items[left.type].get("kind", "") if not left.is_empty() else ""
+	if definition.get("category") == "ammo" and left_kind != "bow":
+		return false
+	if allowed.has("right") and int(definition.get("hands", 1)) < 2:
+		if not left.is_empty() and int(data.items[left.type].get("hands", 1)) == 2 and slot == "right" and definition.get("category") != "ammo":
+			return false
+		if not left.is_empty() and item_at_slot("right").is_empty() and int(data.items[left.type].get("hands", 1)) < 2:
+			slot = "right"
+	if slot == "ring1" and not item_at_slot(slot).is_empty() and allowed.has("ring2") and item_at_slot("ring2").is_empty():
+		slot = "ring2"
+	var previous := item_at_slot(slot)
+	var old_position := Vector2i(int(item.x), int(item.y))
+	item.slot = slot
+	var offhand := item_at_slot("right") if int(definition.get("hands", 1)) == 2 else {}
+	if definition.get("kind") == "bow" and offhand.get("type") == "arrow":
+		offhand = {}
+	var displaced: Array[Dictionary] = []
+	for old: Dictionary in [previous, offhand]:
+		if old.is_empty():
+			continue
+		var at := first_fit(old)
+		if at.x < 0:
+			for moved: Dictionary in displaced:
+				moved.slot = moved.get("_return_slot")
+				moved.erase("_return_slot")
+			item.erase("slot")
+			item.x = old_position.x
+			item.y = old_position.y
+			return false
+		old["_return_slot"] = old.slot
+		old.erase("slot")
+		old.x = at.x
+		old.y = at.y
+		displaced.append(old)
+	for moved: Dictionary in displaced:
+		moved.erase("_return_slot")
+	clamp_resources()
+	return true
+
+
+func arrow_count() -> int:
+	return int(item_at_slot("right").get("quantity", 0)) if item_at_slot("right").get("type") == "arrow" else 0
+
+
+func consume_arrow() -> bool:
+	var arrows := item_at_slot("right")
+	if arrows.get("type") != "arrow" or int(arrows.get("quantity", 0)) < 1:
+		return false
+	arrows.quantity -= 1
+	if int(arrows.quantity) == 0:
+		remove_item(arrows)
+	return true
+
+
+func unequip(item: Dictionary) -> bool:
+	if not item.has("slot"):
+		return false
+	var at := first_fit(item)
+	if at.x < 0:
+		return false
+	var prior_slot: String = item.slot
+	item.erase("slot")
+	item.x = at.x
+	item.y = at.y
+	var offhand := item_at_slot("right")
+	if prior_slot == "left" and offhand.get("type") == "arrow":
+		var arrow_position := first_fit(offhand)
+		if arrow_position.x < 0:
+			item.slot = prior_slot
+			return false
+		offhand.erase("slot")
+		offhand.x = arrow_position.x
+		offhand.y = arrow_position.y
+	clamp_resources()
+	return true
+
+
+func clamp_resources() -> void:
+	var maximum := stats()
+	for resource: String in maximum:
+		if resource in ["hp", "sp", "mp", "actionPoints"]:
+			player[resource] = clampi(int(player[resource]), 0, maximum[resource])
+
+
+func stock(merchant: String) -> Array[String]:
+	var place: String = data.merchants[merchant]
+	var reputation: int = player.cityReputation.get(str(int(player.city)), 0)
+	var grades: Array = data.reputation[0].grades
+	for tier: Dictionary in data.reputation:
+		if reputation >= int(tier.min) and reputation <= int(tier.max):
+			grades = tier.grades
+	var result: Array[String] = []
+	for id: String in data.items:
+		var definition: Dictionary = data.items[id]
+		if str(definition.get("saleLocation", "")) != place or not grades.has(definition.get("grade")):
+			continue
+		if definition.get("pricePending", false) or definition.get("saleCityPending", false):
+			continue
+		var raw: String = str(definition.get("saleCity", "0")).replace("、", ",").replace(" ", ",")
+		var includes_city := false
+		var all_cities := false
+		var has_positive := false
+		var excluded := false
+		for entry in raw.split(",", false):
+			if not entry.is_valid_int():
+				continue
+			var id_in_rule := int(entry)
+			includes_city = includes_city or id_in_rule == int(player.city)
+			all_cities = all_cities or id_in_rule == 0
+			has_positive = has_positive or id_in_rule > 0
+			excluded = excluded or id_in_rule == -int(player.city)
+		if not excluded and (includes_city or all_cities or not has_positive):
+			result.append(id)
+	return result
+
+
+func buy(merchant: String, type: String) -> bool:
+	if not stock(merchant).has(type):
+		return false
+	var price := int(data.items[type].price)
+	if player.gold < price or not add_item(type):
+		return false
+	player.gold -= price
+	record("%s 구입 · %d 실링" % [data.items[type].name, price])
+	return true
+
+
+func sell(merchant: String, item: Dictionary) -> bool:
+	if item.has("slot") or not data.merchants.has(merchant):
+		return false
+	var definition: Dictionary = data.items[item.type]
+	var place: String = data.merchants[merchant]
+	var preferred: String = str(definition.get("preferredLocation", definition.get("saleLocation", "0")))
+	var rate := 0.6 if preferred == "0" or preferred.contains(place) else 0.4
+	var condition := float(item.get("durability", 1)) / maxf(1.0, float(definition.get("maxDurability", 1)))
+	var price := floori(float(definition.get("price", 0)) * rate * condition * int(item.get("quantity", 1)))
+	remove_item(item)
+	player.gold += price
+	record("%s 판매 · %d 실링" % [definition.name, price])
+	return true
+
+
+func rest(days: int) -> bool:
+	var maximum := stats()
+	if days < 1 or int(player.gold) < days * 40 or int(player.actionPoints) >= maximum.actionPoints:
+		return false
+	if days > ceili((maximum.actionPoints - int(player.actionPoints)) / 20.0):
+		return false
+	player.gold -= days * 40
+	player.elapsedDays += days
+	player.actionPoints = mini(maximum.actionPoints, int(player.actionPoints) + days * 20)
+	record("여관에서 %d일 쉬었습니다." % days)
+	return true
+
+
+func date_label() -> String:
+	var epoch := Time.get_unix_time_from_datetime_string("0526-03-01T00:00:00")
+	var date := Time.get_datetime_dict_from_unix_time(int(epoch) + int(player.elapsedDays) * 86400)
+	return "%d년 %d월 %d일" % [date.year, date.month, date.day]
+
+
+func travel_days(destination: int) -> int:
+	var edges: Dictionary = {}
+	var origins: Dictionary = {}
+	for route: Dictionary in data.routes:
+		var cells: Array = route.cells
+		if cells.size() < 2:
+			continue
+		origins[int(route.from)] = Vector2i(int(cells.front().x), int(cells.front().y))
+		origins[int(route.to)] = Vector2i(int(cells.back().x), int(cells.back().y))
+		for index in range(1, cells.size()):
+			var first := Vector2i(int(cells[index - 1].x), int(cells[index - 1].y))
+			var next := Vector2i(int(cells[index].x), int(cells[index].y))
+			if not edges.has(first):
+				edges[first] = []
+			if not edges.has(next):
+				edges[next] = []
+			edges[first].append(next)
+			edges[next].append(first)
+	if not origins.has(int(player.city)) or not origins.has(destination):
+		return 0
+	var goal: Vector2i = origins[destination]
+	var queue: Array[Vector2i] = [origins[int(player.city)]]
+	var distances := {queue[0]: 0}
+	while not queue.is_empty():
+		var tile: Vector2i = queue.pop_front()
+		if tile == goal:
+			return int(distances[tile])
+		for next: Vector2i in edges.get(tile, []):
+			if not distances.has(next):
+				distances[next] = distances[tile] + 1
+				queue.append(next)
+	return 0
+
+
+func travel(destination: int) -> bool:
+	var days := travel_days(destination)
+	if days < 1:
+		return false
+	player.city = destination
+	player.elapsedDays += days
+	if not player.visits.has(destination):
+		player.visits.append(destination)
+	record("%s에 도착했습니다. 여정 %d일." % [city(destination).name, days])
+	return true
+
+
+func level() -> int:
+	var total := 0
+	for value in player.attributes.values():
+		total += int(value)
+	return maxi(1, total - 40)
+
+
+func level_cost() -> int:
+	return roundi(100.0 * pow((level() + 30.0) / 31.0, 2.8)) * 10
+
+
+func advance_attribute(key: String) -> bool:
+	if int(player.experience) <= level_cost() or not player.attributes.has(key):
+		return false
+	player.experience -= level_cost()
+	player.attributes[key] += 1
+	return true
+
+
+func defeat(type: String) -> Array[String]:
+	var monster: Dictionary = data.monsters[type]
+	var attributes: Dictionary = monster.attributes
+	var sum := 0
+	for value in attributes.values():
+		sum += int(value)
+	var xp := int((float(monster.max) + float(attributes.end) * 4 + float(attributes["for"]) * 4 + sum * 0.6) * 4)
+	player.experience += xp
+	if player.quest.get("target") == type:
+		player.quest.kills = mini(QUEST_TARGET, int(player.quest.kills) + 1)
+	var loot: Array[String] = []
+	for entry: Array in data.drops.get(type, []):
+		if data.items.has(entry[0]) and randf() < float(entry[1]):
+			loot.append(entry[0])
+	record("%s 처치 · 경험치 +%d" % [monster.name, xp])
+	return loot
+
+
+func record(message: String) -> void:
+	log_entries.push_front(message)
+	if log_entries.size() > 40:
+		log_entries.pop_back()
+
+
+func slots() -> ConfigFile:
+	var file := ConfigFile.new()
+	file.load(SAVE_PATH)
+	return file
+
+
+func save_slot(slot: int) -> Error:
+	if slot not in [1, 2, 3] or player.is_empty():
+		return ERR_INVALID_PARAMETER
+	var file := slots()
+	var section := "slot_%d" % slot
+	file.set_value(section, "version", 1)
+	file.set_value(section, "player", player)
+	file.set_value(section, "journal", log_entries)
+	return file.save(SAVE_PATH)
+
+
+func load_slot(slot: int) -> bool:
+	var file := slots()
+	var section := "slot_%d" % slot
+	if file.get_value(section, "version", 0) != 1:
+		return false
+	var saved: Variant = file.get_value(section, "player", {})
+	if not saved is Dictionary or not saved.has_all(["name", "items", "attributes", "city", "look"]):
+		return false
+	player = saved
+	log_entries.assign(file.get_value(section, "journal", []))
+	record("저장된 여정을 불러왔습니다.")
+	return true
+
+
+func practice(id: String, amount: int) -> void:
+	if not player.skills.has(id):
+		return
+	var skill: Dictionary = player.skills[id]
+	skill.xp += amount
+	var threshold := maxi(100, int(skill.level) * 100)
+	while int(skill.xp) >= threshold:
+		skill.xp -= threshold
+		skill.level += 1
+		threshold = maxi(100, int(skill.level) * 100)

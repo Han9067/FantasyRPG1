@@ -1,0 +1,711 @@
+extends Control
+
+signal returned
+
+const FONT: Font = preload("res://assets/fonts/maplestory-bold.ttf")
+const TILE := 64
+
+var region: Dictionary
+var floor_index := 0
+var position_on_map := Vector2.ZERO
+var world_size := Vector2.ZERO
+var floor_data: Dictionary
+var navigation: AStarGrid2D
+var waypoints := PackedVector2Array()
+var tree_art: Texture2D
+var camera := Vector2.ZERO
+var enemies: Array[Dictionary] = []
+var loot: Array[Dictionary] = []
+var shots: Array[Dictionary] = []
+var effects: Array[Dictionary] = []
+var visited: Dictionary = {}
+var cooldowns: Dictionary = {}
+var attack_delay := 0.0
+var swing := 0.0
+var clock := 0.0
+var action_clock := 0.0
+var last_combat := -10.0
+var recovery_clock := 0.0
+var walking := false
+var facing := 1
+var aimed := Vector2.RIGHT
+var held := Vector2.ZERO
+var walk_target := Vector2(-1, -1)
+var closed := false
+var menu: VBoxContainer
+var title_label: Label
+var status_label: Label
+var message_label: Label
+var resources: Dictionary = {}
+var skill_buttons: Array[Button] = []
+var meadow: Texture2D
+var adventurers: Texture2D
+var exits: Button
+
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	meadow = Game.texture("assets/terrain/cave.png" if region.type == "던전" else "assets/terrain/meadow-variants64.png")
+	adventurers = Game.texture("assets/adventurers.png")
+	tree_art = Game.texture("assets/field-trees.png")
+	_hud()
+	_enter_floor(0, false)
+
+
+func _hud() -> void:
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side: String in ["left", "top", "right", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 18)
+	menu = VBoxContainer.new()
+	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(menu)
+	var top := PanelContainer.new()
+	menu.add_child(top)
+	var row := HBoxContainer.new()
+	top.add_child(row)
+	title_label = Label.new()
+	title_label.add_theme_font_size_override("font_size", 23)
+	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title_label)
+	exits = _button(row, "도시 귀환", _return_to_city)
+	exits.tooltip_text = "서쪽 출구에 접근하면 돌아갈 수 있습니다."
+	var space := Control.new()
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	menu.add_child(space)
+	var lower := PanelContainer.new()
+	menu.add_child(lower)
+	var column := VBoxContainer.new()
+	lower.add_child(column)
+	message_label = Label.new()
+	message_label.text = "WASD / 방향키 이동   ·   클릭 또는 Space 공격   ·   E 전리품   ·   Q 물약"
+	column.add_child(message_label)
+	var meters := HBoxContainer.new()
+	column.add_child(meters)
+	for entry: Array in [["hp", "HP", "#b95049"], ["mp", "MP", "#4f81ac"], ["sp", "SP", "#6aa479"], ["actionPoints", "행동력", "#c99954"]]:
+		var meter := ProgressBar.new()
+		meter.show_percentage = false
+		meter.custom_minimum_size = Vector2(65, 17)
+		meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var color := StyleBoxFlat.new()
+		color.bg_color = Color(entry[2])
+		color.set_corner_radius_all(4)
+		meter.add_theme_stylebox_override("fill", color)
+		var label := Label.new()
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.text = entry[1]
+		meter.add_child(label)
+		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		meters.add_child(meter)
+		resources[entry[0]] = [meter, label, entry[1]]
+	var bottom := HBoxContainer.new()
+	column.add_child(bottom)
+	_button(bottom, "공격", _basic_attack.bind(true))
+	_button(bottom, "물약 Q", _potion)
+	_button(bottom, "습득 E", _pickup)
+	var slots := GridContainer.new()
+	slots.columns = 5
+	column.add_child(slots)
+	var quick: Array = Game.player.quickSlots
+	for index in range(mini(quick.size(), 10)):
+		var value: Variant = quick[index]
+		if value == null or not str(value).begins_with("skill:"):
+			continue
+		var id: String = str(value).substr(6)
+		if not Game.data.active.has(id):
+			continue
+		var skill: Dictionary = Game.data.active[id]
+		var button := _button(slots, "%d  %s" % [(index + 1) % 10, skill.name], _skill.bind(id))
+		button.icon = Game.texture(skill.get("icon", ""))
+		button.expand_icon = true
+		button.add_theme_constant_override("icon_max_width", 16)
+		button.tooltip_text = skill.description
+		skill_buttons.append(button)
+	status_label = Label.new()
+	bottom.add_child(status_label)
+	var direction := HBoxContainer.new()
+	column.add_child(direction)
+	for entry: Array in [["왼쪽", Vector2.LEFT], ["위", Vector2.UP], ["아래", Vector2.DOWN], ["오른쪽", Vector2.RIGHT]]:
+		var button := _button(direction, entry[0], func(): pass)
+		var vector: Vector2 = entry[1]
+		button.button_down.connect(func(): held = vector)
+		button.button_up.connect(func():
+			if held == vector:
+				held = Vector2.ZERO
+		)
+	_button(direction, "지도 출구 찾기", _guide_exit)
+
+
+func _button(parent: Node, text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+
+func _guide_exit() -> void:
+	_set_destination(Vector2(88 if floor_index == 0 else 35, world_size.y / 2))
+	message_label.text = "서쪽 출구로 이동 중입니다."
+
+
+func _spawn(type: String, at: Vector2) -> Dictionary:
+	var monster: Dictionary = Game.data.monsters[type]
+	return {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "flash": 0.0, "respawn": 0.0}
+
+
+func _enter_floor(index: int, right: bool) -> void:
+	if not enemies.is_empty():
+		visited[floor_index] = {"enemies": enemies, "loot": loot}
+	floor_index = index
+	enemies = []
+	loot = []
+	shots.clear()
+	effects.clear()
+	walk_target = Vector2(-1, -1)
+	waypoints.clear()
+	floor_data = region.floors[index]
+	world_size = Vector2(floor_data.width, floor_data.height)
+	position_on_map = Vector2(world_size.x - 145 if right else 145, world_size.y / 2)
+	navigation = null
+	if not floor_data.walls.is_empty():
+		navigation = AStarGrid2D.new()
+		navigation.region = Rect2i(0, 0, 38, 29)
+		navigation.cell_size = Vector2.ONE * TILE
+		navigation.offset = Vector2.ONE * TILE / 2
+		navigation.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+		navigation.update()
+		for y in range(29):
+			for x in range(38):
+				navigation.set_point_solid(Vector2i(x, y), not floor_data.walls[y * 38 + x])
+	if visited.has(index):
+		enemies = visited[index].enemies
+		loot = visited[index].loot
+	else:
+		for spawn: Dictionary in floor_data.monsters:
+			enemies.append(_spawn(spawn.kind, Vector2(spawn.x, spawn.y)))
+
+	title_label.text = "%s   ·   %d / %d" % [region.name, floor_index + 1, region.maps]
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if closed or region.is_empty():
+		return
+	clock += delta
+	action_clock += delta
+	if action_clock >= 24:
+		action_clock -= 24
+		Game.player.actionPoints = maxi(0, int(Game.player.actionPoints) - 1)
+		if Game.player.actionPoints in [30, 20, 10]:
+			message_label.text = "행동력이 %d 남았습니다." % Game.player.actionPoints
+		if int(Game.player.actionPoints) <= 0:
+			_rescue("행동력이 바닥나 구조되었습니다.")
+			return
+	attack_delay = maxf(0.0, attack_delay - delta)
+	swing = maxf(0.0, swing - delta)
+	for key: String in cooldowns:
+		cooldowns[key] = maxf(0.0, float(cooldowns[key]) - delta)
+	var movement := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		movement.y -= 1
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		movement.y += 1
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		movement.x -= 1
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		movement.x += 1
+	movement += held
+	if movement != Vector2.ZERO:
+		walk_target = Vector2(-1, -1)
+		waypoints.clear()
+	elif walk_target.x >= 0:
+		if position_on_map.distance_to(walk_target) < 8:
+			if waypoints.is_empty():
+				walk_target = Vector2(-1, -1)
+			else:
+				walk_target = waypoints[0]
+				waypoints.remove_at(0)
+		else:
+			movement = position_on_map.direction_to(walk_target)
+	walking = movement != Vector2.ZERO
+	if walking:
+		var speed := 164.0 + (float(Game.player.attributes.agi) - 5.0) * 0.8
+		position_on_map = _move(position_on_map, movement.normalized() * speed * delta)
+		if absf(movement.x) > 0.1:
+			facing = 1 if movement.x > 0 else -1
+	camera = (position_on_map - size / 2).clamp(Vector2.ZERO, (world_size - size).max(Vector2.ZERO))
+	if absf(position_on_map.y - world_size.y / 2) < 96:
+		if position_on_map.x < 54 and floor_index > 0:
+			_enter_floor(floor_index - 1, true)
+		elif position_on_map.x > world_size.x - 54 and floor_index + 1 < int(region.maps):
+			if region.type != "던전" or _floor_cleared():
+				_enter_floor(floor_index + 1, false)
+			else:
+				message_label.text = "다음 층으로 가려면 이 층의 적을 모두 처치하세요."
+	exits.disabled = not _is_exit()
+	for enemy: Dictionary in enemies:
+		_tick_enemy(enemy, delta)
+		if closed:
+			return
+	_tick_shots(delta)
+	recovery_clock += delta
+	if recovery_clock >= 1.0:
+		recovery_clock -= 1.0
+		var maximum := Game.stats()
+		Game.player.sp = mini(maximum.sp, int(Game.player.sp) + 2)
+		if clock - last_combat > 4.0:
+			Game.player.hp = mini(maximum.hp, int(Game.player.hp) + 1)
+			Game.player.mp = mini(maximum.mp, int(Game.player.mp) + 1)
+	_update_hud()
+	queue_redraw()
+
+
+func _floor_cleared() -> bool:
+	for enemy: Dictionary in enemies:
+		if enemy.hp > 0:
+			return false
+	return true
+
+
+func _clamp_position(at: Vector2) -> Vector2:
+	return at.clamp(Vector2(24, 24), world_size - Vector2(24, 24))
+
+
+func _tile_at(at: Vector2) -> Vector2i:
+	return Vector2i((at / TILE).floor())
+
+
+func _walkable_tile(tile: Vector2i) -> bool:
+	return navigation == null or (navigation.is_in_boundsv(tile) and not navigation.is_point_solid(tile))
+
+
+func _clear_line(from: Vector2, to: Vector2) -> bool:
+	if navigation == null:
+		return true
+	var steps := maxi(1, ceili(from.distance_to(to) / 12))
+	for i in range(steps + 1):
+		if not _walkable_tile(_tile_at(from.lerp(to, float(i) / steps))):
+			return false
+	return true
+
+
+func _set_destination(target: Vector2) -> void:
+	var destination := _clamp_position(target)
+	waypoints.clear()
+	walk_target = destination
+	if navigation == null or _clear_line(position_on_map, destination):
+		return
+	var start := _tile_at(position_on_map)
+	var goal := _tile_at(destination)
+	if not _walkable_tile(start) or not _walkable_tile(goal):
+		walk_target = Vector2(-1, -1)
+		return
+	waypoints = navigation.get_point_path(start, goal)
+	if waypoints.size() > 1:
+		walk_target = waypoints[1]
+		waypoints.remove_at(0)
+		waypoints.remove_at(0)
+		waypoints.append(destination)
+	else:
+		walk_target = Vector2(-1, -1)
+
+
+func _passable(at: Vector2) -> bool:
+	if navigation:
+		for offset: Vector2 in [Vector2(-12, -12), Vector2(12, -12), Vector2(-12, 12), Vector2(12, 12)]:
+			if not _walkable_tile(_tile_at(at + offset)):
+				return false
+	for tree: Dictionary in floor_data.trees:
+		if at.distance_squared_to(Vector2(tree.x, tree.y)) < 625:
+			return false
+	return true
+
+
+func _move(origin: Vector2, displacement: Vector2) -> Vector2:
+	var at := origin
+	var steps := maxi(1, ceili(displacement.length() / 10))
+	var offset := displacement / steps
+	for i in range(steps):
+		var goal := _clamp_position(at + offset)
+		var horizontal := Vector2(goal.x, at.y)
+		if _passable(horizontal):
+			at.x = goal.x
+		var vertical := Vector2(at.x, goal.y)
+		if _passable(vertical):
+			at.y = goal.y
+	return at
+
+
+func _tick_enemy(enemy: Dictionary, delta: float) -> void:
+	if enemy.hp <= 0:
+		if not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
+			enemy.hp = Game.data.monsters[enemy.kind].max
+			enemy.at = enemy.home
+		return
+	var distance := position_on_map.distance_to(enemy.at)
+	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
+	if distance < 145 or clock < float(enemy.flash) + 1.5:
+		var definition: Dictionary = Game.data.monsters[enemy.kind]
+		if distance > 36:
+			var speed := clampf(45.0 + float(definition.attributes.agi) * 2.1, 45, 140)
+			enemy.at = _move(enemy.at, (position_on_map - enemy.at).limit_length(speed * delta))
+		elif enemy.cooldown == 0 and _clear_line(enemy.at, position_on_map):
+			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
+			last_combat = clock
+			var taken := _damage(float(definition.damage), float(Game.stats().defense))
+			Game.player.hp = maxi(0, int(Game.player.hp) - taken)
+			message_label.text = "%s의 공격 · HP −%d" % [definition.name, taken]
+			if int(Game.player.hp) == 0:
+				_rescue("전투에서 쓰러져 구조되었습니다.")
+	elif enemy.at.distance_to(enemy.home) > 1:
+		enemy.at = enemy.at.move_toward(enemy.home, 28 * delta)
+
+
+func _damage(attack: float, defense: float) -> int:
+	return maxi(1, floori(attack * attack / maxf(1.0, attack + defense) * randf_range(0.9, 1.1)))
+
+
+func _nearest(from: Vector2, maximum: float) -> Dictionary:
+	var target := {}
+	for enemy: Dictionary in enemies:
+		var distance := from.distance_to(enemy.at)
+		if enemy.hp > 0 and distance < maximum:
+			target = enemy
+			maximum = distance
+	return target
+
+
+func _weapon() -> Dictionary:
+	var equipped := Game.item_at_slot("left")
+	return {} if equipped.is_empty() else Game.data.items[equipped.type]
+
+
+func _basic_attack(auto_target := false) -> void:
+	if closed or attack_delay > 0:
+		return
+	var weapon := _weapon()
+	var cost := int(weapon.get("spCost", 1))
+	if int(Game.player.sp) < cost:
+		message_label.text = "공격에 필요한 SP가 부족합니다."
+		return
+	var bow: bool = weapon.get("kind") == "bow"
+	var reach := 600.0 if bow else (112.0 if weapon.get("kind") == "spear" else 78.0)
+	var direction := position_on_map.direction_to(get_local_mouse_position() + camera)
+	var target := _nearest(get_local_mouse_position() + camera, 75.0)
+	if auto_target:
+		target = _nearest(position_on_map, reach)
+	if not target.is_empty():
+		direction = position_on_map.direction_to(target.at)
+	if direction == Vector2.ZERO:
+		direction = Vector2(facing, 0)
+	if bow and not Game.consume_arrow():
+		message_label.text = "화살이 없습니다. 대장간에서 구입하세요."
+		return
+	Game.player.sp -= cost
+	last_combat = clock
+	attack_delay = maxf(0.16, float(weapon.get("attackInterval", 0.42)) - floorf(float(Game.player.attributes.str) / 10) * 0.01)
+	aimed = direction
+	facing = 1 if direction.x >= 0 else -1
+	swing = 0.22
+	var damage := float(Game.stats().attack)
+	if bow:
+		_fire(direction, damage, 600, 530, false, Color("#f3d68a"))
+		return
+	for enemy: Dictionary in enemies:
+		var offset: Vector2 = enemy.at - position_on_map
+		if enemy.hp > 0 and offset.length() <= reach and _clear_line(position_on_map, enemy.at) and (offset.length() < 20 or direction.dot(offset.normalized()) >= 0.3):
+			_hit(enemy, damage, false)
+			Game.practice(weapon.get("kind", ""), 1)
+
+
+func _hit(enemy: Dictionary, damage: float, magic: bool) -> void:
+	if enemy.hp <= 0:
+		return
+	var definition: Dictionary = Game.data.monsters[enemy.kind]
+	var defense := float(definition.get("magicDefense" if magic else "defense", 0))
+	var dealt := _damage(damage, defense)
+	enemy.hp -= dealt
+	enemy.flash = clock + 0.14
+	last_combat = clock
+	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2")})
+	if enemy.hp <= 0:
+		enemy.respawn = clock + 20
+		for type: String in Game.defeat(enemy.kind):
+			loot.append({"at": enemy.at, "type": type})
+		message_label.text = Game.log_entries.front()
+
+
+func _fire(direction: Vector2, damage: float, reach: float, speed: float, magic: bool, color: Color) -> void:
+	shots.append({"at": position_on_map, "direction": direction, "damage": damage, "left": reach, "speed": speed, "magic": magic, "color": color})
+
+
+func _tick_shots(delta: float) -> void:
+	for index in range(shots.size() - 1, -1, -1):
+		var shot := shots[index]
+		var step := minf(float(shot.speed) * delta, float(shot.left))
+		var previous: Vector2 = shot.at
+		shot.at += shot.direction * step
+		shot.left -= step
+		if not _clear_line(previous, shot.at):
+			shots.remove_at(index)
+			continue
+		var hit := false
+		for enemy: Dictionary in enemies:
+			if enemy.hp > 0 and enemy.at.distance_to(Geometry2D.get_closest_point_to_segment(enemy.at, previous, shot.at)) < 26:
+				_hit(enemy, shot.damage, shot.magic)
+				hit = true
+				break
+		if hit or shot.left <= 0:
+			shots.remove_at(index)
+
+
+func _skill(id: String) -> void:
+	if closed or float(cooldowns.get(id, 0.0)) > 0:
+		return
+	var skill: Dictionary = Game.data.active[id]
+	var resource: String = skill.resource
+	var cost := int(skill.cost)
+	if int(Game.player[resource]) < cost:
+		message_label.text = "%s에 필요한 %s가 부족합니다." % [skill.name, resource.to_upper()]
+		return
+	if skill.has("requiredWeapon") and _weapon().get("kind") != skill.requiredWeapon:
+		message_label.text = "이 기술에 맞는 무기를 장착하세요."
+		return
+	if id == "taming":
+		message_label.text = "이 포트에서는 길들이기를 지원하지 않습니다."
+		return
+	var stats := Game.stats()
+	var direction := position_on_map.direction_to(get_local_mouse_position() + camera)
+	var reach := float(skill.get("castDistance", skill.get("range", 192)))
+	var target := _nearest(position_on_map, reach)
+	var magic: bool = skill.category == "마법"
+	var damage := float(stats.magicAttack if magic else stats.attack) * float(skill.get("multiplier", 1))
+	if skill.castType == "target" and target.is_empty():
+		message_label.text = "기술 범위에 대상이 없습니다."
+		return
+	Game.player[resource] -= cost
+	cooldowns[id] = float(skill.cooldown)
+	match skill.castType:
+		"self":
+			_finish()
+		"recovery":
+			Game.player.sp = mini(stats.sp, int(Game.player.sp) + ceili(stats.sp * 0.2))
+			Game.player.mp = mini(stats.mp, int(Game.player.mp) + ceili(stats.mp * 0.2))
+		"movement":
+			position_on_map = _move(position_on_map, direction * float(skill.distance))
+		"projectile":
+			var count := int(skill.get("pellets", skill.get("burstCount", 1)))
+			var spread := float(skill.get("spread", 0.08))
+			for i in range(count):
+				var offset := (i / maxf(1, count - 1.0) - 0.5) * spread if count > 1 else 0.0
+				_fire(direction.rotated(offset), damage, float(skill.range), float(skill.speed), true, Color("#a4d8ff"))
+		"target":
+			_hit(target, damage, magic)
+			if id == "double_slash":
+				_hit(target, damage, magic)
+		"area", "meleeArea":
+			var cursor := get_local_mouse_position() + camera - position_on_map
+			var center := position_on_map + cursor.limit_length(reach) if skill.castType == "area" else position_on_map + direction * 73
+			var radius := float(skill.get("radius", 94))
+			effects.append({"at": center, "until": clock + 0.33, "radius": radius, "color": Color("#a9dcff88") if magic else Color("#ffde8a88")})
+			for enemy: Dictionary in enemies:
+				if center.distance_to(enemy.at) < radius:
+					_hit(enemy, damage, magic)
+	message_label.text = skill.name
+
+
+func _update_hud() -> void:
+	var maximum := Game.stats()
+	for key: String in resources:
+		var entry: Array = resources[key]
+		entry[0].max_value = maximum[key]
+		entry[0].value = Game.player[key]
+		entry[1].text = "%s %d / %d" % [entry[2], Game.player[key], maximum[key]]
+	status_label.text = "물약 %d  ·  화살 %d" % [Game.quantity("health"), Game.arrow_count()]
+
+
+func _potion() -> void:
+	for item: Dictionary in Game.player.items:
+		if item.type == "health" and Game.use_item(item):
+			message_label.text = "체력 물약을 마셨습니다."
+			return
+	message_label.text = "사용할 물약이 없거나 체력이 가득 찼습니다."
+
+
+func _pickup() -> void:
+	var closest := -1
+	var distance := 85.0
+	for i in range(loot.size()):
+		var delta := position_on_map.distance_to(loot[i].at)
+		if delta < distance:
+			closest = i
+			distance = delta
+	if closest < 0:
+		message_label.text = "가까운 전리품이 없습니다."
+		return
+	var type: String = loot[closest].type
+	if Game.add_item(type):
+		loot.remove_at(closest)
+		message_label.text = "%s 획득" % Game.data.items[type].name
+		Game.record(message_label.text)
+	else:
+		message_label.text = "가방에 빈 공간이 부족합니다."
+
+
+func _is_exit() -> bool:
+	return floor_index == 0 and position_on_map.x < 115 and absf(position_on_map.y - world_size.y / 2) < 125
+
+
+func _return_to_city() -> void:
+	if _is_exit():
+		Game.record("탐험을 마치고 %s에 돌아왔습니다." % Game.city(Game.player.city).name)
+		_finish()
+
+
+func _rescue(reason: String) -> void:
+	for index in range(Game.player.items.size() - 1, -1, -1):
+		if not Game.player.items[index].has("slot"):
+			Game.player.items.remove_at(index)
+	Game.player.hp = maxi(1, int(Game.player.hp))
+	Game.record(reason + " 가방 속 물품을 잃었습니다.")
+	_finish()
+
+
+func _finish() -> void:
+	if closed:
+		return
+	closed = true
+	returned.emit()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_basic_attack()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_set_destination(event.position + camera)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if closed or not event.pressed or event.is_echo():
+		return
+	match event.physical_keycode:
+		KEY_SPACE: _basic_attack(true)
+		KEY_E, KEY_CTRL: _pickup()
+		KEY_Q: _potion()
+		KEY_ESCAPE: _return_to_city()
+		_:
+			if event.keycode >= KEY_0 and event.keycode <= KEY_9:
+				var index := (int(event.keycode) - int(KEY_0) + 9) % 10
+				var value: Variant = Game.player.quickSlots[index]
+				if value != null and str(value).begins_with("skill:"):
+					_skill(str(value).substr(6))
+
+
+func _draw() -> void:
+	if meadow == null:
+		return
+	var first := Vector2i((camera / TILE).floor())
+	var last := Vector2i(((camera + size) / TILE).ceil())
+	for y in range(first.y, last.y):
+		for x in range(first.x, last.x):
+			var at := Vector2(x, y) * TILE - camera
+			var variant := posmod(x * 37 + y * 11 + x * y, int(meadow.get_width() / TILE))
+			var tint := Color.WHITE
+			if navigation:
+				var tile := Vector2i(x, y)
+				variant = 0 if _walkable_tile(tile) else 1
+				tint = Color("#716865") if variant == 1 else Color.WHITE
+			elif region.id.contains("ash_forest"):
+				tint = Color("#9c9f9a")
+			elif region.id.contains("swamp") or region.id == "grootslang_raid":
+				tint = Color("#7b9d8f")
+			elif region.id.contains("madris") or region.id == "brown_plains":
+				tint = Color("#c2a581")
+			draw_texture_rect_region(meadow, Rect2(at, Vector2.ONE * TILE), Rect2(variant * TILE, 0, TILE, TILE), tint)
+	draw_rect(Rect2(Vector2(0, world_size.y / 2 - 70) - camera, Vector2(74, 114)), Color("#d4bc7488") if floor_index == 0 else Color("#a6dfc099"))
+	if floor_index + 1 < int(region.maps):
+		draw_rect(Rect2(Vector2(world_size.x - 74, world_size.y / 2 - 70) - camera, Vector2(74, 114)), Color("#a6dfc099"))
+	for entry: Dictionary in loot:
+		var at: Vector2 = entry.at - camera
+		draw_rect(Rect2(at - Vector2(8, 7), Vector2(16, 12)), Color("#442d20"))
+		draw_rect(Rect2(at - Vector2(7, 6), Vector2(14, 6)), Color("#bc8d51"))
+	var order: Array[Dictionary] = []
+	for enemy: Dictionary in enemies:
+		if enemy.hp > 0 and Rect2(-160, -160, size.x + 320, size.y + 320).has_point(enemy.at - camera):
+			order.append(enemy)
+	for tree: Dictionary in floor_data.trees:
+		var at := Vector2(tree.x, tree.y)
+		if Rect2(-100, -120, size.x + 210, size.y + 260).has_point(at - camera):
+			order.append({"at": at, "kind": "tree", "style": tree.style})
+	order.append({"at": position_on_map, "kind": ""})
+	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
+	for entity: Dictionary in order:
+		if entity.kind == "tree":
+			draw_texture_rect_region(tree_art, Rect2(entity.at - camera - Vector2(48, 103), Vector2(96, 120)), Rect2(float(entity.style) * 96, 0, 96, 120))
+		elif entity.kind.is_empty():
+			_draw_adventurer()
+		else:
+			_draw_enemy(entity)
+	for shot: Dictionary in shots:
+		var at: Vector2 = shot.at - camera - Vector2(0, 12)
+		draw_line(at - shot.direction * 16, at, shot.color, 4, true)
+	for index in range(effects.size() - 1, -1, -1):
+		var effect := effects[index]
+		if effect.until < clock:
+			effects.remove_at(index)
+		elif effect.has("radius"):
+			draw_arc(effect.at - camera, effect.radius, 0, TAU, 40, effect.color, 3, true)
+		else:
+			draw_string(FONT, effect.at - camera - Vector2(4, 62 + (0.6 - (effect.until - clock)) * 28), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, effect.color)
+
+
+func _draw_adventurer() -> void:
+	var at := (position_on_map - camera).round()
+	var frame := (4 + int(clock / 0.105) % 8) if walking else int(clock / 0.33) % 4
+	draw_set_transform(at, 0, Vector2(facing, 1))
+	draw_texture_rect_region(adventurers, Rect2(-32, -58, 64, 72), Rect2(frame * 32, int(Game.player.look) * 36, 32, 36))
+	draw_set_transform(Vector2.ZERO)
+	var weapon := _weapon()
+	var art := Game.texture(weapon.get("image", ""))
+	if art:
+		var angle := aimed.angle() + PI / 2
+		if swing > 0:
+			angle += (0.11 - swing) * 13
+		var hand := at + Vector2(facing * 13, -24) + aimed * 7
+		draw_set_transform(hand, angle)
+		var dimensions := art.get_size() * (43 / maxf(art.get_width(), art.get_height()))
+		draw_texture_rect(art, Rect2(Vector2(-dimensions.x / 2, -dimensions.y * 0.8), dimensions), false)
+		draw_set_transform(Vector2.ZERO)
+
+
+func _draw_enemy(enemy: Dictionary) -> void:
+	var at: Vector2 = (enemy.at - camera).round()
+	var definition: Dictionary = Game.data.monsters[enemy.kind]
+	var tint := Color("#ffc7a3") if enemy.flash > clock else Color.WHITE
+	var art := Game.texture(Game.data.monster_art.get(enemy.kind, ""))
+	if art:
+		var dimensions := art.get_size() * (62 / maxf(art.get_width(), art.get_height()))
+		draw_texture_rect(art, Rect2(Vector2(at.x - dimensions.x / 2, at.y - dimensions.y), dimensions), false, tint)
+	elif enemy.kind.contains("slime"):
+		var bounce := sin(clock * 6.0 + enemy.home.x) * 3
+		draw_circle(at + Vector2(0, -12 + bounce), 18, Color("#35564a"), true, -1, true)
+		draw_circle(at + Vector2(-1, -14 + bounce), 14, tint * Color("#86bca0"), true, -1, true)
+		draw_rect(Rect2(at + Vector2(-6, -18 + bounce), Vector2(3, 4)), Color("#1b372f"))
+		draw_rect(Rect2(at + Vector2(4, -18 + bounce), Vector2(3, 4)), Color("#1b372f"))
+	else:
+		var row := 26 if enemy.kind.contains("goblin") else 4
+		var shading := Color("#a5ba83") if enemy.kind.contains("goblin") else Color("#c6c0b2")
+		draw_texture_rect_region(adventurers, Rect2(at - Vector2(28, 54), Vector2(56, 63)), Rect2(0, row * 36, 32, 36), tint * shading)
+	var width := 60.0
+	draw_rect(Rect2(at - Vector2(width / 2, 72), Vector2(width, 5)), Color("#15251f"))
+	draw_rect(Rect2(at - Vector2(width / 2, 72), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
+	var name: String = definition.name
+	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	draw_string(FONT, at - Vector2(text_width / 2, 77), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f9e8bb"))

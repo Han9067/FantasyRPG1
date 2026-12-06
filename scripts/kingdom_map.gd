@@ -1,0 +1,100 @@
+extends Control
+
+signal city_selected(id: int)
+
+var selected := 0
+var current := 0
+var _font: Font = preload("res://assets/fonts/maplestory-bold.ttf")
+var _tiles: Array[Texture2D] = []
+
+
+func _ready() -> void:
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	for id in range(14):
+		_tiles.append(_tile(id))
+	resized.connect(queue_redraw)
+
+
+func _tile(id: int) -> Texture2D:
+	if id < 2:
+		return Game.texture("assets/rotk-%s.png" % ("grass" if id == 0 else "forest"))
+	var image: Texture2D
+	var grid := Vector2(3, 3)
+	var index := id - 2
+	if id >= 12:
+		image = Game.texture("assets/volcanic-ground-bridge.png")
+		grid = Vector2(2, 1)
+		index = id - 12
+	elif id in [3, 4, 10, 11]:
+		image = Game.texture("assets/mountain-triples.png")
+		grid = Vector2(2, 2)
+		index = [3, 4, 10, 11].find(id)
+	else:
+		image = Game.texture("assets/terrain-rotk-style.png")
+	var edge := image.get_size() / grid
+	var sprite := AtlasTexture.new()
+	sprite.atlas = image
+	sprite.region = Rect2(Vector2(index % int(grid.x), floori(index / grid.x)) * edge, edge)
+	sprite.filter_clip = true
+	return sprite
+
+
+func board() -> Rect2:
+	var terrain: Dictionary = Game.data.map.terrain
+	var grid := Vector2(terrain.columns, terrain.rows)
+	var edge := floorf(minf(size.x / grid.x, size.y / grid.y))
+	var dimensions := grid * edge
+	return Rect2((size - dimensions) / 2.0, dimensions)
+
+
+func _center(city: Dictionary, area: Rect2) -> Vector2:
+	return area.position + area.size * Vector2(city.x, city.y) / 100.0
+
+
+func _draw() -> void:
+	if _tiles.is_empty():
+		return
+	var area := board()
+	var terrain: Dictionary = Game.data.map.terrain
+	var columns := int(terrain.columns)
+	var edge := area.size.x / columns
+	for i in range(terrain.tiles.size()):
+		var at := area.position + Vector2(i % columns, floori(float(i) / columns)) * edge
+		var id := int(terrain.tiles[i])
+		if id >= 0:
+			draw_texture_rect(_tiles[id], Rect2(at, Vector2.ONE * edge), false)
+	for segment: Dictionary in Game.data.roads:
+		var first := area.position + (Vector2(segment.a.x, segment.a.y) + Vector2.ONE / 2) * edge
+		var last := area.position + (Vector2(segment.b.x, segment.b.y) + Vector2.ONE / 2) * edge
+		draw_line(first, last, Color("#59442c"), maxf(2.0, edge / 7))
+	for city: Dictionary in Game.data.map.cities:
+		var id := int(city.id)
+		var at := _center(city, area)
+		var accent := Color("#f5cc77") if id == selected or id == current else Color("#d1c8a1")
+		draw_circle(at, 11.0 if id == selected else 8.5, Color("#20291d"), true, -1, true)
+		draw_circle(at, 6.0, accent, true, -1, true)
+		if id == current:
+			draw_arc(at, 13.0, 0, TAU, 32, Color("#ffe9a1"), 2, true)
+		var label: String = city.name
+		var width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var label_x := clampf(at.x - width / 2, area.position.x + 5, area.end.x - width - 5)
+		draw_rect(Rect2(label_x - 4, at.y + 10, width + 8, 18), Color("#1c241de8"))
+		draw_string(_font, Vector2(label_x, at.y + 24), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, accent)
+	draw_rect(area, Color("#79744f"), false, 2)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is not InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+		return
+	var area := board()
+	var closest := 0
+	var distance := 27.0
+	for city: Dictionary in Game.data.map.cities:
+		var delta: float = event.position.distance_to(_center(city, area) + Vector2(0, 5))
+		if delta < distance:
+			distance = delta
+			closest = int(city.id)
+	if closest != 0:
+		city_selected.emit(closest)
+		accept_event()
