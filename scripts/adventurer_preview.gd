@@ -55,28 +55,45 @@ func _draw() -> void:
 		layer("Characters/hair/%s/%s%d" % [COLORS[appearance.color], prefix, appearance.hair], head)
 	var weapon: Dictionary = appearance.weapon
 	var family: String = weapon.get("family", "")
-	var spear := family in ["two_spear", "two_polearm"]
-	var grip := Vector2(67, (66 if spear else 73) + bob + swing)
-	var support := Vector2(79, 65 + bob - swing)
+	var pose := hand_pose(weapon, bob, swing)
 	var hand := "Characters/hand/%d" % (int(appearance.skin) + (10 if family == "two_sword" else 0))
 	if not weapon.is_empty():
-		grip.x += 6 if family == "crossbow" else 2
-		if family in ["one_axe", "one_blunt"]:
-			grip.y -= 2
-		if family == "two_sword":
-			grip.y -= 3
-		if family.begins_with("two_"):
-			support = grip + Vector2(-8, -4 if spear else -5)
-		var center := grip
-		if family == "bow":
-			grip = Vector2(67, 69 + bob + swing)
-			support = grip + Vector2(-4, -10)
-			center = Vector2(69, 70 + bob + swing)
-		elif family == "crossbow":
-			center = Vector2(74, 68 + bob + swing)
-		layer(weapon.path, center - Vector2(0, weapon.get("y", 0)), true)
-	layer(hand, support)
-	var primary := grip - Vector2(8, 8)
+		layer(weapon.path, pose.weapon_center, true)
+	layer(hand, pose.support - Vector2(8, 8))
+	layer(hand, pose.primary - Vector2(8, 8))
+
+
+# Native pixel centers. Type 1 and 2 put the support hand 3 and 4 pixels below the grip.
+static func hand_pose(weapon: Dictionary, bob: int, swing: int) -> Dictionary:
+	var family: String = weapon.get("family", "")
+	var kind := int(weapon.get("equip_type", -1))
+	var motion := Vector2(0, bob + swing)
+	var support := Vector2(87, 73 + bob - swing)
+	var primary := Vector2(67, 73) + motion
 	if weapon.is_empty():
-		primary.x = support.x
-	layer(hand, primary)
+		# A 32px body spans pixel indices 0..31, so mirror around 15.5.
+		primary.x = 2 * (BODY.x + 15.5) - support.x
+		return {"primary": primary, "support": support}
+
+	if kind == 3:
+		primary = Vector2(67, 69) + motion
+		support = primary + Vector2(4, -2)
+	else:
+		if kind == 2:
+			primary.y -= 7
+		primary.x += 6 if family == "crossbow" else 2
+		if family in ["one_axe", "one_blunt"]:
+			primary.y -= 2
+		if family == "two_sword":
+			primary.y -= 3
+		if kind in [1, 2]:
+			support = primary + Vector2(0, 3 if kind == 1 else 4)
+
+	var center := primary
+	if family == "bow":
+		center = Vector2(69, 70) + motion
+	elif family == "crossbow":
+		center = Vector2(74, 68) + motion
+	if family != "crossbow":
+		center.y -= int(weapon.get("y", 0))
+	return {"primary": primary, "support": support, "weapon_center": center}

@@ -38,6 +38,29 @@ func run() -> void:
 		if arrow.tooltip_text == "얼굴 다음":
 			arrow.pressed.emit()
 			check(adventure.identity.skin == 1, "face wraps forward to the first sprite")
+	var art: Script = load("res://scripts/adventurer_preview.gd")
+	var expected := {
+		"TrainingSword": [8, 0, Vector2(69, 73), Vector2(87, 73)],
+		"OutdatedLongsword": [10, 1, Vector2(69, 70), Vector2(69, 73)],
+		"HandAxe": [4, 0, Vector2(69, 71), Vector2(87, 73)],
+		"LoggingAxe": [5, 2, Vector2(69, 66), Vector2(69, 70)],
+		"WoodenClub": [5, 1, Vector2(69, 71), Vector2(69, 74)],
+	}
+	for swing in [0, 1]:
+		for bob in [-1, 0, 1, 2]:
+			var bare: Dictionary = art.hand_pose({}, bob, swing)
+			check(79.5 - bare.primary.x == bare.support.x - 79.5, "symmetric bare hands")
+			for id: String in expected:
+				var item: Dictionary = sheet.weapons[id]
+				var values: Array = expected[id]
+				var pose: Dictionary = art.hand_pose(item, bob, swing)
+				check(item.y == values[0] and item.equip_type == values[1], "sheet metadata " + id)
+				check(pose.primary == values[2] + Vector2(0, bob + swing), "primary grip " + id)
+				var support_y: int = bob - swing if item.equip_type == 0 else bob + swing
+				check(pose.support == values[3] + Vector2(0, support_y), "support hand " + id)
+				check(pose.weapon_center == pose.primary - Vector2(0, item.y), "weapon pivot " + id)
+	sheet.read_table("ID,Y,착용 타입\nLoggingAxe,-2,0")
+	check(sheet.weapons.LoggingAxe.y == -2 and sheet.weapons.LoggingAxe.equip_type == 0, "live sheet overrides packaged grip")
 	sheet.read_table("이름(한글),ID,Y\n나무 몽둥이,WoodenClub,4\n틀린 대소문자,woodenclub,2\n없음,unknown,0")
 	check(sheet.weapons.keys() == ["WoodenClub"], "only exact sheet and image IDs are selectable")
 	check(sheet.weapons.WoodenClub.label == "나무 몽둥이" and sheet.weapons.WoodenClub.y == 4, "weapon label and offset")

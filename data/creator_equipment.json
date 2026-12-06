@@ -1,10 +1,30 @@
 {
   "weapons": {
-    "TrainingSword": "훈련용 검",
-    "OutdatedLongsword": "구식 장검",
-    "HandAxe": "손도끼",
-    "LoggingAxe": "벌목 도끼",
-    "WoodenClub": "나무 곤봉"
+    "TrainingSword": {
+      "label": "훈련용 검",
+      "y": 8,
+      "equip_type": 0
+    },
+    "OutdatedLongsword": {
+      "label": "구식 장검",
+      "y": 10,
+      "equip_type": 1
+    },
+    "HandAxe": {
+      "label": "손도끼",
+      "y": 4,
+      "equip_type": 0
+    },
+    "LoggingAxe": {
+      "label": "벌목 도끼",
+      "y": 5,
+      "equip_type": 2
+    },
+    "WoodenClub": {
+      "label": "나무 곤봉",
+      "y": 5,
+      "equip_type": 1
+    }
   },
   "armor": {
     "Shirt": "셔츠",

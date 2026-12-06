@@ -2,11 +2,9 @@ extends Node
 
 signal updated
 
-const CSV_URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/gviz/tq?tqx=out:csv&headers=0&sheet="
+const CSV_URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/gviz/tq?tqx=out:csv&headers=1&sheet="
 const ROOT := "res://resource/sprites/"
-# Pixel distance from the center of each sprite to its grip, when the sheet omits Y.
-const GRIP_Y := {"TrainingSword": 8, "WoodenClub": 6, "HandAxe": 5, "LoggingAxe": 8, "OutdatedLongsword": 10}
-
+var _packaged_weapons: Dictionary
 var weapons: Dictionary = {}
 var armor: Dictionary = {}
 var message := ""
@@ -28,7 +26,8 @@ func _ready() -> void:
 						"path": category + group + id, "family": group.trim_suffix("/")}
 	var packaged: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/creator_equipment.json"))
 	_apply_armor(packaged.armor)
-	_apply_weapons(packaged.weapons, {})
+	_packaged_weapons = packaged.weapons
+	_apply_weapons(_packaged_weapons)
 	for request: HTTPRequest in [_request, _armor_request]:
 		add_child(request)
 		request.timeout = 12
@@ -61,8 +60,11 @@ func _completed(result: int, status: int, _headers: PackedStringArray, body: Pac
 func _armor_completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result == HTTPRequest.RESULT_SUCCESS and status == 200:
 		var table := _parse_table(body.get_string_from_utf8())
-		if table.has("names"):
-			_apply_armor(table.names)
+		if table.has("items"):
+			var names := {}
+			for id: String in table.items:
+				names[id] = table.items[id].label
+			_apply_armor(names)
 			updated.emit()
 
 
@@ -73,15 +75,26 @@ func _apply_armor(names: Dictionary) -> void:
 			armor[id] = names[id]
 
 
-func _apply_weapons(names: Dictionary, offsets: Dictionary) -> void:
+func _apply_weapons(rows: Dictionary) -> void:
 	weapons.clear()
-	for id: String in names:
+	for id: String in rows:
 		if not _images.has(id) or _images[id].is_empty():
 			continue
 		var item: Dictionary = _images[id].duplicate()
-		item.label = id if names[id] == "" else names[id]
-		item.y = offsets.get(id, GRIP_Y.get(id, 0))
+		var row: Dictionary = rows[id]
+		var fallback: Dictionary = _packaged_weapons.get(id, {})
+		item.label = id if row.label == "" else row.label
+		item.y = int(row.get("y", fallback.get("y", 0)))
+		item.equip_type = int(row.get("equip_type", fallback.get("equip_type", _family_type(item.family))))
 		weapons[id] = item
+
+
+func _family_type(family: String) -> int:
+	if family == "bow":
+		return 3
+	if family in ["two_spear", "two_polearm"]:
+		return 2
+	return 1 if family.begins_with("two_") else 0
 
 
 func read_table(table: String) -> void:
@@ -90,7 +103,7 @@ func read_table(table: String) -> void:
 	if parsed.is_empty():
 		message = "ID 열을 찾지 못했습니다. ID 제목 행까지 함께 복사하세요."
 	else:
-		_apply_weapons(parsed.names, parsed.offsets)
+		_apply_weapons(parsed.items)
 		message = "시트와 이미지가 일치하는 무기 %d종" % weapons.size()
 	updated.emit()
 
@@ -105,25 +118,30 @@ func _parse_table(table: String) -> Dictionary:
 	var id_col := -1
 	var label_col := -1
 	var y_col := -1
-	var names := {}
-	var offsets := {}
+	var type_col := -1
+	var items := {}
 	while input.get_position() < input.get_length():
 		var row := input.get_csv_line(delimiter)
 		if id_col < 0:
 			label_col = -1
 			y_col = -1
+			type_col = -1
 			for i in row.size():
 				match row[i].strip_edges().to_lower():
 					"id": id_col = i
 					"이름", "이름(한글)", "이름(한국어)", "한글 이름", "무기명", "무기 이름", "name": label_col = i
 					"y": y_col = i
+					"착용 타입": type_col = i
 			continue
 		if row.size() <= id_col:
 			continue
 		var id := row[id_col].strip_edges()
 		if id.is_empty():
 			continue
-		names[id] = row[label_col].strip_edges() if label_col >= 0 and label_col < row.size() else ""
+		var item := {"label": row[label_col].strip_edges() if label_col >= 0 and label_col < row.size() else ""}
 		if y_col >= 0 and y_col < row.size() and row[y_col].strip_edges().is_valid_int():
-			offsets[id] = int(row[y_col])
-	return {"names": names, "offsets": offsets} if id_col >= 0 else {}
+			item.y = int(row[y_col])
+		if type_col >= 0 and type_col < row.size() and row[type_col].strip_edges() in ["0", "1", "2", "3"]:
+			item.equip_type = int(row[type_col])
+		items[id] = item
+	return {"items": items} if id_col >= 0 else {}
