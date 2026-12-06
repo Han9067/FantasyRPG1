@@ -446,14 +446,8 @@ func defeat(type: String) -> Array[String]:
 		sum += int(value)
 	var xp := int((float(monster.max) + float(attributes.end) * 4 + float(attributes["for"]) * 4 + sum * 0.6) * 4)
 	player.experience += xp
-	if player.quest.get("target") == type:
-		player.quest.kills = mini(QUEST_TARGET, int(player.quest.kills) + 1)
-	var loot: Array[String] = []
-	for entry: Array in data.drops.get(type, []):
-		if data.items.has(entry[0]) and randf() < float(entry[1]):
-			loot.append(entry[0])
 	record("%s 처치 · 경험치 +%d" % [monster.name, xp])
-	return loot
+	return []
 
 
 func record(message: String) -> void:
@@ -479,18 +473,8 @@ func save_slot(slot: int) -> Error:
 	return file.save(SAVE_PATH)
 
 
-func load_slot(slot: int) -> bool:
-	var file := slots()
-	var section := "slot_%d" % slot
-	if file.get_value(section, "version", 0) != 1:
-		return false
-	var saved: Variant = file.get_value(section, "player", {})
-	if not saved is Dictionary or not saved.has_all(["name", "items", "attributes", "city", "look"]):
-		return false
-	player = saved
-	log_entries.assign(file.get_value(section, "journal", []))
-	record("저장된 여정을 불러왔습니다.")
-	return true
+func load_slot(_slot: int) -> bool:
+	return false
 
 
 func practice(id: String, amount: int) -> void:

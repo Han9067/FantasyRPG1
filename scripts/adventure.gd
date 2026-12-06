@@ -1,5 +1,7 @@
 extends Control
 
+const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
+const WeaponSheet := preload("res://scripts/weapon_sheet.gd")
 const KingdomMap := preload("res://scripts/kingdom_map.gd")
 const Expedition := preload("res://scripts/expedition.gd")
 const FONT: Font = preload("res://assets/fonts/maplestory-bold.ttf")
@@ -11,6 +13,9 @@ const OUTER := Color("#101d18")
 const PANEL := Color("#192820")
 const FIELD := Color("#21342a")
 
+var sheet := WeaponSheet.new()
+var web_paste_callback: JavaScriptObject
+var walking := false
 var screen: Control
 var selected_city := 1
 var identity: Dictionary = {}
@@ -25,6 +30,7 @@ var field: Control
 
 
 func _ready() -> void:
+	add_child(sheet)
 	theme = _theme()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	show_menu()
@@ -201,10 +207,9 @@ func show_menu() -> void:
 	var content := _panel(line, 30)
 	content.custom_minimum_size.x = 470
 	_label(content, Game.TITLE, 36)
-	_label(content, "여정을 시작할 모험가를 선택하세요.", 18, MUTED)
+	_label(content, "모험가의 외형과 장비를 정해 보세요.", 18, MUTED)
 	_separator(content)
-	_button(content, "새 모험", new_character, true)
-	_button(content, "이어하기", show_load)
+	_button(content, "모험가 만들기", new_character, true)
 	_spacer(line)
 	_spacer(layout, false)
 
@@ -213,7 +218,9 @@ func new_character() -> void:
 	var attributes := {}
 	for attr: Array in Game.data.attributes:
 		attributes[attr[0]] = 5
-	identity = {"name": "", "age": 20, "gender": 0, "look": 0, "weapon": "sword", "attributes": attributes}
+	identity = {"name": "", "age": 20, "gender": 0, "skin": 1, "eye": 1, "hair": 1, "color": 0, "armor": "3003", "weapon": {}, "attributes": attributes}
+	walking = false
+	sheet.refresh()
 	selected_city = 1
 	selected_item = {}
 	show_creator()
@@ -230,8 +237,28 @@ func show_creator() -> void:
 	profile.custom_minimum_size.x = 320
 	var detail := _scroll(body)
 	_label(profile, "모험가", 23, GOLD)
-	var portrait := _texture_rect(profile, Game.portrait(identity.look), Vector2(270, 225))
-	var look_text := _label(profile, Game.data.looks[identity.look].desc, 15, MUTED, true)
+	var stage := PanelContainer.new()
+	stage.add_theme_stylebox_override("panel", _style(OUTER, BORDER, 0))
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	profile.add_child(stage)
+	var preview := AdventurerPreview.new()
+	preview.custom_minimum_size = Vector2(300, 200)
+	preview.appearance = identity
+	stage.add_child(preview)
+	preview.set_walking(walking)
+	var motion := _row(profile)
+	var motions := ButtonGroup.new()
+	for title: String in ["대기", "걷기"]:
+		var moving := title == "걷기"
+		var button := _button(motion, title, func():
+			walking = moving
+			preview.set_walking(moving)
+		)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.toggle_mode = true
+		button.button_group = motions
+		button.button_pressed = moving == walking
+	_separator(profile)
 	_label(profile, "이름", 15, MUTED)
 	var name_input := LineEdit.new()
 	name_input.text = identity.name
@@ -265,16 +292,78 @@ func show_creator() -> void:
 	basics.add_child(gender)
 	gender.item_selected.connect(func(index: int):
 		identity.gender = index
-		identity.look = Game.looks_for(index)[0]
+		identity.hair = mini(identity.hair, 7 if index == 0 else 8)
 		show_creator()
 	)
-	_spacer(profile, false)
-	var onward := _button(profile, "시작 도시 선택", show_world, true)
-	onward.disabled = identity.name.strip_edges().is_empty()
-	name_input.text_changed.connect(func(value: String):
-		identity.name = value
-		onward.disabled = value.strip_edges().is_empty()
+	name_input.text_changed.connect(func(value: String): identity.name = value)
+	var appearance := _panel(detail)
+	_label(appearance, "얼굴과 머리", 22, GOLD)
+	var selectors := GridContainer.new()
+	selectors.columns = 2
+	appearance.add_child(selectors)
+	var prefix := "m" if identity.gender == 0 else "f"
+	var root_path := AdventurerPreview.ROOT
+	var faces := _option(selectors, "얼굴")
+	for i in range(1, 8):
+		faces.add_icon_item(Game.texture(root_path + "Characters/head/%s%d.png" % [prefix, i]), "얼굴 %d" % i)
+	faces.select(identity.skin - 1)
+	faces.item_selected.connect(func(index: int): identity.skin = index + 1)
+	var eyes := _option(selectors, "눈")
+	for i in range(1, 9):
+		eyes.add_icon_item(Game.texture(root_path + "Characters/eye/%d.png" % i), "눈 %d" % i)
+	eyes.select(identity.eye - 1)
+	eyes.item_selected.connect(func(index: int): identity.eye = index + 1)
+	var hair := _option(selectors, "머리 모양")
+	hair.add_item("머리카락 없음")
+	for i in range(1, 8 if identity.gender == 0 else 9):
+		hair.add_item("머리 %d" % i)
+	hair.select(identity.hair)
+	hair.item_selected.connect(func(index: int): identity.hair = index)
+	var color := _option(selectors, "머리 색")
+	for label: String in AdventurerPreview.COLOR_NAMES:
+		color.add_item(label)
+	color.select(identity.color)
+	color.item_selected.connect(func(index: int): identity.color = index)
+	var equipment := _panel(detail)
+	_label(equipment, "착용 장비", 22, GOLD)
+	var equip_grid := GridContainer.new()
+	equip_grid.columns = 2
+	equipment.add_child(equip_grid)
+	var armor := _option(equip_grid, "의상 · 방어구")
+	var suits: Array[String] = []
+	for folder in ResourceLoader.list_directory("res://" + root_path + "Armor"):
+		if folder.ends_with("/"):
+			suits.append(folder.trim_suffix("/"))
+	suits.sort_custom(func(a: String, b: String): return int(a) < int(b))
+	for id: String in suits:
+		armor.add_icon_item(Game.texture(root_path + "Armor/%s/1.png" % id), id)
+	armor.select(suits.find(identity.armor))
+	armor.item_selected.connect(func(index: int): identity.armor = suits[index])
+	var weapons := _option(equip_grid, "무기")
+	var status := _label(equipment, "", 14, MUTED, true)
+	var populate := func():
+		weapons.clear()
+		weapons.add_item("맨손")
+		var selected := 0
+		for id: String in sheet.weapons:
+			var item: Dictionary = sheet.weapons[id]
+			weapons.add_icon_item(Game.texture(root_path + item.path + ".png"), item.label)
+			var index := weapons.item_count - 1
+			weapons.set_item_metadata(index, id)
+			if identity.weapon.get("path") == item.path:
+				selected = index
+		weapons.select(selected)
+		identity.weapon = {} if selected == 0 else sheet.weapons[weapons.get_item_metadata(selected)]
+		status.text = sheet.message
+	populate.call()
+	sheet.updated.connect(populate)
+	weapons.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
+	weapons.item_selected.connect(func(index: int):
+		identity.weapon = {} if index == 0 else sheet.weapons[weapons.get_item_metadata(index)]
 	)
+	var sheet_tools := _row(equipment)
+	_button(sheet_tools, "시트 새로고침", sheet.refresh)
+	_button(sheet_tools, "시트 붙여넣기", _paste_sheet)
 	var attributes := _panel(detail)
 	var heading := _row(attributes)
 	_label(heading, "능력치", 22)
@@ -312,41 +401,46 @@ func show_creator() -> void:
 				points_refresh.call()
 		)
 	points_refresh.call()
-	var weapons := _panel(detail)
-	_label(weapons, "시작 무기", 22)
-	var choices := _row(weapons)
-	var weapon_group := ButtonGroup.new()
-	for type: String in Game.data.starters:
-		var definition: Dictionary = Game.data.items[type]
-		var choice := _button(choices, definition.name, func(): identity.weapon = type)
-		choice.icon = Game.texture(definition.image)
-		choice.expand_icon = true
-		choice.add_theme_constant_override("icon_max_width", 28)
-		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		choice.toggle_mode = true
-		choice.button_group = weapon_group
-		choice.button_pressed = identity.weapon == type
-	var appearances := _panel(detail)
-	_label(appearances, "외형", 22)
-	var looks := GridContainer.new()
-	looks.columns = 8
-	appearances.add_child(looks)
-	var group := ButtonGroup.new()
-	for id: int in Game.looks_for(identity.gender):
-		var choice := _button(looks, "", func():
-			identity.look = id
-			portrait.texture = Game.portrait(id)
-			look_text.text = Game.data.looks[id].desc
-		)
-		choice.custom_minimum_size = Vector2(50, 60)
-		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		choice.icon = Game.portrait(id)
-		choice.expand_icon = true
-		choice.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		choice.tooltip_text = Game.data.looks[id].desc
-		choice.toggle_mode = true
-		choice.button_group = group
-		choice.button_pressed = identity.look == id
+
+
+func _option(parent: Control, title: String) -> OptionButton:
+	var cell := _column(parent)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label(cell, title, 15, MUTED)
+	var option := OptionButton.new()
+	cell.add_child(option)
+	return option
+
+
+func _receive_web_sheet(args: Array) -> void:
+	if path == "creator" and args.size() == 1 and args[0] is String:
+		sheet.read_table(args[0])
+
+
+func _paste_sheet() -> void:
+	if OS.has_feature("web"):
+		if web_paste_callback == null:
+			web_paste_callback = JavaScriptBridge.create_callback(_receive_web_sheet)
+			JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web/weapon_paste.js"), true)
+		var window := JavaScriptBridge.get_interface("window")
+		window.openSylvarenWeaponSheet(web_paste_callback)
+		return
+	var dialog := AcceptDialog.new()
+	dialog.title = "무기 시트 붙여넣기"
+	dialog.ok_button_text = "적용"
+	dialog.add_cancel_button("취소")
+	screen.add_child(dialog)
+	var box := _column(dialog)
+	_label(box, "무기 탭에서 ID 제목 행과 무기 행을 함께 복사하세요.", 16)
+	var input := TextEdit.new()
+	input.custom_minimum_size = Vector2(480, 200)
+	box.add_child(input)
+	dialog.confirmed.connect(func(): sheet.read_table(input.text))
+	dialog.visibility_changed.connect(func():
+		if not dialog.visible: dialog.queue_free()
+	)
+	dialog.popup_centered()
+	input.grab_focus()
 
 
 func show_world() -> void:

@@ -22,64 +22,43 @@ func run() -> void:
 	await process_frame
 	check(adventure.path == "menu", "main scene starts on menu")
 	adventure.new_character()
-	adventure.identity.name = "서리"
-	adventure.identity.weapon = "bow"
-	adventure.show_world()
 	await process_frame
-	game.start(adventure.identity, 1)
-	adventure.show_city()
-	await process_frame
-	check(game.data.map.cities.size() == 14 and game.data.looks.size() == 64, "v318 roster")
-	check(game.data.regions.size() == 27 and game.data.regions[0].floors.size() == 2, "v318 exploration areas")
-	check(game.date_label() == "526년 3월 1일", "start date")
-	check(game.arrow_count() == 200 and game.consume_arrow() and game.arrow_count() == 199, "bow and starting quiver")
-	check(game.travel_days(5) > 0 and game.travel(5) and game.travel(1), "travel in both directions")
-	check(game.stock("smith").has("arrow") and game.buy("smith", "arrow"), "shop purchase")
-	game.player.hp = 1
-	check(game.use_item(game.player.items[3]) and int(game.player.hp) == int(game.stats().hp), "bag potion consumption")
-	game.player.actionPoints = 80
-	check(game.rest(1) and int(game.player.actionPoints) == 100, "inn restores AP")
-	adventure.show_city("inventory")
-	await process_frame
-	adventure.show_city("character")
-	await process_frame
-	adventure.show_city("shops")
-	await process_frame
-	adventure.show_city("guild")
-	await process_frame
-	adventure.show_city("craft")
-	await process_frame
-	adventure.show_city("explore")
-	await process_frame
-	adventure.start_field(game.data.regions[0])
-	await process_frame
-	var field: Control = adventure.field
-	check(not field.enemies.is_empty() and field.floor_index == 0, "field constructs archived monster spawns")
-	var first: Dictionary = field.enemies[0]
-	field.position_on_map = first.at - Vector2(70, 0)
-	field._basic_attack(true)
-	check(field.shots.size() == 1 and game.arrow_count() == 198, "bow fires an equipped arrow")
-	field._tick_shots(0.2)
-	check(float(first.hp) < float(game.data.monsters[first.kind].max), "projectile hits archived enemy")
-	field._hit(first, 1000, false)
-	check(float(first.hp) <= 0 and int(game.player.experience) > 0, "combat victory grants XP")
-	field.position_on_map = Vector2(80, 900)
-	field._return_to_city()
-	await process_frame
-	check(adventure.path == "city", "exit returns to city")
-	adventure.start_field(game.data.regions[2])
-	await process_frame
-	field = adventure.field
-	check(field.navigation != null and not field._passable(Vector2(64, 64)), "archived dungeon walls block movement")
-	field._enter_floor(2, false)
-	check(field.floor_index == 2 and field.enemies.any(func(enemy: Dictionary): return enemy.kind == "hobgoblin"), "dungeon boss spawned")
-	field._finish()
-	await process_frame
-	check(not FileAccess.file_exists(game.SAVE_PATH), "test uses a clean, isolated user data folder")
-	if not FileAccess.file_exists(game.SAVE_PATH):
-		check(game.save_slot(3) == OK, "save")
-		game.player = {}
-		check(game.load_slot(3) and game.player.name == "서리" and game.arrow_count() == 198, "reload preserves character and quiver")
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(game.SAVE_PATH))
+	check(adventure.path == "creator", "menu opens the creator")
+	var buttons := adventure.find_children("*", "Button", true, false)
+	for button: Button in buttons:
+		check(button.text not in ["이어하기", "시작 도시 선택", "공격"], "creator stays inside preview")
+	var sheet: Node = adventure.sheet
+	sheet.read_table("이름(한글),ID,Y\n나무 몽둥이,WoodenClub,4\n틀린 대소문자,woodenclub,2\n없음,unknown,0")
+	check(sheet.weapons.keys() == ["WoodenClub"], "only exact sheet and image IDs are selectable")
+	check(sheet.weapons.WoodenClub.label == "나무 몽둥이" and sheet.weapons.WoodenClub.y == 4, "weapon label and offset")
+	sheet.read_table("ID\t이름\nTrainingSword\t훈련용 검")
+	check(sheet.weapons.keys() == ["TrainingSword"], "pasted rows replace previous weapons")
+	var preview: Control = adventure.find_children("*", "Control", true, false).filter(
+		func(node): return node.get_script() != null and node.get_script().resource_path == "res://scripts/adventurer_preview.gd"
+	)[0]
+	preview.set_process(false)
+	for folder: String in ResourceLoader.list_directory("res://resource/sprites/Armor"):
+		for frame in range(1, 9):
+			check(game.texture("resource/sprites/Armor/%s%d.png" % [folder, frame]) != null, "armour frame " + folder + str(frame))
+	for prefix in ["m", "f"]:
+		for color: String in preview.COLORS:
+			for style in range(1, 8 if prefix == "m" else 9):
+				check(game.texture("resource/sprites/Characters/hair/%s/%s%d.png" % [color, prefix, style]) != null, "hair variant")
+	preview.set_walking(true)
+	preview._process(0.1)
+	check(preview.frame == 1, "walking animation advances")
+	preview.set_walking(false)
+	check(preview.frame == 0, "idle restarts at frame one")
+	sheet.read_table("name\nWoodenClub")
+	check(sheet.weapons.is_empty(), "missing ID column clears weapons")
+	adventure.show_menu()
+	sheet.unavailable()
+	check(game.data.npcs.is_empty() and game.data.drops.is_empty(), "NPC and drop tables disabled")
+	game.player = {"experience": 0, "items": [], "gold": 17}
+	for kind: String in game.data.monsters:
+		var before := int(game.player.experience)
+		check(game.defeat(kind).is_empty() and game.player.experience > before, "XP-only kill " + kind)
+	check(game.player.items.is_empty() and game.player.gold == 17, "kill preserves inventory and gold")
+	check(not game.load_slot(1), "loading blocked")
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)

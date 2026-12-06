@@ -61,7 +61,6 @@ for (const region of regions) {
 const templates = Object.fromEntries(core.WEAPONS.starters.map((id) => [
   id, core.create("이름 없는 모험가", 20, 0, id, core.defaultAttributes()),
 ]));
-original("npc-data.js");
 
 const terrainFiles = [
   "rotk-grass.png", "rotk-forest.png", "terrain-rotk-style.png",
@@ -145,7 +144,7 @@ const dataset = {
   regions, looks: art.looks, items: core.TYPES, starters: core.WEAPONS.starters,
   attributes: core.ATTRIBUTES, slots: core.EQUIP, reputation: core.REPUTATION,
   merchants: core.SHOP_LOCATIONS, monsters: field.definitions, monster_art: monsters,
-  drops: field.DROPS, recipes: original("craft-data.js"), npcs: globalThis.NPCData,
+  drops: {}, recipes: original("craft-data.js"), npcs: [],
   skills: core.SKILL_DATA, active: core.ACTIVE_SKILLS, templates,
 };
 fs.writeFileSync(path.join(root, "data", "sylvaren.json"), JSON.stringify(dataset, null, 2) + "\n");
