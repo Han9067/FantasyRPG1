@@ -1,6 +1,7 @@
 extends Control
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
+const CreatorPresets := preload("res://scripts/creator_presets.gd")
 const WeaponSheet := preload("res://scripts/weapon_sheet.gd")
 const KingdomMap := preload("res://scripts/kingdom_map.gd")
 const Expedition := preload("res://scripts/expedition.gd")
@@ -314,7 +315,7 @@ func new_character() -> void:
 	show_creator()
 
 
-func show_creator() -> void:
+func show_creator(preset_message := "") -> void:
 	_clear("creator")
 	var shell := _frame()
 	var nav := _nav(shell, "모험가 만들기", Game.TITLE)
@@ -398,7 +399,7 @@ func show_creator() -> void:
 		gender.button_group = gender_group
 		gender.button_pressed = identity.gender == index
 	var appearance := _panel(detail)
-	_title_panel(appearance, "외형", 22)
+	_preset_bar(appearance, name_input, preset_message)
 	var selectors := _row(appearance)
 	var faces: Array[String] = []
 	var eyes: Array[String] = []
@@ -499,6 +500,65 @@ func show_creator() -> void:
 	var create := _button(detail, "캐릭터 생성", show_world, true)
 	create.custom_minimum_size = Vector2(200, 50)
 	create.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+func _preset_bar(parent: Control, name_input: LineEdit, message: String) -> void:
+	var bar := _row(parent)
+	_title_panel(bar, "외형", 22)
+	var status := _label(bar, message, 15, OCHRE)
+	_spacer(bar)
+	_button(bar, "저장", func():
+		var preset := CreatorPresets.capture(identity)
+		if preset.is_empty():
+			status.text = "이름과 캐릭터 설정을 확인해 주세요."
+			name_input.grab_focus()
+			return
+		_preset_targets(preset)
+	)
+	for slot in range(1, CreatorPresets.SLOT_COUNT + 1):
+		var preset := CreatorPresets.read(slot)
+		var button := _button(bar, str(slot), _load_preset.bind(slot))
+		button.custom_minimum_size.x = 38
+		button.disabled = preset.is_empty()
+		button.tooltip_text = "빈 프리셋" if preset.is_empty() else "%s 불러오기" % preset.name
+
+
+func _preset_targets(preset: Dictionary) -> void:
+	var popup := PopupPanel.new()
+	popup.theme = theme
+	popup.transparent_bg = true
+	screen.add_child(popup)
+	var body := _column(popup)
+	_title_panel(body, "프리셋 저장", 22)
+	var hint := _label(body, "저장할 번호를 선택하세요. 기존 프리셋은 덮어씁니다.", 16)
+	var targets := _row(body)
+	for slot in range(1, CreatorPresets.SLOT_COUNT + 1):
+		var existing := CreatorPresets.read(slot)
+		var button := _button(targets, "%d번" % slot, func():
+			if CreatorPresets.write(slot, preset) != OK:
+				hint.text = "저장하지 못했습니다. 저장 공간을 확인해 주세요."
+				return
+			popup.hide()
+			show_creator.call_deferred("%d번에 %s 프리셋을 저장했습니다." % [slot, preset.name])
+		)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.tooltip_text = "빈 프리셋" if existing.is_empty() else "%s 덮어쓰기" % existing.name
+	_button(body, "취소", popup.hide)
+	popup.popup_hide.connect(popup.queue_free)
+	popup.popup_centered()
+
+
+func _load_preset(slot: int) -> void:
+	var preset := CreatorPresets.read(slot)
+	if preset.is_empty():
+		show_creator("저장된 프리셋을 읽을 수 없습니다.")
+		return
+	var message := "%d번 %s 프리셋을 불러왔습니다." % [slot, preset.name]
+	if not sheet.weapons.has(preset.weapon) or not sheet.armor.has(preset.armor):
+		message = "%d번 불러옴 · 목록에서 빠진 장비는 기본값으로 표시합니다." % slot
+	preset.weapon = sheet.weapons.get(preset.weapon, {})
+	identity = preset
+	show_creator(message)
 
 
 func _appearance_arrows(parent: Control, preview: Control, title: String, key: String, labels: Array, first: int) -> void:
