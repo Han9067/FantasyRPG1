@@ -37804,8 +37804,6 @@
   "items": {
     "glass": {
       "name": "유리 파편",
-      "w": 1,
-      "h": 1,
       "price": 12,
       "category": "loot",
       "description": "폐허에서 발견한 유리 파편.",
@@ -37813,8 +37811,6 @@
     },
     "cabbage": {
       "name": "양배추",
-      "w": 1,
-      "h": 1,
       "price": 14,
       "category": "consumable",
       "description": "폐허에서 발견한 양배추.",
@@ -37822,8 +37818,6 @@
     },
     "grapes": {
       "name": "포도",
-      "w": 1,
-      "h": 1,
       "price": 18,
       "category": "consumable",
       "description": "폐허에서 발견한 포도.",
@@ -37831,8 +37825,6 @@
     },
     "apple": {
       "name": "사과",
-      "w": 1,
-      "h": 1,
       "price": 12,
       "category": "consumable",
       "description": "폐허에서 발견한 사과.",
@@ -37840,8 +37832,6 @@
     },
     "pear": {
       "name": "배",
-      "w": 1,
-      "h": 1,
       "price": 14,
       "category": "consumable",
       "description": "폐허에서 발견한 배.",
@@ -37849,8 +37839,6 @@
     },
     "orange": {
       "name": "오렌지",
-      "w": 1,
-      "h": 1,
       "price": 16,
       "category": "consumable",
       "description": "폐허에서 발견한 오렌지.",
@@ -37861,8 +37849,6 @@
       "englishName": "Chicken",
       "itemClass": "음식",
       "grade": "G",
-      "w": 2,
-      "h": 1,
       "price": 25,
       "craftValue": 15,
       "effect": "행동력 회복 +1",
@@ -37873,7 +37859,6 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "image": "assets/items/chicken.png",
       "preferredLocation": "시장"
     },
     "pork": {
@@ -37881,8 +37866,6 @@
       "englishName": "Pork",
       "itemClass": "음식",
       "grade": "G",
-      "w": 2,
-      "h": 1,
       "price": 30,
       "craftValue": 20,
       "effect": "행동력 회복 +1",
@@ -37893,7 +37876,6 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "image": "assets/items/pork.png",
       "preferredLocation": "시장"
     },
     "beef": {
@@ -37901,8 +37883,6 @@
       "englishName": "Beef",
       "itemClass": "음식",
       "grade": "G",
-      "w": 2,
-      "h": 1,
       "price": 50,
       "craftValue": 30,
       "effect": "행동력 회복 +2",
@@ -37913,13 +37893,10 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 2,
-      "image": "assets/items/beef.png",
       "preferredLocation": "시장"
     },
     "smoked_chicken": {
       "name": "훈제 닭고기",
-      "w": 1,
-      "h": 1,
       "price": 45,
       "category": "consumable",
       "description": "폐허에서 발견한 훈제 닭고기.",
@@ -37927,8 +37904,6 @@
     },
     "smoked_pork": {
       "name": "훈제 돼지고기",
-      "w": 1,
-      "h": 1,
       "price": 50,
       "category": "consumable",
       "description": "폐허에서 발견한 훈제 돼지고기.",
@@ -37936,8 +37911,6 @@
     },
     "smoked_beef": {
       "name": "훈제 소고기",
-      "w": 1,
-      "h": 1,
       "price": 60,
       "category": "consumable",
       "description": "폐허에서 발견한 훈제 소고기.",
@@ -37948,8 +37921,6 @@
       "englishName": "Iron Ore",
       "itemClass": "금속",
       "grade": "G",
-      "w": 1,
-      "h": 1,
       "price": 25,
       "craftValue": 10,
       "effect": "없음",
@@ -37958,16 +37929,13 @@
       "preferredLocation": "대장간",
       "description": "철광석",
       "category": "material",
-      "itemSheet": true,
-      "image": "assets/items/iron_ore-original154.png"
+      "itemSheet": true
     },
     "coal": {
       "name": "석탄",
       "englishName": "Coal",
       "itemClass": "금속",
       "grade": "G",
-      "w": 1,
-      "h": 1,
       "price": 40,
       "craftValue": 20,
       "effect": "없음",
@@ -37976,21 +37944,16 @@
       "preferredLocation": "대장간",
       "description": "석탄",
       "category": "material",
-      "itemSheet": true,
-      "image": "assets/items/coal-original154.png"
+      "itemSheet": true
     },
     "bone": {
       "name": "부서진 뼈",
-      "w": 1,
-      "h": 1,
       "category": "loot",
       "price": 18,
       "description": "해골 병사에게서 얻은 뼛조각."
     },
     "cloth": {
       "name": "옷 조각",
-      "w": 1,
-      "h": 1,
       "category": "loot",
       "price": 15,
       "description": "폐허에서 발견한 낡은 천 조각."
@@ -38000,8 +37963,6 @@
       "englishName": "Iron",
       "itemClass": "가공 금속",
       "grade": "G",
-      "w": 2,
-      "h": 1,
       "price": 140,
       "craftValue": 40,
       "effect": "없음",
@@ -38010,13 +37971,10 @@
       "preferredLocation": "대장간",
       "description": "철",
       "category": "material",
-      "itemSheet": true,
-      "image": "assets/items/iron-original154.png"
+      "itemSheet": true
     },
     "trinket": {
       "name": "고블린 장식",
-      "w": 1,
-      "h": 1,
       "category": "loot",
       "price": 22,
       "description": "고블린이 모으던 작은 장식품."
@@ -38026,8 +37984,6 @@
       "englishName": "Minor Healing Potion",
       "itemClass": "물약",
       "grade": "F",
-      "w": 1,
-      "h": 1,
       "price": 100,
       "craftValue": 0,
       "effect": "HP 회복 +20",
@@ -38038,7 +37994,6 @@
       "itemSheet": true,
       "heal": "hp",
       "amount": 20,
-      "image": "assets/items/health.png",
       "preferredLocation": "약재상"
     },
     "magic": {
@@ -38046,8 +38001,6 @@
       "englishName": "Minor Mana Potion",
       "itemClass": "물약",
       "grade": "F",
-      "w": 1,
-      "h": 1,
       "price": 160,
       "craftValue": 0,
       "effect": "MP 회복 +20",
@@ -38058,7 +38011,6 @@
       "itemSheet": true,
       "heal": "mp",
       "amount": 20,
-      "image": "assets/items/magic.png",
       "preferredLocation": "약재상"
     },
     "sword": {
@@ -38066,8 +38018,6 @@
       "englishName": "Training Sword",
       "weaponClass": "한손검",
       "grade": "G",
-      "w": 1,
-      "h": 3,
       "price": 200,
       "craftValue": 0,
       "requirement": "없음",
@@ -38077,7 +38027,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-11",
       "description": "많은 모험가들이 훈련할 때 사용하는 검.",
-      "image": "assets/weapons/sword.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 80,
@@ -38087,7 +38036,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/sword.png",
       "attack": 5,
       "spCost": 2
     },
@@ -38096,8 +38044,6 @@
       "englishName": "Bauernwehr",
       "weaponClass": "한손검",
       "grade": "G",
-      "w": 1,
-      "h": 3,
       "price": 220,
       "craftValue": 0,
       "requirement": "없음",
@@ -38107,7 +38053,6 @@
       "preferredLocation": "대장간",
       "saleCity": "11",
       "description": "농부들이 호신용으로 들고 다니는 식칼 형태의 무기.",
-      "image": "assets/weapons/bauernwehr.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 75,
@@ -38117,7 +38062,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/bauernwehr.png",
       "attack": 6,
       "spCost": 2
     },
@@ -38126,8 +38070,6 @@
       "englishName": "Bandit Sword",
       "weaponClass": "한손검",
       "grade": "G",
-      "w": 1,
-      "h": 3,
       "price": 260,
       "craftValue": 0,
       "requirement": "근력 8",
@@ -38137,7 +38079,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "도적의 검",
-      "image": "assets/weapons/bandit_sword.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 80,
@@ -38147,7 +38088,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/bandit_sword.png",
       "attack": 7,
       "spCost": 2
     },
@@ -38156,8 +38096,6 @@
       "englishName": "Footman Sword",
       "weaponClass": "한손검",
       "grade": "F",
-      "w": 1,
-      "h": 3,
       "price": 650,
       "craftValue": 0,
       "requirement": "근력 12",
@@ -38167,7 +38105,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-11",
       "description": "보병의 한손검",
-      "image": "assets/weapons/footman_sword.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 120,
@@ -38177,7 +38114,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/footman_sword.png",
       "attack": 10,
       "spCost": 3
     },
@@ -38186,8 +38122,6 @@
       "englishName": "BanditCurvedSword",
       "weaponClass": "한손검",
       "grade": "F",
-      "w": 1,
-      "h": 3,
       "price": 820,
       "craftValue": 0,
       "requirement": "근력 12, 민첩 6",
@@ -38197,7 +38131,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "도적의 곡검",
-      "image": "assets/weapons/bandit_curved_sword_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 140,
@@ -38207,7 +38140,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/bandit_curved_sword.png",
       "attack": 11,
       "spCost": 3
     },
@@ -38216,8 +38148,6 @@
       "englishName": "Broadsword",
       "weaponClass": "한손검",
       "grade": "F",
-      "w": 1,
-      "h": 3,
       "price": 1000,
       "craftValue": 0,
       "requirement": "근력 14, 민첩 6",
@@ -38227,7 +38157,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-11,-8",
       "description": "브로드소드",
-      "image": "assets/weapons/broadsword.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 160,
@@ -38237,7 +38166,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/broadsword.png",
       "attack": 12,
       "spCost": 3
     },
@@ -38246,8 +38174,6 @@
       "englishName": "LangesMesser",
       "weaponClass": "한손검",
       "grade": "E",
-      "w": 1,
-      "h": 3,
       "price": 3400,
       "craftValue": 0,
       "requirement": "근력 16, 민첩 10",
@@ -38257,7 +38183,6 @@
       "preferredLocation": "대장간",
       "saleCity": "11",
       "description": "랑게스메서",
-      "image": "assets/weapons/langes_messer_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 170,
@@ -38267,7 +38192,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/langes_messer-209.png",
       "attack": 17,
       "spCost": 4
     },
@@ -38276,8 +38200,6 @@
       "englishName": "Falchion",
       "weaponClass": "한손검",
       "grade": "E",
-      "w": 1,
-      "h": 3,
       "price": 3700,
       "craftValue": 0,
       "requirement": "근력 16, 민첩 14",
@@ -38287,7 +38209,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "펄션",
-      "image": "assets/weapons/falchion_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 180,
@@ -38297,7 +38218,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/falchion-209.png",
       "attack": 19,
       "spCost": 4
     },
@@ -38306,8 +38226,6 @@
       "englishName": "SawbladeSword",
       "weaponClass": "한손검",
       "grade": "E",
-      "w": 1,
-      "h": 3,
       "price": 4200,
       "craftValue": 0,
       "requirement": "근력 18, 민첩 12",
@@ -38317,7 +38235,6 @@
       "preferredLocation": "대장간",
       "saleCity": "3,6",
       "description": "톱날검",
-      "image": "assets/weapons/sawblade_sword_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 180,
@@ -38327,7 +38244,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/sawblade_sword-209.png",
       "attack": 20,
       "spCost": 4
     },
@@ -38336,8 +38252,6 @@
       "englishName": "Hwando",
       "weaponClass": "한손검",
       "grade": "D",
-      "w": 1,
-      "h": 3,
       "price": 8600,
       "craftValue": 0,
       "requirement": "근력 16, 민첩 22",
@@ -38347,7 +38261,6 @@
       "preferredLocation": "대장간",
       "saleCity": "4,8",
       "description": "환도",
-      "image": "assets/weapons/hwando_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 180,
@@ -38357,7 +38270,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/hwando-209.png",
       "attack": 32,
       "spCost": 6
     },
@@ -38366,8 +38278,6 @@
       "englishName": "Outdated Longsword",
       "weaponClass": "양손검",
       "grade": "F",
-      "w": 2,
-      "h": 4,
       "price": 1400,
       "craftValue": 0,
       "requirement": "근력 16, 민첩 8",
@@ -38377,7 +38287,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "구식 장검",
-      "image": "assets/weapons/footman_longsword.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 120,
@@ -38386,7 +38295,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/footman_longsword.png",
       "attack": 18,
       "spCost": 5
     },
@@ -38395,8 +38303,6 @@
       "englishName": "Bandit Longsword",
       "weaponClass": "양손검",
       "grade": "F",
-      "w": 2,
-      "h": 4,
       "price": 1650,
       "craftValue": 0,
       "requirement": "근력 18, 민첩 8",
@@ -38406,7 +38312,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "도적 장검",
-      "image": "assets/weapons/bandit_longsword_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 160,
@@ -38415,7 +38320,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/bandit_longsword.png",
       "attack": 20,
       "spCost": 5
     },
@@ -38424,8 +38328,6 @@
       "englishName": "Footman Longsword",
       "weaponClass": "양손검",
       "grade": "E",
-      "w": 2,
-      "h": 4,
       "price": 5600,
       "craftValue": 0,
       "requirement": "근력 20, 민첩 8",
@@ -38435,7 +38337,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "보병 장검",
-      "image": "assets/weapons/footman_longsword_new_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 180,
@@ -38444,7 +38345,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/footman_longsword_new.png",
       "attack": 25,
       "spCost": 6
     },
@@ -38453,8 +38353,6 @@
       "englishName": "Claymore",
       "weaponClass": "양손검",
       "grade": "E",
-      "w": 2,
-      "h": 4,
       "price": 5600,
       "craftValue": 0,
       "requirement": "근력 22, 민첩 12",
@@ -38464,7 +38362,6 @@
       "preferredLocation": "대장간",
       "saleCity": "11",
       "description": "클레이모어",
-      "image": "assets/weapons/claymore_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 200,
@@ -38473,7 +38370,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/claymore-209.png",
       "attack": 27,
       "spCost": 6
     },
@@ -38482,8 +38378,6 @@
       "englishName": "Flamberge",
       "weaponClass": "양손검",
       "grade": "E",
-      "w": 2,
-      "h": 4,
       "price": 5600,
       "craftValue": 0,
       "requirement": "근력 22, 민첩 14",
@@ -38493,7 +38387,6 @@
       "preferredLocation": "대장간",
       "saleCity": "11",
       "description": "플랑베르주",
-      "image": "assets/weapons/flamberge_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 210,
@@ -38502,7 +38395,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/flamberge-209.png",
       "attack": 28,
       "spCost": 6
     },
@@ -38511,8 +38403,6 @@
       "englishName": "Kriegsmesser",
       "weaponClass": "양손검",
       "grade": "D",
-      "w": 2,
-      "h": 4,
       "price": 16000,
       "craftValue": 0,
       "requirement": "근력 24, 민첩 20",
@@ -38522,7 +38412,6 @@
       "preferredLocation": "대장간",
       "saleCity": "11",
       "description": "크리그메서",
-      "image": "assets/weapons/kriegsmesser_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 180,
@@ -38531,7 +38420,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/kriegsmesser.png",
       "attack": 46,
       "spCost": 10
     },
@@ -38540,8 +38428,6 @@
       "englishName": "Bandit Curved Longsword",
       "weaponClass": "양손검",
       "grade": "D",
-      "w": 2,
-      "h": 4,
       "price": 17000,
       "craftValue": 0,
       "requirement": "근력 32, 민첩 14",
@@ -38551,7 +38437,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "도적의 양손곡검",
-      "image": "assets/weapons/bandit_curved_longsword_v60.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 240,
@@ -38560,7 +38445,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/bandit_curved_longsword-209.png",
       "attack": 44,
       "spCost": 11
     },
@@ -38569,8 +38453,6 @@
       "englishName": "Orc Greatsword",
       "weaponClass": "양손검",
       "grade": "E",
-      "w": 2,
-      "h": 5,
       "price": 8200,
       "craftValue": 0,
       "requirement": "근력 40",
@@ -38580,7 +38462,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "오크의 대검",
-      "image": "assets/weapons/orc_greatsword.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 200,
@@ -38589,7 +38470,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/orc_greatsword.png",
       "attack": 35,
       "spCost": 12
     },
@@ -38598,8 +38478,6 @@
       "englishName": "HandAxe",
       "weaponClass": "한손도끼",
       "grade": "G",
-      "w": 1,
-      "h": 3,
       "price": 200,
       "craftValue": 0,
       "requirement": "없음",
@@ -38609,7 +38487,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "벌목이나 각종 작업에 사용하는 한손도끼.",
-      "image": "assets/weapons/axe.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 60,
@@ -38619,7 +38496,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/axe.png",
       "attack": 5,
       "spCost": 2
     },
@@ -38628,8 +38504,6 @@
       "englishName": "Beard Axe",
       "weaponClass": "한손도끼",
       "grade": "F",
-      "w": 1,
-      "h": 3,
       "price": 720,
       "craftValue": 0,
       "requirement": "근력 12",
@@ -38639,7 +38513,6 @@
       "preferredLocation": "대장간",
       "saleCity": "12,13,14",
       "description": "수염 도끼",
-      "image": "assets/weapons/bearded_axe.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 100,
@@ -38649,7 +38522,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/bearded_axe-209.png",
       "attack": 13,
       "spCost": 3
     },
@@ -38658,8 +38530,6 @@
       "englishName": "Bandit Axe",
       "weaponClass": "한손도끼",
       "grade": "F",
-      "w": 1,
-      "h": 3,
       "price": 780,
       "craftValue": 0,
       "requirement": "근력 14",
@@ -38669,7 +38539,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "도적의 도끼",
-      "image": "assets/weapons/bandit_axe.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 90,
@@ -38679,7 +38548,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/bandit_axe-209.png",
       "attack": 14,
       "spCost": 3
     },
@@ -38688,8 +38556,6 @@
       "englishName": "Footman Axe",
       "weaponClass": "한손도끼",
       "grade": "E",
-      "w": 1,
-      "h": 3,
       "price": 3200,
       "craftValue": 0,
       "requirement": "근력 18, 민첩 8",
@@ -38699,7 +38565,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "보병의 도끼",
-      "image": "assets/weapons/footman_axe.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 140,
@@ -38709,7 +38574,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/footman_axe-209.png",
       "attack": 21,
       "spCost": 4
     },
@@ -38718,8 +38582,6 @@
       "englishName": "Logging Axe",
       "weaponClass": "양손도끼",
       "grade": "F",
-      "w": 2,
-      "h": 4,
       "price": 1400,
       "craftValue": 0,
       "requirement": "근력 18",
@@ -38729,7 +38591,6 @@
       "preferredLocation": "대장간",
       "saleCity": "3,6",
       "description": "벌목 도끼",
-      "image": "assets/weapons/logging_axe.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 120,
@@ -38738,7 +38599,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/logging_axe.png",
       "attack": 20,
       "spCost": 5
     },
@@ -38747,8 +38607,6 @@
       "englishName": "Militia Longaxe",
       "weaponClass": "양손도끼",
       "grade": "E",
-      "w": 2,
-      "h": 4,
       "price": 5400,
       "craftValue": 0,
       "requirement": "근력 24, 민첩 8",
@@ -38758,7 +38616,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-8,-9",
       "description": "민병대 양손도끼",
-      "image": "assets/weapons/militia_longaxe.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 170,
@@ -38767,7 +38624,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/militia_longaxe-212.png",
       "attack": 30,
       "spCost": 6
     },
@@ -38776,8 +38632,6 @@
       "englishName": "Orc Greataxe",
       "weaponClass": "양손도끼",
       "grade": "E",
-      "w": 2,
-      "h": 5,
       "price": 6200,
       "craftValue": 0,
       "requirement": "근력 40",
@@ -38787,7 +38641,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "오크의 대형도끼",
-      "image": "assets/weapons/orc_greataxe.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 200,
@@ -38796,7 +38649,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/orc_greataxe.png",
       "attack": 35,
       "spCost": 12
     },
@@ -38805,8 +38657,6 @@
       "englishName": "Wooden Club",
       "weaponClass": "한손둔기",
       "grade": "G",
-      "w": 1,
-      "h": 3,
       "price": 200,
       "craftValue": 0,
       "requirement": "없음",
@@ -38816,7 +38666,6 @@
       "preferredLocation": "대장간",
       "saleCity": "3,6",
       "description": "나무를 깎아 만든 곤봉.",
-      "image": "assets/weapons/mace.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 70,
@@ -38826,7 +38675,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/mace.png",
       "attack": 6,
       "spCost": 2,
       "stunChance": 0.1
@@ -38836,8 +38684,6 @@
       "englishName": "Spiked Club",
       "weaponClass": "한손둔기",
       "grade": "F",
-      "w": 1,
-      "h": 3,
       "price": 650,
       "craftValue": 0,
       "requirement": "근력 12",
@@ -38847,7 +38693,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-1",
       "description": "가시 곤봉",
-      "image": "assets/weapons/spiked_club.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 110,
@@ -38857,7 +38702,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/spiked_club-211.png",
       "attack": 12,
       "spCost": 3,
       "stunChance": 0.1
@@ -38867,8 +38711,6 @@
       "englishName": "Iron Club",
       "weaponClass": "한손둔기",
       "grade": "E",
-      "w": 1,
-      "h": 3,
       "price": 2800,
       "craftValue": 0,
       "requirement": "근력 18",
@@ -38878,7 +38720,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "무쇠 곤봉",
-      "image": "assets/weapons/iron_club.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 170,
@@ -38888,7 +38729,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/iron_club-211.png",
       "attack": 18,
       "spCost": 4,
       "stunChance": 0.1
@@ -38898,8 +38738,6 @@
       "englishName": "Mace",
       "weaponClass": "한손둔기",
       "grade": "D",
-      "w": 1,
-      "h": 3,
       "price": 8800,
       "craftValue": 0,
       "requirement": "근력 26",
@@ -38909,7 +38747,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "메이스",
-      "image": "assets/weapons/iron_mace.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 200,
@@ -38919,7 +38756,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/iron_mace-211.png",
       "attack": 32,
       "spCost": 6,
       "stunChance": 0.1
@@ -38929,8 +38765,6 @@
       "englishName": "Large Wooden Mallet",
       "weaponClass": "양손둔기",
       "grade": "F",
-      "w": 2,
-      "h": 4,
       "price": 1250,
       "craftValue": 0,
       "requirement": "근력 18",
@@ -38940,7 +38774,6 @@
       "preferredLocation": "대장간",
       "saleCity": "3,6",
       "description": "대형 나무망치",
-      "image": "assets/weapons/large_wooden_mallet.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 120,
@@ -38949,7 +38782,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/large_wooden_mallet.png",
       "attack": 19,
       "spCost": 5,
       "stunChance": 0.15
@@ -38959,8 +38791,6 @@
       "englishName": "Large Club",
       "weaponClass": "양손둔기",
       "grade": "E",
-      "w": 2,
-      "h": 4,
       "price": 4500,
       "craftValue": 0,
       "requirement": "근력 28",
@@ -38970,7 +38800,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "대형 곤봉",
-      "image": "assets/weapons/large_club.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 160,
@@ -38979,7 +38808,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/large_club-212.png",
       "attack": 29,
       "spCost": 6,
       "stunChance": 0.15
@@ -38989,8 +38817,6 @@
       "englishName": "Short Spear",
       "weaponClass": "창",
       "grade": "G",
-      "w": 1,
-      "h": 4,
       "price": 460,
       "craftValue": 0,
       "requirement": "없음",
@@ -39000,7 +38826,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "자루를 일반적인 창보다 짧게 만들어 훈련용으로 많이 사용하는 무기.",
-      "image": "assets/weapons/spear.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 60,
@@ -39009,7 +38834,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/spear.png",
       "attack": 7,
       "spCost": 3
     },
@@ -39018,8 +38842,6 @@
       "englishName": "Winged Spear",
       "weaponClass": "창",
       "grade": "F",
-      "w": 1,
-      "h": 5,
       "price": 1200,
       "craftValue": 0,
       "requirement": "근력 14, 민첩 10",
@@ -39029,7 +38851,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "날개창",
-      "image": "assets/weapons/winged_spear.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 100,
@@ -39038,7 +38859,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/winged_spear-212.png",
       "attack": 16,
       "spCost": 4
     },
@@ -39047,8 +38867,6 @@
       "englishName": "Boar Spear",
       "weaponClass": "창",
       "grade": "F",
-      "w": 1,
-      "h": 5,
       "price": 1650,
       "craftValue": 0,
       "requirement": "근력 15, 민첩 12",
@@ -39058,7 +38876,6 @@
       "preferredLocation": "대장간",
       "saleCity": "3,6,13",
       "description": "멧돼지창",
-      "image": "assets/weapons/boar_spear.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 120,
@@ -39067,7 +38884,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/boar_spear-212.png",
       "attack": 18,
       "spCost": 6
     },
@@ -39076,8 +38892,6 @@
       "englishName": "Bill",
       "weaponClass": "도끼창",
       "grade": "F",
-      "w": 2,
-      "h": 5,
       "price": 1400,
       "craftValue": 0,
       "requirement": "근력 18, 민첩 8",
@@ -39087,7 +38901,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "빌",
-      "image": "assets/weapons/bill.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 140,
@@ -39096,7 +38909,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/bill-211.png",
       "attack": 19,
       "spCost": 6
     },
@@ -39105,8 +38917,6 @@
       "englishName": "Glaive",
       "weaponClass": "도끼창",
       "grade": "C",
-      "w": 2,
-      "h": 5,
       "price": 40000,
       "craftValue": 0,
       "requirement": "근력 42, 민첩 22",
@@ -39116,7 +38926,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "글레이브",
-      "image": "assets/weapons/glaive-210.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 260,
@@ -39125,7 +38934,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/glaive-211.png",
       "attack": 70,
       "spCost": 14
     },
@@ -39134,8 +38942,6 @@
       "englishName": "Training Staff",
       "weaponClass": "지팡이",
       "grade": "G",
-      "w": 1,
-      "h": 3,
       "price": 1100,
       "craftValue": 0,
       "requirement": "없음",
@@ -39145,7 +38951,6 @@
       "preferredLocation": "대장간",
       "saleCity": "9",
       "description": "훈련용으로 만들어진 지팡이로, 기초 마법을 다룰 때 사용하는 무기.",
-      "image": "assets/weapons/staff_v75.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 60,
@@ -39154,7 +38959,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/staff.png",
       "attack": 1,
       "spCost": 2,
       "magicAttack": 7
@@ -39164,8 +38968,6 @@
       "englishName": "Shortbow",
       "weaponClass": "활",
       "grade": "G",
-      "w": 1,
-      "h": 3,
       "price": 200,
       "craftValue": 0,
       "requirement": "없음",
@@ -39175,7 +38977,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "일반적인 활보다 짧고 유연하게 만들어 누구나 쉽게 다룰 수 있는 활.",
-      "image": "assets/weapons/bow.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 80,
@@ -39184,7 +38985,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/bow.png",
       "attack": 7,
       "spCost": 4
     },
@@ -39193,8 +38993,6 @@
       "englishName": "Militia Bow",
       "weaponClass": "활",
       "grade": "F",
-      "w": 1,
-      "h": 3,
       "price": 1300,
       "craftValue": 0,
       "requirement": "없음",
@@ -39204,7 +39002,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "민병대 활",
-      "image": "assets/weapons/militia_bow.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 100,
@@ -39213,7 +39010,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/militia_bow-205.png",
       "attack": 15,
       "spCost": 5
     },
@@ -39222,8 +39018,6 @@
       "englishName": "Hunting Bow",
       "weaponClass": "활",
       "grade": "E",
-      "w": 1,
-      "h": 3,
       "price": 6000,
       "craftValue": 0,
       "requirement": "근력 8, 민첩 14",
@@ -39233,7 +39027,6 @@
       "preferredLocation": "대장간",
       "saleCity": "2,3,6",
       "description": "사냥용 활",
-      "image": "assets/weapons/hunting_bow.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 120,
@@ -39242,7 +39035,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/hunting_bow-205.png",
       "attack": 23,
       "spCost": 6
     },
@@ -39251,8 +39043,6 @@
       "englishName": "Arrow",
       "weaponClass": "화살",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 10,
       "craftValue": 0,
       "requirement": "없음",
@@ -39262,7 +39052,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "일반적인 화살.",
-      "image": "assets/weapons/arrow.png",
       "category": "ammo",
       "weaponSheet": true,
       "maxDurability": 0,
@@ -39276,8 +39065,6 @@
       "englishName": "Round Shield",
       "weaponClass": "방패",
       "grade": "G",
-      "w": 2,
-      "h": 2,
       "price": 300,
       "craftValue": 0,
       "requirement": "없음",
@@ -39287,7 +39074,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "내부를 단단한 목재로 채우고 겉을 철로 두른 방패.",
-      "image": "assets/weapons/shield.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 100,
@@ -39295,7 +39081,6 @@
       "slots": [
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/shield.png",
       "defense": 4
     },
     "buckler": {
@@ -39303,8 +39088,6 @@
       "englishName": "Buckler",
       "weaponClass": "방패",
       "grade": "F",
-      "w": 2,
-      "h": 2,
       "price": 1400,
       "craftValue": 0,
       "requirement": "없음",
@@ -39314,7 +39097,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9",
       "description": "버클러",
-      "image": "assets/weapons/buckler.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 80,
@@ -39322,7 +39104,6 @@
       "slots": [
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/buckler-208.png",
       "defense": 5
     },
     "heater_shield": {
@@ -39330,8 +39111,6 @@
       "englishName": "HeaterShield",
       "weaponClass": "방패",
       "grade": "D",
-      "w": 2,
-      "h": 3,
       "price": 12000,
       "craftValue": 0,
       "requirement": "근력 15",
@@ -39341,7 +39120,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9",
       "description": "히터 실드",
-      "image": "assets/weapons/heater_shield-207.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 220,
@@ -39349,7 +39127,6 @@
       "slots": [
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/heater_shield-208.png",
       "defense": 12
     },
     "luderia_mana_sword": {
@@ -39357,8 +39134,6 @@
       "englishName": "Luderia ManaSword",
       "weaponClass": "한손검",
       "grade": "D",
-      "w": 1,
-      "h": 3,
       "price": 14000,
       "craftValue": 0,
       "requirement": "근력 16, 민첩 10, 기력 18, 지성 20",
@@ -39368,7 +39143,6 @@
       "preferredLocation": "대장간",
       "saleCity": "9",
       "description": "루데리아 마력검",
-      "image": "assets/weapons/luderia_mana_sword-177.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 220,
@@ -39378,7 +39152,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/luderia_mana_sword-177.png",
       "attack": 28,
       "spCost": 6,
       "magicAttack": 12
@@ -39388,8 +39161,6 @@
       "englishName": "Giant Slayer",
       "weaponClass": "양손검",
       "grade": "D",
-      "w": 2,
-      "h": 5,
       "price": 16000,
       "craftValue": 0,
       "requirement": "근력 52, 민첩 16",
@@ -39399,7 +39170,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "거인베기",
-      "image": "assets/weapons/giant_slayer-177.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 280,
@@ -39408,7 +39178,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/giant_slayer-177.png",
       "attack": 57,
       "spCost": 18
     },
@@ -39417,8 +39186,6 @@
       "englishName": "Kyle's Greatsword",
       "weaponClass": "양손검",
       "grade": "A",
-      "w": 2,
-      "h": 5,
       "price": 550000,
       "craftValue": 0,
       "requirement": "없음",
@@ -39428,7 +39195,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "카일의 대검",
-      "image": "assets/weapons/kyles_greatsword-177.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 600,
@@ -39437,7 +39203,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/kyles_greatsword-177.png",
       "attack": 280,
       "spCost": 30,
       "magicAttack": 80,
@@ -39450,8 +39215,6 @@
       "englishName": "Death Knight Longsword",
       "weaponClass": "양손검",
       "grade": "C",
-      "w": 2,
-      "h": 4,
       "price": 50000,
       "craftValue": 0,
       "requirement": "근력 40, 민첩 28",
@@ -39461,7 +39224,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "",
-      "image": "assets/weapons/death_knight_longsword-179.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 280,
@@ -39470,7 +39232,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/death_knight_longsword-179.png",
       "attack": 76,
       "spCost": 14
     },
@@ -39479,8 +39240,6 @@
       "englishName": "Holy Sword",
       "weaponClass": "한손검",
       "grade": "D",
-      "w": 1,
-      "h": 3,
       "price": 17000,
       "craftValue": 0,
       "requirement": "근력 16, 민첩 12, 기력 22, 지성 18",
@@ -39490,7 +39249,6 @@
       "preferredLocation": "대장간",
       "saleCity": "7",
       "description": "",
-      "image": "assets/weapons/holy_sword-203.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 220,
@@ -39500,7 +39258,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/holy_sword-209.png",
       "attack": 30,
       "spCost": 7,
       "magicAttack": 14
@@ -39510,8 +39267,6 @@
       "englishName": "Langdebeve",
       "weaponClass": "창",
       "grade": "E",
-      "w": 1,
-      "h": 5,
       "price": 4750,
       "craftValue": 0,
       "requirement": "근력 15, 민첩 12",
@@ -39521,7 +39276,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "",
-      "image": "assets/weapons/langdebeve-206.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 120,
@@ -39530,7 +39284,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/langdebeve-212.png",
       "attack": 18,
       "spCost": 6
     },
@@ -39539,8 +39292,6 @@
       "englishName": "Iron Decorated Staff",
       "weaponClass": "지팡이",
       "grade": "F",
-      "w": 1,
-      "h": 4,
       "price": 2600,
       "craftValue": 0,
       "requirement": "기력 12, 지성 12",
@@ -39550,7 +39301,6 @@
       "preferredLocation": "대장간",
       "saleCity": "9",
       "description": "",
-      "image": "assets/weapons/iron_decorated_staff-203.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 160,
@@ -39559,7 +39309,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/iron_decorated_staff-204.png",
       "attack": 4,
       "spCost": 3,
       "magicAttack": 18
@@ -39569,8 +39318,6 @@
       "englishName": "Bronze Decorated Staff",
       "weaponClass": "지팡이",
       "grade": "E",
-      "w": 1,
-      "h": 4,
       "price": 6400,
       "craftValue": 0,
       "requirement": "기력 20, 지성 20",
@@ -39580,7 +39327,6 @@
       "preferredLocation": "대장간",
       "saleCity": "9",
       "description": "",
-      "image": "assets/weapons/bronze_decorated_staff-203.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 140,
@@ -39589,7 +39335,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/bronze_decorated_staff-204.png",
       "attack": 8,
       "spCost": 4,
       "magicAttack": 28
@@ -39599,8 +39344,6 @@
       "englishName": "Silver Decorated Staff",
       "weaponClass": "지팡이",
       "grade": "D",
-      "w": 1,
-      "h": 4,
       "price": 18000,
       "craftValue": 0,
       "requirement": "기력 32, 지성 32",
@@ -39610,7 +39353,6 @@
       "preferredLocation": "대장간",
       "saleCity": "9",
       "description": "",
-      "image": "assets/weapons/silver_decorated_staff-203.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 180,
@@ -39619,7 +39361,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/silver_decorated_staff-204.png",
       "attack": 10,
       "spCost": 5,
       "magicAttack": 40
@@ -39629,8 +39370,6 @@
       "englishName": "Jade Staff",
       "weaponClass": "지팡이",
       "grade": "D",
-      "w": 1,
-      "h": 4,
       "price": 30000,
       "craftValue": 0,
       "requirement": "기력 38, 지성 38",
@@ -39640,7 +39379,6 @@
       "preferredLocation": "대장간",
       "saleCity": "9",
       "description": "",
-      "image": "assets/weapons/jade_staff-203.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 220,
@@ -39649,7 +39387,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/jade_staff-204.png",
       "attack": 12,
       "spCost": 6,
       "magicAttack": 54
@@ -39659,8 +39396,6 @@
       "englishName": "Amethyst Staff",
       "weaponClass": "지팡이",
       "grade": "C",
-      "w": 1,
-      "h": 4,
       "price": 120000,
       "craftValue": 0,
       "requirement": "기력 48, 지성 48",
@@ -39670,7 +39405,6 @@
       "preferredLocation": "대장간",
       "saleCity": "9",
       "description": "",
-      "image": "assets/weapons/amethyst_staff-204.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 260,
@@ -39679,7 +39413,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/amethyst_staff-204.png",
       "attack": 15,
       "spCost": 8,
       "magicAttack": 70
@@ -39689,8 +39422,6 @@
       "englishName": "Longbow",
       "weaponClass": "활",
       "grade": "E",
-      "w": 1,
-      "h": 4,
       "price": 6800,
       "craftValue": 0,
       "requirement": "근력 12, 민첩 20",
@@ -39700,7 +39431,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "",
-      "image": "assets/weapons/longbow-203.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 120,
@@ -39709,7 +39439,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/longbow-205.png",
       "attack": 30,
       "spCost": 8
     },
@@ -39718,8 +39447,6 @@
       "englishName": "Eastern Composite Bow",
       "weaponClass": "활",
       "grade": "D",
-      "w": 1,
-      "h": 3,
       "price": 13000,
       "craftValue": 0,
       "requirement": "근력 14, 민첩 24",
@@ -39729,7 +39456,6 @@
       "preferredLocation": "대장간",
       "saleCity": "4,8",
       "description": "",
-      "image": "assets/weapons/eastern_composite_bow-203.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 220,
@@ -39738,7 +39464,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/eastern_composite_bow-205.png",
       "attack": 42,
       "spCost": 10
     },
@@ -39747,8 +39472,6 @@
       "englishName": "Sniper Longbow",
       "weaponClass": "활",
       "grade": "D",
-      "w": 1,
-      "h": 4,
       "price": 13000,
       "craftValue": 0,
       "requirement": "근력 16, 민첩 28",
@@ -39758,7 +39481,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "",
-      "image": "assets/weapons/sniper_longbow-203.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 180,
@@ -39767,7 +39489,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/sniper_longbow-205.png",
       "attack": 56,
       "spCost": 14
     },
@@ -39776,8 +39497,6 @@
       "englishName": "Silverstella's Bow",
       "weaponClass": "활",
       "grade": "C",
-      "w": 1,
-      "h": 3,
       "price": 48000,
       "craftValue": 0,
       "requirement": "근력 12, 민첩 30",
@@ -39787,7 +39506,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "",
-      "image": "assets/weapons/silverstella_s_bow-203.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 400,
@@ -39796,7 +39514,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/silverstella_s_bow-205.png",
       "attack": 60,
       "spCost": 11
     },
@@ -39805,8 +39522,6 @@
       "englishName": "Blackwood Longbow",
       "weaponClass": "활",
       "grade": "C",
-      "w": 1,
-      "h": 4,
       "price": 52000,
       "craftValue": 0,
       "requirement": "근력 28, 민첩 28",
@@ -39816,7 +39531,6 @@
       "preferredLocation": "대장간",
       "saleCity": "5",
       "description": "",
-      "image": "assets/weapons/blackwood_longbow-203.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 280,
@@ -39825,7 +39539,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/blackwood_longbow-205.png",
       "attack": 72,
       "spCost": 14
     },
@@ -39834,8 +39547,6 @@
       "englishName": "Crescent Axe",
       "weaponClass": "한손도끼",
       "grade": "E",
-      "w": 1,
-      "h": 3,
       "price": 4000,
       "craftValue": 0,
       "requirement": "근력 18, 민첩 8",
@@ -39845,7 +39556,6 @@
       "preferredLocation": "대장간",
       "saleCity": "1,2,3,4",
       "description": "",
-      "image": "assets/weapons/crescent_axe-206.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 160,
@@ -39855,7 +39565,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/crescent_axe-209.png",
       "attack": 21,
       "spCost": 4
     },
@@ -39864,8 +39573,6 @@
       "englishName": "DoubleHeaded Axe",
       "weaponClass": "한손도끼",
       "grade": "D",
-      "w": 1,
-      "h": 3,
       "price": 12000,
       "craftValue": 0,
       "requirement": "근력 25, 민첩 10",
@@ -39875,7 +39582,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9",
       "description": "",
-      "image": "assets/weapons/doubleheaded_axe-206.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 200,
@@ -39885,7 +39591,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/doubleheaded_axe-209.png",
       "attack": 21,
       "spCost": 6
     },
@@ -39894,8 +39599,6 @@
       "englishName": "Silvery Axe",
       "weaponClass": "한손도끼",
       "grade": "D",
-      "w": 1,
-      "h": 3,
       "price": 16000,
       "craftValue": 0,
       "requirement": "근력 26, 민첩 12",
@@ -39905,7 +39608,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "",
-      "image": "assets/weapons/silvery_axe-206.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 220,
@@ -39915,7 +39617,6 @@
         "left",
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/silvery_axe-209.png",
       "attack": 21,
       "spCost": 7
     },
@@ -39924,8 +39625,6 @@
       "englishName": "Large Mace",
       "weaponClass": "양손둔기",
       "grade": "D",
-      "w": 2,
-      "h": 4,
       "price": 13200,
       "craftValue": 0,
       "requirement": "근력 40",
@@ -39935,7 +39634,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "",
-      "image": "assets/weapons/large_mace-206.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 240,
@@ -39944,7 +39642,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/large_mace-211.png",
       "attack": 46,
       "spCost": 8,
       "stunChance": 0.15
@@ -39954,8 +39651,6 @@
       "englishName": "Kite Shield",
       "weaponClass": "방패",
       "grade": "E",
-      "w": 2,
-      "h": 4,
       "price": 4800,
       "craftValue": 0,
       "requirement": "근력 10",
@@ -39965,7 +39660,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9",
       "description": "",
-      "image": "assets/weapons/kite_shield-207.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 180,
@@ -39973,7 +39667,6 @@
       "slots": [
         "right"
       ],
-      "equippedImage": "assets/weapons/equipped/kite_shield-208.png",
       "defense": 8
     },
     "fauchard": {
@@ -39981,8 +39674,6 @@
       "englishName": "Fauchard",
       "weaponClass": "도끼창",
       "grade": "E",
-      "w": 2,
-      "h": 5,
       "price": 6200,
       "craftValue": 0,
       "requirement": "근력 26, 민첩 12",
@@ -39992,7 +39683,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "",
-      "image": "assets/weapons/fauchard-210.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 170,
@@ -40001,7 +39691,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/fauchard-211.png",
       "attack": 32,
       "spCost": 7
     },
@@ -40010,8 +39699,6 @@
       "englishName": "Voulge",
       "weaponClass": "도끼창",
       "grade": "E",
-      "w": 2,
-      "h": 5,
       "price": 7000,
       "craftValue": 0,
       "requirement": "근력 28, 민첩 12",
@@ -40021,7 +39708,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "",
-      "image": "assets/weapons/voulge-210.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 180,
@@ -40030,7 +39716,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/voulge-211.png",
       "attack": 34,
       "spCost": 8
     },
@@ -40039,8 +39724,6 @@
       "englishName": "Bardiche",
       "weaponClass": "도끼창",
       "grade": "D",
-      "w": 2,
-      "h": 5,
       "price": 15000,
       "craftValue": 0,
       "requirement": "근력 32, 민첩 16",
@@ -40050,7 +39733,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "",
-      "image": "assets/weapons/bardiche-210.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 220,
@@ -40059,7 +39741,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/bardiche-211.png",
       "attack": 40,
       "spCost": 11
     },
@@ -40068,8 +39749,6 @@
       "englishName": "Poleaxe",
       "weaponClass": "도끼창",
       "grade": "D",
-      "w": 2,
-      "h": 5,
       "price": 16000,
       "craftValue": 0,
       "requirement": "근력 34, 민첩 18",
@@ -40079,7 +39758,6 @@
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
       "description": "",
-      "image": "assets/weapons/poleaxe-210.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 240,
@@ -40088,7 +39766,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/poleaxe-211.png",
       "attack": 42,
       "spCost": 12
     },
@@ -40097,8 +39774,6 @@
       "englishName": "Ellian's Glaive",
       "weaponClass": "도끼창",
       "grade": "C",
-      "w": 2,
-      "h": 5,
       "price": 64000,
       "craftValue": 0,
       "requirement": "근력 40, 민첩 24",
@@ -40108,7 +39783,6 @@
       "preferredLocation": "대장간",
       "saleCity": "0",
       "description": "",
-      "image": "assets/weapons/ellian_s_glaive-210.png",
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 260,
@@ -40117,7 +39791,6 @@
       "slots": [
         "left"
       ],
-      "equippedImage": "assets/weapons/equipped/ellian_s_glaive-211.png",
       "attack": 80,
       "spCost": 15
     },
@@ -40132,8 +39805,6 @@
       "name": "셔츠",
       "englishName": "Shirt",
       "grade": "G",
-      "w": 2,
-      "h": 2,
       "maxDurability": 40,
       "price": 120,
       "craftValue": 0,
@@ -40145,7 +39816,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/shirt-original151.png",
       "defense": 2
     },
     "peasant_tunic": {
@@ -40159,8 +39829,6 @@
       "name": "농부의 튜닉",
       "englishName": "Peasant Tunic",
       "grade": "G",
-      "w": 2,
-      "h": 3,
       "maxDurability": 50,
       "price": 160,
       "craftValue": 0,
@@ -40172,7 +39840,6 @@
       "appearanceChange": 0,
       "saleCity": "2",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/peasant_tunic-original151.png",
       "defense": 3
     },
     "carpenter_tunic": {
@@ -40186,8 +39853,6 @@
       "name": "목수의 튜닉",
       "englishName": "Carpenter Tunic",
       "grade": "G",
-      "w": 2,
-      "h": 2,
       "maxDurability": 50,
       "price": 200,
       "craftValue": 0,
@@ -40199,7 +39864,6 @@
       "appearanceChange": 0,
       "saleCity": "3",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/carpenter_tunic-original151.png",
       "defense": 3
     },
     "merchant_tunic": {
@@ -40213,8 +39877,6 @@
       "name": "상인의 튜닉",
       "englishName": "Merchant Tunic",
       "grade": "G",
-      "w": 2,
-      "h": 3,
       "maxDurability": 45,
       "price": 180,
       "craftValue": 0,
@@ -40226,7 +39888,6 @@
       "appearanceChange": 0,
       "saleCity": "4,13",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/merchant_tunic-original151.png",
       "defense": 3
     },
     "navy_tunic": {
@@ -40240,8 +39901,6 @@
       "name": "남색 튜닉",
       "englishName": "Navy Tunic",
       "grade": "G",
-      "w": 2,
-      "h": 2,
       "maxDurability": 60,
       "price": 220,
       "craftValue": 0,
@@ -40253,7 +39912,6 @@
       "appearanceChange": 0,
       "saleCity": "-2,-3,-4,-13",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/navy_tunic-original151.png",
       "defense": 4
     },
     "black_leather_vest": {
@@ -40267,8 +39925,6 @@
       "name": "검정 가죽조끼",
       "englishName": "Black Leather Vest",
       "grade": "F",
-      "w": 2,
-      "h": 2,
       "maxDurability": 70,
       "price": 600,
       "craftValue": 0,
@@ -40280,7 +39936,6 @@
       "appearanceChange": 1,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/black_leather_vest-original151.png",
       "defense": 5
     },
     "bandit_leather_armor": {
@@ -40294,8 +39949,6 @@
       "name": "도적의 가죽갑옷",
       "englishName": "Bandit Leather Armor",
       "grade": "F",
-      "w": 2,
-      "h": 3,
       "maxDurability": 75,
       "price": 640,
       "craftValue": 0,
@@ -40307,7 +39960,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/bandit_leather_armor-original151.png",
       "defense": 6
     },
     "gambeson": {
@@ -40321,8 +39973,6 @@
       "name": "갬비슨",
       "englishName": "Gambeson",
       "grade": "F",
-      "w": 2,
-      "h": 3,
       "maxDurability": 100,
       "price": 720,
       "craftValue": 0,
@@ -40334,7 +39984,6 @@
       "appearanceChange": 1,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/gambeson-original151.png",
       "defense": 8,
       "magicDefense": 1
     },
@@ -40349,8 +39998,6 @@
       "name": "사냥용 갬비슨",
       "englishName": "Hunter Gambeson",
       "grade": "E",
-      "w": 2,
-      "h": 3,
       "maxDurability": 110,
       "price": 1800,
       "craftValue": 0,
@@ -40362,7 +40009,6 @@
       "appearanceChange": 1,
       "saleCity": "3,5",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/hunter_gambeson_v73.png",
       "defense": 12,
       "magicDefense": 3
     },
@@ -40377,8 +40023,6 @@
       "name": "도적의 갬비슨",
       "englishName": "Bandit Gambeson",
       "grade": "E",
-      "w": 2,
-      "h": 3,
       "maxDurability": 100,
       "price": 1780,
       "craftValue": 0,
@@ -40390,7 +40034,6 @@
       "appearanceChange": 1,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/bandit_gambeson-original151.png",
       "defense": 13,
       "magicDefense": 2
     },
@@ -40405,8 +40048,6 @@
       "name": "사슬갑옷",
       "englishName": "Chain Mail",
       "grade": "E",
-      "w": 2,
-      "h": 3,
       "maxDurability": 140,
       "price": 2600,
       "craftValue": 0,
@@ -40418,7 +40059,6 @@
       "appearanceChange": 1,
       "saleCity": "11,12,13,14",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/chain_mail-original151.png",
       "defense": 18,
       "magicDefense": 3
     },
@@ -40430,8 +40070,6 @@
       "englishName": "Bandit Brigandine",
       "grade": "D",
       "appearanceChange": 1,
-      "w": 2,
-      "h": 3,
       "maxDurability": 160,
       "price": 6600,
       "craftValue": 0,
@@ -40445,7 +40083,6 @@
       ],
       "iconType": "tunic",
       "armorClass": "heavy",
-      "image": "assets/equipment/bandit_brigandine-original151.png",
       "defense": 24,
       "magicDefense": 4
     },
@@ -40457,8 +40094,6 @@
       "englishName": "Brigandine",
       "grade": "D",
       "appearanceChange": 1,
-      "w": 2,
-      "h": 3,
       "maxDurability": 180,
       "price": 8000,
       "craftValue": 0,
@@ -40472,7 +40107,6 @@
       ],
       "iconType": "tunic",
       "armorClass": "heavy",
-      "image": "assets/equipment/brigandine-original151.png",
       "defense": 28,
       "magicDefense": 5
     },
@@ -40487,8 +40121,6 @@
       "name": "후드",
       "englishName": "Hood",
       "grade": "G",
-      "w": 2,
-      "h": 2,
       "maxDurability": 20,
       "price": 100,
       "craftValue": 0,
@@ -40499,7 +40131,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/hood-177.png",
       "defense": 1
     },
     "farmer_hat": {
@@ -40513,8 +40144,6 @@
       "name": "농부의 모자",
       "englishName": "Farmer Hat",
       "grade": "G",
-      "w": 2,
-      "h": 2,
       "maxDurability": 25,
       "price": 120,
       "craftValue": 0,
@@ -40525,7 +40154,6 @@
       "appearanceChange": 0,
       "saleCity": "2",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/farmer_hat_v73.png",
       "defense": 1
     },
     "gambeson_coif": {
@@ -40539,8 +40167,6 @@
       "name": "갬비슨 코이프",
       "englishName": "Gambeson Coif",
       "grade": "F",
-      "w": 2,
-      "h": 2,
       "maxDurability": 35,
       "price": 300,
       "craftValue": 0,
@@ -40551,7 +40177,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/gambeson_coif-177.png",
       "defense": 2
     },
     "chainmail_coif": {
@@ -40565,8 +40190,6 @@
       "name": "사슬 코이프",
       "englishName": "Chainmail Coif",
       "grade": "F",
-      "w": 2,
-      "h": 2,
       "maxDurability": 50,
       "price": 420,
       "craftValue": 0,
@@ -40577,7 +40200,6 @@
       "appearanceChange": 0,
       "saleCity": "-9",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/chainmail_coif-177.png",
       "defense": 3
     },
     "spangenhelm": {
@@ -40591,8 +40213,6 @@
       "name": "스팡켄헬름",
       "englishName": "Spangenhelm",
       "grade": "E",
-      "w": 2,
-      "h": 2,
       "maxDurability": 65,
       "price": 900,
       "craftValue": 0,
@@ -40603,7 +40223,6 @@
       "appearanceChange": 0,
       "saleCity": "1,11,13,14",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/spangenhelm-177.png",
       "defense": 4
     },
     "kettle_hat": {
@@ -40617,8 +40236,6 @@
       "name": "케틀햇",
       "englishName": "KettleHat",
       "grade": "E",
-      "w": 2,
-      "h": 2,
       "maxDurability": 70,
       "price": 1050,
       "craftValue": 0,
@@ -40629,7 +40246,6 @@
       "appearanceChange": 0,
       "saleCity": "-9",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/kettle_hat-177.png",
       "defense": 5
     },
     "bascinet": {
@@ -40643,8 +40259,6 @@
       "name": "바시넷",
       "englishName": "Bascinet",
       "grade": "D",
-      "w": 2,
-      "h": 2,
       "maxDurability": 80,
       "price": 7800,
       "craftValue": 0,
@@ -40655,7 +40269,6 @@
       "appearanceChange": 0,
       "saleCity": "-9",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/bascinet-177.png",
       "defense": 8
     },
     "great_helm": {
@@ -40669,8 +40282,6 @@
       "name": "그레이트 헬름",
       "englishName": "Great Helm",
       "grade": "D",
-      "w": 2,
-      "h": 2,
       "maxDurability": 100,
       "price": 8800,
       "craftValue": 0,
@@ -40681,7 +40292,6 @@
       "appearanceChange": 0,
       "saleCity": "1,12",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/great_helm-177.png",
       "defense": 10
     },
     "visored_bascinet": {
@@ -40695,8 +40305,6 @@
       "name": "면갑 바시넷",
       "englishName": "Visored Bascinet",
       "grade": "C",
-      "w": 2,
-      "h": 2,
       "maxDurability": 110,
       "price": 32000,
       "craftValue": 0,
@@ -40707,7 +40315,6 @@
       "appearanceChange": 0,
       "saleCity": "-8,-9",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/visored_bascinet-177.png",
       "defense": 16,
       "magicDefense": 12
     },
@@ -40722,8 +40329,6 @@
       "name": "청색 마법사 모자",
       "englishName": "Blue Mage Hat",
       "grade": "D",
-      "w": 2,
-      "h": 2,
       "maxDurability": 60,
       "price": 18000,
       "craftValue": 0,
@@ -40734,7 +40339,6 @@
       "appearanceChange": 0,
       "saleCity": "9",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/blue_mage_hat-177.png",
       "defense": 2,
       "magicAttack": 4,
       "magicDefense": 10
@@ -40750,8 +40354,6 @@
       "name": "가죽 신발",
       "englishName": "Leather Shoes",
       "grade": "G",
-      "w": 2,
-      "h": 2,
       "maxDurability": 40,
       "price": 140,
       "craftValue": 0,
@@ -40762,7 +40364,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/leather_shoes_v73.png",
       "defense": 1
     },
     "leather_boots": {
@@ -40776,8 +40377,6 @@
       "name": "가죽 부츠",
       "englishName": "Leather Boots",
       "grade": "F",
-      "w": 2,
-      "h": 2,
       "maxDurability": 55,
       "price": 740,
       "craftValue": 0,
@@ -40788,7 +40387,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/leather_boots-200.png",
       "defense": 2
     },
     "chain_boots": {
@@ -40802,8 +40400,6 @@
       "name": "사슬 부츠",
       "englishName": "Chain Boots",
       "grade": "E",
-      "w": 2,
-      "h": 2,
       "maxDurability": 80,
       "price": 1850,
       "craftValue": 0,
@@ -40814,7 +40410,6 @@
       "appearanceChange": 0,
       "saleCity": "-9",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/chain_boots-200.png",
       "defense": 6,
       "magicDefense": 2
     },
@@ -40829,8 +40424,6 @@
       "name": "가죽 장갑",
       "englishName": "Leather Gloves",
       "grade": "G",
-      "w": 2,
-      "h": 2,
       "maxDurability": 30,
       "price": 100,
       "craftValue": 0,
@@ -40841,7 +40434,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/leather_gloves_v73.png",
       "defense": 1
     },
     "militia_gloves": {
@@ -40855,8 +40447,6 @@
       "name": "민병대 장갑",
       "englishName": "Militia Gloves",
       "grade": "G",
-      "w": 2,
-      "h": 2,
       "maxDurability": 40,
       "price": 160,
       "craftValue": 0,
@@ -40867,7 +40457,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/militia_gloves_v73.png",
       "defense": 2
     },
     "hunter_gloves": {
@@ -40881,8 +40470,6 @@
       "name": "사냥꾼 장갑",
       "englishName": "Hunter Gloves",
       "grade": "F",
-      "w": 2,
-      "h": 2,
       "maxDurability": 50,
       "price": 880,
       "craftValue": 0,
@@ -40893,7 +40480,6 @@
       "appearanceChange": 0,
       "saleCity": "9",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/hunter_gloves_v73.png",
       "defense": 3
     },
     "copper_necklace": {
@@ -40907,8 +40493,6 @@
       "name": "구리 목걸이",
       "englishName": "Copper Necklace",
       "grade": "F",
-      "w": 2,
-      "h": 1,
       "maxDurability": 40,
       "price": 500,
       "craftValue": 0,
@@ -40918,8 +40502,7 @@
       "description": "구리 목걸이",
       "appearanceChange": 0,
       "saleCity": "0",
-      "preferredLocation": "0",
-      "image": "assets/equipment/copper_necklace_v72.png"
+      "preferredLocation": "0"
     },
     "silver_necklace": {
       "category": "equipment",
@@ -40932,8 +40515,6 @@
       "name": "은 목걸이",
       "englishName": "Silver Necklace",
       "grade": "E",
-      "w": 2,
-      "h": 1,
       "maxDurability": 50,
       "price": 1800,
       "craftValue": 0,
@@ -40943,8 +40524,7 @@
       "description": "은 목걸이",
       "appearanceChange": 0,
       "saleCity": "0",
-      "preferredLocation": "0",
-      "image": "assets/equipment/silver_necklace_v72.png"
+      "preferredLocation": "0"
     },
     "copper_ring": {
       "category": "equipment",
@@ -40958,8 +40538,6 @@
       "name": "구리 반지",
       "englishName": "Copper Ring",
       "grade": "F",
-      "w": 1,
-      "h": 1,
       "maxDurability": 30,
       "price": 250,
       "craftValue": 0,
@@ -40969,8 +40547,7 @@
       "description": "구리 반지",
       "appearanceChange": 0,
       "saleCity": "0",
-      "preferredLocation": "0",
-      "image": "assets/equipment/copper_ring-202.png"
+      "preferredLocation": "0"
     },
     "silver_ring": {
       "category": "equipment",
@@ -40984,8 +40561,6 @@
       "name": "은 반지",
       "englishName": "Silver Ring",
       "grade": "E",
-      "w": 1,
-      "h": 1,
       "maxDurability": 40,
       "price": 900,
       "craftValue": 0,
@@ -40995,8 +40570,7 @@
       "description": "은 반지",
       "appearanceChange": 0,
       "saleCity": "0",
-      "preferredLocation": "0",
-      "image": "assets/equipment/silver_ring-202.png"
+      "preferredLocation": "0"
     },
     "nasal_helmet": {
       "category": "equipment",
@@ -41009,8 +40583,6 @@
       "name": "나살 헬멧",
       "englishName": "Nasal Helmet",
       "grade": "E",
-      "w": 2,
-      "h": 2,
       "maxDurability": 65,
       "price": 900,
       "craftValue": 0,
@@ -41021,7 +40593,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/nasal_helmet-177.png",
       "defense": 4
     },
     "outdated_mage_outfit": {
@@ -41035,8 +40606,6 @@
       "name": "구식 마법사 옷",
       "englishName": "Outdated Mage Outfit",
       "grade": "E",
-      "w": 2,
-      "h": 3,
       "maxDurability": 150,
       "price": 7200,
       "craftValue": 0,
@@ -41048,7 +40617,6 @@
       "appearanceChange": 0,
       "saleCity": "1,9,13",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/outdated_mage_outfit-179.png",
       "defense": 10,
       "magicDefense": 18,
       "magicAttack": 6
@@ -41064,8 +40632,6 @@
       "name": "죽음의 기사 갑옷",
       "englishName": "Death Knight Armor",
       "grade": "C",
-      "w": 2,
-      "h": 3,
       "maxDurability": 220,
       "price": 50000,
       "craftValue": 0,
@@ -41077,7 +40643,6 @@
       "appearanceChange": 1,
       "saleCity": "0",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/death_knight_armor-179.png",
       "defense": 32,
       "magicDefense": 12
     },
@@ -41092,8 +40657,6 @@
       "name": "전설의 셔츠",
       "englishName": "Legendary Shirt",
       "grade": "S",
-      "w": 2,
-      "h": 2,
       "maxDurability": 4000,
       "price": 4000000,
       "craftValue": 0,
@@ -41105,7 +40668,6 @@
       "appearanceChange": 1,
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/legendary_shirt-179.png",
       "defense": 100,
       "magicDefense": 100,
       "hpFlat": 4000,
@@ -41123,8 +40685,6 @@
       "name": "청색 마법사 튜닉",
       "englishName": "Blue Mage Tunic",
       "grade": "D",
-      "w": 2,
-      "h": 3,
       "maxDurability": 200,
       "price": 22000,
       "craftValue": 0,
@@ -41136,7 +40696,6 @@
       "appearanceChange": 1,
       "saleCity": "9",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/blue_mage_tunic-200.png",
       "defense": 20,
       "magicDefense": 18,
       "magicAttack": 4
@@ -41152,8 +40711,6 @@
       "name": "그리브",
       "englishName": "Greave",
       "grade": "D",
-      "w": 2,
-      "h": 2,
       "maxDurability": 120,
       "price": 8200,
       "craftValue": 0,
@@ -41164,7 +40721,6 @@
       "appearanceChange": 0,
       "saleCity": "-9",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/greave-200.png",
       "defense": 10,
       "magicDefense": 5
     },
@@ -41179,8 +40735,6 @@
       "name": "죽음의 기사 그리브",
       "englishName": "Death Knight Greave",
       "grade": "C",
-      "w": 2,
-      "h": 2,
       "maxDurability": 140,
       "price": 46000,
       "craftValue": 0,
@@ -41191,7 +40745,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/death_knight_greave-200.png",
       "defense": 12,
       "magicDefense": 8
     },
@@ -41206,8 +40759,6 @@
       "name": "보병 장갑",
       "englishName": "Footman Gloves",
       "grade": "F",
-      "w": 2,
-      "h": 2,
       "maxDurability": 70,
       "price": 1120,
       "craftValue": 0,
@@ -41218,7 +40769,6 @@
       "appearanceChange": 0,
       "saleCity": "-9",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/footman_gloves-200.png",
       "defense": 4,
       "magicDefense": 1
     },
@@ -41233,8 +40783,6 @@
       "name": "사슬 장갑",
       "englishName": "Chainmail Gloves",
       "grade": "E",
-      "w": 2,
-      "h": 2,
       "maxDurability": 80,
       "price": 1850,
       "craftValue": 0,
@@ -41245,7 +40793,6 @@
       "appearanceChange": 0,
       "saleCity": "-9",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/chainmail_gloves-200.png",
       "defense": 6,
       "magicDefense": 2
     },
@@ -41260,8 +40807,6 @@
       "name": "건틀릿",
       "englishName": "Gauntlet",
       "grade": "D",
-      "w": 2,
-      "h": 2,
       "maxDurability": 120,
       "price": 8200,
       "craftValue": 0,
@@ -41272,7 +40817,6 @@
       "appearanceChange": 0,
       "saleCity": "-9",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/gauntlet-200.png",
       "defense": 10,
       "magicDefense": 5
     },
@@ -41287,8 +40831,6 @@
       "name": "청색 마법사 장갑",
       "englishName": "Blue Mage Gloves",
       "grade": "D",
-      "w": 2,
-      "h": 2,
       "maxDurability": 110,
       "price": 16000,
       "craftValue": 0,
@@ -41299,7 +40841,6 @@
       "appearanceChange": 0,
       "saleCity": "9",
       "preferredLocation": "재단소",
-      "image": "assets/equipment/blue_mage_gloves-200.png",
       "defense": 8,
       "magicDefense": 8,
       "magicAttack": 2
@@ -41315,8 +40856,6 @@
       "name": "죽음의 기사 건틀릿",
       "englishName": "Death Knight Gauntlet",
       "grade": "C",
-      "w": 2,
-      "h": 2,
       "maxDurability": 140,
       "price": 46000,
       "craftValue": 0,
@@ -41327,7 +40866,6 @@
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/death_knight_gauntlet-200.png",
       "defense": 12,
       "magicDefense": 8
     },
@@ -41342,8 +40880,6 @@
       "name": "보병 부츠",
       "englishName": "Footman Boots",
       "grade": "F",
-      "w": 2,
-      "h": 2,
       "maxDurability": 70,
       "price": 1160,
       "craftValue": 0,
@@ -41354,7 +40890,6 @@
       "appearanceChange": 0,
       "saleCity": "-9",
       "preferredLocation": "대장간",
-      "image": "assets/equipment/footman_boots-202.png",
       "defense": 4,
       "magicDefense": 1
     },
@@ -41369,8 +40904,6 @@
       "name": "비취 목걸이",
       "englishName": "Jade Necklace",
       "grade": "D",
-      "w": 2,
-      "h": 1,
       "maxDurability": 50,
       "price": 8000,
       "craftValue": 0,
@@ -41380,8 +40913,7 @@
       "description": "비취 목걸이",
       "appearanceChange": 0,
       "saleCity": "0",
-      "preferredLocation": "0",
-      "image": "assets/equipment/jade_necklace-266.png"
+      "preferredLocation": "0"
     },
     "gold_necklace": {
       "category": "equipment",
@@ -41394,8 +40926,6 @@
       "name": "금 목걸이",
       "englishName": "Gold Necklace",
       "grade": "C",
-      "w": 2,
-      "h": 1,
       "maxDurability": 50,
       "price": 16000,
       "craftValue": 0,
@@ -41405,8 +40935,7 @@
       "description": "금 목걸이",
       "appearanceChange": 0,
       "saleCity": "0",
-      "preferredLocation": "0",
-      "image": "assets/equipment/gold_necklace-266.png"
+      "preferredLocation": "0"
     },
     "jade_ring": {
       "category": "equipment",
@@ -41420,8 +40949,6 @@
       "name": "비취 반지",
       "englishName": "Jade Ring",
       "grade": "D",
-      "w": 1,
-      "h": 1,
       "maxDurability": 40,
       "price": 4000,
       "craftValue": 0,
@@ -41431,8 +40958,7 @@
       "description": "비취 반지",
       "appearanceChange": 0,
       "saleCity": "0",
-      "preferredLocation": "0",
-      "image": "assets/equipment/jade_ring-266.png"
+      "preferredLocation": "0"
     },
     "gold_ring": {
       "category": "equipment",
@@ -41446,8 +40972,6 @@
       "name": "금 반지",
       "englishName": "Gold Ring",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "maxDurability": 40,
       "price": 8000,
       "craftValue": 0,
@@ -41457,16 +40981,13 @@
       "description": "금 반지",
       "appearanceChange": 0,
       "saleCity": "0",
-      "preferredLocation": "0",
-      "image": "assets/equipment/gold_ring-266.png"
+      "preferredLocation": "0"
     },
     "health_lesser": {
       "name": "하급 체력 물약",
       "englishName": "Lesser Healing Potion",
       "itemClass": "물약",
       "grade": "E",
-      "w": 1,
-      "h": 1,
       "price": 200,
       "craftValue": 0,
       "effect": "HP 회복 +50",
@@ -41477,16 +40998,13 @@
       "itemSheet": true,
       "category": "consumable",
       "heal": "hp",
-      "amount": 50,
-      "image": "assets/items/health_lesser_v85.png"
+      "amount": 50
     },
     "magic_lesser": {
       "name": "하급 마나 물약",
       "englishName": "Lesser Mana Potion",
       "itemClass": "물약",
       "grade": "E",
-      "w": 1,
-      "h": 1,
       "price": 320,
       "craftValue": 0,
       "effect": "MP 회복 +50",
@@ -41497,16 +41015,13 @@
       "itemSheet": true,
       "category": "consumable",
       "heal": "mp",
-      "amount": 50,
-      "image": "assets/items/magic_lesser_v85.png"
+      "amount": 50
     },
     "health_greater": {
       "name": "중급 체력 물약",
       "englishName": "Greater Healing Potion",
       "itemClass": "물약",
       "grade": "D",
-      "w": 1,
-      "h": 1,
       "price": 400,
       "craftValue": 0,
       "effect": "HP 회복 +100",
@@ -41517,16 +41032,13 @@
       "itemSheet": true,
       "category": "consumable",
       "heal": "hp",
-      "amount": 100,
-      "image": "assets/items/health_greater_v85.png"
+      "amount": 100
     },
     "magic_greater": {
       "name": "중급 마나 물약",
       "englishName": "Greater Mana Potion",
       "itemClass": "물약",
       "grade": "D",
-      "w": 1,
-      "h": 1,
       "price": 640,
       "craftValue": 0,
       "effect": "MP 회복 +100",
@@ -41537,16 +41049,13 @@
       "itemSheet": true,
       "category": "consumable",
       "heal": "mp",
-      "amount": 100,
-      "image": "assets/items/magic_greater_v85.png"
+      "amount": 100
     },
     "health_superior": {
       "name": "상급 체력 물약",
       "englishName": "Superior Healing Potion",
       "itemClass": "물약",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 800,
       "craftValue": 0,
       "effect": "HP 회복 +200",
@@ -41557,16 +41066,13 @@
       "itemSheet": true,
       "category": "consumable",
       "heal": "hp",
-      "amount": 200,
-      "image": "assets/items/health_superior_v85.png"
+      "amount": 200
     },
     "magic_superior": {
       "name": "상급 마나 물약",
       "englishName": "Superior Mana Potion",
       "itemClass": "물약",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 1280,
       "craftValue": 0,
       "effect": "MP 회복 +200",
@@ -41577,16 +41083,13 @@
       "itemSheet": true,
       "category": "consumable",
       "heal": "mp",
-      "amount": 200,
-      "image": "assets/items/magic_superior_v85.png"
+      "amount": 200
     },
     "health_supreme": {
       "name": "최상급 체력 물약",
       "englishName": "Supreme Mana Potion",
       "itemClass": "물약",
       "grade": "B",
-      "w": 1,
-      "h": 1,
       "price": 1200,
       "craftValue": 0,
       "effect": "HP 회복 +400",
@@ -41597,16 +41100,13 @@
       "itemSheet": true,
       "category": "consumable",
       "heal": "hp",
-      "amount": 400,
-      "image": "assets/items/health_supreme_v85.png"
+      "amount": 400
     },
     "magic_supreme": {
       "name": "최상급 마나 물약",
       "englishName": "Supreme Mana Potion",
       "itemClass": "물약",
       "grade": "B",
-      "w": 1,
-      "h": 1,
       "price": 1920,
       "craftValue": 0,
       "effect": "MP 회복 +400",
@@ -41617,8 +41117,7 @@
       "itemSheet": true,
       "category": "consumable",
       "heal": "mp",
-      "amount": 400,
-      "image": "assets/items/magic_supreme_v85.png"
+      "amount": 400
     },
     "return_scroll": {
       "name": "귀환의 두루마리",
@@ -41632,21 +41131,16 @@
       "effect": "도시 귀환",
       "saleLocation": "길드",
       "description": "마력이 담긴 두루마리로 사용하면 머물었던 도시로 귀환된다.",
-      "w": 1,
-      "h": 2,
       "price": 300,
       "craftValue": 0,
       "saleCity": "0",
-      "preferredLocation": "길드",
-      "image": "assets/items/return_scroll_v85.png"
+      "preferredLocation": "길드"
     },
     "book_magic_arrow": {
       "name": "스킬북 : 마법 화살",
       "englishName": "Skill Book: Magic Arrow",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 3000,
       "craftValue": 0,
       "effect": "마법 화살 스킬 획득",
@@ -41656,7 +41150,6 @@
       "description": "스킬북 : 마법 화살",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "magic_arrow"
     },
@@ -41665,8 +41158,6 @@
       "englishName": "Skill Book: Fireball",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 3200,
       "craftValue": 0,
       "effect": "화염구 스킬 획득",
@@ -41676,7 +41167,6 @@
       "description": "스킬북 : 화염구",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "fireball"
     },
@@ -41685,8 +41175,6 @@
       "englishName": "Skill Book: Iceball",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 3200,
       "craftValue": 0,
       "effect": "얼음구 스킬 획득",
@@ -41696,7 +41184,6 @@
       "description": "스킬북 : 얼음구",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "iceball"
     },
@@ -41705,8 +41192,6 @@
       "englishName": "Skill Book: Electric Shock",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 10000,
       "craftValue": 0,
       "effect": "전기 충격 스킬 획득",
@@ -41716,7 +41201,6 @@
       "description": "스킬북 : 전기 충격",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "electric_shock"
     },
@@ -41725,8 +41209,6 @@
       "englishName": "Egg",
       "itemClass": "음식",
       "grade": "G",
-      "w": 1,
-      "h": 1,
       "price": 15,
       "craftValue": 10,
       "effect": "행동력 회복 +1",
@@ -41737,7 +41219,6 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "image": "assets/items/egg.png",
       "preferredLocation": "시장"
     },
     "rabbit_meat": {
@@ -41745,8 +41226,6 @@
       "englishName": "Rabbit Meat",
       "itemClass": "음식",
       "grade": "G",
-      "w": 2,
-      "h": 1,
       "price": 30,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
@@ -41757,7 +41236,6 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "image": "assets/items/rabbit_meat.png",
       "preferredLocation": "시장"
     },
     "venison": {
@@ -41765,8 +41243,6 @@
       "englishName": "Venison",
       "itemClass": "음식",
       "grade": "G",
-      "w": 2,
-      "h": 1,
       "price": 45,
       "craftValue": 0,
       "effect": "행동력 회복 +2",
@@ -41777,7 +41253,6 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 2,
-      "image": "assets/items/venison.png",
       "preferredLocation": "시장"
     },
     "roast_pork": {
@@ -41785,8 +41260,6 @@
       "englishName": "Roast Pork",
       "itemClass": "음식",
       "grade": "F",
-      "w": 2,
-      "h": 1,
       "price": 70,
       "craftValue": 0,
       "effect": "행동력 회복 +6",
@@ -41797,7 +41270,6 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 6,
-      "image": "assets/items/roast_pork.png",
       "preferredLocation": "여관"
     },
     "roast_beef": {
@@ -41805,8 +41277,6 @@
       "englishName": "Roast Beef",
       "itemClass": "음식",
       "grade": "F",
-      "w": 2,
-      "h": 1,
       "price": 100,
       "craftValue": 0,
       "effect": "행동력 회복 +8",
@@ -41817,7 +41287,6 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 8,
-      "image": "assets/items/roast_beef.png",
       "preferredLocation": "여관"
     },
     "roast_chicken": {
@@ -41825,8 +41294,6 @@
       "englishName": "Roast Chicken",
       "itemClass": "음식",
       "grade": "F",
-      "w": 2,
-      "h": 1,
       "price": 60,
       "craftValue": 0,
       "effect": "행동력 회복 +5",
@@ -41837,7 +41304,6 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 5,
-      "image": "assets/items/roast_chicken.png",
       "preferredLocation": "여관"
     },
     "fried_egg": {
@@ -41845,8 +41311,6 @@
       "englishName": "Fried Egg",
       "itemClass": "음식",
       "grade": "F",
-      "w": 1,
-      "h": 1,
       "price": 45,
       "craftValue": 0,
       "effect": "행동력 회복 +4",
@@ -41857,7 +41321,6 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 4,
-      "image": "assets/items/fried_egg.png",
       "preferredLocation": "여관"
     },
     "slime_gel": {
@@ -41865,8 +41328,6 @@
       "englishName": "Slime Gel",
       "itemClass": "전리품",
       "grade": "G",
-      "w": 1,
-      "h": 1,
       "price": 40,
       "craftValue": 0,
       "effect": "없음",
@@ -41875,7 +41336,6 @@
       "description": "슬라임에게서 떨어진 끈적한 액체입니다. 종종 연금술의 재료로 사용.",
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/slime_gel.png",
       "preferredLocation": "길드"
     },
     "slime_core": {
@@ -41883,8 +41343,6 @@
       "englishName": "Slime Core",
       "itemClass": "전리품",
       "grade": "E",
-      "w": 1,
-      "h": 1,
       "price": 300,
       "craftValue": 0,
       "effect": "없음",
@@ -41893,7 +41351,6 @@
       "description": "슬라임의 마나가 응축된 핵. 얻기 힘든 재료이기에 가치가 높은 전리품. ",
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/slime_core.png",
       "preferredLocation": "길드"
     },
     "goblin_heart": {
@@ -41901,8 +41358,6 @@
       "englishName": "Goblin Heart",
       "itemClass": "전리품",
       "grade": "G",
-      "w": 1,
-      "h": 1,
       "price": 60,
       "craftValue": 0,
       "effect": "없음",
@@ -41911,7 +41366,6 @@
       "description": "고블린의 심장. 고블린 심장에는 미세하게 마나가 담겨져 있어서 연금술 재료로 사용.",
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/goblin_heart.png",
       "preferredLocation": "길드"
     },
     "wolf_teeth": {
@@ -41919,8 +41373,6 @@
       "englishName": "Wolf Teeth",
       "itemClass": "전리품",
       "grade": "F",
-      "w": 1,
-      "h": 1,
       "price": 80,
       "craftValue": 0,
       "effect": "없음",
@@ -41929,19 +41381,15 @@
       "description": "날카로운 늑대의 송곳니입니다. 목걸이나 장식품에 사용.",
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/wolf_teeth.png",
       "preferredLocation": "길드"
     },
     "boar_tusk": {
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/boar_tusk_64grid_v70.png",
       "name": "멧돼지 상아",
       "englishName": "BoarTusk",
       "itemClass": "전리품",
       "grade": "F",
-      "w": 2,
-      "h": 2,
       "price": 220,
       "craftValue": 0,
       "effect": "없음",
@@ -41955,8 +41403,6 @@
       "englishName": "Giant Spider Chitin",
       "itemClass": "전리품",
       "grade": "E",
-      "w": 2,
-      "h": 2,
       "price": 700,
       "craftValue": 0,
       "effect": "없음",
@@ -41972,8 +41418,6 @@
       "englishName": "Slime Crown",
       "itemClass": "전리품",
       "grade": "E",
-      "w": 2,
-      "h": 2,
       "price": 2800,
       "craftValue": 0,
       "effect": "없음",
@@ -41982,16 +41426,13 @@
       "preferredLocation": "길드",
       "description": "슬라임 왕관",
       "category": "loot",
-      "itemSheet": true,
-      "image": "assets/items/slime_crown_64grid_v70.png"
+      "itemSheet": true
     },
     "hobgoblin_heart": {
       "name": "홉고블린 심장",
       "englishName": "Hobgoblin Heart",
       "itemClass": "전리품",
       "grade": "E",
-      "w": 1,
-      "h": 1,
       "price": 3200,
       "craftValue": 0,
       "effect": "없음",
@@ -42000,16 +41441,13 @@
       "preferredLocation": "길드",
       "description": "홉고블린 심장",
       "category": "loot",
-      "itemSheet": true,
-      "image": "assets/items/hobgoblin_heart_64grid_v70.png"
+      "itemSheet": true
     },
     "gray_wolf_teeth": {
       "name": "회색 늑대 이빨",
       "englishName": "Gray Wolf Teeth",
       "itemClass": "전리품",
       "grade": "E",
-      "w": 1,
-      "h": 1,
       "price": 2600,
       "craftValue": 0,
       "effect": "없음",
@@ -42018,16 +41456,13 @@
       "preferredLocation": "길드",
       "description": "회색 늑대 이빨",
       "category": "loot",
-      "itemSheet": true,
-      "image": "assets/items/gray_wolf_teeth_64grid_v70.png"
+      "itemSheet": true
     },
     "redmane_boar_tusk": {
       "name": "붉은갈기 멧돼지 상아",
       "englishName": "Redmane BoarTusk",
       "itemClass": "전리품",
       "grade": "E",
-      "w": 2,
-      "h": 2,
       "price": 4000,
       "craftValue": 0,
       "effect": "없음",
@@ -42036,16 +41471,13 @@
       "preferredLocation": "길드",
       "description": "붉은갈기 멧돼지 상아",
       "category": "loot",
-      "itemSheet": true,
-      "image": "assets/items/redmane_boar_tusk_64grid_v70.png"
+      "itemSheet": true
     },
     "queen_spider_chitin": {
       "name": "거대 여왕 거미의 외피",
       "englishName": "Giant Queen Spider Chitin",
       "itemClass": "전리품",
       "grade": "D",
-      "w": 2,
-      "h": 2,
       "price": 20000,
       "craftValue": 0,
       "effect": "없음",
@@ -42061,8 +41493,6 @@
       "englishName": "Leather",
       "itemClass": "가공 가죽",
       "grade": "F",
-      "w": 2,
-      "h": 2,
       "price": 200,
       "craftValue": 40,
       "effect": "없음",
@@ -42071,19 +41501,15 @@
       "preferredLocation": "재단소",
       "description": "가공된 가죽",
       "category": "material",
-      "itemSheet": true,
-      "image": "assets/items/leather-original154.png"
+      "itemSheet": true
     },
     "wolf_skin": {
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/wolf_skin_64grid_v70.png",
       "name": "늑대 가죽",
       "englishName": "Wolf Skin",
       "itemClass": "가죽",
       "grade": "E",
-      "w": 2,
-      "h": 3,
       "price": 560,
       "craftValue": 60,
       "effect": "없음",
@@ -42095,13 +41521,10 @@
     "boar_skin": {
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/boar_skin_64grid_v70.png",
       "name": "멧돼지 가죽",
       "englishName": "Boar Skin",
       "itemClass": "가죽",
       "grade": "E",
-      "w": 2,
-      "h": 3,
       "price": 800,
       "craftValue": 80,
       "effect": "없음",
@@ -42115,8 +41538,6 @@
       "englishName": "Gray Wolf",
       "itemClass": "가죽",
       "grade": "E",
-      "w": 2,
-      "h": 3,
       "price": 4500,
       "craftValue": 140,
       "effect": "없음",
@@ -42125,16 +41546,13 @@
       "preferredLocation": "재단소",
       "description": "회색 늑대 가죽",
       "category": "loot",
-      "itemSheet": true,
-      "image": "assets/items/gray_wolf_skin_64grid_v70.png"
+      "itemSheet": true
     },
     "redmane_boar_skin": {
       "name": "붉은갈기 멧돼지 가죽",
       "englishName": "Redmane Boar",
       "itemClass": "가죽",
       "grade": "D",
-      "w": 2,
-      "h": 3,
       "price": 7200,
       "craftValue": 180,
       "effect": "없음",
@@ -42143,16 +41561,13 @@
       "preferredLocation": "재단소",
       "description": "붉은갈기 멧돼지 가죽",
       "category": "loot",
-      "itemSheet": true,
-      "image": "assets/items/redmane_boar_skin_64grid_v70.png"
+      "itemSheet": true
     },
     "lumber": {
       "name": "목재",
       "englishName": "Lumber",
       "itemClass": "목재",
       "grade": "F",
-      "w": 2,
-      "h": 1,
       "price": 80,
       "craftValue": 20,
       "effect": "없음",
@@ -42161,16 +41576,13 @@
       "preferredLocation": "대장간",
       "description": "목재",
       "category": "material",
-      "itemSheet": true,
-      "image": "assets/items/lumber-original154.png"
+      "itemSheet": true
     },
     "steel": {
       "name": "강철",
       "englishName": "Steel",
       "itemClass": "가공 금속",
       "grade": "F",
-      "w": 2,
-      "h": 1,
       "price": 280,
       "craftValue": 60,
       "effect": "없음",
@@ -42179,16 +41591,13 @@
       "preferredLocation": "대장간",
       "description": "강철",
       "category": "material",
-      "itemSheet": true,
-      "image": "assets/items/steel-original154.png"
+      "itemSheet": true
     },
     "cotton": {
       "name": "목화",
       "englishName": "Cotton",
       "itemClass": "섬유",
       "grade": "G",
-      "w": 1,
-      "h": 1,
       "price": 20,
       "craftValue": 10,
       "effect": "없음",
@@ -42197,16 +41606,13 @@
       "preferredLocation": "재단소",
       "description": "목화",
       "category": "material",
-      "itemSheet": true,
-      "image": "assets/items/cotton-original154.png"
+      "itemSheet": true
     },
     "flax": {
       "name": "아마",
       "englishName": "Flax",
       "itemClass": "섬유",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 40,
       "craftValue": 20,
       "effect": "없음",
@@ -42215,16 +41621,13 @@
       "preferredLocation": "재단소",
       "description": "아마",
       "category": "material",
-      "itemSheet": true,
-      "image": "assets/items/flax-original154.png"
+      "itemSheet": true
     },
     "cotton_cloth": {
       "name": "면",
       "englishName": "Cotton Cloth",
       "itemClass": "가공 섬유",
       "grade": "G",
-      "w": 2,
-      "h": 1,
       "price": 60,
       "craftValue": 20,
       "effect": "없음",
@@ -42233,16 +41636,13 @@
       "preferredLocation": "재단소",
       "description": "면",
       "category": "material",
-      "itemSheet": true,
-      "image": "assets/items/cotton_cloth-original154.png"
+      "itemSheet": true
     },
     "linen_cloth": {
       "name": "린넨",
       "englishName": "Linen Cloth",
       "itemClass": "가공 섬유",
       "grade": "F",
-      "w": 2,
-      "h": 1,
       "price": 120,
       "craftValue": 40,
       "effect": "없음",
@@ -42251,16 +41651,13 @@
       "preferredLocation": "재단소",
       "description": "린넨",
       "category": "material",
-      "itemSheet": true,
-      "image": "assets/items/linen_cloth-original154.png"
+      "itemSheet": true
     },
     "spider_web": {
       "name": "거대 거미의 거미줄",
       "englishName": "Giant Spider Web",
       "itemClass": "섬유",
       "grade": "E",
-      "w": 1,
-      "h": 1,
       "price": 800,
       "craftValue": 0,
       "effect": "없음",
@@ -42276,8 +41673,6 @@
       "englishName": "Giant Queen Spider Web",
       "itemClass": "섬유",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 10000,
       "craftValue": 0,
       "effect": "없음",
@@ -42293,8 +41688,6 @@
       "englishName": "Skill Book: Taming",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 3000,
       "craftValue": 0,
       "effect": "길들이기 스킬 획득",
@@ -42304,7 +41697,6 @@
       "description": "스킬북 : 길들이기",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "taming"
     },
@@ -42313,8 +41705,6 @@
       "englishName": "Skill Book: Frost Cloud",
       "itemClass": "책",
       "grade": "E",
-      "w": 1,
-      "h": 2,
       "price": 10000,
       "craftValue": 0,
       "effect": "서리 구름 스킬 획득",
@@ -42324,7 +41714,6 @@
       "description": "스킬북 : 서리 구름",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "frost_cloud"
     },
@@ -42333,8 +41722,6 @@
       "englishName": "Skill Book: Chain Lightning",
       "itemClass": "책",
       "grade": "E",
-      "w": 1,
-      "h": 2,
       "price": 10000,
       "craftValue": 0,
       "effect": "연쇄 번개 스킬 획득",
@@ -42344,7 +41731,6 @@
       "description": "스킬북 : 연쇄 번개",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "chain_lightning"
     },
@@ -42353,8 +41739,6 @@
       "englishName": "Skill Book: Lightning Bolt",
       "itemClass": "책",
       "grade": "D",
-      "w": 1,
-      "h": 2,
       "price": 36000,
       "craftValue": 0,
       "effect": "낙뢰 스킬 획득",
@@ -42364,20 +41748,16 @@
       "description": "스킬북 : 낙뢰",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "lightning_bolt"
     },
     "warg_skin": {
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/warg_skin-216.png",
       "name": "와르그 가죽",
       "englishName": "Warg Skin",
       "itemClass": "가죽",
       "grade": "E",
-      "w": 2,
-      "h": 3,
       "price": 1800,
       "craftValue": 100,
       "effect": "없음",
@@ -42389,13 +41769,10 @@
     "giant_warg_skin": {
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/giant_warg_skin-216.png",
       "name": "거대 와르그 가죽",
       "englishName": "Giant Warg Skin",
       "itemClass": "가죽",
       "grade": "D",
-      "w": 3,
-      "h": 3,
       "price": 8800,
       "craftValue": 220,
       "effect": "없음",
@@ -42407,13 +41784,10 @@
     "bear_skin": {
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/bear_skin-216.png",
       "name": "곰 가죽",
       "englishName": "Bear Skin",
       "itemClass": "가죽",
       "grade": "D",
-      "w": 3,
-      "h": 3,
       "price": 3200,
       "craftValue": 120,
       "effect": "없음",
@@ -42427,8 +41801,6 @@
       "englishName": "Corrupted Golem Core",
       "itemClass": "전리품",
       "grade": "E",
-      "w": 2,
-      "h": 2,
       "price": 3800,
       "craftValue": 0,
       "effect": "없음",
@@ -42437,16 +41809,13 @@
       "preferredLocation": "길드",
       "description": "타락한 골렘의 핵",
       "itemSheet": true,
-      "category": "loot",
-      "image": "assets/items/corrupted-golem-core-218.png"
+      "category": "loot"
     },
     "book_return": {
       "name": "스킬북 : 귀환",
       "englishName": "Skill Book: Return",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 4000,
       "craftValue": 0,
       "effect": "귀환 스킬 획득",
@@ -42456,7 +41825,6 @@
       "description": "스킬북 : 귀환",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "return"
     },
@@ -42465,8 +41833,6 @@
       "englishName": "Skill Book: Mana Bullet Barrage",
       "itemClass": "책",
       "grade": "E",
-      "w": 1,
-      "h": 2,
       "price": 8000,
       "craftValue": 0,
       "effect": "마력탄 연사 스킬 획득",
@@ -42476,7 +41842,6 @@
       "description": "스킬북 : 마력탄 연사",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "mana_barrage"
     },
@@ -42485,8 +41850,6 @@
       "englishName": "Skill Book: Mana Bullet Burst",
       "itemClass": "책",
       "grade": "E",
-      "w": 1,
-      "h": 2,
       "price": 12000,
       "craftValue": 0,
       "effect": "마력탄 산탄 스킬 획득",
@@ -42496,7 +41859,6 @@
       "description": "스킬북 : 마력탄 산탄",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "mana_scatter"
     },
@@ -42505,8 +41867,6 @@
       "englishName": "Skill Book: Magic Blade",
       "itemClass": "책",
       "grade": "D",
-      "w": 1,
-      "h": 2,
       "price": 30000,
       "craftValue": 0,
       "effect": "마법 칼날 스킬 획득",
@@ -42516,7 +41876,6 @@
       "description": "스킬북 : 마법 칼날",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "magic_blade"
     },
@@ -42525,8 +41884,6 @@
       "englishName": "Skill Book: Magic Cannon",
       "itemClass": "책",
       "grade": "D",
-      "w": 1,
-      "h": 2,
       "price": 38000,
       "craftValue": 0,
       "effect": "마법 포탄 스킬 획득",
@@ -42536,7 +41893,6 @@
       "description": "스킬북 : 마법 포탄",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "magic_cannon"
     },
@@ -42546,8 +41902,6 @@
       "name": "구리 광석",
       "englishName": "Copper Ore",
       "grade": "F",
-      "w": 1,
-      "h": 1,
       "price": 80,
       "craftValue": 20,
       "effect": "없음",
@@ -42555,8 +41909,7 @@
       "preferredLocation": "시장",
       "saleCity": "0",
       "itemClass": "귀금속",
-      "description": "구리 광석",
-      "image": "assets/items/copper_ore-266.png"
+      "description": "구리 광석"
     },
     "silver_ore": {
       "category": "material",
@@ -42564,8 +41917,6 @@
       "name": "은광석",
       "englishName": "Silver Ore",
       "grade": "E",
-      "w": 1,
-      "h": 1,
       "price": 200,
       "craftValue": 40,
       "effect": "없음",
@@ -42573,8 +41924,7 @@
       "preferredLocation": "시장",
       "saleCity": "0",
       "itemClass": "귀금속",
-      "description": "은광석",
-      "image": "assets/items/silver_ore-266.png"
+      "description": "은광석"
     },
     "gold_ore": {
       "category": "material",
@@ -42582,8 +41932,6 @@
       "name": "금광석",
       "englishName": "Gold Ore",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 1600,
       "craftValue": 80,
       "effect": "없음",
@@ -42591,8 +41939,7 @@
       "preferredLocation": "시장",
       "saleCity": "0",
       "itemClass": "귀금속",
-      "description": "금광석",
-      "image": "assets/items/gold_ore-266.png"
+      "description": "금광석"
     },
     "jade": {
       "category": "material",
@@ -42600,8 +41947,6 @@
       "name": "비취",
       "englishName": "Jade",
       "grade": "D",
-      "w": 1,
-      "h": 1,
       "price": 4000,
       "craftValue": 120,
       "effect": "없음",
@@ -42609,8 +41954,7 @@
       "preferredLocation": "시장",
       "saleCity": "0",
       "itemClass": "보석",
-      "description": "비취",
-      "image": "assets/items/jade-266.png"
+      "description": "비취"
     },
     "amethyst": {
       "category": "material",
@@ -42618,8 +41962,6 @@
       "name": "자수정",
       "englishName": "Amethyst",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 8000,
       "craftValue": 160,
       "effect": "없음",
@@ -42627,8 +41969,7 @@
       "preferredLocation": "시장",
       "saleCity": "0",
       "itemClass": "보석",
-      "description": "자수정",
-      "image": "assets/items/amethyst-266.png"
+      "description": "자수정"
     },
     "copper": {
       "category": "material",
@@ -42636,8 +41977,6 @@
       "name": "구리",
       "englishName": "Copper",
       "grade": "F",
-      "w": 2,
-      "h": 1,
       "price": 250,
       "craftValue": 40,
       "effect": "없음",
@@ -42645,8 +41984,7 @@
       "preferredLocation": "시장",
       "saleCity": "0",
       "itemClass": "가공 귀금속",
-      "description": "구리",
-      "image": "assets/items/copper-266.png"
+      "description": "구리"
     },
     "silver": {
       "category": "material",
@@ -42654,8 +41992,6 @@
       "name": "은",
       "englishName": "Silver",
       "grade": "E",
-      "w": 2,
-      "h": 1,
       "price": 900,
       "craftValue": 80,
       "effect": "없음",
@@ -42663,8 +41999,7 @@
       "preferredLocation": "시장",
       "saleCity": "0",
       "itemClass": "가공 귀금속",
-      "description": "은",
-      "image": "assets/items/silver-266.png"
+      "description": "은"
     },
     "gold": {
       "category": "material",
@@ -42672,8 +42007,6 @@
       "name": "금",
       "englishName": "Gold",
       "grade": "C",
-      "w": 2,
-      "h": 1,
       "price": 8000,
       "craftValue": 160,
       "effect": "없음",
@@ -42681,16 +42014,13 @@
       "preferredLocation": "시장",
       "saleCity": "0",
       "itemClass": "가공 귀금속",
-      "description": "금",
-      "image": "assets/items/gold-266.png"
+      "description": "금"
     },
     "book_meditation": {
       "name": "스킬북 : 명상",
       "englishName": "Skill Book: Meditation",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 3000,
       "craftValue": 0,
       "effect": "명상 스킬 획득",
@@ -42700,7 +42030,6 @@
       "description": "스킬북 : 명상",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "meditation"
     },
@@ -42709,8 +42038,6 @@
       "englishName": "Skill Book: Dash",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 3000,
       "craftValue": 0,
       "effect": "질주 스킬 획득",
@@ -42720,7 +42047,6 @@
       "description": "스킬북 : 질주",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "dash"
     },
@@ -42729,8 +42055,6 @@
       "englishName": "Skill Book: Double Slash",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 3000,
       "craftValue": 0,
       "effect": "연속 베기 스킬 획득",
@@ -42740,7 +42064,6 @@
       "description": "스킬북 : 연속 베기",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "double_slash"
     },
@@ -42749,8 +42072,6 @@
       "englishName": "Skill Book: Wide Slash",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 8000,
       "craftValue": 0,
       "effect": "횡베기 스킬 획득",
@@ -42760,7 +42081,6 @@
       "description": "스킬북 : 횡베기",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "wide_slash"
     },
@@ -42769,8 +42089,6 @@
       "englishName": "Skill Book: Head Splitter",
       "itemClass": "책",
       "grade": "F",
-      "w": 1,
-      "h": 2,
       "price": 3000,
       "craftValue": 0,
       "effect": "머리 쪼개기 스킬 획득",
@@ -42780,20 +42098,16 @@
       "description": "스킬북 : 머리 쪼개기",
       "itemSheet": true,
       "category": "consumable",
-      "image": "assets/items/book.png",
       "useEffect": "learnSkill",
       "learnSkill": "head_splitter"
     },
     "black_iron_ore": {
       "category": "material",
       "itemSheet": true,
-      "image": "assets/items/black_iron_ore-284.png",
       "name": "흑철광석",
       "englishName": "Black Iron Ore",
       "itemClass": "금속",
       "grade": "D",
-      "w": 1,
-      "h": 1,
       "price": 600,
       "craftValue": 60,
       "effect": "없음",
@@ -42805,13 +42119,10 @@
     "meteoric_iron_ore": {
       "category": "material",
       "itemSheet": true,
-      "image": "assets/items/meteoric_iron_ore-284.png",
       "name": "운철광석",
       "englishName": "Meteoric Iron Ore",
       "itemClass": "금속",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 1800,
       "craftValue": 80,
       "effect": "없음",
@@ -42823,13 +42134,10 @@
     "sapphire": {
       "category": "material",
       "itemSheet": true,
-      "image": "assets/items/sapphire-284.png",
       "name": "사파이어",
       "englishName": "Sapphire",
       "itemClass": "보석",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 8000,
       "craftValue": 160,
       "effect": "없음",
@@ -42841,13 +42149,10 @@
     "ruby": {
       "category": "material",
       "itemSheet": true,
-      "image": "assets/items/ruby-284.png",
       "name": "루비",
       "englishName": "Ruby",
       "itemClass": "보석",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 8000,
       "craftValue": 160,
       "effect": "없음",
@@ -42859,13 +42164,10 @@
     "emerald": {
       "category": "material",
       "itemSheet": true,
-      "image": "assets/items/emerald-284.png",
       "name": "에메랄드",
       "englishName": "Emerald",
       "itemClass": "보석",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 8000,
       "craftValue": 160,
       "effect": "없음",
@@ -42877,13 +42179,10 @@
     "diamond": {
       "category": "material",
       "itemSheet": true,
-      "image": "assets/items/diamond-284.png",
       "name": "다이아몬드",
       "englishName": "Diamond",
       "itemClass": "보석",
       "grade": "B",
-      "w": 1,
-      "h": 1,
       "price": 40000,
       "craftValue": 240,
       "effect": "없음",
@@ -42895,13 +42194,10 @@
     "mana_stone": {
       "category": "material",
       "itemSheet": true,
-      "image": "assets/items/mana_stone-284.png",
       "name": "마력석",
       "englishName": "Mana Stone",
       "itemClass": "보석",
       "grade": "A",
-      "w": 1,
-      "h": 1,
       "price": 200000,
       "craftValue": 320,
       "effect": "없음",
@@ -42913,13 +42209,10 @@
     "black_iron": {
       "category": "material",
       "itemSheet": true,
-      "image": "assets/items/black_iron-284.png",
       "name": "흑철",
       "englishName": "Black Iron",
       "itemClass": "가공 금속",
       "grade": "D",
-      "w": 2,
-      "h": 1,
       "price": 1800,
       "craftValue": 120,
       "effect": "없음",
@@ -42931,13 +42224,10 @@
     "meteoric_iron": {
       "category": "material",
       "itemSheet": true,
-      "image": "assets/items/meteoric_iron-284.png",
       "name": "운철",
       "englishName": "Meteoric Iron",
       "itemClass": "가공 금속",
       "grade": "C",
-      "w": 2,
-      "h": 1,
       "price": 5400,
       "craftValue": 160,
       "effect": "없음",
@@ -42952,8 +42242,6 @@
       "itemClass": "전리품",
       "category": "loot",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 1200,
       "craftValue": 0,
       "effect": "없음",
@@ -42961,8 +42249,7 @@
       "saleCity": "0",
       "preferredLocation": "길드",
       "description": "트롤의 피",
-      "itemSheet": true,
-      "image": "assets/items/troll_blood-288.png"
+      "itemSheet": true
     },
     "chimera_heart": {
       "name": "키메라의 심장",
@@ -42970,8 +42257,6 @@
       "itemClass": "전리품",
       "category": "loot",
       "grade": "C",
-      "w": 2,
-      "h": 2,
       "price": 4800,
       "craftValue": 0,
       "effect": "없음",
@@ -42979,8 +42264,7 @@
       "saleCity": "0",
       "preferredLocation": "길드",
       "description": "키메라의 심장",
-      "itemSheet": true,
-      "image": "assets/items/chimera_heart-288.png"
+      "itemSheet": true
     },
     "chimera_tail": {
       "name": "키메라의 꼬리",
@@ -42988,8 +42272,6 @@
       "itemClass": "전리품",
       "category": "loot",
       "grade": "B",
-      "w": 2,
-      "h": 3,
       "price": 12000,
       "craftValue": 0,
       "effect": "없음",
@@ -42997,8 +42279,7 @@
       "saleCity": "0",
       "preferredLocation": "길드",
       "description": "키메라의 꼬리",
-      "itemSheet": true,
-      "image": "assets/items/chimera_tail-308.png"
+      "itemSheet": true
     },
     "manticore_heart": {
       "name": "만티코어의 심장",
@@ -43006,8 +42287,6 @@
       "itemClass": "전리품",
       "category": "loot",
       "grade": "B",
-      "w": 2,
-      "h": 2,
       "price": 32000,
       "craftValue": 0,
       "effect": "없음",
@@ -43015,8 +42294,7 @@
       "saleCity": "0",
       "preferredLocation": "길드",
       "description": "만티코어의 심장",
-      "itemSheet": true,
-      "image": "assets/items/manticore_heart-288.png"
+      "itemSheet": true
     },
     "manticore_tail": {
       "name": "만티코어의 꼬리",
@@ -43024,8 +42302,6 @@
       "itemClass": "전리품",
       "category": "loot",
       "grade": "A",
-      "w": 2,
-      "h": 3,
       "price": 80000,
       "craftValue": 0,
       "effect": "없음",
@@ -43033,19 +42309,15 @@
       "saleCity": "0",
       "preferredLocation": "길드",
       "description": "만티코어의 꼬리",
-      "itemSheet": true,
-      "image": "assets/items/manticore_tail-288.png"
+      "itemSheet": true
     },
     "dire_wolf_skin": {
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/dire_wolf_skin-307.png",
       "name": "다이어 울프 가죽",
       "englishName": "Dire Wolf Skin",
       "itemClass": "가죽",
       "grade": "D",
-      "w": 3,
-      "h": 3,
       "price": 3200,
       "craftValue": 120,
       "effect": "없음",
@@ -43057,13 +42329,10 @@
     "red_bear_skin": {
       "category": "loot",
       "itemSheet": true,
-      "image": "assets/items/red_bear_skin-307.png",
       "name": "붉은 곰 가죽",
       "englishName": "Red Bear Skin",
       "itemClass": "가죽",
       "grade": "B",
-      "w": 3,
-      "h": 3,
       "price": 12800,
       "craftValue": 480,
       "effect": "없음",
@@ -43078,8 +42347,6 @@
       "itemClass": "전리품",
       "category": "loot",
       "grade": "F",
-      "w": 1,
-      "h": 1,
       "price": 120,
       "craftValue": 0,
       "effect": "없음",
@@ -43087,8 +42354,7 @@
       "saleCity": "0",
       "preferredLocation": "길드",
       "description": "늪지 슬라임 젤",
-      "itemSheet": true,
-      "image": "assets/items/swamp_slime_gel-309.png"
+      "itemSheet": true
     },
     "swamp_slime_core": {
       "name": "늪지 슬라임 핵",
@@ -43096,8 +42362,6 @@
       "itemClass": "전리품",
       "category": "loot",
       "grade": "D",
-      "w": 1,
-      "h": 1,
       "price": 900,
       "craftValue": 0,
       "effect": "없음",
@@ -43105,8 +42369,7 @@
       "saleCity": "0",
       "preferredLocation": "길드",
       "description": "늪지 슬라임 핵",
-      "itemSheet": true,
-      "image": "assets/items/swamp_slime_core-309.png"
+      "itemSheet": true
     },
     "giant_crocodile_scale": {
       "name": "거대 악어 비늘",
@@ -43114,8 +42377,6 @@
       "itemClass": "전리품",
       "category": "loot",
       "grade": "C",
-      "w": 1,
-      "h": 1,
       "price": 2400,
       "craftValue": 0,
       "effect": "없음",
@@ -43123,8 +42384,7 @@
       "saleCity": "0",
       "preferredLocation": "길드",
       "description": "거대 악어 비늘",
-      "itemSheet": true,
-      "image": "assets/items/giant_crocodile_scale-309.png"
+      "itemSheet": true
     },
     "giant_crocodile_skin": {
       "name": "거대 악어 가죽",
@@ -43132,8 +42392,6 @@
       "itemClass": "가죽",
       "category": "loot",
       "grade": "B",
-      "w": 3,
-      "h": 3,
       "price": 12800,
       "craftValue": 480,
       "effect": "없음",
@@ -43141,8 +42399,7 @@
       "saleCity": "0",
       "preferredLocation": "재단소",
       "description": "거대 악어 가죽",
-      "itemSheet": true,
-      "image": "assets/items/giant_crocodile_skin-309.png"
+      "itemSheet": true
     },
     "ogre_blood": {
       "name": "오우거의 피",
@@ -43150,8 +42407,6 @@
       "itemClass": "전리품",
       "category": "loot",
       "grade": "B",
-      "w": 1,
-      "h": 1,
       "price": 3200,
       "craftValue": 0,
       "effect": "없음",
@@ -43159,8 +42414,7 @@
       "saleCity": "0",
       "preferredLocation": "길드",
       "description": "오우거의 피",
-      "itemSheet": true,
-      "image": "assets/items/ogre_blood-310.png"
+      "itemSheet": true
     },
     "ogre_heart": {
       "name": "오우거의 심장",
@@ -43168,8 +42422,6 @@
       "itemClass": "전리품",
       "category": "loot",
       "grade": "B",
-      "w": 2,
-      "h": 2,
       "price": 16000,
       "craftValue": 0,
       "effect": "없음",
@@ -43177,8 +42429,7 @@
       "saleCity": "0",
       "preferredLocation": "길드",
       "description": "오우거의 심장",
-      "itemSheet": true,
-      "image": "assets/items/ogre_heart-310.png"
+      "itemSheet": true
     }
   },
   "starters": [
@@ -43245,12 +42496,16 @@
       "무기1"
     ],
     [
+      "head",
+      "투구"
+    ],
+    [
       "right",
       "무기2"
     ],
     [
-      "head",
-      "투구"
+      "hands",
+      "장갑"
     ],
     [
       "body",
@@ -43261,20 +42516,16 @@
       "신발"
     ],
     [
-      "hands",
-      "장갑"
+      "neck",
+      "목걸이"
     ],
     [
       "ring1",
-      "반지 1"
+      "반지1"
     ],
     [
       "ring2",
-      "반지 2"
-    ],
-    [
-      "neck",
-      "목걸이"
+      "반지2"
     ]
   ],
   "reputation": [
@@ -46191,7 +45442,7 @@
       "additionalCost": -0.25,
       "cooldown": 200,
       "description": "사용시 머물었던 도시로 이동한다.",
-      "icon": "assets/items/return_scroll_v85.png"
+      "icon": "assets/skills/return_scroll.png"
     },
     "meditation": {
       "id": "meditation",

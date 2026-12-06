@@ -6,6 +6,13 @@ const MALE := [0, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const FEMALE := [1, 2, 3, 13, 14, 15, 16, 17, 18, 19]
 const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
+const BAG_SIDE := 8
+const STACK_LIMIT := 9999
+const ARMOR_ICONS := "resource/MadeInAi/Inventory/Armor/"
+
+var weapon_types: Dictionary = {}
+var armor_types: Dictionary = {}
+var weapon_sprites: Dictionary = {}
 
 var data: Dictionary
 var player: Dictionary = {}
@@ -48,10 +55,72 @@ func city(id: int) -> Dictionary:
 	return {}
 
 
+func sync_equipment(weapons: Dictionary, armors: Dictionary) -> void:
+	var types_by_id := {}
+	for type: String in data.items:
+		var definition: Dictionary = data.items[type]
+		types_by_id[str(definition.get("englishName", type)).replace(" ", "")] = type
+	weapon_types.clear()
+	for id: String in weapons:
+		var row: Dictionary = weapons[id]
+		var type: String = types_by_id.get(id, id)
+		var definition: Dictionary = data.items.get(type, {"category": "equipment", "weaponSheet": true, "englishName": id})
+		definition.name = row.label
+		definition.image = "resource/Sprites/%s.png" % row.path
+		definition.melee = str(row.path).begins_with("Weapons/Melee/")
+		if definition.category != "ammo":
+			definition.hands = 1 if row.equip_type == 0 else 2
+			definition.slots = ["left", "right"] if definition.hands == 1 else ["left"]
+		for key: String in row.get("trade", {}):
+			definition[key] = row.trade[key]
+		data.items[type] = definition
+		weapon_types[id] = type
+		weapon_sprites[type] = row
+	armor_types.clear()
+	for type: String in data.items:
+		var definition: Dictionary = data.items[type]
+		if not definition.get("equipmentSheet", false):
+			continue
+		var id := str(definition.englishName).replace(" ", "")
+		if ResourceLoader.exists("res://" + ARMOR_ICONS + id + ".png"):
+			definition.image = ARMOR_ICONS + id + ".png"
+		if armors.has(id):
+			armor_types[id] = type
+		else:
+			for sprite: String in armors:
+				if armors[sprite] == definition.name:
+					armor_types[sprite] = type
+
+
 func start(identity: Dictionary, city_id: int) -> void:
-	player = data.templates[identity.weapon].duplicate(true)
-	for key: String in ["name", "age", "look", "gender", "attributes"]:
-		player[key] = identity[key]
+	var weapon_id := str(identity.weapon.get("path", "")).get_file()
+	var weapon_type: String = weapon_types.get(weapon_id, "")
+	var armor_type: String = armor_types.get(identity.armor, "")
+	var kind: String = data.items.get(weapon_type, {}).get("kind", "sword")
+	var template: Dictionary = data.templates.get(kind, data.templates.sword)
+	player = template.duplicate(true)
+	player.items = []
+	player.appearance = identity.duplicate(true)
+	player.name = str(identity.name).strip_edges()
+	if player.name.is_empty():
+		player.name = "모험가"
+	for key: String in ["age", "gender", "attributes"]:
+		player[key] = player.appearance[key]
+	player.startingWeapon = weapon_type
+	for original: Dictionary in template.items:
+		var type: String = original.type
+		match original.get("slot", ""):
+			"left": type = weapon_type
+			"body": type = armor_type
+		if type.is_empty():
+			continue
+		if original.has("slot"):
+			var equipped := _new_item(type)
+			equipped.slot = original.slot
+			equipped.quantity = int(original.get("quantity", 1))
+			player.items.append(equipped)
+		else:
+			add_item(type)
 	player.city = city_id
 	player.start_city = city_id
 	player.quest = {}
@@ -96,58 +165,89 @@ func quantity(type: String) -> int:
 	return total
 
 
-func _rect(item: Dictionary) -> Rect2i:
-	var definition: Dictionary = data.items[item.type]
-	return Rect2i(int(item.x), int(item.y), int(definition.w), int(definition.h))
+func bag_item_at(at: Vector2i) -> Dictionary:
+	for item: Dictionary in player.items:
+		if not item.has("slot") and int(item.x) == at.x and int(item.y) == at.y:
+			return item
+	return {}
 
 
 func can_place(item: Dictionary, at: Vector2i) -> bool:
-	var definition: Dictionary = data.items[item.type]
-	var area := Rect2i(at, Vector2i(int(definition.w), int(definition.h)))
-	if not Rect2i(0, 0, 10, 10).encloses(area):
+	if not Rect2i(0, 0, BAG_SIDE, BAG_SIDE).has_point(at):
 		return false
-	for other: Dictionary in player.items:
-		if not is_same(other, item) and not other.has("slot") and area.intersects(_rect(other)):
-			return false
-	return true
+	var other := bag_item_at(at)
+	return other.is_empty() or is_same(other, item)
 
 
 func first_fit(item: Dictionary) -> Vector2i:
-	for y in range(10):
-		for x in range(10):
+	for y in range(BAG_SIDE):
+		for x in range(BAG_SIDE):
 			var at := Vector2i(x, y)
 			if can_place(item, at):
 				return at
 	return Vector2i(-1, -1)
 
 
-func move_item(item: Dictionary, at: Vector2i) -> bool:
-	if item.has("slot") or not can_place(item, at):
+func can_move(item: Dictionary, at: Vector2i) -> bool:
+	if not _owns(item) or item.has("slot"):
 		return false
-	item.x = at.x
-	item.y = at.y
+	if can_place(item, at):
+		return true
+	var target := bag_item_at(at)
+	return target.get("type") == item.type and data.items[item.type].category != "equipment" and int(target.get("quantity", 1)) < STACK_LIMIT
+
+
+func move_item(item: Dictionary, at: Vector2i) -> bool:
+	if not can_move(item, at):
+		return false
+	var target := bag_item_at(at)
+	if not target.is_empty() and not is_same(target, item):
+		var amount := mini(int(item.get("quantity", 1)), STACK_LIMIT - int(target.get("quantity", 1)))
+		target.quantity = int(target.get("quantity", 1)) + amount
+		item.quantity = int(item.get("quantity", 1)) - amount
+		if item.quantity == 0:
+			remove_item(item)
+	else:
+		item.x = at.x
+		item.y = at.y
 	return true
+
+
+func _new_item(type: String) -> Dictionary:
+	var item := {"type": type, "quantity": 1}
+	var durability := int(data.items[type].get("maxDurability", 0))
+	if durability > 0:
+		item.durability = durability
+	return item
 
 
 func add_item(type: String) -> bool:
 	if not data.items.has(type):
 		return false
-	var definition: Dictionary = data.items[type]
-	if definition.get("category") == "ammo":
+	if data.items[type].category != "equipment":
 		for existing: Dictionary in player.items:
-			if existing.type == type and not existing.has("slot"):
+			if existing.type == type and not existing.has("slot") and int(existing.get("quantity", 1)) < STACK_LIMIT:
 				existing.quantity = int(existing.get("quantity", 1)) + 1
 				return true
-	var item := {"type": type}
+	var item := _new_item(type)
 	var at := first_fit(item)
 	if at.x < 0:
 		return false
-	if int(definition.get("maxDurability", 0)) > 0:
-		item.durability = int(definition.maxDurability)
 	item.x = at.x
 	item.y = at.y
 	player.items.append(item)
 	return true
+
+
+func _owns(item: Dictionary) -> bool:
+	return player.items.any(func(existing): return is_same(existing, item))
+
+
+func _consume_one(item: Dictionary) -> void:
+	if int(item.get("quantity", 1)) > 1:
+		item.quantity -= 1
+	else:
+		remove_item(item)
 
 
 func remove_item(item: Dictionary) -> void:
@@ -160,15 +260,14 @@ func remove_item(item: Dictionary) -> void:
 func consume_type(type: String) -> bool:
 	for item: Dictionary in player.items:
 		if item.type == type and not item.has("slot"):
-			if int(item.get("quantity", 1)) > 1:
-				item.quantity -= 1
-			else:
-				remove_item(item)
+			_consume_one(item)
 			return true
 	return false
 
 
 func use_item(item: Dictionary) -> bool:
+	if not _owns(item):
+		return false
 	var definition: Dictionary = data.items[item.type]
 	var learned: String = definition.get("learnSkill", "")
 	if not learned.is_empty():
@@ -178,7 +277,7 @@ func use_item(item: Dictionary) -> bool:
 		var free_slot: int = player.quickSlots.find(null)
 		if free_slot >= 0:
 			player.quickSlots[free_slot] = "skill:" + learned
-		remove_item(item)
+		_consume_one(item)
 		practice("reading", 1)
 		record("%s 기술을 배웠습니다." % data.active[learned].name)
 		return true
@@ -191,11 +290,13 @@ func use_item(item: Dictionary) -> bool:
 	if player[resource] >= maximum:
 		return false
 	player[resource] = mini(maximum, int(player[resource]) + int(definition.get("amount", 0)))
-	remove_item(item)
+	_consume_one(item)
 	return true
 
 
 func equip(item: Dictionary) -> bool:
+	if not _owns(item):
+		return false
 	var definition: Dictionary = data.items[item.type]
 	var allowed: Array = definition.get("slots", [])
 	if allowed.is_empty() or item.has("slot"):
@@ -225,8 +326,11 @@ func equip(item: Dictionary) -> bool:
 	var previous := item_at_slot(slot)
 	var old_position := Vector2i(int(item.x), int(item.y))
 	item.slot = slot
-	var offhand := item_at_slot("right") if int(definition.get("hands", 1)) == 2 else {}
-	if definition.get("kind") == "bow" and offhand.get("type") == "arrow":
+	var offhand := item_at_slot("right")
+	var detach_offhand := slot == "left" and int(definition.get("hands", 1)) == 2
+	if offhand.get("type") == "arrow":
+		detach_offhand = slot == "left" and definition.get("kind") != "bow"
+	if not detach_offhand:
 		offhand = {}
 	var displaced: Array[Dictionary] = []
 	for old: Dictionary in [previous, offhand]:
@@ -267,7 +371,7 @@ func consume_arrow() -> bool:
 
 
 func unequip(item: Dictionary) -> bool:
-	if not item.has("slot"):
+	if not _owns(item) or not item.has("slot"):
 		return false
 	var at := first_fit(item)
 	if at.x < 0:
@@ -290,6 +394,10 @@ func unequip(item: Dictionary) -> bool:
 
 
 func clamp_resources() -> void:
+	if player.has("appearance"):
+		player.appearance.weapon = weapon_sprites.get(item_at_slot("left").get("type", ""), {})
+		var worn: Variant = armor_types.find_key(item_at_slot("body").get("type", ""))
+		player.appearance.armor = worn if worn != null else "Shirt"
 	var maximum := stats()
 	for resource: String in maximum:
 		if resource in ["hp", "sp", "mp", "actionPoints"]:
@@ -306,7 +414,9 @@ func stock(merchant: String) -> Array[String]:
 	var result: Array[String] = []
 	for id: String in data.items:
 		var definition: Dictionary = data.items[id]
-		if str(definition.get("saleLocation", "")) != place or not grades.has(definition.get("grade")):
+		if definition.get("weaponSheet", false) and not weapon_types.values().has(id):
+			continue
+		if not definition.has("price") or str(definition.get("saleLocation", "")) != place or not grades.has(definition.get("grade")):
 			continue
 		if definition.get("pricePending", false) or definition.get("saleCityPending", false):
 			continue
@@ -329,7 +439,7 @@ func stock(merchant: String) -> Array[String]:
 
 
 func buy(merchant: String, type: String) -> bool:
-	if not stock(merchant).has(type):
+	if not data.merchants.has(merchant) or not stock(merchant).has(type):
 		return false
 	var price := int(data.items[type].price)
 	if player.gold < price or not add_item(type):
@@ -340,7 +450,7 @@ func buy(merchant: String, type: String) -> bool:
 
 
 func sell(merchant: String, item: Dictionary) -> bool:
-	if item.has("slot") or not data.merchants.has(merchant):
+	if not _owns(item) or item.has("slot") or not data.merchants.has(merchant):
 		return false
 	var definition: Dictionary = data.items[item.type]
 	var place: String = data.merchants[merchant]

@@ -83,8 +83,7 @@ const files = [
   "assets/terrain/meadow-variants64.png", "assets/terrain/cave.png",
   "assets/npcs/guild-receptionist.png",
   ...Object.values(monsters),
-  ...Object.values(core.TYPES).flatMap((item) => [item.image, item.equippedImage]),
-  ...Object.values(core.ACTIVE_SKILLS).map((skill) => skill.icon),
+  ...Object.values(core.ACTIVE_SKILLS).map((skill) => skill.icon).filter((icon) => icon?.startsWith("assets/skills/")),
 ].filter((file) => file && fs.existsSync(path.join(dist, file)));
 new Set(files).forEach(copy);
 
@@ -139,12 +138,20 @@ for (const [name, png] of Object.entries(art.result)) {
   fs.writeFileSync(path.join(root, file), Buffer.from(png, "base64"));
   if (isMonster) monsters[name] = file;
 }
+const items = Object.fromEntries(Object.entries(core.TYPES).map(([id, item]) => {
+  const { w, h, image, equippedImage, ...definition } = item;
+  return [id, definition];
+}));
+const slots = [["left", "무기1"], ["head", "투구"], ["right", "무기2"], ["hands", "장갑"],
+  ["body", "갑옷"], ["feet", "신발"], ["neck", "목걸이"], ["ring1", "반지1"], ["ring2", "반지2"]];
+const active = Object.fromEntries(Object.entries(core.ACTIVE_SKILLS).map(([id, skill]) =>
+  [id, skill.icon === "assets/items/return_scroll_v85.png" ? { ...skill, icon: "assets/skills/return_scroll.png" } : skill]));
 const dataset = {
   map, roads: roads.segments, routes: roads.paths,
-  regions, looks: art.looks, items: core.TYPES, starters: core.WEAPONS.starters,
-  attributes: core.ATTRIBUTES, slots: core.EQUIP, reputation: core.REPUTATION,
+  regions, looks: art.looks, items, starters: core.WEAPONS.starters,
+  attributes: core.ATTRIBUTES, slots, reputation: core.REPUTATION,
   merchants: core.SHOP_LOCATIONS, monsters: field.definitions, monster_art: monsters,
   drops: {}, recipes: original("craft-data.js"), npcs: [],
-  skills: core.SKILL_DATA, active: core.ACTIVE_SKILLS, templates,
+  skills: core.SKILL_DATA, active, templates,
 };
 fs.writeFileSync(path.join(root, "data", "sylvaren.json"), JSON.stringify(dataset, null, 2) + "\n");

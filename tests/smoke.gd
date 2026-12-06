@@ -127,7 +127,43 @@ func run() -> void:
 	chooser.item_selected.emit(1)
 	check(adventure.selected_city == 2 and adventure.path == "world", "city choice updates the preview")
 	var starts: Array = adventure.screen.find_children("*", "Button", true, false).filter(func(b: Button): return b.text == "이 도시에서 시작")
-	check(starts.size() == 1 and starts[0].disabled and starts[0].pressed.get_connections().is_empty(), "game start is inert")
+	check(starts.size() == 1 and not starts[0].disabled, "starting city is enabled")
+	starts[0].pressed.emit()
+	check(adventure.path == "city" and game.player.city == 2, "enter selected city")
+	for button: BaseButton in adventure.screen.find_children("*", "BaseButton", true, false):
+		check(button.disabled, "city controls are inert")
+	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "peasant_tunic", "creator equipment preserved")
+	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
+	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
+	check(not game.stock("smith").has("axe") and not game.stock("smith").has("arrow") and game.stock("smith").has("sword"), "smith filters unlisted weapon IDs")
+	check(game.buy("smith", "sword"), "purchase from eligible city shop")
+	var purchased: Dictionary = game.bag_item_at(Vector2i(1, 0))
+	check(purchased.type == "sword" and game.sell("smith", purchased) and not game.sell("smith", purchased), "sell owned weapon once")
+	var health: Dictionary = game.bag_item_at(Vector2i.ZERO)
+	health.quantity = 9999
+	check(game.add_item("health") and game.bag_item_at(Vector2i(1, 0)).quantity == 1, "stack overflows to next slot")
+	game.player.hp = 1
+	check(game.use_item(health) and health.quantity == 9998, "use consumes one from selected stack")
+	for i in range(62):
+		check(game.add_item("sword"), "each weapon occupies a slot")
+	check(not game.add_item("sword") and game.bag_item_at(Vector2i(7, 7)).type == "sword", "64-cell capacity")
+	check(game.add_item("health") and health.quantity == 9999, "existing stack accepts items in full bag")
+	check(not game.unequip(game.item_at_slot("body")), "full bag cannot accept equipped item")
+	game.player.items = []
+	for i in range(64):
+		check(game.add_item("sword"), "distinct weapons fill 64 cells")
+	check(not game.add_item("sword"), "65th weapon rejected")
+	game.player.items = []
+	game.add_item("arrow")
+	var arrows: Dictionary = game.bag_item_at(Vector2i.ZERO)
+	arrows.quantity = 9999
+	game.add_item("arrow")
+	arrows.quantity = 9998
+	check(game.move_item(game.bag_item_at(Vector2i(1, 0)), Vector2i.ZERO) and arrows.quantity == 9999 and game.player.items.size() == 1, "arrow stacks merge up to the cap")
+	adventure.show_city("inventory")
+	check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "inventory popup opens")
+	adventure.show_city("shops")
+	check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "shop popup opens")
 	adventure.show_menu()
 	sheet.updated.emit()
 	check(game.data.npcs.is_empty() and game.data.drops.is_empty(), "NPC and drop tables disabled")

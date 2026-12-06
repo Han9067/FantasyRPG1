@@ -72,6 +72,7 @@ func _apply_weapons(rows: Dictionary) -> void:
 		var item: Dictionary = _images[id].duplicate()
 		var row: Dictionary = rows[id]
 		var fallback: Dictionary = _packaged_weapons.get(id, {})
+		item.trade = row.get("trade", {})
 		item.label = id if row.label == "" else row.label
 		item.y = int(row.get("y", fallback.get("y", 0)))
 		item.equip_type = int(row.get("equip_type", fallback.get("equip_type", _family_type(item.family))))
@@ -105,6 +106,8 @@ func _parse_table(table: String) -> Dictionary:
 	var label_col := -1
 	var y_col := -1
 	var type_col := -1
+	var trade_columns := {}
+	var trade_fields := {"가격": "price", "등급": "grade", "판매 장소": "saleLocation", "판매 도시": "saleCity", "선호 장소": "preferredLocation", "내구도": "maxDurability"}
 	var items := {}
 	while input.get_position() < input.get_length():
 		var row := input.get_csv_line(delimiter)
@@ -113,7 +116,10 @@ func _parse_table(table: String) -> Dictionary:
 			y_col = -1
 			type_col = -1
 			for i in row.size():
-				match row[i].strip_edges().to_lower():
+				var header := row[i].strip_edges()
+				if trade_fields.has(header):
+					trade_columns[trade_fields[header]] = i
+				match header.to_lower():
 					"id": id_col = i
 					"이름", "이름(한글)", "이름(한국어)", "한글 이름", "무기명", "무기 이름", "name": label_col = i
 					"y": y_col = i
@@ -129,5 +135,18 @@ func _parse_table(table: String) -> Dictionary:
 			item.y = int(row[y_col])
 		if type_col >= 0 and type_col < row.size() and row[type_col].strip_edges() in ["0", "1", "2", "3"]:
 			item.equip_type = int(row[type_col])
+		var trade := {}
+		for key: String in trade_columns:
+			var col: int = trade_columns[key]
+			if col < row.size():
+				var value := row[col].strip_edges()
+				if value.is_empty():
+					continue
+				if key in ["price", "maxDurability"]:
+					if value.is_valid_int():
+						trade[key] = int(value)
+				else:
+					trade[key] = value
+		item.trade = trade
 		items[id] = item
 	return {"items": items} if id_col >= 0 else {}

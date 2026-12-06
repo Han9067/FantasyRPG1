@@ -4,6 +4,7 @@ const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const WeaponSheet := preload("res://scripts/weapon_sheet.gd")
 const KingdomMap := preload("res://scripts/kingdom_map.gd")
 const Expedition := preload("res://scripts/expedition.gd")
+const BagGrid := preload("res://scripts/bag_grid.gd")
 const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const CREAM := Color("#f6ebce")
 const INK := Color("#3b2b1d")
@@ -29,6 +30,7 @@ var identity: Dictionary = {}
 var path := "menu"
 var service := "overview"
 var merchant := "smith"
+var stock_page := 0
 var selected_item: Dictionary = {}
 var selected_stock := ""
 var selected_recipe := ""
@@ -38,9 +40,15 @@ var field: Control
 
 func _ready() -> void:
 	add_child(sheet)
+	sheet.updated.connect(_sync_catalog)
+	_sync_catalog()
 	theme = _theme()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	show_menu()
+
+
+func _sync_catalog() -> void:
+	Game.sync_equipment(sheet.weapons, sheet.armor)
 
 
 func _style(fill: Color, edge: Color, margin := 12, border := 1) -> StyleBoxFlat:
@@ -530,6 +538,11 @@ func show_city(section := "overview") -> void:
 	service = section
 	_clear("city")
 	_world(true)
+	# City services are visible during this preview, but cannot be activated.
+	for button: BaseButton in screen.find_children("*", "BaseButton", true, false):
+		button.disabled = true
+	if section == "inventory" or section == "shops":
+		_item_popup(section)
 
 
 func _world(in_game: bool) -> void:
@@ -555,7 +568,10 @@ func _world(in_game: bool) -> void:
 	left.add_child(map)
 	map.selected = selected_city
 	map.current = int(Game.player.city) if in_game else 0
-	map.city_selected.connect(_city_select.bind(in_game))
+	if in_game:
+		map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	else:
+		map.city_selected.connect(_city_select.bind(false))
 	var chooser := _row(left)
 	_label(chooser, "도시", 15, MUTED)
 	var option := OptionButton.new()
@@ -568,7 +584,7 @@ func _world(in_game: bool) -> void:
 	option.item_selected.connect(func(index: int): _city_select(option.get_item_id(index), in_game))
 	var right := _panel(body, 17)
 	right.custom_minimum_size.x = 426
-	if not note.is_empty():
+	if not note.is_empty() and service not in ["inventory", "shops"]:
 		_label(right, note, 15, GOLD, true)
 		note = ""
 	if not in_game or selected_city != int(Game.player.city):
@@ -583,11 +599,10 @@ func _world(in_game: bool) -> void:
 	match service:
 		"overview": _city_services(right)
 		"character": _character(right)
-		"inventory": _inventory(right)
+		"inventory", "shops": _city_services(right)
 		"journal": _journal(right)
 		"inn": _inn(right)
 		"guild": _guild(right)
-		"shops": _shop(right)
 		"explore": _explore(right)
 		"craft": _craft(right)
 		"square": _square(right)
@@ -622,12 +637,18 @@ func _city_detail(parent: Node, in_game: bool) -> void:
 	else:
 		var traveler: String = identity.name.strip_edges()
 		_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 17, MUTED)
-		_button(parent, "이 도시에서 시작", Callable()).disabled = true
+		_button(parent, "이 도시에서 시작", func():
+			Game.start(identity, selected_city)
+			show_city()
+		, true)
 
 
 func _profile(parent: Node) -> void:
 	var profile := _row(parent)
-	_texture_rect(profile, Game.portrait(Game.player.look), Vector2(54, 64))
+	var portrait := AdventurerPreview.new()
+	portrait.appearance = Game.player.appearance
+	portrait.custom_minimum_size = Vector2(60, 68)
+	profile.add_child(portrait)
 	var data_box := _column(profile)
 	data_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label(data_box, "%s  ·  %d세" % [Game.player.name, Game.player.age], 21)
@@ -704,40 +725,70 @@ func _journal(parent: Node) -> void:
 		_label(body, entry, 16, INK, true)
 
 
-func _inventory(parent: Node) -> void:
-	var body := _scroll(parent)
-	var bag := preload("res://scripts/bag_grid.gd").new()
-	bag.selected = selected_item
-	bag.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	body.add_child(bag)
+func _item_popup(section: String) -> void:
+	var popup := PopupPanel.new()
+	popup.theme = theme
+	popup.transparent_bg = true
+	screen.add_child(popup)
+	var stack := _column(popup)
+	var header := _row(stack)
+	_title_panel(header, "인벤토리" if section == "inventory" else "상점 거래", 24)
+	_spacer(header)
+	_button(header, "닫기", popup.hide)
+	popup.popup_hide.connect(popup.queue_free)
+	if section == "inventory":
+		_inventory(stack)
+	else:
+		_shop(stack)
+	if not note.is_empty():
+		_label(stack, note, 15, INK)
+		note = ""
+	popup.popup_centered()
+
+
+func _bag(parent: Control, layout: BagGrid.Layout, selection: Dictionary, handler: Callable) -> BagGrid:
+	var grid := BagGrid.new()
+	grid.layout = layout
+	grid.selected = selection
+	parent.add_child(grid)
+	grid.item_selected.connect(handler)
+	grid.item_moved.connect(handler)
+	return grid
+
+
+func _inventory(parent: Control) -> void:
+	var row := _row(parent)
+	var party := _panel(row, 8)
+	var portrait := AdventurerPreview.new()
+	portrait.appearance = Game.player.appearance
+	portrait.custom_minimum_size = Vector2(78, 84)
+	party.add_child(portrait)
+	var nameplate := _label(party, Game.player.name, 14, INK, true)
+	nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var gear := _panel(row)
+	_title_panel(gear, "착용 장비", 18)
 	var select := func(item: Dictionary):
 		selected_item = item
 		show_city("inventory")
-	bag.item_selected.connect(select)
-	bag.item_moved.connect(select)
-	var equipment := GridContainer.new()
-	equipment.columns = 3
-	body.add_child(equipment)
-	for entry: Array in Game.data.slots:
-		var item := Game.item_at_slot(entry[0])
-		var value: String = entry[1] if item.is_empty() else str(Game.data.items[item.type].name)
-		var button := _button(equipment, value, select.bind(item))
-		button.add_theme_font_size_override("font_size", 13)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.disabled = item.is_empty()
-	if selected_item.is_empty():
-		return
-	_item_detail(body, selected_item.type, selected_item)
-	var action := _row(body)
-	if selected_item.has("slot"):
-		_button(action, "장착 해제", _inventory_action.bind("unequip"))
-	elif Game.data.items[selected_item.type].get("category") in ["equipment", "ammo"]:
-		_button(action, "장착", _inventory_action.bind("equip"), true)
-	elif Game.data.items[selected_item.type].has("heal") or Game.data.items[selected_item.type].has("learnSkill"):
-		_button(action, "사용", _inventory_action.bind("use"), true)
-	if selected_item.has("slot"):
-		return
-	_button(action, "판매 상점", show_city.bind("shops"))
+	_bag(gear, BagGrid.Layout.EQUIPMENT, selected_item, select)
+	_separator(gear)
+	_title_panel(gear, "능력치", 18)
+	var stats := Game.stats()
+	_label(gear, "HP  %d / %d" % [Game.player.hp, stats.hp])
+	_label(gear, "공격력  %d" % stats.attack)
+	_label(gear, "방어력  %d" % stats.defense)
+	if not selected_item.is_empty():
+		_item_detail(gear, selected_item.type, selected_item)
+		if selected_item.has("slot"):
+			_button(gear, "장착 해제", _inventory_action.bind("unequip"))
+		elif Game.data.items[selected_item.type].get("category") in ["equipment", "ammo"]:
+			_button(gear, "장착", _inventory_action.bind("equip"))
+		elif Game.data.items[selected_item.type].has("heal") or Game.data.items[selected_item.type].has("learnSkill"):
+			_button(gear, "사용", _inventory_action.bind("use"))
+	var bag := _panel(row)
+	_title_panel(bag, "소지품", 18)
+	_bag(bag, BagGrid.Layout.BAG, selected_item, select)
+	_label(bag, "무게 : 0/100kg", 16)
 
 
 func _inventory_action(action: String) -> void:
@@ -835,53 +886,64 @@ func _monster_id(name: String) -> String:
 	return ""
 
 
-func _shop(parent: Node) -> void:
-	var body := _scroll(parent)
+func _shop(parent: Control) -> void:
+	var row := _row(parent)
+	var stock_box := _panel(row)
+	var heading := _row(stock_box)
+	heading.custom_minimum_size.y = 38
+	_title_panel(heading, "상점 재고", 18)
 	var choice := OptionButton.new()
 	for key: String in Game.data.merchants:
 		choice.add_item(Game.data.merchants[key])
 		choice.set_item_metadata(choice.item_count - 1, key)
 		if key == merchant:
 			choice.select(choice.item_count - 1)
-	body.add_child(choice)
+	heading.add_child(choice)
 	choice.item_selected.connect(func(index: int):
 		merchant = choice.get_item_metadata(index)
 		selected_stock = ""
+		stock_page = 0
 		show_city("shops")
 	)
 	var stock := Game.stock(merchant)
-	if not stock.is_empty():
-		var catalog := OptionButton.new()
-		catalog.add_item("구입할 물품 선택")
-		for type: String in stock:
-			var item: Dictionary = Game.data.items[type]
-			catalog.add_item("%s · %d 실링" % [item.name, item.price])
-			if type == selected_stock:
-				catalog.select(catalog.item_count - 1)
-		body.add_child(catalog)
-		catalog.item_selected.connect(func(index: int):
-			selected_stock = stock[index - 1] if index > 0 else ""
-			show_city("shops")
-		)
-		if stock.has(selected_stock):
-			_item_detail(body, selected_stock)
-			var buy := _button(body, "구입", func():
-				if not Game.buy(merchant, selected_stock):
-					note = "가방에 빈 공간이 있는지 확인하세요."
-				show_city("shops")
-			, true)
-			buy.disabled = int(Game.player.gold) < int(Game.data.items[selected_stock].price)
-	else:
-		_label(body, "구입할 수 있는 물품이 없습니다.", 15, MUTED)
-	_separator(body)
-	_label(body, "내 가방에서 판매", 18, OCHRE)
-	for item: Dictionary in Game.player.items:
-		if not item.has("slot"):
-			_button(body, "%s 판매" % Game.data.items[item.type].name, func():
-				if Game.sell(merchant, item):
-					selected_item = {}
+	var pages := maxi(1, ceili(stock.size() / float(Game.BAG_SIDE * Game.BAG_SIDE)))
+	stock_page = clampi(stock_page, 0, pages - 1)
+	if pages > 1:
+		for step: int in [-1, 1]:
+			_button(heading, "<" if step < 0 else ">", func():
+				stock_page = posmod(stock_page + step, pages)
 				show_city("shops")
 			)
+	var catalog := _bag(stock_box, BagGrid.Layout.STOCK, {"type": selected_stock}, func(item: Dictionary):
+		selected_stock = item.get("type", "")
+		selected_item = {}
+		show_city("shops")
+	)
+	catalog.stock = stock
+	catalog.page = stock_page
+	if stock.has(selected_stock):
+		var item: Dictionary = Game.data.items[selected_stock]
+		var buy := _button(stock_box, "%s · %d 실링 구입" % [item.name, item.price], func():
+			if not Game.buy(merchant, selected_stock):
+				note = "가방 공간 또는 소지금을 확인하세요."
+			show_city("shops")
+		)
+		buy.disabled = int(Game.player.gold) < int(item.price)
+	var bag := _panel(row)
+	var bag_heading := _row(bag)
+	bag_heading.custom_minimum_size.y = 38
+	_title_panel(bag_heading, "소지품 · %d 실링" % Game.player.gold, 18)
+	_bag(bag, BagGrid.Layout.BAG, selected_item, func(item: Dictionary):
+		selected_stock = ""
+		selected_item = item
+		show_city("shops")
+	)
+	if not selected_item.is_empty() and not selected_item.has("slot"):
+		_button(bag, "%s ×%d 판매" % [Game.data.items[selected_item.type].name, selected_item.get("quantity", 1)], func():
+			Game.sell(merchant, selected_item)
+			selected_item = {}
+			show_city("shops")
+		)
 
 
 func _craft(parent: Node) -> void:
