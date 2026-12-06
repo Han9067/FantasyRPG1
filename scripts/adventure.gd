@@ -13,13 +13,13 @@ const GOLD := Color("#e8bd73")
 const OUTER := Color("#101d18")
 const DARK_BROWN := Color("#4b3022")
 const STAT_VALUE := Color("#c59a64")
-const STAT_MINUS := Color("#efb2ac")
-const STAT_PLUS := Color("#b5d9a7")
 const IVORY := Color("#fff3d8")
-const AMBER := Color("#d9a51b")
-const PARCHMENT := Color("#dfc69c")
 const STAT_SIZE := Vector2(52, 40)
 const FIELD := Color("#21342a")
+
+# Rows and columns of the 24 px button atlas.
+enum ButtonTone { BROWN, GOLDEN, MUTED_GRAY, IVORY_FACE, AMBER, ROSE, SAGE }
+enum ButtonFace { RAISED, HOVER, DOWN }
 
 var sheet := WeaponSheet.new()
 var walking := false
@@ -66,24 +66,32 @@ func _skin(asset: String, slice: int, padding: int, tint := Color.WHITE) -> Styl
 	return skin
 
 
+func _button_skin(tone: ButtonTone, face: ButtonFace, padding: int) -> StyleBoxTexture:
+	var skin := _skin("button_faces", 11, padding)
+	skin.region_rect = Rect2(int(face) * 24, int(tone) * 24, 24, 24)
+	return skin
+
+
 func _theme() -> Theme:
 	var value := Theme.new()
 	value.default_font = FONT
 	value.default_font_size = 18
 	value.set_color("font_color", "Label", INK)
-	var paper := _skin("Panels/UniversalPanel2", 3, 14, PARCHMENT)
+	var paper := _skin("paper_frame", 10, 14)
 	value.set_stylebox("panel", "PanelContainer", paper)
-	value.set_stylebox("panel", "AcceptDialog", _skin("Panels/Window", 12, 20, PARCHMENT))
-	value.set_stylebox("panel", "PopupMenu", paper)
-	value.set_stylebox("panel", "PopupPanel", paper)
-	value.set_stylebox("panel", "TooltipPanel", paper)
+	var popup := _skin("popup_frame", 11, 14)
+	value.set_stylebox("panel", "AcceptDialog", _skin("popup_frame", 11, 20))
+	value.set_stylebox("panel", "PopupMenu", popup)
+	value.set_stylebox("panel", "PopupPanel", popup)
+	value.set_stylebox("panel", "TooltipPanel", popup)
+	value.set_color("font_color", "AcceptDialog", INK)
 	value.set_color("font_color", "TooltipLabel", INK)
 	value.set_color("font_color", "PopupMenu", INK)
 	value.set_color("font_hover_color", "PopupMenu", CREAM)
-	value.set_stylebox("hover", "PopupMenu", _skin("Panels/UniversalPanel2", 3, 6, FIELD))
-	var normal := _skin("Buttons/Gold1", 5, 8, Color("#704f50"))
-	var hover := _skin("Buttons/Gold1Hover", 5, 8, Color("#805b55"))
-	var pressed := _skin("Buttons/Gold1Down", 5, 8, Color("#67484a"))
+	value.set_stylebox("hover", "PopupMenu", _skin("title_plate", 4, 6))
+	var normal := _button_skin(ButtonTone.BROWN, ButtonFace.RAISED, 8)
+	var hover := _button_skin(ButtonTone.BROWN, ButtonFace.HOVER, 8)
+	var pressed := _button_skin(ButtonTone.BROWN, ButtonFace.DOWN, 8)
 	for kind: String in ["Button", "OptionButton", "CheckButton"]:
 		value.set_color("font_color", kind, CREAM)
 		value.set_color("font_hover_color", kind, Color.WHITE)
@@ -94,22 +102,27 @@ func _theme() -> Theme:
 		value.set_stylebox("hover", kind, hover)
 		value.set_stylebox("pressed", kind, pressed)
 		value.set_stylebox("hover_pressed", kind, pressed)
-		value.set_stylebox("disabled", kind, _skin("Buttons/Inactive1", 5, 8))
+		value.set_stylebox("disabled", kind, _button_skin(ButtonTone.MUTED_GRAY, ButtonFace.DOWN, 8))
 		value.set_stylebox("focus", kind, _style(Color.TRANSPARENT, GOLD, 0, 2))
 	value.set_type_variation("CreatorChoice", "Button")
-	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
-		var fill := AMBER if state in ["pressed", "hover_pressed"] else IVORY
-		value.set_stylebox(state, "CreatorChoice", _skin("Panels/UniversalPanel2", 3, 8, fill))
+	value.set_stylebox("normal", "CreatorChoice", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.RAISED, 8))
+	value.set_stylebox("hover", "CreatorChoice", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.HOVER, 8))
+	var selected := _button_skin(ButtonTone.AMBER, ButtonFace.DOWN, 8)
+	value.set_stylebox("pressed", "CreatorChoice", selected)
+	value.set_stylebox("hover_pressed", "CreatorChoice", selected)
 	for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		value.set_color(color_name, "CreatorChoice", INK)
-	value.set_stylebox("normal", "LineEdit", _skin("Panels/UniversalPanel1", 3, 9, FIELD))
+	value.set_stylebox("normal", "LineEdit", _skin("inset", 5, 9, FIELD))
 	value.set_color("font_color", "LineEdit", CREAM)
 	value.set_color("font_placeholder_color", "LineEdit", Color("#c1bcab"))
-	value.set_stylebox("background", "ProgressBar", _skin("Bars/ScrollBarBg", 1, 0, FIELD))
-	value.set_stylebox("fill", "ProgressBar", _skin("Bars/FillGreen", 3, 0))
-	value.set_stylebox("slider", "HSlider", _skin("Bars/ScrollBarBg", 1, 3, MUTED))
-	value.set_stylebox("grabber_area", "HSlider", _skin("Bars/FillGreen", 3, 3))
-	value.set_stylebox("grabber_area_highlight", "HSlider", _skin("Bars/FillGreen", 3, 3))
+	value.set_stylebox("background", "ProgressBar", _skin("meter", 3, 0, FIELD))
+	value.set_stylebox("fill", "ProgressBar", _skin("meter", 3, 0, Color("#90b583")))
+	value.set_stylebox("slider", "HSlider", _skin("meter", 3, 3, MUTED))
+	value.set_stylebox("grabber_area", "HSlider", _skin("meter", 3, 3, Color("#90b583")))
+	value.set_stylebox("grabber_area_highlight", "HSlider", _skin("meter", 3, 3, Color("#90b583")))
+	var knob := preload("res://resource/UI/slider_knob.png")
+	value.set_icon("grabber", "HSlider", knob)
+	value.set_icon("grabber_highlight", "HSlider", knob)
 	value.set_constant("separation", "VBoxContainer", 9)
 	value.set_constant("separation", "HBoxContainer", 9)
 	value.set_constant("h_separation", "GridContainer", 8)
@@ -157,7 +170,7 @@ func _row(parent: Node) -> HBoxContainer:
 
 func _panel(parent: Node, inset := 16) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _skin("Panels/UniversalPanel2", 3, inset, PARCHMENT))
+	panel.add_theme_stylebox_override("panel", _skin("paper_frame", 10, inset))
 	parent.add_child(panel)
 	return _column(panel)
 
@@ -175,7 +188,7 @@ func _label(parent: Node, value: String, font_size := 17, color := INK, wrap := 
 
 func _title_panel(parent: Control, text: String, font_size: int) -> void:
 	var panel := PanelContainer.new()
-	var skin := _skin("Panels/UniversalPanel2", 3, 3, DARK_BROWN)
+	var skin := _skin("title_plate", 4, 3)
 	skin.content_margin_left = 9
 	skin.content_margin_right = 9
 	panel.add_theme_stylebox_override("panel", skin)
@@ -191,9 +204,9 @@ func _button(parent: Node, value: String, action: Callable, primary := false) ->
 	if action.is_valid():
 		button.pressed.connect(action)
 	if primary:
-		button.add_theme_stylebox_override("normal", _skin("Buttons/Gold1", 5, 10))
-		button.add_theme_stylebox_override("hover", _skin("Buttons/Gold1Hover", 5, 10))
-		button.add_theme_stylebox_override("pressed", _skin("Buttons/Gold1Down", 5, 10))
+		button.add_theme_stylebox_override("normal", _button_skin(ButtonTone.GOLDEN, ButtonFace.RAISED, 10))
+		button.add_theme_stylebox_override("hover", _button_skin(ButtonTone.GOLDEN, ButtonFace.HOVER, 10))
+		button.add_theme_stylebox_override("pressed", _button_skin(ButtonTone.GOLDEN, ButtonFace.DOWN, 10))
 		button.add_theme_color_override("font_pressed_color", INK)
 		button.add_theme_color_override("font_color", OUTER)
 		button.add_theme_color_override("font_hover_color", OUTER)
@@ -201,12 +214,12 @@ func _button(parent: Node, value: String, action: Callable, primary := false) ->
 	return button
 
 
-func _stat_button(parent: Control, symbol: String, fill: Color, action: Callable) -> Button:
+func _stat_button(parent: Control, symbol: String, tone: ButtonTone, action: Callable) -> Button:
 	var button := _button(parent, symbol, action)
 	button.custom_minimum_size = STAT_SIZE
-	button.add_theme_stylebox_override("normal", _skin("Panels/UniversalPanel2", 3, 4, fill))
-	button.add_theme_stylebox_override("hover", _skin("Panels/UniversalPanel2", 3, 4, fill.lightened(0.1)))
-	button.add_theme_stylebox_override("pressed", _skin("Panels/UniversalPanel2", 3, 4, fill.darkened(0.12)))
+	button.add_theme_stylebox_override("normal", _button_skin(tone, ButtonFace.RAISED, 4))
+	button.add_theme_stylebox_override("hover", _button_skin(tone, ButtonFace.HOVER, 4))
+	button.add_theme_stylebox_override("pressed", _button_skin(tone, ButtonFace.DOWN, 4))
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(state, INK)
 	return button
@@ -309,20 +322,13 @@ func show_creator() -> void:
 	var detail := _scroll(body)
 	_title_panel(profile, "모험가 외형", 23)
 	var stage := PanelContainer.new()
-	stage.add_theme_stylebox_override("panel", _skin("Panels/Window", 12, 0, IVORY))
+	stage.add_theme_stylebox_override("panel", _skin("portrait_frame", 12, 0))
 	stage.custom_minimum_size.y = 338
 	profile.add_child(stage)
 	var preview := AdventurerPreview.new()
 	preview.custom_minimum_size = Vector2(300, 200)
 	preview.appearance = identity
 	stage.add_child(preview)
-	var stroke := NinePatchRect.new()
-	stroke.texture = preload("res://resource/UI/Panels/WindowStroke.png")
-	stroke.draw_center = false
-	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		stroke.set_patch_margin(side, 12)
-	stroke.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_child(stroke)
 	preview.set_walking(walking)
 	var motion := _row(profile)
 	var motions := ButtonGroup.new()
@@ -341,7 +347,7 @@ func show_creator() -> void:
 	var naming := _row(profile)
 	_title_panel(naming, "이름", 16)
 	var name_input := LineEdit.new()
-	name_input.add_theme_stylebox_override("normal", _skin("Panels/UniversalPanel1", 3, 9, IVORY))
+	name_input.add_theme_stylebox_override("normal", _skin("inset", 5, 9, IVORY))
 	name_input.add_theme_color_override("font_color", Color.BLACK)
 	name_input.add_theme_color_override("caret_color", Color.BLACK)
 	name_input.add_theme_color_override("font_placeholder_color", MUTED)
@@ -457,14 +463,14 @@ func show_creator() -> void:
 		_title_panel(cell, entry[1], 15)
 		var controls := _row(cell)
 		controls.add_theme_constant_override("separation", 4)
-		var decrease := _stat_button(controls, "-", STAT_MINUS, func():
+		var decrease := _stat_button(controls, "-", ButtonTone.ROSE, func():
 			if int(identity.attributes[key]) > 5:
 				identity.attributes[key] -= 1
 				points_refresh.call()
 		)
 		decrease.tooltip_text = entry[1] + " 감소"
 		var box := PanelContainer.new()
-		box.add_theme_stylebox_override("panel", _skin("Panels/UniversalPanel1", 3, 3, STAT_VALUE))
+		box.add_theme_stylebox_override("panel", _skin("inset", 5, 3, STAT_VALUE))
 		box.custom_minimum_size = STAT_SIZE
 		controls.add_child(box)
 		var number := _label(box, "", 22, Color.WHITE)
@@ -472,7 +478,7 @@ func show_creator() -> void:
 		number.add_theme_constant_override("outline_size", 3)
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		numbers[key] = number
-		var increase := _stat_button(controls, "+", STAT_PLUS, func():
+		var increase := _stat_button(controls, "+", ButtonTone.SAGE, func():
 			var used := 0
 			for value in identity.attributes.values():
 				used += int(value) - 5
