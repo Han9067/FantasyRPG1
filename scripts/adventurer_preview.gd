@@ -6,6 +6,7 @@ const COLOR_NAMES := ["검정", "진한 갈색", "밝은 갈색", "진한 금색
 const BODY := Vector2(64, 48)
 var appearance: Dictionary
 var walking := false
+var fixed_zoom := 0.0
 var frame := 0
 var elapsed := 0.0
 
@@ -42,7 +43,7 @@ func _draw() -> void:
 	if appearance.is_empty():
 		return
 	# Center the character's feet and keep each source pixel on the pixel grid.
-	var zoom := maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68))))
+	var zoom := fixed_zoom if fixed_zoom > 0.0 else float(maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68)))))
 	draw_set_transform((size / 2 - Vector2(80, 63) * zoom).round(), 0, Vector2.ONE * zoom)
 	var bob := int([0, 1, 0, -1][frame] if walking else [0, 1, 2, 1][frame])
 	var swing := int([0, 1, 1, 0][frame]) if walking else 0

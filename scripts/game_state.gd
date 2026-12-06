@@ -1,6 +1,5 @@
 extends Node
 
-const SAVE_PATH := "user://sylvaren-slots.cfg"
 const TITLE := "실바렌 모험기"
 const MALE := [0, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const FEMALE := [1, 2, 3, 13, 14, 15, 16, 17, 18, 19]
@@ -10,6 +9,7 @@ const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const ARMOR_ICONS := "resource/Sprites/Inventory/Armor/"
 
+var save_path := "user://sylvaren-slots.cfg"
 var weapon_types: Dictionary = {}
 var armor_types: Dictionary = {}
 var weapon_sprites: Dictionary = {}
@@ -575,7 +575,7 @@ func record(message: String) -> void:
 
 func slots() -> ConfigFile:
 	var file := ConfigFile.new()
-	file.load(SAVE_PATH)
+	file.load(save_path)
 	return file
 
 
@@ -587,11 +587,65 @@ func save_slot(slot: int) -> Error:
 	file.set_value(section, "version", 1)
 	file.set_value(section, "player", player)
 	file.set_value(section, "journal", log_entries)
-	return file.save(SAVE_PATH)
+	return file.save(save_path)
 
 
-func load_slot(_slot: int) -> bool:
-	return false
+func load_slot(slot: int) -> bool:
+	if slot not in [1, 2, 3]:
+		return false
+	var file := slots()
+	var section := "slot_%d" % slot
+	if file.get_value(section, "version", 0) != 1:
+		return false
+	var saved: Variant = file.get_value(section, "player", null)
+	if not saved is Dictionary or not saved.has_all(["name", "city", "gold", "items", "attributes"]):
+		return false
+	if city(int(saved.city)).is_empty() or not saved.attributes is Dictionary or not saved.items is Array:
+		return false
+	for attribute: Array in data.attributes:
+		if not saved.attributes.has(attribute[0]):
+			return false
+	var used := {}
+	var displaced: Array[Dictionary] = []
+	for item: Variant in saved.items:
+		if not item is Dictionary or not data.items.has(item.get("type", "")):
+			return false
+		if item.has("slot"):
+			continue
+		var at := Vector2i(int(item.get("x", -1)), int(item.get("y", -1)))
+		if Rect2i(0, 0, BAG_SIDE, BAG_SIDE).has_point(at) and not used.has(at):
+			used[at] = true
+		else:
+			displaced.append(item)
+	# Earlier bags used a 10 × 10 grid. Preserve valid positions, then rehome overflow.
+	for index in BAG_SIDE * BAG_SIDE:
+		if displaced.is_empty():
+			break
+		var at := Vector2i(index % BAG_SIDE, floori(float(index) / BAG_SIDE))
+		if not used.has(at):
+			var item: Dictionary = displaced.pop_front()
+			item.x = at.x
+			item.y = at.y
+	if not displaced.is_empty():
+		return false
+	var journal: Variant = file.get_value(section, "journal", [])
+	if not journal is Array:
+		return false
+	saved.merge(data.templates.sword.duplicate(true))
+	var legacy_appearance: bool = not saved.has("appearance")
+	if legacy_appearance:
+		saved.appearance = {"gender": saved.get("gender", 0), "skin": 1, "hair": 1, "eye": 1,
+				"color": 0, "armor": "Shirt", "weapon": {}}
+	if not saved.appearance is Dictionary or not saved.appearance.has_all(["gender", "skin", "hair", "eye", "color", "armor", "weapon"]):
+		return false
+	if not saved.appearance.weapon is Dictionary or int(saved.appearance.color) not in range(6):
+		return false
+	player = saved
+	if legacy_appearance:
+		clamp_resources()
+	log_entries.assign(journal)
+	record("저장된 여정을 불러왔습니다.")
+	return true
 
 
 func practice(id: String, amount: int) -> void:

@@ -37,6 +37,7 @@ var selected_stock := ""
 var selected_recipe := ""
 var note := ""
 var field: Control
+var fading := false
 
 
 func _ready() -> void:
@@ -137,6 +138,36 @@ func _theme() -> Theme:
 	value.set_constant("h_separation", "GridContainer", 8)
 	value.set_constant("v_separation", "GridContainer", 8)
 	return value
+
+
+func _transition(change_scene: Callable) -> void:
+	if fading:
+		return
+	fading = true
+	var curtain := ColorRect.new()
+	curtain.color = Color.BLACK
+	curtain.modulate.a = 0.0
+	curtain.z_index = 100
+	curtain.focus_mode = Control.FOCUS_ALL
+	add_child(curtain)
+	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for child in screen.get_children():
+		if child is PopupPanel:
+			child.hide()
+	curtain.grab_focus()
+	screen.process_mode = Node.PROCESS_MODE_DISABLED
+	var fade := create_tween().set_trans(Tween.TRANS_SINE)
+	fade.tween_property(curtain, "modulate:a", 1.0, 0.23)
+	await fade.finished
+	change_scene.call()
+	screen.process_mode = Node.PROCESS_MODE_DISABLED
+	move_child(curtain, -1)
+	fade = create_tween().set_trans(Tween.TRANS_SINE)
+	fade.tween_property(curtain, "modulate:a", 0.0, 0.27)
+	await fade.finished
+	screen.process_mode = Node.PROCESS_MODE_INHERIT
+	curtain.queue_free()
+	fading = false
 
 
 func _clear(next: String) -> void:
@@ -319,6 +350,7 @@ func show_creator(preset_message := "") -> void:
 	_clear("creator")
 	var shell := _frame()
 	var nav := _nav(shell, "모험가 만들기", Game.TITLE)
+	_button(nav, "저장된 게임 불러오기", show_load)
 	_button(nav, "메인 메뉴", show_menu)
 	var body := _row(shell)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -523,11 +555,25 @@ func _preset_bar(parent: Control, name_input: LineEdit, message: String) -> void
 		button.tooltip_text = "빈 프리셋" if preset.is_empty() else "%s 불러오기" % preset.name
 
 
-func _preset_targets(preset: Dictionary) -> void:
+func _modal() -> PopupPanel:
 	var popup := PopupPanel.new()
 	popup.theme = theme
 	popup.transparent_bg = true
+	popup.popup_window = false
+	popup.transient = true
+	popup.exclusive = true
+	popup.close_requested.connect(popup.hide)
+	popup.window_input.connect(func(event: InputEvent):
+		if event.is_action_pressed("ui_cancel"):
+			popup.set_input_as_handled()
+			popup.hide.call_deferred()
+	)
 	screen.add_child(popup)
+	return popup
+
+
+func _preset_targets(preset: Dictionary) -> void:
+	var popup := _modal()
 	var body := _column(popup)
 	_title_panel(body, "프리셋 저장", 22)
 	var hint := _label(body, "저장할 번호를 선택하세요. 기존 프리셋은 덮어씁니다.", 16)
@@ -709,10 +755,12 @@ func _city_detail(parent: Node, in_game: bool) -> void:
 	else:
 		var traveler: String = identity.name.strip_edges()
 		_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 17, MUTED)
-		_button(parent, "이 도시에서 시작", func():
-			Game.start(identity, selected_city)
-			show_city()
-		, true)
+		_button(parent, "이 도시에서 시작", _transition.bind(_start_journey), true)
+
+
+func _start_journey() -> void:
+	Game.start(identity, selected_city)
+	show_city()
 
 
 func _profile(parent: Node) -> void:
@@ -848,10 +896,13 @@ func _adventurer_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: S
 
 
 func _service_popup(section: String) -> void:
-	var popup := PopupPanel.new()
-	popup.theme = theme
-	popup.transparent_bg = true
-	screen.add_child(popup)
+	var popup := _modal()
+	if section == "inventory":
+		var shade := ColorRect.new()
+		shade.color = Color(0, 0, 0, 0.4)
+		screen.add_child(shade)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		popup.popup_hide.connect(shade.queue_free)
 	var root_box := _column(popup)
 	var stack := root_box
 	var titles := {"inventory": "인벤토리", "character": "캐릭터", "journal": "일지", "companions": "동료", "guild": "길드", "inn": "여관", "explore": "탐험", "craft": "제작"}
@@ -903,7 +954,8 @@ func _inventory(parent: Control) -> void:
 	var party := _panel(row, 8)
 	var portrait := AdventurerPreview.new()
 	portrait.appearance = Game.player.appearance
-	portrait.custom_minimum_size = Vector2(78, 84)
+	portrait.fixed_zoom = 1.5
+	portrait.custom_minimum_size = Vector2(96, 104)
 	party.add_child(portrait)
 	var nameplate := _label(party, Game.player.name, 14, INK, true)
 	nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -930,7 +982,11 @@ func _inventory(parent: Control) -> void:
 	var bag := _panel(row)
 	_title_panel(bag, "소지품", 18)
 	_bag(bag, BagGrid.Layout.BAG, selected_item, select)
-	_label(bag, "무게 : 0/100kg", 16)
+	var footer := _row(bag)
+	_label(footer, "무게 : 0/100kg", 16)
+	_spacer(footer)
+	_label(footer, "소지금 : %d" % Game.player.gold, 16)
+	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(16, 16), TextureRect.STRETCH_KEEP_CENTERED)
 
 
 func _inventory_action(action: String) -> void:
@@ -1173,16 +1229,23 @@ func start_field(region: Dictionary) -> void:
 		note = "행동력이 부족합니다. 여관에서 휴식하세요."
 		show_city("explore")
 		return
+	_transition(_enter_field.bind(region))
+
+
+func _enter_field(region: Dictionary) -> void:
 	_clear("field")
 	field = Expedition.new()
 	field.region = region
-	field.returned.connect(func():
-		selected_city = int(Game.player.city)
-		selected_item = {}
-		show_city()
-	)
+	field.returned.connect(_transition.bind(_resume_world))
 	screen.add_child(field)
 	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _resume_world() -> void:
+	selected_city = int(Game.player.city)
+	selected_item = {}
+	note = ""
+	show_city()
 
 
 func show_save() -> void:
@@ -1197,13 +1260,14 @@ func _show_slots(saving: bool) -> void:
 	_clear("slots")
 	var shell := _frame(110, 60)
 	var nav := _nav(shell, "여정 저장" if saving else "이어하기", Game.TITLE)
-	_button(nav, "뒤로", show_city if saving else show_menu)
+	_button(nav, "뒤로", show_city if saving else show_creator)
 	var file := Game.slots()
 	for slot in range(1, 4):
 		var card := _panel(shell, 17)
-		var value: Dictionary = file.get_value("slot_%d" % slot, "player", {})
+		var saved: Variant = file.get_value("slot_%d" % slot, "player", {})
+		var value: Dictionary = saved if saved is Dictionary else {}
 		_label(card, "슬롯 %d" % slot, 22, OCHRE)
-		_label(card, "빈 슬롯" if value.is_empty() else "%s · %s" % [value.name, Game.city(value.city).name], 17, MUTED)
+		var summary := _label(card, "빈 슬롯" if value.is_empty() else "%s · %s" % [value.get("name", "모험가"), Game.city(int(value.get("city", 0))).get("name", "알 수 없는 도시")], 17, MUTED)
 		var action := _button(card, "저장" if saving else "불러오기", func():
 			if saving:
 				if value.is_empty():
@@ -1211,9 +1275,9 @@ func _show_slots(saving: bool) -> void:
 				else:
 					_confirm("슬롯 %d의 기존 여정을 덮어쓸까요?" % slot, _save.bind(slot))
 			elif Game.load_slot(slot):
-				selected_city = int(Game.player.city)
-				selected_item = {}
-				show_city()
+				_transition(_resume_world)
+			else:
+				summary.text = "이 슬롯의 저장 데이터를 읽을 수 없습니다."
 		, true)
 		action.disabled = not saving and value.is_empty()
 

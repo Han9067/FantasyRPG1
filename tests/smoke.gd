@@ -17,6 +17,7 @@ func check(ok: bool, context: String) -> void:
 
 func run() -> void:
 	game = root.get_node("Game")
+	game.save_path = "user://smoke-slots-%d.cfg" % Time.get_ticks_usec()
 	adventure = load("res://scenes/adventure.tscn").instantiate()
 	root.add_child(adventure)
 	await process_frame
@@ -32,7 +33,7 @@ func run() -> void:
 	check(adventure.identity.weapon.label == "훈련용 검", "new adventurer holds the training sword")
 	var buttons := adventure.find_children("*", "Button", true, false)
 	for button: Button in buttons:
-		check(button.text not in ["이어하기", "공격"], "load and attack remain inaccessible")
+		check(button.text != "공격", "attack remains inaccessible")
 		check(button.text not in ["한글 입력", "시트 새로고침", "시트 붙여넣기"], "creator has no auxiliary actions")
 		if button.tooltip_text == "의상 다음" or button.tooltip_text == "무기 이전":
 			button.pressed.emit()
@@ -129,6 +130,9 @@ func run() -> void:
 	var starts: Array = adventure.screen.find_children("*", "Button", true, false).filter(func(b: Button): return b.text == "이 도시에서 시작")
 	check(starts.size() == 1 and not starts[0].disabled, "starting city is enabled")
 	starts[0].pressed.emit()
+	check(adventure.fading and adventure.path == "world", "city start fades out first")
+	while adventure.fading:
+		await process_frame
 	check(adventure.path == "city" and game.player.city == 2, "enter selected city")
 	for button: BaseButton in adventure.screen.find_children("*", "BaseButton", true, false):
 		check(not button.disabled, "world map control enabled: " + button.text)
@@ -167,11 +171,24 @@ func run() -> void:
 	adventure.show_menu()
 	sheet.updated.emit()
 	check(game.data.npcs.is_empty() and game.data.drops.is_empty(), "NPC and drop tables disabled")
+	check(game.save_slot(1) == OK, "save active journey")
+	var saved_gold := int(game.player.gold)
+	var saved_name := str(game.player.name)
+	game.player.gold += 300
+	adventure.new_character()
+	adventure.show_load()
+	var load_button: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b: Button): return b.text == "불러오기")[0]
+	load_button.pressed.emit()
+	check(adventure.fading and adventure.path == "slots", "slot load fades out first")
+	while adventure.fading:
+		await process_frame
+	check(adventure.path == "city" and game.player.gold == saved_gold and game.player.name == saved_name, "loading restores the journey")
 	game.player = {"experience": 0, "items": [], "gold": 17}
 	for kind: String in game.data.monsters:
 		var before := int(game.player.experience)
 		check(game.defeat(kind).is_empty() and game.player.experience > before, "XP-only kill " + kind)
 	check(game.player.items.is_empty() and game.player.gold == 17, "kill preserves inventory and gold")
-	check(not game.load_slot(1), "loading blocked")
+	check(not game.load_slot(0), "invalid slot cannot replace the active game")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)

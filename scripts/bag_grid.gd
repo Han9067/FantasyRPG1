@@ -4,7 +4,7 @@ signal item_selected(item: Dictionary)
 signal item_moved(item: Dictionary)
 
 enum Layout { BAG, EQUIPMENT, STOCK }
-const CELL := 62
+const CELL := 64
 const FONT := preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const PAPER := Color("#fff3d8")
 const INK := Color("#463226")
@@ -48,7 +48,7 @@ func _draw() -> void:
 	var columns := _columns()
 	for index in range(columns * columns):
 		var cell := Vector2i(index % columns, floori(float(index) / columns))
-		var box := Rect2(Vector2(cell) * CELL, Vector2.ONE * (CELL - 2))
+		var box := Rect2(Vector2(cell) * CELL, Vector2.ONE * CELL)
 		var item := _item_at(cell)
 		var active := not item.is_empty() and (item == selected if layout == Layout.STOCK else is_same(item, selected))
 		tile.modulate_color = Color("#e8bd73") if active else PAPER
