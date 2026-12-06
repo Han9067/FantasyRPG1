@@ -14,7 +14,6 @@ const PANEL := Color("#192820")
 const FIELD := Color("#21342a")
 
 var sheet := WeaponSheet.new()
-var web_paste_callback: JavaScriptObject
 var walking := false
 var screen: Control
 var selected_city := 1
@@ -235,11 +234,15 @@ func show_creator() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var profile := _panel(body)
 	profile.custom_minimum_size.x = 320
+	profile.add_theme_constant_override("separation", 6)
+	var profile_panel := profile.get_parent() as PanelContainer
+	profile_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	profile_panel.custom_minimum_size.y = 586
 	var detail := _scroll(body)
 	_label(profile, "모험가", 23, GOLD)
 	var stage := PanelContainer.new()
 	stage.add_theme_stylebox_override("panel", _style(OUTER, BORDER, 0))
-	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.custom_minimum_size.y = 338
 	profile.add_child(stage)
 	var preview := AdventurerPreview.new()
 	preview.custom_minimum_size = Vector2(300, 200)
@@ -259,49 +262,49 @@ func show_creator() -> void:
 		button.button_group = motions
 		button.button_pressed = moving == walking
 	_separator(profile)
-	_label(profile, "이름", 15, MUTED)
+	var naming := _row(profile)
+	_label(naming, "이름", 16, MUTED)
 	var name_input := LineEdit.new()
 	name_input.text = identity.name
 	name_input.placeholder_text = "모험가 이름"
 	name_input.max_length = 12
-	var naming := _row(profile)
 	name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	naming.add_child(name_input)
-	if OS.has_feature("web"):
-		_button(naming, "한글 입력", func():
-			var window := JavaScriptBridge.get_interface("window")
-			var entered: Variant = window.prompt("모험가 이름을 입력하세요", name_input.text)
-			if entered is String:
-				var value: String = entered.strip_edges().left(12)
-				name_input.text = value
-				name_input.text_changed.emit(value)
-		)
-	var basics := _row(profile)
-	_label(basics, "나이", 16, MUTED)
-	var age := SpinBox.new()
+	name_input.text_changed.connect(func(value: String): identity.name = value)
+
+	var age_row := _row(profile)
+	_label(age_row, "나이", 16, MUTED)
+	var age := HSlider.new()
 	age.min_value = 14
 	age.max_value = 40
+	age.step = 1
 	age.value = identity.age
-	basics.add_child(age)
-	age.value_changed.connect(func(value: float): identity.age = int(value))
-	_spacer(basics)
-	var gender := OptionButton.new()
-	gender.add_item("남성")
-	gender.add_item("여성")
-	gender.select(identity.gender)
-	basics.add_child(gender)
-	gender.item_selected.connect(func(index: int):
-		identity.gender = index
-		identity.hair = mini(identity.hair, 7 if index == 0 else 8)
-		show_creator()
+	age.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	age.custom_minimum_size.y = 32
+	age_row.add_child(age)
+	var years := _label(age_row, "%d세" % int(age.value), 16)
+	age.value_changed.connect(func(value: float):
+		identity.age = int(value)
+		years.text = "%d세" % int(value)
 	)
-	name_input.text_changed.connect(func(value: String): identity.name = value)
+
+	var genders := _row(profile)
+	_label(genders, "성별", 16, MUTED)
+	var gender_group := ButtonGroup.new()
+	for index in range(2):
+		var gender := _button(genders, ["남", "여"][index], func():
+			if identity.gender != index:
+				identity.gender = index
+				identity.hair = mini(identity.hair, 7 if index == 0 else 8)
+				show_creator()
+		)
+		gender.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gender.toggle_mode = true
+		gender.button_group = gender_group
+		gender.button_pressed = identity.gender == index
 	var appearance := _panel(detail)
-	_label(appearance, "얼굴과 머리", 22, GOLD)
-	var selectors := GridContainer.new()
-	selectors.columns = 2
-	appearance.add_child(selectors)
-	var root_path := AdventurerPreview.ROOT
+	_label(appearance, "외형", 22, GOLD)
+	var selectors := _row(appearance)
 	var faces: Array[String] = []
 	var eyes: Array[String] = []
 	var hair: Array[String] = ["머리카락 없음"]
@@ -317,52 +320,43 @@ func show_creator() -> void:
 	_appearance_arrows(selectors, preview, "머리 색", "color", AdventurerPreview.COLOR_NAMES, 0)
 	var equipment := _panel(detail)
 	_label(equipment, "착용 장비", 22, GOLD)
-	var equip_grid := GridContainer.new()
-	equip_grid.columns = 2
-	equipment.add_child(equip_grid)
-	var armor := _option(equip_grid, "의상 · 방어구")
-	armor.item_selected.connect(func(index: int): identity.armor = armor.get_item_metadata(index))
-	var weapons := _option(equip_grid, "무기")
-	var status := _label(equipment, "", 14, MUTED, true)
+	var equipment_row := _row(equipment)
+	var armor_text := _choice_arrows(equipment_row, "의상", func(step: int, value: Label):
+		var ids := sheet.armor.keys()
+		if ids.is_empty():
+			return
+		var id: String = ids[posmod(ids.find(identity.armor) + step, ids.size())]
+		identity.armor = id
+		value.text = sheet.armor[id]
+		preview.queue_redraw()
+	)
+	var weapon_text := _choice_arrows(equipment_row, "무기", func(step: int, value: Label):
+		var ids := [""]
+		ids.append_array(sheet.weapons.keys())
+		var current := str(identity.weapon.get("path", "")).get_file()
+		var id: String = ids[posmod(ids.find(current) + step, ids.size())]
+		identity.weapon = sheet.weapons.get(id, {})
+		value.text = identity.weapon.get("label", "맨손")
+		preview.queue_redraw()
+	)
 	var populate := func():
-		armor.clear()
-		for id: String in sheet.armor:
-			armor.add_icon_item(Game.texture(root_path + "Armor/%s/1.png" % id), sheet.armor[id])
-			var index := armor.item_count - 1
-			armor.set_item_metadata(index, id)
-			if id == identity.armor:
-				armor.select(index)
-		if armor.selected >= 0:
-			identity.armor = armor.get_item_metadata(armor.selected)
-		weapons.clear()
-		weapons.add_item("맨손")
-		var selected := 0
-		for id: String in sheet.weapons:
-			var item: Dictionary = sheet.weapons[id]
-			weapons.add_icon_item(Game.texture(root_path + item.path + ".png"), item.label)
-			var index := weapons.item_count - 1
-			weapons.set_item_metadata(index, id)
-			if identity.weapon.get("path") == item.path:
-				selected = index
-		weapons.select(selected)
-		identity.weapon = {} if selected == 0 else sheet.weapons[weapons.get_item_metadata(selected)]
-		status.text = sheet.message
+		if not sheet.armor.is_empty() and not sheet.armor.has(identity.armor):
+			identity.armor = sheet.armor.keys()[0]
+		armor_text.text = sheet.armor.get(identity.armor, "—")
+		var id := str(identity.weapon.get("path", "")).get_file()
+		identity.weapon = sheet.weapons.get(id, {})
+		weapon_text.text = identity.weapon.get("label", "맨손")
+		preview.queue_redraw()
 	populate.call()
 	sheet.updated.connect(populate)
-	weapons.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
-	weapons.item_selected.connect(func(index: int):
-		identity.weapon = {} if index == 0 else sheet.weapons[weapons.get_item_metadata(index)]
-	)
-	var sheet_tools := _row(equipment)
-	_button(sheet_tools, "시트 새로고침", sheet.refresh)
-	_button(sheet_tools, "시트 붙여넣기", _paste_sheet)
+	equipment_row.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
 	var attributes := _panel(detail)
 	var heading := _row(attributes)
 	_label(heading, "능력치", 22)
 	_spacer(heading)
 	var remaining := _label(heading, "", 17, GOLD)
 	var stats_row := GridContainer.new()
-	stats_row.columns = 4
+	stats_row.columns = Game.data.attributes.size()
 	attributes.add_child(stats_row)
 	var numbers: Dictionary = {}
 	var points_refresh := func():
@@ -378,6 +372,7 @@ func show_creator() -> void:
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_label(cell, entry[1], 15, MUTED)
 		var controls := _row(cell)
+		controls.add_theme_constant_override("separation", 4)
 		_button(controls, "-", func():
 			if int(identity.attributes[key]) > 5:
 				identity.attributes[key] -= 1
@@ -396,63 +391,30 @@ func show_creator() -> void:
 
 
 func _appearance_arrows(parent: Control, preview: Control, title: String, key: String, labels: Array, first: int) -> void:
+	var value := _choice_arrows(parent, title, func(step: int, label: Label):
+		var index := posmod(int(identity[key]) - first + step, labels.size())
+		identity[key] = index + first
+		label.text = labels[index]
+		preview.queue_redraw()
+	)
+	value.text = labels[int(identity[key]) - first]
+
+
+func _choice_arrows(parent: Control, title: String, change: Callable) -> Label:
 	var cell := _column(parent)
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label(cell, title, 15, MUTED)
 	var row := _row(cell)
-	var value := _label(row, labels[int(identity[key]) - first])
+	row.add_theme_constant_override("separation", 4)
+	var value := _label(row, "")
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for step: int in [-1, 1]:
-		var arrow := _button(row, "◀" if step < 0 else "▶", func():
-			var index := posmod(int(identity[key]) - first + step, labels.size())
-			identity[key] = index + first
-			value.text = labels[index]
-			preview.queue_redraw()
-		)
+		var arrow := _button(row, "◀" if step < 0 else "▶", change.bind(step, value))
 		arrow.tooltip_text = title + (" 이전" if step < 0 else " 다음")
 		if step < 0:
 			row.move_child(arrow, 0)
-
-
-func _option(parent: Control, title: String) -> OptionButton:
-	var cell := _column(parent)
-	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(cell, title, 15, MUTED)
-	var option := OptionButton.new()
-	cell.add_child(option)
-	return option
-
-
-func _receive_web_sheet(args: Array) -> void:
-	if path == "creator" and args.size() == 1 and args[0] is String:
-		sheet.read_table(args[0])
-
-
-func _paste_sheet() -> void:
-	if OS.has_feature("web"):
-		if web_paste_callback == null:
-			web_paste_callback = JavaScriptBridge.create_callback(_receive_web_sheet)
-			JavaScriptBridge.eval(FileAccess.get_file_as_string("res://web/weapon_paste.js"), true)
-		var window := JavaScriptBridge.get_interface("window")
-		window.openSylvarenWeaponSheet(web_paste_callback)
-		return
-	var dialog := AcceptDialog.new()
-	dialog.title = "무기 시트 붙여넣기"
-	dialog.ok_button_text = "적용"
-	dialog.add_cancel_button("취소")
-	screen.add_child(dialog)
-	var box := _column(dialog)
-	_label(box, "무기 탭에서 ID 제목 행과 무기 행을 함께 복사하세요.", 16)
-	var input := TextEdit.new()
-	input.custom_minimum_size = Vector2(480, 200)
-	box.add_child(input)
-	dialog.confirmed.connect(func(): sheet.read_table(input.text))
-	dialog.visibility_changed.connect(func():
-		if not dialog.visible: dialog.queue_free()
-	)
-	dialog.popup_centered()
-	input.grab_focus()
+	return value
 
 
 func show_world() -> void:

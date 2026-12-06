@@ -7,7 +7,6 @@ const ROOT := "res://resource/sprites/"
 var _packaged_weapons: Dictionary
 var weapons: Dictionary = {}
 var armor: Dictionary = {}
-var message := ""
 var _images: Dictionary = {}
 var _request := HTTPRequest.new()
 var _armor_request := HTTPRequest.new()
@@ -38,23 +37,13 @@ func _ready() -> void:
 func refresh() -> void:
 	_request.cancel_request()
 	_armor_request.cancel_request()
-	message = "무기 시트를 읽는 중…"
-	updated.emit()
 	_armor_request.request(CSV_URL + "장비".uri_encode())
-	if _request.request(CSV_URL + "무기".uri_encode()) != OK:
-		unavailable()
-
-
-func unavailable() -> void:
-	message = "무기 시트 연결 지연 · 확인된 무기 %d종" % weapons.size()
-	updated.emit()
+	_request.request(CSV_URL + "무기".uri_encode())
 
 
 func _completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result == HTTPRequest.RESULT_SUCCESS and status == 200:
 		read_table(body.get_string_from_utf8())
-	else:
-		unavailable()
 
 
 func _armor_completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
@@ -100,12 +89,9 @@ func _family_type(family: String) -> int:
 func read_table(table: String) -> void:
 	_request.cancel_request()
 	var parsed := _parse_table(table)
-	if parsed.is_empty():
-		message = "ID 열을 찾지 못했습니다. ID 제목 행까지 함께 복사하세요."
-	else:
+	if not parsed.is_empty():
 		_apply_weapons(parsed.items)
-		message = "시트와 이미지가 일치하는 무기 %d종" % weapons.size()
-	updated.emit()
+		updated.emit()
 
 
 func _parse_table(table: String) -> Dictionary:
