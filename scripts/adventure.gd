@@ -11,6 +11,10 @@ const MUTED := Color("#63503a")
 const OCHRE := Color("#69421e")
 const GOLD := Color("#e8bd73")
 const OUTER := Color("#101d18")
+const DARK_BROWN := Color("#4b3022")
+const FRAME_GRAY := Color("#dedede")
+const IVORY := Color("#fff3d8")
+const AMBER := Color("#d9a51b")
 const PARCHMENT := Color("#dfc69c")
 const STAT_SIZE := Vector2(52, 40)
 const FIELD := Color("#21342a")
@@ -75,14 +79,14 @@ func _theme() -> Theme:
 	value.set_color("font_color", "PopupMenu", INK)
 	value.set_color("font_hover_color", "PopupMenu", CREAM)
 	value.set_stylebox("hover", "PopupMenu", _skin("Panels/UniversalPanel2", 3, 6, FIELD))
-	var normal := _skin("Buttons/Green1", 5, 8, Color("#cf705f"))
-	var hover := _skin("Buttons/Green1Hover", 5, 8, Color("#c4807c"))
-	var pressed := _skin("Buttons/Gold1Down", 5, 8)
+	var normal := _skin("Buttons/Gold1", 5, 8, Color("#704f50"))
+	var hover := _skin("Buttons/Gold1Hover", 5, 8, Color("#805b55"))
+	var pressed := _skin("Buttons/Gold1Down", 5, 8, Color("#67484a"))
 	for kind: String in ["Button", "OptionButton", "CheckButton"]:
 		value.set_color("font_color", kind, CREAM)
 		value.set_color("font_hover_color", kind, Color.WHITE)
-		value.set_color("font_pressed_color", kind, INK)
-		value.set_color("font_hover_pressed_color", kind, INK)
+		value.set_color("font_pressed_color", kind, Color.WHITE)
+		value.set_color("font_hover_pressed_color", kind, Color.WHITE)
 		value.set_color("font_disabled_color", kind, Color("#151810"))
 		value.set_stylebox("normal", kind, normal)
 		value.set_stylebox("hover", kind, hover)
@@ -90,6 +94,12 @@ func _theme() -> Theme:
 		value.set_stylebox("hover_pressed", kind, pressed)
 		value.set_stylebox("disabled", kind, _skin("Buttons/Inactive1", 5, 8))
 		value.set_stylebox("focus", kind, _style(Color.TRANSPARENT, GOLD, 0, 2))
+	value.set_type_variation("CreatorChoice", "Button")
+	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		var fill := AMBER if state in ["pressed", "hover_pressed"] else IVORY
+		value.set_stylebox(state, "CreatorChoice", _skin("Panels/UniversalPanel2", 3, 8, fill))
+	for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		value.set_color(color_name, "CreatorChoice", INK)
 	value.set_stylebox("normal", "LineEdit", _skin("Panels/UniversalPanel1", 3, 9, FIELD))
 	value.set_color("font_color", "LineEdit", CREAM)
 	value.set_color("font_placeholder_color", "LineEdit", Color("#c1bcab"))
@@ -161,6 +171,18 @@ func _label(parent: Node, value: String, font_size := 17, color := INK, wrap := 
 	return label
 
 
+func _title_panel(parent: Control, text: String, font_size: int, full_width := false) -> void:
+	var panel := PanelContainer.new()
+	var skin := _skin("Panels/UniversalPanel2", 3, 3, DARK_BROWN)
+	skin.content_margin_left = 9
+	skin.content_margin_right = 9
+	panel.add_theme_stylebox_override("panel", skin)
+	if not full_width:
+		panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	parent.add_child(panel)
+	_label(panel, text, font_size, Color.WHITE)
+
+
 func _button(parent: Node, value: String, action: Callable, primary := false) -> Button:
 	var button := Button.new()
 	button.text = value
@@ -170,6 +192,8 @@ func _button(parent: Node, value: String, action: Callable, primary := false) ->
 	if primary:
 		button.add_theme_stylebox_override("normal", _skin("Buttons/Gold1", 5, 10))
 		button.add_theme_stylebox_override("hover", _skin("Buttons/Gold1Hover", 5, 10))
+		button.add_theme_stylebox_override("pressed", _skin("Buttons/Gold1Down", 5, 10))
+		button.add_theme_color_override("font_pressed_color", INK)
 		button.add_theme_color_override("font_color", OUTER)
 		button.add_theme_color_override("font_hover_color", OUTER)
 	parent.add_child(button)
@@ -226,7 +250,10 @@ func _nav(parent: Node, name: String, subtitle: String) -> HBoxContainer:
 	var bar := _row(parent)
 	var titles := _column(bar)
 	_label(titles, subtitle, 16, GOLD)
-	_label(titles, name, 32, CREAM)
+	if path == "creator":
+		_title_panel(titles, name, 32)
+	else:
+		_label(titles, name, 32, CREAM)
 	_spacer(bar)
 	return bar
 
@@ -275,22 +302,22 @@ func show_creator() -> void:
 	profile_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	profile_panel.custom_minimum_size.y = 586
 	var detail := _scroll(body)
-	_label(profile, "모험가", 23, OCHRE)
+	_title_panel(profile, "모험가", 23, true)
 	var stage := PanelContainer.new()
-	stage.add_theme_stylebox_override("panel", _skin("Panels/UniversalPanel2", 3, 0, FIELD))
+	stage.add_theme_stylebox_override("panel", _skin("Panels/Window", 12, 0, FRAME_GRAY))
 	stage.custom_minimum_size.y = 338
 	profile.add_child(stage)
 	var preview := AdventurerPreview.new()
 	preview.custom_minimum_size = Vector2(300, 200)
 	preview.appearance = identity
 	stage.add_child(preview)
-	var corners := NinePatchRect.new()
-	corners.texture = preload("res://resource/UI/Panels/CornersGold.png")
-	corners.draw_center = false
+	var stroke := NinePatchRect.new()
+	stroke.texture = preload("res://resource/UI/Panels/WindowStroke.png")
+	stroke.draw_center = false
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		corners.set_patch_margin(side, 12)
-	corners.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_child(corners)
+		stroke.set_patch_margin(side, 12)
+	stroke.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(stroke)
 	preview.set_walking(walking)
 	var motion := _row(profile)
 	var motions := ButtonGroup.new()
@@ -302,11 +329,12 @@ func show_creator() -> void:
 		)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.toggle_mode = true
+		button.theme_type_variation = &"CreatorChoice"
 		button.button_group = motions
 		button.button_pressed = moving == walking
 	_separator(profile)
 	var naming := _row(profile)
-	_label(naming, "이름", 16, MUTED)
+	_title_panel(naming, "이름", 16)
 	var name_input := LineEdit.new()
 	name_input.text = identity.name
 	name_input.placeholder_text = "모험가 이름"
@@ -316,7 +344,7 @@ func show_creator() -> void:
 	name_input.text_changed.connect(func(value: String): identity.name = value)
 
 	var age_row := _row(profile)
-	_label(age_row, "나이", 16, MUTED)
+	_title_panel(age_row, "나이", 16)
 	var age := HSlider.new()
 	age.min_value = 14
 	age.max_value = 40
@@ -332,7 +360,7 @@ func show_creator() -> void:
 	)
 
 	var genders := _row(profile)
-	_label(genders, "성별", 16, MUTED)
+	_title_panel(genders, "성별", 16)
 	var gender_group := ButtonGroup.new()
 	for index in range(2):
 		var gender := _button(genders, ["남", "여"][index], func():
@@ -343,10 +371,11 @@ func show_creator() -> void:
 		)
 		gender.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		gender.toggle_mode = true
+		gender.theme_type_variation = &"CreatorChoice"
 		gender.button_group = gender_group
 		gender.button_pressed = identity.gender == index
 	var appearance := _panel(detail)
-	_label(appearance, "외형", 22, OCHRE)
+	_title_panel(appearance, "외형", 22, true)
 	var selectors := _row(appearance)
 	var faces: Array[String] = []
 	var eyes: Array[String] = []
@@ -362,7 +391,7 @@ func show_creator() -> void:
 	_appearance_arrows(selectors, preview, "머리 모양", "hair", hair, 0)
 	_appearance_arrows(selectors, preview, "머리 색", "color", AdventurerPreview.COLOR_NAMES, 0)
 	var equipment := _panel(detail)
-	_label(equipment, "착용 장비", 22, OCHRE)
+	_title_panel(equipment, "착용 장비", 22, true)
 	var equipment_row := _row(equipment)
 	var armor_text := _choice_arrows(equipment_row, "의상", func(step: int, value: Label):
 		var ids := sheet.armor.keys()
@@ -395,7 +424,7 @@ func show_creator() -> void:
 	equipment_row.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
 	var attributes := _panel(detail)
 	var heading := _row(attributes)
-	_label(heading, "능력치", 22)
+	_title_panel(heading, "능력치", 22)
 	_spacer(heading)
 	var remaining := _label(heading, "", 17, OCHRE)
 	var stats_row := GridContainer.new()
@@ -413,7 +442,7 @@ func show_creator() -> void:
 		var key: String = entry[0]
 		var cell := _column(stats_row)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_label(cell, entry[1], 15, MUTED)
+		_title_panel(cell, entry[1], 15)
 		var controls := _row(cell)
 		controls.add_theme_constant_override("separation", 4)
 		var decrease := _icon_button(controls, preload("res://resource/UI/Icons/8/Minus.png"), STAT_SIZE, func():
@@ -423,10 +452,10 @@ func show_creator() -> void:
 		)
 		decrease.tooltip_text = entry[1] + " 감소"
 		var box := PanelContainer.new()
-		box.add_theme_stylebox_override("panel", _skin("Panels/UniversalPanel1", 3, 3, FIELD))
+		box.add_theme_stylebox_override("panel", _skin("Panels/UniversalPanel1", 3, 3, DARK_BROWN))
 		box.custom_minimum_size = STAT_SIZE
 		controls.add_child(box)
-		var number := _label(box, "", 22, CREAM)
+		var number := _label(box, "", 22, Color.WHITE)
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		numbers[key] = number
 		var increase := _icon_button(controls, preload("res://resource/UI/Icons/8/Plus.png"), STAT_SIZE, func():
@@ -454,7 +483,7 @@ func _appearance_arrows(parent: Control, preview: Control, title: String, key: S
 func _choice_arrows(parent: Control, title: String, change: Callable) -> Label:
 	var cell := _column(parent)
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(cell, title, 15, MUTED)
+	_title_panel(cell, title, 15)
 	var row := _row(cell)
 	row.add_theme_constant_override("separation", 4)
 	var value := _label(row, "")
