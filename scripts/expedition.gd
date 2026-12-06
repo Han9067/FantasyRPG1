@@ -710,9 +710,10 @@ func _draw() -> void:
 func _draw_adventurer() -> void:
 	var at := (position_on_map - camera).round()
 	var pixel_scale := Vector2(-2 * facing, 2)
-	draw_set_transform(at - Vector2(80, 80) * pixel_scale, 0, pixel_scale)
-	AdventurerPreview.draw_pose(self, Game.player.appearance, int(animation_time), walking)
-	draw_set_transform(Vector2.ZERO)
+	var origin := at - Vector2(80, 80) * pixel_scale
+	var pose_transform := Transform2D(0, pixel_scale, 0, origin)
+	AdventurerPreview.draw_pose(self, Game.player.appearance, int(animation_time), walking,
+		pose_transform, get_local_mouse_position())
 
 
 func _draw_enemy(enemy: Dictionary) -> void:
