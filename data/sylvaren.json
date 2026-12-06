@@ -45459,7 +45459,8 @@
       "baseRecovery": 20,
       "additionalDamage": 2,
       "multiplier": 0,
-      "description": "푸른 기운을 모아 최대 SP와 MP의 20%를 회복합니다. 레벨마다 회복량이 2% 증가합니다."
+      "description": "푸른 기운을 모아 최대 SP와 MP의 20%를 회복합니다. 레벨마다 회복량이 2% 증가합니다.",
+      "icon": "assets/skills/meditation.png"
     },
     "dash": {
       "id": "dash",
@@ -45476,7 +45477,8 @@
       "distance": 192,
       "additionalDamage": 0,
       "multiplier": 0,
-      "description": "마우스 방향으로 3타일을 빠르게 이동합니다. 장애물에 닿으면 멈춥니다."
+      "description": "마우스 방향으로 3타일을 빠르게 이동합니다. 장애물에 닿으면 멈춥니다.",
+      "icon": "assets/skills/dash.png"
     },
     "double_slash": {
       "id": "double_slash",
@@ -45494,7 +45496,8 @@
       "cooldown": 4,
       "multiplier": 1,
       "additionalDamage": 0.01,
-      "description": "검 장착 시 2타일 안의 지정 대상에게 두 번의 물리 피해를 줍니다."
+      "description": "검 장착 시 2타일 안의 지정 대상에게 두 번의 물리 피해를 줍니다.",
+      "icon": "assets/skills/double_slash.png"
     },
     "wide_slash": {
       "id": "wide_slash",
@@ -45514,7 +45517,8 @@
       "cooldown": 6,
       "multiplier": 1.2,
       "additionalDamage": 0.02,
-      "description": "전방 2×3타일 범위를 조준하고 클릭하여 적들을 한 번씩 베어냅니다."
+      "description": "전방 2×3타일 범위를 조준하고 클릭하여 적들을 한 번씩 베어냅니다.",
+      "icon": "assets/skills/wide_slash.png"
     },
     "head_splitter": {
       "id": "head_splitter",
@@ -45534,7 +45538,8 @@
       "additionalDamage": 0.02,
       "statusEffect": "출혈",
       "statusChance": 1,
-      "description": "도끼 장착 시 2타일 안의 지정 대상에게 내려찍기와 출혈을 일으킵니다."
+      "description": "도끼 장착 시 2타일 안의 지정 대상에게 내려찍기와 출혈을 일으킵니다.",
+      "icon": "assets/skills/head_splitter.png"
     }
   },
   "templates": {

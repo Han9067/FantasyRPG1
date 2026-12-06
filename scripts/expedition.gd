@@ -31,7 +31,8 @@ var action_clock := 0.0
 var last_combat := -10.0
 var recovery_clock := 0.0
 var walking := false
-var facing := 1
+var facing := -1
+var quick_buttons: Array[Button] = []
 var animation_time := 0.0
 var walk_target := Vector2(-1, -1)
 var closed := false
@@ -90,6 +91,7 @@ func _hud() -> void:
 	column.add_child(slots)
 	for index in SLOT_COUNT:
 		_add_slot(slots, index)
+	refresh_slots()
 	_add_meter(column, "actionPoints", "행동력", Color("#ab7d3f"))
 	_update_hud()
 
@@ -138,18 +140,21 @@ func _add_meter(parent: Control, key: String, caption: String, tint: Color) -> v
 func _add_slot(parent: Control, index: int) -> void:
 	var button := _button(parent, "", _use_slot.bind(index))
 	button.custom_minimum_size = Vector2.ONE * SLOT_SIZE
-	var skill_id := _slot_skill(index)
-	button.disabled = skill_id.is_empty()
-	if not button.disabled:
-		var skill: Dictionary = Game.data.active[skill_id]
-		var book: Dictionary = Game.data.items.get("book_" + skill_id, {})
-		button.icon = Game.texture(skill.get("icon", book.get("image", "")))
-		button.expand_icon = true
-		button.add_theme_constant_override("icon_max_width", 28)
-		button.tooltip_text = "%s · %s" % [skill.name, skill.description]
+	quick_buttons.append(button)
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width", 28)
 	var number := _hud_label(button, 12)
 	number.text = str((index + 1) % 10)
 	number.position = Vector2(4, 1)
+
+
+func refresh_slots() -> void:
+	for index in quick_buttons.size():
+		var button := quick_buttons[index]
+		var skill: Dictionary = Game.data.active.get(_slot_skill(index), {})
+		button.disabled = skill.is_empty()
+		button.icon = Game.texture(skill.get("icon", ""))
+		button.tooltip_text = "" if skill.is_empty() else "%s · %s" % [skill.name, skill.description]
 
 
 func _slot_skill(index: int) -> String:
@@ -259,8 +264,6 @@ func _process(delta: float) -> void:
 	if movement != Vector2.ZERO:
 		var speed := 164.0 + (float(Game.player.attributes.agi) - 5.0) * 0.8
 		position_on_map = _move(position_on_map, movement.normalized() * speed * delta)
-		if absf(movement.x) > 0.1:
-			facing = 1 if movement.x > 0 else -1
 	camera = (position_on_map - size / 2).clamp(Vector2.ZERO, (world_size - size).max(Vector2.ZERO))
 	if absf(position_on_map.y - world_size.y / 2) < 96:
 		if position_on_map.x < 54 and floor_index > 0:
@@ -270,6 +273,9 @@ func _process(delta: float) -> void:
 				_enter_floor(floor_index + 1, false)
 			else:
 				message_label.text = "다음 층으로 가려면 이 층의 적을 모두 처치하세요."
+	var cursor_offset := get_local_mouse_position().x - (position_on_map.x - camera.x)
+	if absf(cursor_offset) >= 0.5:
+		facing = 1 if cursor_offset > 0 else -1
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
 		walking = moved
@@ -438,7 +444,6 @@ func _basic_attack(auto_target := false) -> void:
 	Game.player.sp -= cost
 	last_combat = clock
 	attack_delay = maxf(0.16, float(weapon.get("attackInterval", 0.42)) - floorf(float(Game.player.attributes.str) / 10) * 0.01)
-	facing = 1 if direction.x >= 0 else -1
 	var damage := float(Game.stats().attack)
 	if bow:
 		_fire(direction, damage, 600, 530, false, Color("#f3d68a"))
@@ -704,7 +709,7 @@ func _draw() -> void:
 
 func _draw_adventurer() -> void:
 	var at := (position_on_map - camera).round()
-	var pixel_scale := Vector2(2 * facing, 2)
+	var pixel_scale := Vector2(-2 * facing, 2)
 	draw_set_transform(at - Vector2(80, 80) * pixel_scale, 0, pixel_scale)
 	AdventurerPreview.draw_pose(self, Game.player.appearance, int(animation_time), walking)
 	draw_set_transform(Vector2.ZERO)

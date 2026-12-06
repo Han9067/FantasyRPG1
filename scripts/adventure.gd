@@ -555,20 +555,51 @@ func _preset_bar(parent: Control, name_input: LineEdit, message: String) -> void
 		button.tooltip_text = "빈 프리셋" if preset.is_empty() else "%s 불러오기" % preset.name
 
 
-func _modal() -> PopupPanel:
+func _personal_shortcut(event: InputEvent) -> String:
+	if not event is InputEventKey or not event.pressed or event.echo or fading:
+		return ""
+	if event.ctrl_pressed or event.alt_pressed or event.meta_pressed or path not in ["city", "field"]:
+		return ""
+	match event.physical_keycode:
+		KEY_I: return "inventory"
+		KEY_C: return "character"
+	return ""
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var section := _personal_shortcut(event)
+	if not section.is_empty():
+		get_viewport().set_input_as_handled()
+		_service_popup(section)
+
+
+func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 	var popup := PopupPanel.new()
 	popup.theme = theme
 	popup.transparent_bg = true
 	popup.popup_window = false
 	popup.transient = true
 	popup.exclusive = true
+	popup.set_meta("section", section)
 	popup.close_requested.connect(popup.hide)
 	popup.window_input.connect(func(event: InputEvent):
 		if event.is_action_pressed("ui_cancel"):
 			popup.set_input_as_handled()
 			popup.hide.call_deferred()
+			return
+		var shortcut := _personal_shortcut(event)
+		if shortcut.is_empty() or section.is_empty():
+			return
+		popup.set_input_as_handled()
+		if shortcut == section or (owner_popup and owner_popup.get_meta("section") == shortcut):
+			popup.hide.call_deferred()
+		else:
+			_service_popup.call_deferred(shortcut, popup)
 	)
-	screen.add_child(popup)
+	if owner_popup:
+		owner_popup.add_child(popup)
+	else:
+		screen.add_child(popup)
 	return popup
 
 
@@ -819,7 +850,7 @@ func _character(parent: Node) -> void:
 		_spacer(row)
 		var plus := _button(row, "+", func():
 			if Game.advance_attribute(key):
-				show_city("character")
+				_refresh_service(parent.get_window())
 		)
 		plus.disabled = int(Game.player.experience) <= Game.level_cost()
 	_separator(body)
@@ -873,16 +904,19 @@ func _companions(parent: Control) -> void:
 
 
 func _adventurer_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: String) -> VBoxContainer:
+	var inventory: bool = popup.get_meta("section") == "inventory"
 	var band := PanelContainer.new()
-	band.custom_minimum_size.y = 80
-	band.add_theme_stylebox_override("panel", _skin("title_plate", 4, 12))
+	band.custom_minimum_size.y = 60 if inventory else 80
+	band.add_theme_stylebox_override("panel", _skin("title_plate", 4, 8 if inventory else 12))
 	root_box.add_child(band)
-	var heading := _label(band, title, 26, Color.WHITE)
+	var heading := _label(band, title, 24 if inventory else 26, Color.WHITE)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var close := _button(band, "X", popup.hide)
 	close.tooltip_text = "닫기"
-	close.custom_minimum_size = Vector2(44, 44)
+	close.custom_minimum_size = Vector2(40, 40) if inventory else Vector2(44, 44)
+	if inventory:
+		close.add_theme_font_size_override("font_size", 16)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close.theme_type_variation = "CreatorChoice"
@@ -890,20 +924,62 @@ func _adventurer_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: S
 
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 10)
+		margin.add_theme_constant_override("margin_" + side, 5 if inventory and side == "bottom" else 10)
 	root_box.add_child(margin)
 	return _column(margin)
 
 
-func _service_popup(section: String) -> void:
-	var popup := _modal()
+func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
+	var popup := _modal(section, owner_popup)
+	if path == "field" and not owner_popup:
+		field.process_mode = Node.PROCESS_MODE_DISABLED
+		popup.popup_hide.connect(func():
+			field.refresh_slots()
+			field.process_mode = Node.PROCESS_MODE_INHERIT
+		)
+	if not owner_popup and path == "city" and section in ["inventory", "character"]:
+		var city_screen := screen
+		popup.popup_hide.connect(func():
+			if is_instance_valid(city_screen) and screen == city_screen and not fading:
+				show_city()
+		, CONNECT_DEFERRED)
+	if owner_popup:
+		popup.popup_hide.connect(_refresh_service.bind(owner_popup), CONNECT_DEFERRED)
 	if section == "inventory":
 		var shade := ColorRect.new()
 		shade.color = Color(0, 0, 0, 0.4)
 		screen.add_child(shade)
 		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		popup.popup_hide.connect(shade.queue_free)
+	popup.popup_hide.connect(popup.queue_free)
+	_fill_service(popup, section)
+	_fit_service(popup)
+
+
+func _fit_service(popup: PopupPanel) -> void:
+	if popup.get_meta("section") == "inventory":
+		var content: Control = popup.get_node("Contents")
+		var minimum := Vector2i(content.get_combined_minimum_size())
+		popup.wrap_controls = false
+		popup.min_size = minimum + Vector2i(28, 16)
+		popup.popup_centered(popup.min_size)
+	else:
+		popup.popup_centered()
+
+
+func _refresh_service(popup: PopupPanel) -> void:
+	if not is_instance_valid(popup) or not popup.visible or popup.is_queued_for_deletion():
+		return
+	var old := popup.get_node("Contents")
+	popup.remove_child(old)
+	old.queue_free()
+	_fill_service(popup, popup.get_meta("section"))
+	_fit_service(popup)
+
+
+func _fill_service(popup: PopupPanel, section: String) -> void:
 	var root_box := _column(popup)
+	root_box.name = "Contents"
 	var stack := root_box
 	var titles := {"inventory": "인벤토리", "character": "캐릭터", "journal": "일지", "companions": "동료", "guild": "길드", "inn": "여관", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
@@ -917,7 +993,6 @@ func _service_popup(section: String) -> void:
 		_title_panel(header, title, 24)
 		_spacer(header)
 		_button(header, "닫기", popup.hide)
-	popup.popup_hide.connect(popup.queue_free)
 	match section:
 		"inventory": _inventory(stack)
 		"shops": _shop(stack)
@@ -936,7 +1011,6 @@ func _service_popup(section: String) -> void:
 	if not note.is_empty():
 		_label(stack, note, 15, INK)
 		note = ""
-	popup.popup_centered()
 
 
 func _bag(parent: Control, layout: BagGrid.Layout, selection: Dictionary, handler: Callable) -> BagGrid:
@@ -963,7 +1037,7 @@ func _inventory(parent: Control) -> void:
 	_title_panel(gear, "착용 장비", 18)
 	var select := func(item: Dictionary):
 		selected_item = item
-		show_city("inventory")
+		_refresh_service(parent.get_window())
 	_bag(gear, BagGrid.Layout.EQUIPMENT, selected_item, select)
 	_separator(gear)
 	_title_panel(gear, "능력치", 18)
@@ -974,14 +1048,17 @@ func _inventory(parent: Control) -> void:
 	if not selected_item.is_empty():
 		_item_detail(gear, selected_item.type, selected_item)
 		if selected_item.has("slot"):
-			_button(gear, "장착 해제", _inventory_action.bind("unequip"))
+			_button(gear, "장착 해제", _inventory_action.bind("unequip", parent.get_window()))
 		elif Game.data.items[selected_item.type].get("category") in ["equipment", "ammo"]:
-			_button(gear, "장착", _inventory_action.bind("equip"))
+			_button(gear, "장착", _inventory_action.bind("equip", parent.get_window()))
 		elif Game.data.items[selected_item.type].has("heal") or Game.data.items[selected_item.type].has("learnSkill"):
-			_button(gear, "사용", _inventory_action.bind("use"))
+			_button(gear, "사용", _inventory_action.bind("use", parent.get_window()))
 	var bag := _panel(row)
 	_title_panel(bag, "소지품", 18)
 	_bag(bag, BagGrid.Layout.BAG, selected_item, select)
+	for column in [party, gear, bag]:
+		var panel: PanelContainer = column.get_parent()
+		panel.get_theme_stylebox("panel").content_margin_bottom *= 0.5
 	var footer := _row(bag)
 	_label(footer, "무게 : 0/100kg", 16)
 	_spacer(footer)
@@ -989,7 +1066,7 @@ func _inventory(parent: Control) -> void:
 	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(28, 28))
 
 
-func _inventory_action(action: String) -> void:
+func _inventory_action(action: String, popup: PopupPanel) -> void:
 	var ok := false
 	match action:
 		"equip": ok = Game.equip(selected_item)
@@ -998,7 +1075,7 @@ func _inventory_action(action: String) -> void:
 	note = "가방 공간, 장착 조건 또는 회복 수치를 확인하세요." if not ok else "인벤토리를 갱신했습니다."
 	if action == "use" and ok:
 		selected_item = {}
-	show_city("inventory")
+	_refresh_service(popup)
 
 
 func _item_detail(parent: Node, type: String, instance := {}) -> void:

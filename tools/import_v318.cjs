@@ -144,6 +144,17 @@ const items = Object.fromEntries(Object.entries(core.TYPES).map(([id, item]) => 
 }));
 const slots = [["left", "무기1"], ["head", "투구"], ["right", "무기2"], ["hands", "장갑"],
   ["body", "갑옷"], ["feet", "신발"], ["neck", "목걸이"], ["ring1", "반지1"], ["ring2", "반지2"]];
+// The five utility skills generate their hotbar icons on a canvas in v318.
+vm.runInNewContext(text("utility-skills.js"), {
+  GameCore: core,
+  document: { createElement: () => createCanvas(32, 32) },
+});
+for (const [id, skill] of Object.entries(core.ACTIVE_SKILLS)) {
+  if (!skill.icon?.startsWith("data:image/png;base64,")) continue;
+  const file = "assets/skills/" + id + ".png";
+  fs.writeFileSync(path.join(root, file), Buffer.from(skill.icon.split(",")[1], "base64"));
+  skill.icon = file;
+}
 const active = Object.fromEntries(Object.entries(core.ACTIVE_SKILLS).map(([id, skill]) =>
   [id, skill.icon === "assets/items/return_scroll_v85.png" ? { ...skill, icon: "assets/skills/return_scroll.png" } : skill]));
 const dataset = {
