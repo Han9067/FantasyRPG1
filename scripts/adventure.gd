@@ -17,6 +17,8 @@ const DARK_BROWN := Color("#4b3022")
 const STAT_VALUE := Color("#c59a64")
 const IVORY := Color("#fff3d8")
 const STAT_SIZE := Vector2(52, 40)
+const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
+const PERSONAL_SHADE := Color(0, 0, 0, 0.25) # 75% transparent.
 const FIELD := Color("#21342a")
 
 # Rows and columns of the 24 px button atlas.
@@ -36,6 +38,7 @@ var selected_item: Dictionary = {}
 var selected_stock := ""
 var selected_recipe := ""
 var note := ""
+var personal_popup: PopupPanel
 var field: Control
 var fading := false
 
@@ -171,6 +174,7 @@ func _transition(change_scene: Callable) -> void:
 
 
 func _clear(next: String) -> void:
+	personal_popup = null
 	path = next
 	if is_instance_valid(screen):
 		remove_child(screen)
@@ -567,6 +571,10 @@ func _personal_shortcut(event: InputEvent) -> String:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if is_instance_valid(personal_popup) and personal_popup.visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		personal_popup.hide()
+		return
 	var section := _personal_shortcut(event)
 	if not section.is_empty():
 		get_viewport().set_input_as_handled()
@@ -591,7 +599,7 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 		if shortcut.is_empty() or section.is_empty():
 			return
 		popup.set_input_as_handled()
-		if shortcut == section or (owner_popup and owner_popup.get_meta("section") == shortcut):
+		if shortcut == popup.get_meta("section"):
 			popup.hide.call_deferred()
 		else:
 			_service_popup.call_deferred(shortcut, popup)
@@ -723,7 +731,9 @@ func _world(in_game: bool) -> void:
 	var top := _panel(sidebar, 17)
 	var buttons := _row(top)
 	for entry: Array in [["character", "캐릭터"], ["inventory", "인벤토리"], ["journal", "일지"], ["companions", "동료"]]:
-		var button := _button(buttons, entry[1], show_city.bind(entry[0]))
+		var button := _button(buttons, entry[1], _service_popup.bind(entry[0]))
+		button.add_to_group("personal_menu_buttons")
+		button.set_meta("section", entry[0])
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_action_gauge(top)
 	var town := _panel(sidebar, 17)
@@ -930,14 +940,38 @@ func _adventurer_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: S
 
 
 func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
+	var personal := section in PERSONAL_SECTIONS
+	if personal and is_instance_valid(personal_popup) and personal_popup.visible:
+		if personal_popup.get_meta("section") == section:
+			personal_popup.hide()
+		else:
+			personal_popup.set_meta("section", section)
+			_refresh_service(personal_popup)
+		return
 	var popup := _modal(section, owner_popup)
+	if personal:
+		personal_popup = popup
+		var city_menu_available := path == "city" and not owner_popup
+		popup.exclusive = not city_menu_available
+		var shade := _personal_shade(screen, popup)
+		if city_menu_available:
+			shade.gui_input.connect(func(event: InputEvent):
+				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+					for button: Button in get_tree().get_nodes_in_group("personal_menu_buttons"):
+						if button.get_global_rect().has_point(shade.get_global_mouse_position()):
+							_service_popup.call_deferred(button.get_meta("section"))
+							return
+					popup.grab_focus.call_deferred()
+			)
+		if owner_popup:
+			_personal_shade(owner_popup, popup)
 	if path == "field" and not owner_popup:
 		field.process_mode = Node.PROCESS_MODE_DISABLED
 		popup.popup_hide.connect(func():
 			field.refresh_slots()
 			field.process_mode = Node.PROCESS_MODE_INHERIT
 		)
-	if not owner_popup and path == "city" and section in ["inventory", "character"]:
+	if not owner_popup and path == "city" and personal:
 		var city_screen := screen
 		popup.popup_hide.connect(func():
 			if is_instance_valid(city_screen) and screen == city_screen and not fading:
@@ -945,15 +979,18 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 		, CONNECT_DEFERRED)
 	if owner_popup:
 		popup.popup_hide.connect(_refresh_service.bind(owner_popup), CONNECT_DEFERRED)
-	if section == "inventory":
-		var shade := ColorRect.new()
-		shade.color = Color(0, 0, 0, 0.4)
-		screen.add_child(shade)
-		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		popup.popup_hide.connect(shade.queue_free)
 	popup.popup_hide.connect(popup.queue_free)
 	_fill_service(popup, section)
 	_fit_service(popup)
+
+
+func _personal_shade(parent: Node, popup: PopupPanel) -> ColorRect:
+	var shade := ColorRect.new()
+	shade.color = PERSONAL_SHADE
+	parent.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	popup.popup_hide.connect(shade.queue_free)
+	return shade
 
 
 func _fit_service(popup: PopupPanel) -> void:
@@ -964,7 +1001,9 @@ func _fit_service(popup: PopupPanel) -> void:
 		popup.min_size = minimum + Vector2i(28, 16)
 		popup.popup_centered(popup.min_size)
 	else:
-		popup.popup_centered()
+		popup.min_size = Vector2i.ZERO
+		popup.wrap_controls = true
+		popup.popup_centered(Vector2i.ONE)
 
 
 func _refresh_service(popup: PopupPanel) -> void:
@@ -983,7 +1022,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 	var stack := root_box
 	var titles := {"inventory": "인벤토리", "character": "캐릭터", "journal": "일지", "companions": "동료", "guild": "길드", "inn": "여관", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
-	if section in ["inventory", "character", "journal", "companions"]:
+	if section in PERSONAL_SECTIONS:
 		popup.theme = theme.duplicate()
 		popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 4))
 		root_box.add_theme_constant_override("separation", 0)

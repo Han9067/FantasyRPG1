@@ -166,6 +166,20 @@ func run() -> void:
 	check(game.move_item(game.bag_item_at(Vector2i(1, 0)), Vector2i.ZERO) and arrows.quantity == 9999 and game.player.items.size() == 1, "arrow stacks merge up to the cap")
 	adventure.show_city("inventory")
 	check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "inventory popup opens")
+	for section in ["character", "journal", "companions", "inventory"]:
+		adventure._service_popup(section)
+		await process_frame
+		var personal: PopupPanel = adventure.personal_popup
+		check(personal.visible and personal.get_meta("section") == section, "switch to " + section)
+		check(personal.size.x >= 540 and personal.size.y >= 450, "visible popup content for " + section)
+		check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "one personal popup")
+		var shades: Array = adventure.screen.get_children().filter(func(child: Node):
+			return child is ColorRect and child.color == Color(0, 0, 0, 0.25))
+		check(shades.size() == 1, "one 75% transparent backdrop")
+	adventure.personal_popup.hide()
+	await process_frame
+	await process_frame
+	check(adventure.screen.find_children("*", "PopupPanel", true, false).is_empty(), "close returns to the city")
 	adventure.show_city("shops")
 	check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "shop popup opens")
 	adventure.show_menu()
