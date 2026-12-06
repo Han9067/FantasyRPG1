@@ -986,7 +986,7 @@ func _inventory(parent: Control) -> void:
 	_label(footer, "무게 : 0/100kg", 16)
 	_spacer(footer)
 	_label(footer, "소지금 : %d" % Game.player.gold, 16)
-	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(16, 16))
+	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(28, 28))
 
 
 func _inventory_action(action: String) -> void:

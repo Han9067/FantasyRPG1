@@ -4,6 +4,11 @@ signal returned
 
 const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const TILE := 64
+const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
+const GAUGE_FRAME := preload("res://resource/UI/field_gauge.png")
+const SLOT_SIZE := 44
+const SLOT_GAP := 4
+const SLOT_COUNT := 10
 
 var region: Dictionary
 var floor_index := 0
@@ -21,23 +26,18 @@ var effects: Array[Dictionary] = []
 var visited: Dictionary = {}
 var cooldowns: Dictionary = {}
 var attack_delay := 0.0
-var swing := 0.0
 var clock := 0.0
 var action_clock := 0.0
 var last_combat := -10.0
 var recovery_clock := 0.0
 var walking := false
 var facing := 1
-var aimed := Vector2.RIGHT
-var held := Vector2.ZERO
+var animation_time := 0.0
 var walk_target := Vector2(-1, -1)
 var closed := false
-var menu: VBoxContainer
 var title_label: Label
-var status_label: Label
 var message_label: Label
 var resources: Dictionary = {}
-var skill_buttons: Array[Button] = []
 var meadow: Texture2D
 var adventurers: Texture2D
 var exits: Button
@@ -53,90 +53,117 @@ func _ready() -> void:
 
 
 func _hud() -> void:
+	title_label = _hud_label(self, 23)
+	title_label.position = Vector2(16, 10)
+	exits = _button(self, "도시 귀환", _return_to_city)
+	var exit_size := exits.get_combined_minimum_size() + Vector2(12, 12)
+	exits.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	exits.offset_left = -exit_size.x / 2
+	exits.offset_right = exit_size.x / 2
+	exits.offset_top = 8
+	exits.offset_bottom = 8 + exit_size.y
+	exits.hide()
+
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 18)
-	menu = VBoxContainer.new()
-	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(menu)
-	var top := PanelContainer.new()
-	menu.add_child(top)
-	var row := HBoxContainer.new()
-	top.add_child(row)
-	title_label = Label.new()
-	title_label.add_theme_font_size_override("font_size", 23)
-	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(title_label)
-	exits = _button(row, "도시 귀환", _return_to_city)
-	exits.tooltip_text = "서쪽 출구에 접근하면 돌아갈 수 있습니다."
-	var space := Control.new()
-	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	menu.add_child(space)
-	var lower := PanelContainer.new()
-	menu.add_child(lower)
+	margin.add_theme_constant_override("margin_bottom", 4)
 	var column := VBoxContainer.new()
-	lower.add_child(column)
-	message_label = Label.new()
-	message_label.text = "WASD / 방향키 이동   ·   클릭 또는 Space 공격   ·   E 전리품   ·   Q 물약"
-	column.add_child(message_label)
+	column.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.size_flags_vertical = Control.SIZE_SHRINK_END
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", SLOT_GAP)
+	margin.add_child(column)
+	message_label = _hud_label(column, 16)
+	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label.hide()
 	var meters := HBoxContainer.new()
+	meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meters.add_theme_constant_override("separation", SLOT_GAP)
 	column.add_child(meters)
-	for entry: Array in [["hp", "HP", "#b95049"], ["mp", "MP", "#4f81ac"], ["sp", "SP", "#6aa479"], ["actionPoints", "행동력", "#c99954"]]:
-		var meter := ProgressBar.new()
-		meter.show_percentage = false
-		meter.custom_minimum_size = Vector2(65, 17)
-		meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var color := StyleBoxFlat.new()
-		color.bg_color = Color(entry[2])
-		color.set_corner_radius_all(4)
-		meter.add_theme_stylebox_override("fill", color)
-		var label := Label.new()
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.text = entry[1]
-		meter.add_child(label)
-		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		meters.add_child(meter)
-		resources[entry[0]] = [meter, label, entry[1]]
-	var bottom := HBoxContainer.new()
-	column.add_child(bottom)
-	_button(bottom, "공격", _basic_attack.bind(true))
-	_button(bottom, "물약 Q", _potion)
-	_button(bottom, "습득 E", _pickup)
-	var slots := GridContainer.new()
-	slots.columns = 5
+	_add_meter(meters, "hp", "HP", Color("#ad4845"))
+	_add_meter(meters, "mp", "MP", Color("#427ea6"))
+	_add_meter(meters, "sp", "SP", Color("#50855b"))
+	var slots := HBoxContainer.new()
+	slots.add_theme_constant_override("separation", SLOT_GAP)
 	column.add_child(slots)
-	var quick: Array = Game.player.quickSlots
-	for index in range(mini(quick.size(), 10)):
-		var value: Variant = quick[index]
-		if value == null or not str(value).begins_with("skill:"):
-			continue
-		var id: String = str(value).substr(6)
-		if not Game.data.active.has(id):
-			continue
-		var skill: Dictionary = Game.data.active[id]
-		var button := _button(slots, "%d  %s" % [(index + 1) % 10, skill.name], _skill.bind(id))
-		button.icon = Game.texture(skill.get("icon", ""))
+	for index in SLOT_COUNT:
+		_add_slot(slots, index)
+	_add_meter(column, "actionPoints", "행동력", Color("#ab7d3f"))
+	_update_hud()
+
+
+func _hud_label(parent: Control, font_size: int) -> Label:
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", Color("#fff4db"))
+	label.add_theme_color_override("font_outline_color", Color("#2b201b"))
+	label.add_theme_constant_override("outline_size", 4)
+	parent.add_child(label)
+	return label
+
+
+func _add_meter(parent: Control, key: String, caption: String, tint: Color) -> void:
+	var frame := PanelContainer.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.custom_minimum_size.y = 24
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var border := StyleBoxTexture.new()
+	border.texture = GAUGE_FRAME
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		border.set_texture_margin(side, 5)
+		border.set_content_margin(side, 4)
+	frame.add_theme_stylebox_override("panel", border)
+	parent.add_child(frame)
+	var meter := ProgressBar.new()
+	meter.size_flags_vertical = Control.SIZE_FILL
+	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meter.show_percentage = false
+	meter.add_theme_stylebox_override("background", StyleBoxEmpty.new())
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = tint
+	fill.border_width_top = 2
+	fill.border_color = tint.lightened(0.30)
+	meter.add_theme_stylebox_override("fill", fill)
+	frame.add_child(meter)
+	var label := _hud_label(meter, 14)
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	resources[key] = [meter, label, caption]
+
+
+func _add_slot(parent: Control, index: int) -> void:
+	var button := _button(parent, "", _use_slot.bind(index))
+	button.custom_minimum_size = Vector2.ONE * SLOT_SIZE
+	var skill_id := _slot_skill(index)
+	button.disabled = skill_id.is_empty()
+	if not button.disabled:
+		var skill: Dictionary = Game.data.active[skill_id]
+		var book: Dictionary = Game.data.items.get("book_" + skill_id, {})
+		button.icon = Game.texture(skill.get("icon", book.get("image", "")))
 		button.expand_icon = true
-		button.add_theme_constant_override("icon_max_width", 16)
-		button.tooltip_text = skill.description
-		skill_buttons.append(button)
-	status_label = Label.new()
-	bottom.add_child(status_label)
-	var direction := HBoxContainer.new()
-	column.add_child(direction)
-	for entry: Array in [["왼쪽", Vector2.LEFT], ["위", Vector2.UP], ["아래", Vector2.DOWN], ["오른쪽", Vector2.RIGHT]]:
-		var button := _button(direction, entry[0], func(): pass)
-		var vector: Vector2 = entry[1]
-		button.button_down.connect(func(): held = vector)
-		button.button_up.connect(func():
-			if held == vector:
-				held = Vector2.ZERO
-		)
-	_button(direction, "지도 출구 찾기", _guide_exit)
+		button.add_theme_constant_override("icon_max_width", 28)
+		button.tooltip_text = "%s · %s" % [skill.name, skill.description]
+	var number := _hud_label(button, 12)
+	number.text = str((index + 1) % 10)
+	number.position = Vector2(4, 1)
+
+
+func _slot_skill(index: int) -> String:
+	var quick: Array = Game.player.quickSlots
+	if index >= quick.size():
+		return ""
+	var id := str(quick[index]).trim_prefix("skill:")
+	return id if Game.data.active.has(id) else ""
+
+
+func _use_slot(index: int) -> void:
+	var id := _slot_skill(index)
+	if not id.is_empty():
+		_skill(id)
 
 
 func _button(parent: Node, text: String, action: Callable) -> Button:
@@ -147,11 +174,6 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
-
-
-func _guide_exit() -> void:
-	_set_destination(Vector2(88 if floor_index == 0 else 35, world_size.y / 2))
-	message_label.text = "서쪽 출구로 이동 중입니다."
 
 
 func _spawn(type: String, at: Vector2) -> Dictionary:
@@ -190,7 +212,9 @@ func _enter_floor(index: int, right: bool) -> void:
 		for spawn: Dictionary in floor_data.monsters:
 			enemies.append(_spawn(spawn.kind, Vector2(spawn.x, spawn.y)))
 
-	title_label.text = "%s   ·   %d / %d" % [region.name, floor_index + 1, region.maps]
+	title_label.text = region.name
+	exits.visible = _is_exit()
+	camera = (position_on_map - size / 2).clamp(Vector2.ZERO, (world_size - size).max(Vector2.ZERO))
 	queue_redraw()
 
 
@@ -208,7 +232,6 @@ func _process(delta: float) -> void:
 			_rescue("행동력이 바닥나 구조되었습니다.")
 			return
 	attack_delay = maxf(0.0, attack_delay - delta)
-	swing = maxf(0.0, swing - delta)
 	for key: String in cooldowns:
 		cooldowns[key] = maxf(0.0, float(cooldowns[key]) - delta)
 	var movement := Vector2.ZERO
@@ -220,7 +243,6 @@ func _process(delta: float) -> void:
 		movement.x -= 1
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 		movement.x += 1
-	movement += held
 	if movement != Vector2.ZERO:
 		walk_target = Vector2(-1, -1)
 		waypoints.clear()
@@ -233,8 +255,8 @@ func _process(delta: float) -> void:
 				waypoints.remove_at(0)
 		else:
 			movement = position_on_map.direction_to(walk_target)
-	walking = movement != Vector2.ZERO
-	if walking:
+	var previous := position_on_map
+	if movement != Vector2.ZERO:
 		var speed := 164.0 + (float(Game.player.attributes.agi) - 5.0) * 0.8
 		position_on_map = _move(position_on_map, movement.normalized() * speed * delta)
 		if absf(movement.x) > 0.1:
@@ -248,7 +270,13 @@ func _process(delta: float) -> void:
 				_enter_floor(floor_index + 1, false)
 			else:
 				message_label.text = "다음 층으로 가려면 이 층의 적을 모두 처치하세요."
-	exits.disabled = not _is_exit()
+	var moved := not position_on_map.is_equal_approx(previous)
+	if walking != moved:
+		walking = moved
+		animation_time = 0.0
+	else:
+		animation_time = fmod(animation_time + delta * (12 if walking else 6), 4.0)
+	exits.visible = _is_exit()
 	for enemy: Dictionary in enemies:
 		_tick_enemy(enemy, delta)
 		if closed:
@@ -410,9 +438,7 @@ func _basic_attack(auto_target := false) -> void:
 	Game.player.sp -= cost
 	last_combat = clock
 	attack_delay = maxf(0.16, float(weapon.get("attackInterval", 0.42)) - floorf(float(Game.player.attributes.str) / 10) * 0.01)
-	aimed = direction
 	facing = 1 if direction.x >= 0 else -1
-	swing = 0.22
 	var damage := float(Game.stats().attack)
 	if bow:
 		_fire(direction, damage, 600, 530, false, Color("#f3d68a"))
@@ -527,7 +553,7 @@ func _update_hud() -> void:
 		entry[0].max_value = maximum[key]
 		entry[0].value = Game.player[key]
 		entry[1].text = "%s %d / %d" % [entry[2], Game.player[key], maximum[key]]
-	status_label.text = "물약 %d  ·  화살 %d" % [Game.quantity("health"), Game.arrow_count()]
+	message_label.visible = not message_label.text.is_empty()
 
 
 func _potion() -> void:
@@ -558,8 +584,12 @@ func _pickup() -> void:
 		message_label.text = "가방에 빈 공간이 부족합니다."
 
 
+func _city_exit_area() -> Rect2:
+	return Rect2(0, world_size.y / 2 - 125, 115, 250)
+
+
 func _is_exit() -> bool:
-	return floor_index == 0 and position_on_map.x < 115 and absf(position_on_map.y - world_size.y / 2) < 125
+	return floor_index == 0 and _city_exit_area().has_point(position_on_map)
 
 
 func _return_to_city() -> void:
@@ -587,7 +617,11 @@ func _finish() -> void:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			_basic_attack()
+			var target: Vector2 = event.position + camera
+			if event.device == InputEvent.DEVICE_ID_EMULATION and _nearest(target, 42).is_empty():
+				_set_destination(target)
+			else:
+				_basic_attack()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_set_destination(event.position + camera)
 
@@ -603,9 +637,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_:
 			if event.keycode >= KEY_0 and event.keycode <= KEY_9:
 				var index := (int(event.keycode) - int(KEY_0) + 9) % 10
-				var value: Variant = Game.player.quickSlots[index]
-				if value != null and str(value).begins_with("skill:"):
-					_skill(str(value).substr(6))
+				_use_slot(index)
 
 
 func _draw() -> void:
@@ -629,7 +661,11 @@ func _draw() -> void:
 			elif region.id.contains("madris") or region.id == "brown_plains":
 				tint = Color("#c2a581")
 			draw_texture_rect_region(meadow, Rect2(at, Vector2.ONE * TILE), Rect2(variant * TILE, 0, TILE, TILE), tint)
-	draw_rect(Rect2(Vector2(0, world_size.y / 2 - 70) - camera, Vector2(74, 114)), Color("#d4bc7488") if floor_index == 0 else Color("#a6dfc099"))
+	if floor_index == 0:
+		var exit_area := _city_exit_area()
+		draw_rect(Rect2(exit_area.position - camera, exit_area.size), Color("#d4bc7468"))
+	else:
+		draw_rect(Rect2(Vector2(0, world_size.y / 2 - 70) - camera, Vector2(74, 114)), Color("#a6dfc099"))
 	if floor_index + 1 < int(region.maps):
 		draw_rect(Rect2(Vector2(world_size.x - 74, world_size.y / 2 - 70) - camera, Vector2(74, 114)), Color("#a6dfc099"))
 	for entry: Dictionary in loot:
@@ -668,21 +704,10 @@ func _draw() -> void:
 
 func _draw_adventurer() -> void:
 	var at := (position_on_map - camera).round()
-	var frame := (4 + int(clock / 0.105) % 8) if walking else int(clock / 0.33) % 4
-	draw_set_transform(at, 0, Vector2(facing, 1))
-	draw_texture_rect_region(adventurers, Rect2(-32, -58, 64, 72), Rect2(frame * 32, int(Game.player.look) * 36, 32, 36))
+	var pixel_scale := Vector2(2 * facing, 2)
+	draw_set_transform(at - Vector2(80, 80) * pixel_scale, 0, pixel_scale)
+	AdventurerPreview.draw_pose(self, Game.player.appearance, int(animation_time), walking)
 	draw_set_transform(Vector2.ZERO)
-	var weapon := _weapon()
-	var art := Game.texture(weapon.get("image", ""))
-	if art:
-		var angle := aimed.angle() + PI / 2
-		if swing > 0:
-			angle += (0.11 - swing) * 13
-		var hand := at + Vector2(facing * 13, -24) + aimed * 7
-		draw_set_transform(hand, angle)
-		var dimensions := art.get_size() * (43 / maxf(art.get_width(), art.get_height()))
-		draw_texture_rect(art, Rect2(Vector2(-dimensions.x / 2, -dimensions.y * 0.8), dimensions), false)
-		draw_set_transform(Vector2.ZERO)
 
 
 func _draw_enemy(enemy: Dictionary) -> void:

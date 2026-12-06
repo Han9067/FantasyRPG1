@@ -32,11 +32,11 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-func layer(path: String, at: Vector2, centered := false) -> void:
+static func _layer(canvas: CanvasItem, path: String, at: Vector2, centered := false) -> void:
 	var image := Game.texture(ROOT + path + ".png")
 	if image:
 		var offset := (image.get_size() / 2).floor() if centered else Vector2.ZERO
-		draw_texture(image, at - offset)
+		canvas.draw_texture(image, at - offset)
 
 
 func _draw() -> void:
@@ -45,23 +45,27 @@ func _draw() -> void:
 	# Center the character's feet and keep each source pixel on the pixel grid.
 	var zoom := fixed_zoom if fixed_zoom > 0.0 else float(maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68)))))
 	draw_set_transform((size / 2 - Vector2(80, 63) * zoom).round(), 0, Vector2.ONE * zoom)
-	var bob := int([0, 1, 0, -1][frame] if walking else [0, 1, 2, 1][frame])
-	var swing := int([0, 1, 1, 0][frame]) if walking else 0
+	draw_pose(self, appearance, frame, walking)
+
+
+static func draw_pose(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
+	var bob := int([0, 1, 0, -1][step] if moving else [0, 1, 2, 1][step])
+	var swing := int([0, 1, 1, 0][step]) if moving else 0
 	var head := BODY + Vector2(0, bob)
-	var prefix := "m" if appearance.gender == 0 else "f"
-	layer("Armor/%s/%d" % [appearance.armor, frame + (5 if walking else 1)], BODY)
-	layer("Characters/head/%s%d" % [prefix, appearance.skin], head)
-	layer("Characters/eye/%d" % appearance.eye, head)
-	if appearance.hair > 0:
-		layer("Characters/hair/%s/%s%d" % [COLORS[appearance.color], prefix, appearance.hair], head)
-	var weapon: Dictionary = appearance.weapon
+	var prefix := "m" if look.gender == 0 else "f"
+	_layer(canvas, "Armor/%s/%d" % [look.armor, step + (5 if moving else 1)], BODY)
+	_layer(canvas, "Characters/head/%s%d" % [prefix, look.skin], head)
+	_layer(canvas, "Characters/eye/%d" % look.eye, head)
+	if look.hair > 0:
+		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head)
+	var weapon: Dictionary = look.weapon
 	var family: String = weapon.get("family", "")
 	var pose := hand_pose(weapon, bob, swing)
-	var hand := "Characters/hand/%d" % (int(appearance.skin) + (10 if family == "two_sword" else 0))
+	var hand := "Characters/hand/%d" % (int(look.skin) + (10 if family == "two_sword" else 0))
 	if not weapon.is_empty():
-		layer(weapon.path, pose.weapon_center, true)
-	layer(hand, pose.support - Vector2(8, 8))
-	layer(hand, pose.primary - Vector2(8, 8))
+		_layer(canvas, weapon.path, pose.weapon_center, true)
+	_layer(canvas, hand, pose.support - Vector2(8, 8))
+	_layer(canvas, hand, pose.primary - Vector2(8, 8))
 
 
 # Native pixel centers. Type 1 and 2 put the support hand 3 and 4 pixels below the grip.
