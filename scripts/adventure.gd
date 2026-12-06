@@ -12,7 +12,9 @@ const OCHRE := Color("#69421e")
 const GOLD := Color("#e8bd73")
 const OUTER := Color("#101d18")
 const DARK_BROWN := Color("#4b3022")
-const FRAME_GRAY := Color("#dedede")
+const STAT_VALUE := Color("#c59a64")
+const STAT_MINUS := Color("#efb2ac")
+const STAT_PLUS := Color("#b5d9a7")
 const IVORY := Color("#fff3d8")
 const AMBER := Color("#d9a51b")
 const PARCHMENT := Color("#dfc69c")
@@ -171,14 +173,13 @@ func _label(parent: Node, value: String, font_size := 17, color := INK, wrap := 
 	return label
 
 
-func _title_panel(parent: Control, text: String, font_size: int, full_width := false) -> void:
+func _title_panel(parent: Control, text: String, font_size: int) -> void:
 	var panel := PanelContainer.new()
 	var skin := _skin("Panels/UniversalPanel2", 3, 3, DARK_BROWN)
 	skin.content_margin_left = 9
 	skin.content_margin_right = 9
 	panel.add_theme_stylebox_override("panel", skin)
-	if not full_width:
-		panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(panel)
 	_label(panel, text, font_size, Color.WHITE)
 
@@ -200,14 +201,14 @@ func _button(parent: Node, value: String, action: Callable, primary := false) ->
 	return button
 
 
-func _icon_button(parent: Control, texture: Texture2D, dimensions: Vector2, action: Callable) -> Button:
-	var button := _button(parent, "", action)
-	button.custom_minimum_size = dimensions
-	button.icon = texture
-	button.expand_icon = true
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.add_theme_constant_override("icon_max_width", 16)
-	button.add_theme_color_override("icon_normal_color", CREAM)
+func _stat_button(parent: Control, symbol: String, fill: Color, action: Callable) -> Button:
+	var button := _button(parent, symbol, action)
+	button.custom_minimum_size = STAT_SIZE
+	button.add_theme_stylebox_override("normal", _skin("Panels/UniversalPanel2", 3, 4, fill))
+	button.add_theme_stylebox_override("hover", _skin("Panels/UniversalPanel2", 3, 4, fill.lightened(0.1)))
+	button.add_theme_stylebox_override("pressed", _skin("Panels/UniversalPanel2", 3, 4, fill.darkened(0.12)))
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(state, INK)
 	return button
 
 
@@ -263,6 +264,7 @@ func show_menu() -> void:
 	var title := _label(screen, Game.TITLE, 64, CREAM)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	title.position.y -= 100
 	var choices := _row(screen)
 	choices.add_theme_constant_override("separation", 18)
 	for caption: String in ["새게임", "불러오기", "종료하기"]:
@@ -274,6 +276,9 @@ func show_menu() -> void:
 	choices.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	choices.offset_top = title.offset_bottom + 24
 	choices.offset_bottom = choices.offset_top + 100
+	var version := _label(screen, ProjectSettings.get_setting("application/config/version"), 16, CREAM)
+	version.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	version.position.y -= 12
 
 
 func new_character() -> void:
@@ -302,9 +307,9 @@ func show_creator() -> void:
 	profile_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	profile_panel.custom_minimum_size.y = 586
 	var detail := _scroll(body)
-	_title_panel(profile, "모험가", 23, true)
+	_title_panel(profile, "모험가 외형", 23)
 	var stage := PanelContainer.new()
-	stage.add_theme_stylebox_override("panel", _skin("Panels/Window", 12, 0, FRAME_GRAY))
+	stage.add_theme_stylebox_override("panel", _skin("Panels/Window", 12, 0, IVORY))
 	stage.custom_minimum_size.y = 338
 	profile.add_child(stage)
 	var preview := AdventurerPreview.new()
@@ -336,6 +341,10 @@ func show_creator() -> void:
 	var naming := _row(profile)
 	_title_panel(naming, "이름", 16)
 	var name_input := LineEdit.new()
+	name_input.add_theme_stylebox_override("normal", _skin("Panels/UniversalPanel1", 3, 9, IVORY))
+	name_input.add_theme_color_override("font_color", Color.BLACK)
+	name_input.add_theme_color_override("caret_color", Color.BLACK)
+	name_input.add_theme_color_override("font_placeholder_color", MUTED)
 	name_input.text = identity.name
 	name_input.placeholder_text = "모험가 이름"
 	name_input.max_length = 12
@@ -375,7 +384,7 @@ func show_creator() -> void:
 		gender.button_group = gender_group
 		gender.button_pressed = identity.gender == index
 	var appearance := _panel(detail)
-	_title_panel(appearance, "외형", 22, true)
+	_title_panel(appearance, "외형", 22)
 	var selectors := _row(appearance)
 	var faces: Array[String] = []
 	var eyes: Array[String] = []
@@ -391,7 +400,7 @@ func show_creator() -> void:
 	_appearance_arrows(selectors, preview, "머리 모양", "hair", hair, 0)
 	_appearance_arrows(selectors, preview, "머리 색", "color", AdventurerPreview.COLOR_NAMES, 0)
 	var equipment := _panel(detail)
-	_title_panel(equipment, "착용 장비", 22, true)
+	_title_panel(equipment, "착용 장비", 22)
 	var equipment_row := _row(equipment)
 	var armor_text := _choice_arrows(equipment_row, "의상", func(step: int, value: Label):
 		var ids := sheet.armor.keys()
@@ -403,12 +412,13 @@ func show_creator() -> void:
 		preview.queue_redraw()
 	)
 	var weapon_text := _choice_arrows(equipment_row, "무기", func(step: int, value: Label):
-		var ids := [""]
-		ids.append_array(sheet.weapons.keys())
+		var ids := sheet.weapons.keys()
+		if ids.is_empty():
+			return
 		var current := str(identity.weapon.get("path", "")).get_file()
 		var id: String = ids[posmod(ids.find(current) + step, ids.size())]
-		identity.weapon = sheet.weapons.get(id, {})
-		value.text = identity.weapon.get("label", "맨손")
+		identity.weapon = sheet.weapons[id]
+		value.text = identity.weapon.label
 		preview.queue_redraw()
 	)
 	var populate := func():
@@ -416,8 +426,10 @@ func show_creator() -> void:
 			identity.armor = sheet.armor.keys()[0]
 		armor_text.text = sheet.armor.get(identity.armor, "—")
 		var id := str(identity.weapon.get("path", "")).get_file()
+		if not sheet.weapons.has(id) and not sheet.weapons.is_empty():
+			id = "TrainingSword" if sheet.weapons.has("TrainingSword") else sheet.weapons.keys()[0]
 		identity.weapon = sheet.weapons.get(id, {})
-		weapon_text.text = identity.weapon.get("label", "맨손")
+		weapon_text.text = identity.weapon.get("label", "—")
 		preview.queue_redraw()
 	populate.call()
 	sheet.updated.connect(populate)
@@ -445,20 +457,22 @@ func show_creator() -> void:
 		_title_panel(cell, entry[1], 15)
 		var controls := _row(cell)
 		controls.add_theme_constant_override("separation", 4)
-		var decrease := _icon_button(controls, preload("res://resource/UI/Icons/8/Minus.png"), STAT_SIZE, func():
+		var decrease := _stat_button(controls, "-", STAT_MINUS, func():
 			if int(identity.attributes[key]) > 5:
 				identity.attributes[key] -= 1
 				points_refresh.call()
 		)
 		decrease.tooltip_text = entry[1] + " 감소"
 		var box := PanelContainer.new()
-		box.add_theme_stylebox_override("panel", _skin("Panels/UniversalPanel1", 3, 3, DARK_BROWN))
+		box.add_theme_stylebox_override("panel", _skin("Panels/UniversalPanel1", 3, 3, STAT_VALUE))
 		box.custom_minimum_size = STAT_SIZE
 		controls.add_child(box)
 		var number := _label(box, "", 22, Color.WHITE)
+		number.add_theme_color_override("font_outline_color", DARK_BROWN)
+		number.add_theme_constant_override("outline_size", 3)
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		numbers[key] = number
-		var increase := _icon_button(controls, preload("res://resource/UI/Icons/8/Plus.png"), STAT_SIZE, func():
+		var increase := _stat_button(controls, "+", STAT_PLUS, func():
 			var used := 0
 			for value in identity.attributes.values():
 				used += int(value) - 5
@@ -468,6 +482,9 @@ func show_creator() -> void:
 		)
 		increase.tooltip_text = entry[1] + " 증가"
 	points_refresh.call()
+	var create := _button(detail, "캐릭터 생성", show_world, true)
+	create.custom_minimum_size = Vector2(200, 50)
+	create.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 func _appearance_arrows(parent: Control, preview: Control, title: String, key: String, labels: Array, first: int) -> void:
@@ -490,8 +507,8 @@ func _choice_arrows(parent: Control, title: String, change: Callable) -> Label:
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for step: int in [-1, 1]:
-		var icon := preload("res://resource/UI/Icons/8/ArrowLeftGold.png") if step < 0 else preload("res://resource/UI/Icons/8/ArrowRightGold.png")
-		var arrow := _icon_button(row, icon, Vector2(36, 36), change.bind(step, value))
+		var arrow := _button(row, "<" if step < 0 else ">", change.bind(step, value))
+		arrow.custom_minimum_size = Vector2(36, 36)
 		arrow.tooltip_text = title + (" 이전" if step < 0 else " 다음")
 		if step < 0:
 			row.move_child(arrow, 0)
@@ -597,12 +614,9 @@ func _city_detail(parent: Node, in_game: bool) -> void:
 		, true)
 		travel.disabled = days == 0
 	else:
-		_label(parent, "%s의 첫 여정" % identity.name.strip_edges(), 17, MUTED)
-		_button(parent, "이 도시에서 시작", func():
-			identity.name = identity.name.strip_edges()
-			Game.start(identity, selected_city)
-			show_city()
-		, true)
+		var traveler: String = identity.name.strip_edges()
+		_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 17, MUTED)
+		_button(parent, "이 도시에서 시작", Callable()).disabled = true
 
 
 func _profile(parent: Node) -> void:

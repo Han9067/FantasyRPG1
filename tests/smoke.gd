@@ -29,9 +29,10 @@ func run() -> void:
 	menu_buttons[0].pressed.emit()
 	await process_frame
 	check(adventure.path == "creator", "menu opens the creator")
+	check(adventure.identity.weapon.label == "훈련용 검", "new adventurer holds the training sword")
 	var buttons := adventure.find_children("*", "Button", true, false)
 	for button: Button in buttons:
-		check(button.text not in ["이어하기", "시작 도시 선택", "공격"], "creator stays inside preview")
+		check(button.text not in ["이어하기", "공격"], "load and attack remain inaccessible")
 		check(button.text not in ["한글 입력", "시트 새로고침", "시트 붙여넣기"], "creator has no auxiliary actions")
 		if button.tooltip_text == "의상 다음" or button.tooltip_text == "무기 이전":
 			button.pressed.emit()
@@ -116,6 +117,17 @@ func run() -> void:
 	check(preview.frame == 0, "idle restarts at frame one")
 	sheet.read_table("name\nWoodenClub")
 	check(sheet.weapons.keys() == ["TrainingSword"], "invalid response preserves verified options")
+	for button: Button in buttons:
+		if button.text == "캐릭터 생성":
+			check(button.size == Vector2(200, 50), "create button dimensions")
+			button.pressed.emit()
+			break
+	check(adventure.path == "world", "creation opens starting city selection")
+	var chooser: OptionButton = adventure.screen.find_children("*", "OptionButton", true, false)[0]
+	chooser.item_selected.emit(1)
+	check(adventure.selected_city == 2 and adventure.path == "world", "city choice updates the preview")
+	var starts: Array = adventure.screen.find_children("*", "Button", true, false).filter(func(b: Button): return b.text == "이 도시에서 시작")
+	check(starts.size() == 1 and starts[0].disabled and starts[0].pressed.get_connections().is_empty(), "game start is inert")
 	adventure.show_menu()
 	sheet.updated.emit()
 	check(game.data.npcs.is_empty() and game.data.drops.is_empty(), "NPC and drop tables disabled")
