@@ -2,7 +2,7 @@ extends Control
 
 signal returned
 
-const FONT: Font = preload("res://assets/fonts/maplestory-bold.ttf")
+const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const TILE := 64
 
 var region: Dictionary

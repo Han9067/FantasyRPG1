@@ -5,7 +5,7 @@ signal item_moved(item: Dictionary)
 
 const CELL := 28
 var selected: Dictionary = {}
-var font: Font = preload("res://assets/fonts/maplestory-bold.ttf")
+var font: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 
 
 func _ready() -> void:

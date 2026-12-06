@@ -79,7 +79,7 @@ for (const [id, [file]] of Object.entries(monsters)) {
 }
 const files = [
   ...terrainFiles.map((file) => "assets/" + file),
-  "assets/menu-bright.png", "assets/fonts/maplestory-bold.ttf", "assets/home-main.png",
+  "assets/home-main.png",
   "assets/terrain/meadow-variants64.png", "assets/terrain/cave.png",
   "assets/npcs/guild-receptionist.png",
   ...Object.values(monsters),

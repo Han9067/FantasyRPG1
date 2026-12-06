@@ -1,7 +1,7 @@
 extends Node
 
 const SAVE_PATH := "user://sylvaren-slots.cfg"
-const TITLE := "중세 판타지에서 살아가기"
+const TITLE := "실바렌 모험기"
 const MALE := [0, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const FEMALE := [1, 2, 3, 13, 14, 15, 16, 17, 18, 19]
 const GRADES := "GFEDCBAS"

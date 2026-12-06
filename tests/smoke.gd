@@ -21,7 +21,12 @@ func run() -> void:
 	root.add_child(adventure)
 	await process_frame
 	check(adventure.path == "menu", "main scene starts on menu")
-	adventure.new_character()
+	var menu_buttons := adventure.find_children("*", "Button", true, false)
+	check(menu_buttons.size() == 3, "main menu has three actions")
+	for button: Button in menu_buttons:
+		check(button.size == Vector2(180, 100), "menu button dimensions " + button.text)
+		check(button.disabled == (button.text != "새게임"), "only new game responds")
+	menu_buttons[0].pressed.emit()
 	await process_frame
 	check(adventure.path == "creator", "menu opens the creator")
 	var buttons := adventure.find_children("*", "Button", true, false)
@@ -38,7 +43,21 @@ func run() -> void:
 			button.pressed.emit()
 			break
 	check(adventure.identity.gender == 1 and adventure.identity.age == 31, "age survives gender choice")
+	await process_frame
+	await process_frame
 	buttons = adventure.find_children("*", "Button", true, false)
+	var stat_buttons := buttons.filter(func(b: Button): return b.tooltip_text.ends_with(" 증가"))
+	check(stat_buttons.size() == 8, "eight attribute steppers")
+	for i in stat_buttons.size():
+		var inc: Button = stat_buttons[i]
+		var controls := inc.get_parent()
+		check(controls.get_child(0).size == inc.size and controls.get_child(1).size == inc.size, "equal stat control dimensions")
+		check(inc.position.y == 0 and controls.get_parent().get_parent().columns == 4, "four attributes per row")
+	var first: Button = stat_buttons[0]
+	for i in range(5):
+		first.pressed.emit()
+	var number_box := first.get_parent().get_child(1) as PanelContainer
+	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
 	check(sheet.weapons.size() == 5 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 4, "sheet-matched Korean body names")

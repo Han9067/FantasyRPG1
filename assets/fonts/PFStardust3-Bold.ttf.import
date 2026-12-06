@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cs2suypbdujv"
-path="res://.godot/imported/maplestory-bold.ttf-4603ead8ea47e3c34b1bdaffedb9818d.fontdata"
+uid="uid://cpnegl1ee50b5"
+path="res://.godot/imported/PFStardust3-Bold.ttf-b83208a5ea7f783c8c8e1a631b591417.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/maplestory-bold.ttf"
-dest_files=["res://.godot/imported/maplestory-bold.ttf-4603ead8ea47e3c34b1bdaffedb9818d.fontdata"]
+source_file="res://assets/fonts/PFStardust3-Bold.ttf"
+dest_files=["res://.godot/imported/PFStardust3-Bold.ttf-b83208a5ea7f783c8c8e1a631b591417.fontdata"]
 
 [params]
 
@@ -22,7 +22,7 @@ msdf_size=48
 allow_system_fallback=true
 force_autohinter=false
 modulate_color_glyphs=false
-hinting=3
+hinting=1
 subpixel_positioning=4
 keep_rounding_remainders=true
 oversampling=0.0

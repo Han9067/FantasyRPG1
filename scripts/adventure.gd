@@ -4,13 +4,15 @@ const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const WeaponSheet := preload("res://scripts/weapon_sheet.gd")
 const KingdomMap := preload("res://scripts/kingdom_map.gd")
 const Expedition := preload("res://scripts/expedition.gd")
-const FONT: Font = preload("res://assets/fonts/maplestory-bold.ttf")
+const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const CREAM := Color("#f6ebce")
-const MUTED := Color("#aeb6a5")
+const INK := Color("#3b2b1d")
+const MUTED := Color("#63503a")
+const OCHRE := Color("#69421e")
 const GOLD := Color("#e8bd73")
-const BORDER := Color("#455247")
 const OUTER := Color("#101d18")
-const PANEL := Color("#192820")
+const PARCHMENT := Color("#dfc69c")
+const STAT_SIZE := Vector2(52, 40)
 const FIELD := Color("#21342a")
 
 var sheet := WeaponSheet.new()
@@ -48,27 +50,54 @@ func _style(fill: Color, edge: Color, margin := 12, border := 1) -> StyleBoxFlat
 	return style
 
 
+func _skin(asset: String, slice: int, padding: int, tint := Color.WHITE) -> StyleBoxTexture:
+	var skin := StyleBoxTexture.new()
+	skin.texture = load("res://resource/UI/" + asset + ".png")
+	skin.modulate_color = tint
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		skin.set_texture_margin(side, slice)
+		skin.set_content_margin(side, padding)
+	return skin
+
+
 func _theme() -> Theme:
 	var value := Theme.new()
 	value.default_font = FONT
-	value.default_font_size = 17
-	value.set_color("font_color", "Label", CREAM)
-	for kind: String in ["Button", "OptionButton", "CheckButton", "LineEdit", "SpinBox"]:
+	value.default_font_size = 18
+	value.set_color("font_color", "Label", INK)
+	var paper := _skin("Panels/UniversalPanel2", 3, 14, PARCHMENT)
+	value.set_stylebox("panel", "PanelContainer", paper)
+	value.set_stylebox("panel", "AcceptDialog", _skin("Panels/Window", 12, 20, PARCHMENT))
+	value.set_stylebox("panel", "PopupMenu", paper)
+	value.set_stylebox("panel", "PopupPanel", paper)
+	value.set_stylebox("panel", "TooltipPanel", paper)
+	value.set_color("font_color", "TooltipLabel", INK)
+	value.set_color("font_color", "PopupMenu", INK)
+	value.set_color("font_hover_color", "PopupMenu", CREAM)
+	value.set_stylebox("hover", "PopupMenu", _skin("Panels/UniversalPanel2", 3, 6, FIELD))
+	var normal := _skin("Buttons/Green1", 5, 8, Color("#cf705f"))
+	var hover := _skin("Buttons/Green1Hover", 5, 8, Color("#c4807c"))
+	var pressed := _skin("Buttons/Gold1Down", 5, 8)
+	for kind: String in ["Button", "OptionButton", "CheckButton"]:
 		value.set_color("font_color", kind, CREAM)
 		value.set_color("font_hover_color", kind, Color.WHITE)
-		value.set_color("font_pressed_color", kind, GOLD)
-		value.set_color("font_disabled_color", kind, Color("#78847a"))
-		value.set_stylebox("normal", kind, _style(FIELD, BORDER, 9))
-		value.set_stylebox("hover", kind, _style(Color("#30473a"), Color("#83917a"), 9))
-		value.set_stylebox("pressed", kind, _style(Color("#3e402a"), GOLD, 9))
-		value.set_stylebox("disabled", kind, _style(OUTER, BORDER, 9))
+		value.set_color("font_pressed_color", kind, INK)
+		value.set_color("font_hover_pressed_color", kind, INK)
+		value.set_color("font_disabled_color", kind, Color("#151810"))
+		value.set_stylebox("normal", kind, normal)
+		value.set_stylebox("hover", kind, hover)
+		value.set_stylebox("pressed", kind, pressed)
+		value.set_stylebox("hover_pressed", kind, pressed)
+		value.set_stylebox("disabled", kind, _skin("Buttons/Inactive1", 5, 8))
 		value.set_stylebox("focus", kind, _style(Color.TRANSPARENT, GOLD, 0, 2))
-	value.set_stylebox("panel", "PanelContainer", _style(PANEL, BORDER, 14))
-	value.set_stylebox("panel", "PopupMenu", _style(OUTER, BORDER, 6))
-	value.set_color("font_color", "PopupMenu", CREAM)
-	value.set_stylebox("hover", "PopupMenu", _style(FIELD, GOLD, 6))
-	value.set_stylebox("background", "ProgressBar", _style(OUTER, BORDER, 0))
-	value.set_stylebox("fill", "ProgressBar", _style(Color("#679173"), Color.TRANSPARENT, 0))
+	value.set_stylebox("normal", "LineEdit", _skin("Panels/UniversalPanel1", 3, 9, FIELD))
+	value.set_color("font_color", "LineEdit", CREAM)
+	value.set_color("font_placeholder_color", "LineEdit", Color("#c1bcab"))
+	value.set_stylebox("background", "ProgressBar", _skin("Bars/ScrollBarBg", 1, 0, FIELD))
+	value.set_stylebox("fill", "ProgressBar", _skin("Bars/FillGreen", 3, 0))
+	value.set_stylebox("slider", "HSlider", _skin("Bars/ScrollBarBg", 1, 3, MUTED))
+	value.set_stylebox("grabber_area", "HSlider", _skin("Bars/FillGreen", 3, 3))
+	value.set_stylebox("grabber_area_highlight", "HSlider", _skin("Bars/FillGreen", 3, 3))
 	value.set_constant("separation", "VBoxContainer", 9)
 	value.set_constant("separation", "HBoxContainer", 9)
 	value.set_constant("h_separation", "GridContainer", 8)
@@ -116,12 +145,12 @@ func _row(parent: Node) -> HBoxContainer:
 
 func _panel(parent: Node, inset := 16) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _style(PANEL, BORDER, inset))
+	panel.add_theme_stylebox_override("panel", _skin("Panels/UniversalPanel2", 3, inset, PARCHMENT))
 	parent.add_child(panel)
 	return _column(panel)
 
 
-func _label(parent: Node, value: String, font_size := 17, color := CREAM, wrap := false) -> Label:
+func _label(parent: Node, value: String, font_size := 17, color := INK, wrap := false) -> Label:
 	var label := Label.new()
 	label.text = value
 	label.add_theme_font_size_override("font_size", font_size)
@@ -136,13 +165,25 @@ func _button(parent: Node, value: String, action: Callable, primary := false) ->
 	var button := Button.new()
 	button.text = value
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.pressed.connect(action)
+	if action.is_valid():
+		button.pressed.connect(action)
 	if primary:
-		button.add_theme_stylebox_override("normal", _style(Color("#d2aa67"), Color("#f3cf8b"), 10))
-		button.add_theme_stylebox_override("hover", _style(Color("#eed096"), GOLD, 10))
+		button.add_theme_stylebox_override("normal", _skin("Buttons/Gold1", 5, 10))
+		button.add_theme_stylebox_override("hover", _skin("Buttons/Gold1Hover", 5, 10))
 		button.add_theme_color_override("font_color", OUTER)
 		button.add_theme_color_override("font_hover_color", OUTER)
 	parent.add_child(button)
+	return button
+
+
+func _icon_button(parent: Control, texture: Texture2D, dimensions: Vector2, action: Callable) -> Button:
+	var button := _button(parent, "", action)
+	button.custom_minimum_size = dimensions
+	button.icon = texture
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width", 16)
+	button.add_theme_color_override("icon_normal_color", CREAM)
 	return button
 
 
@@ -184,33 +225,28 @@ func _scroll(parent: Node) -> VBoxContainer:
 func _nav(parent: Node, name: String, subtitle: String) -> HBoxContainer:
 	var bar := _row(parent)
 	var titles := _column(bar)
-	_label(titles, subtitle, 13, GOLD)
-	_label(titles, name, 31)
+	_label(titles, subtitle, 16, GOLD)
+	_label(titles, name, 32, CREAM)
 	_spacer(bar)
 	return bar
 
 
 func show_menu() -> void:
 	_clear("menu")
-	var art := _texture_rect(screen, Game.texture("assets/menu-bright.png"), Vector2.ZERO, TextureRect.STRETCH_KEEP_ASPECT_COVERED)
-	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var shade := ColorRect.new()
-	shade.color = Color("#121c19a0")
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var layout := _frame(72, 46)
-	_label(layout, "실바렌 왕국", 20, GOLD)
-	_spacer(layout, false)
-	var line := _row(layout)
-	var content := _panel(line, 30)
-	content.custom_minimum_size.x = 470
-	_label(content, Game.TITLE, 36)
-	_label(content, "모험가의 외형과 장비를 정해 보세요.", 18, MUTED)
-	_separator(content)
-	_button(content, "모험가 만들기", new_character, true)
-	_spacer(line)
-	_spacer(layout, false)
+	var title := _label(screen, Game.TITLE, 64, CREAM)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	var choices := _row(screen)
+	choices.add_theme_constant_override("separation", 18)
+	for caption: String in ["새게임", "불러오기", "종료하기"]:
+		var active := caption == "새게임"
+		var button := _button(choices, caption, new_character if active else Callable(), active)
+		button.custom_minimum_size = Vector2(180, 100)
+		button.add_theme_font_size_override("font_size", 28)
+		button.disabled = not active
+	choices.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	choices.offset_top = title.offset_bottom + 24
+	choices.offset_bottom = choices.offset_top + 100
 
 
 func new_character() -> void:
@@ -239,15 +275,22 @@ func show_creator() -> void:
 	profile_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	profile_panel.custom_minimum_size.y = 586
 	var detail := _scroll(body)
-	_label(profile, "모험가", 23, GOLD)
+	_label(profile, "모험가", 23, OCHRE)
 	var stage := PanelContainer.new()
-	stage.add_theme_stylebox_override("panel", _style(OUTER, BORDER, 0))
+	stage.add_theme_stylebox_override("panel", _skin("Panels/UniversalPanel2", 3, 0, FIELD))
 	stage.custom_minimum_size.y = 338
 	profile.add_child(stage)
 	var preview := AdventurerPreview.new()
 	preview.custom_minimum_size = Vector2(300, 200)
 	preview.appearance = identity
 	stage.add_child(preview)
+	var corners := NinePatchRect.new()
+	corners.texture = preload("res://resource/UI/Panels/CornersGold.png")
+	corners.draw_center = false
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		corners.set_patch_margin(side, 12)
+	corners.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(corners)
 	preview.set_walking(walking)
 	var motion := _row(profile)
 	var motions := ButtonGroup.new()
@@ -303,7 +346,7 @@ func show_creator() -> void:
 		gender.button_group = gender_group
 		gender.button_pressed = identity.gender == index
 	var appearance := _panel(detail)
-	_label(appearance, "외형", 22, GOLD)
+	_label(appearance, "외형", 22, OCHRE)
 	var selectors := _row(appearance)
 	var faces: Array[String] = []
 	var eyes: Array[String] = []
@@ -319,7 +362,7 @@ func show_creator() -> void:
 	_appearance_arrows(selectors, preview, "머리 모양", "hair", hair, 0)
 	_appearance_arrows(selectors, preview, "머리 색", "color", AdventurerPreview.COLOR_NAMES, 0)
 	var equipment := _panel(detail)
-	_label(equipment, "착용 장비", 22, GOLD)
+	_label(equipment, "착용 장비", 22, OCHRE)
 	var equipment_row := _row(equipment)
 	var armor_text := _choice_arrows(equipment_row, "의상", func(step: int, value: Label):
 		var ids := sheet.armor.keys()
@@ -354,9 +397,9 @@ func show_creator() -> void:
 	var heading := _row(attributes)
 	_label(heading, "능력치", 22)
 	_spacer(heading)
-	var remaining := _label(heading, "", 17, GOLD)
+	var remaining := _label(heading, "", 17, OCHRE)
 	var stats_row := GridContainer.new()
-	stats_row.columns = Game.data.attributes.size()
+	stats_row.columns = 4
 	attributes.add_child(stats_row)
 	var numbers: Dictionary = {}
 	var points_refresh := func():
@@ -373,13 +416,20 @@ func show_creator() -> void:
 		_label(cell, entry[1], 15, MUTED)
 		var controls := _row(cell)
 		controls.add_theme_constant_override("separation", 4)
-		_button(controls, "-", func():
+		var decrease := _icon_button(controls, preload("res://resource/UI/Icons/8/Minus.png"), STAT_SIZE, func():
 			if int(identity.attributes[key]) > 5:
 				identity.attributes[key] -= 1
 				points_refresh.call()
 		)
-		numbers[key] = _label(controls, "", 18)
-		_button(controls, "+", func():
+		decrease.tooltip_text = entry[1] + " 감소"
+		var box := PanelContainer.new()
+		box.add_theme_stylebox_override("panel", _skin("Panels/UniversalPanel1", 3, 3, FIELD))
+		box.custom_minimum_size = STAT_SIZE
+		controls.add_child(box)
+		var number := _label(box, "", 22, CREAM)
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		numbers[key] = number
+		var increase := _icon_button(controls, preload("res://resource/UI/Icons/8/Plus.png"), STAT_SIZE, func():
 			var used := 0
 			for value in identity.attributes.values():
 				used += int(value) - 5
@@ -387,6 +437,7 @@ func show_creator() -> void:
 				identity.attributes[key] += 1
 				points_refresh.call()
 		)
+		increase.tooltip_text = entry[1] + " 증가"
 	points_refresh.call()
 
 
@@ -410,7 +461,8 @@ func _choice_arrows(parent: Control, title: String, change: Callable) -> Label:
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for step: int in [-1, 1]:
-		var arrow := _button(row, "◀" if step < 0 else "▶", change.bind(step, value))
+		var icon := preload("res://resource/UI/Icons/8/ArrowLeftGold.png") if step < 0 else preload("res://resource/UI/Icons/8/ArrowRightGold.png")
+		var arrow := _icon_button(row, icon, Vector2(36, 36), change.bind(step, value))
 		arrow.tooltip_text = title + (" 이전" if step < 0 else " 다음")
 		if step < 0:
 			row.move_child(arrow, 0)
@@ -442,7 +494,7 @@ func _world(in_game: bool) -> void:
 	var left := _panel(body, 12)
 	(left.get_parent() as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var map_header := _row(left)
-	_label(map_header, "왕국 지도", 19, GOLD)
+	_label(map_header, "왕국 지도", 19, OCHRE)
 	_spacer(map_header)
 	_label(map_header, "14개 도시", 14, MUTED)
 	var map := KingdomMap.new()
@@ -499,14 +551,14 @@ func _city_select(id: int, in_game: bool) -> void:
 
 func _city_detail(parent: Node, in_game: bool) -> void:
 	var city := Game.city(selected_city)
-	_label(parent, city.englishName.to_upper(), 14, GOLD)
+	_label(parent, city.englishName.to_upper(), 14, OCHRE)
 	_label(parent, city.name, 38)
 	_label(parent, city.description, 19, MUTED, true)
 	_spacer(parent, false)
 	if in_game:
 		var days := Game.travel_days(selected_city)
 		if days > 0:
-			_label(parent, "도로로 이동 · %d일 소요" % days, 16, GOLD)
+			_label(parent, "도로로 이동 · %d일 소요" % days, 16, OCHRE)
 		else:
 			_label(parent, "연결된 도로가 없습니다.", 16, MUTED)
 		_button(parent, "현재 도시로 돌아가기", _city_select.bind(int(Game.player.city), true))
@@ -530,14 +582,14 @@ func _profile(parent: Node) -> void:
 	var data_box := _column(profile)
 	data_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label(data_box, "%s  ·  %d세" % [Game.player.name, Game.player.age], 21)
-	_label(data_box, "%s  /  %s등급" % [Game.city(Game.player.city).name, Game.player.adventurerRank], 15, GOLD)
-	_label(profile, "%d 실링" % Game.player.gold, 17, GOLD)
+	_label(data_box, "%s  /  %s등급" % [Game.city(Game.player.city).name, Game.player.adventurerRank], 15, OCHRE)
+	_label(profile, "%d 실링" % Game.player.gold, 17, OCHRE)
 	var stats := Game.stats()
 	var vitals := _row(parent)
 	for key: String in ["hp", "sp", "mp"]:
 		_label(vitals, "%s %d / %d" % [key.to_upper(), Game.player[key], stats[key]], 14, MUTED)
 	_spacer(vitals)
-	_label(vitals, "행동력 %d / %d" % [Game.player.actionPoints, stats.actionPoints], 14, GOLD)
+	_label(vitals, "행동력 %d / %d" % [Game.player.actionPoints, stats.actionPoints], 14, OCHRE)
 
 
 func _city_services(parent: Node) -> void:
@@ -558,7 +610,7 @@ func _city_services(parent: Node) -> void:
 func _character(parent: Node) -> void:
 	var body := _scroll(parent)
 	var stats := Game.stats()
-	_label(body, "Lv. %d  ·  경험치 %d / %d" % [Game.level(), Game.player.experience, Game.level_cost()], 21, GOLD)
+	_label(body, "Lv. %d  ·  경험치 %d / %d" % [Game.level(), Game.player.experience, Game.level_cost()], 21, OCHRE)
 	_label(body, "공격력 %d   방어력 %d   마법 공격력 %d" % [stats.attack, stats.defense, stats.magicAttack], 15, MUTED)
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -575,7 +627,7 @@ func _character(parent: Node) -> void:
 		)
 		plus.disabled = int(Game.player.experience) <= Game.level_cost()
 	_separator(body)
-	_label(body, "보유 기술", 19, GOLD)
+	_label(body, "보유 기술", 19, OCHRE)
 	var quick := GridContainer.new()
 	quick.columns = 2
 	body.add_child(quick)
@@ -598,9 +650,9 @@ func _character(parent: Node) -> void:
 
 func _journal(parent: Node) -> void:
 	var body := _scroll(parent)
-	_label(body, "여정 일지", 22, GOLD)
+	_label(body, "여정 일지", 22, OCHRE)
 	for entry: String in Game.log_entries:
-		_label(body, entry, 16, CREAM, true)
+		_label(body, entry, 16, INK, true)
 
 
 func _inventory(parent: Node) -> void:
@@ -668,7 +720,7 @@ func _item_detail(parent: Node, type: String, instance := {}) -> void:
 
 
 func _inn(parent: Node) -> void:
-	_label(parent, "여관", 24, GOLD)
+	_label(parent, "여관", 24, OCHRE)
 	_label(parent, "1일 40실링 · 행동력 20 회복", 17, MUTED)
 	var missing := int(Game.stats().actionPoints) - int(Game.player.actionPoints)
 	var max_days := mini(ceili(missing / 20.0), floori(float(Game.player.gold) / 40))
@@ -695,7 +747,7 @@ func _guild(parent: Node) -> void:
 	_texture_rect(row, Game.texture("assets/npcs/guild-receptionist.png"), Vector2(70, 78))
 	var column := _column(row)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(column, "모험가 길드", 24, GOLD)
+	_label(column, "모험가 길드", 24, OCHRE)
 	_label(column, "의뢰 게시판", 16, MUTED)
 	var quest: Dictionary = Game.player.quest
 	if quest.is_empty():
@@ -707,7 +759,7 @@ func _guild(parent: Node) -> void:
 		if target.is_empty():
 			_label(parent, "이 도시에 게시된 토벌 의뢰가 없습니다.", 16, MUTED, true)
 			return
-		_label(parent, "%s %d마리 토벌 · 보상 100 실링" % [Game.data.monsters[target].name, Game.QUEST_TARGET], 17, CREAM, true)
+		_label(parent, "%s %d마리 토벌 · 보상 100 실링" % [Game.data.monsters[target].name, Game.QUEST_TARGET], 17, INK, true)
 		_button(parent, "의뢰 수락", func():
 			Game.player.quest = {"target": target, "kills": 0, "city": Game.player.city}
 			Game.record("길드의 토벌 의뢰를 수락했습니다.")
@@ -773,7 +825,7 @@ func _shop(parent: Node) -> void:
 	else:
 		_label(body, "구입할 수 있는 물품이 없습니다.", 15, MUTED)
 	_separator(body)
-	_label(body, "내 가방에서 판매", 18, GOLD)
+	_label(body, "내 가방에서 판매", 18, OCHRE)
 	for item: Dictionary in Game.player.items:
 		if not item.has("slot"):
 			_button(body, "%s 판매" % Game.data.items[item.type].name, func():
@@ -785,7 +837,7 @@ func _shop(parent: Node) -> void:
 
 func _craft(parent: Node) -> void:
 	var body := _scroll(parent)
-	_label(body, "제작", 23, GOLD)
+	_label(body, "제작", 23, OCHRE)
 	var choice := OptionButton.new()
 	choice.add_item("제작법 선택")
 	var recipes: Array[Dictionary] = []
@@ -807,7 +859,7 @@ func _craft(parent: Node) -> void:
 	var skill: Dictionary = Game.player.skills.get(recipe.skill, {"level": 0})
 	var qualified := int(skill.level) + 1 >= int(recipe.requiredLevel)
 	var material_ids: Dictionary = {}
-	_label(body, "%s  Lv. %d / %d" % [recipe.skillName, int(skill.level) + 1, recipe.requiredLevel], 16, GOLD)
+	_label(body, "%s  Lv. %d / %d" % [recipe.skillName, int(skill.level) + 1, recipe.requiredLevel], 16, OCHRE)
 	for material: Dictionary in recipe.materials:
 		var found := ""
 		for type: String in Game.data.items:
@@ -837,7 +889,7 @@ func _craft(parent: Node) -> void:
 
 func _square(parent: Node) -> void:
 	var body := _scroll(parent)
-	_label(body, "광장", 23, GOLD)
+	_label(body, "광장", 23, OCHRE)
 	var found := false
 	for npc: Dictionary in Game.data.npcs:
 		if int(npc.city) != int(Game.player.city):
@@ -851,14 +903,14 @@ func _square(parent: Node) -> void:
 
 func _explore(parent: Node) -> void:
 	var body := _scroll(parent)
-	_label(body, "탐험 지역", 23, GOLD)
+	_label(body, "탐험 지역", 23, OCHRE)
 	var found := false
 	for region: Dictionary in Game.data.regions:
 		if int(region.city) != int(Game.player.city):
 			continue
 		found = true
 		var card := _panel(body, 10)
-		_label(card, "%s  ·  %s  %s" % [region.name, region.type, "난이도 %d" % int(region.stars)], 17, GOLD)
+		_label(card, "%s  ·  %s  %s" % [region.name, region.type, "난이도 %d" % int(region.stars)], 17, OCHRE)
 		_label(card, " / ".join(region.monsters), 14, MUTED, true)
 		_button(card, "입장", start_field.bind(region), true)
 	if not found:
@@ -899,7 +951,7 @@ func _show_slots(saving: bool) -> void:
 	for slot in range(1, 4):
 		var card := _panel(shell, 17)
 		var value: Dictionary = file.get_value("slot_%d" % slot, "player", {})
-		_label(card, "슬롯 %d" % slot, 22, GOLD)
+		_label(card, "슬롯 %d" % slot, 22, OCHRE)
 		_label(card, "빈 슬롯" if value.is_empty() else "%s · %s" % [value.name, Game.city(value.city).name], 17, MUTED)
 		var action := _button(card, "저장" if saving else "불러오기", func():
 			if saving:
@@ -923,6 +975,7 @@ func _save(slot: int) -> void:
 
 func _confirm(message: String, action: Callable) -> void:
 	var dialog := ConfirmationDialog.new()
+	dialog.theme = theme
 	dialog.title = Game.TITLE
 	dialog.dialog_text = message
 	dialog.ok_button_text = "확인"

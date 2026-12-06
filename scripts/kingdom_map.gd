@@ -4,7 +4,7 @@ signal city_selected(id: int)
 
 var selected := 0
 var current := 0
-var _font: Font = preload("res://assets/fonts/maplestory-bold.ttf")
+var _font: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 var _tiles: Array[Texture2D] = []
 
 
