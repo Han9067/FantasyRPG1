@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c86p3ih0axd1"
-path="res://.godot/imported/goblin.png-61d54b8a74eb2a340d8f75faefb5f8d8.ctex"
+uid="uid://bboxcwcjc7878"
+path="res://.godot/imported/swamp_slime.png-74777e3a6f17963d142d4f631c704dca.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/goblin.png"
-dest_files=["res://.godot/imported/goblin.png-61d54b8a74eb2a340d8f75faefb5f8d8.ctex"]
+source_file="res://assets/monsters/swamp_slime.png"
+dest_files=["res://.godot/imported/swamp_slime.png-74777e3a6f17963d142d4f631c704dca.ctex"]
 
 [params]
 

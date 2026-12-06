@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b5xs72mrbqojb"
-path="res://.godot/imported/red_hood_bandit.png-9bfe18b7fd5471dd32be381e05275d59.ctex"
+uid="uid://b6vcyocwxwvpb"
+path="res://.godot/imported/gnoll.png-a95a4f92dfac44ac01afc3a8590b27ed.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/red_hood_bandit.png"
-dest_files=["res://.godot/imported/red_hood_bandit.png-9bfe18b7fd5471dd32be381e05275d59.ctex"]
+source_file="res://assets/monsters/gnoll.png"
+dest_files=["res://.godot/imported/gnoll.png-a95a4f92dfac44ac01afc3a8590b27ed.ctex"]
 
 [params]
 

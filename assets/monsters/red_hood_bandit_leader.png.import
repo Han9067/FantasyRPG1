@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://clsiovcvq0o50"
-path="res://.godot/imported/hobgoblin.png-a00487dae47e26249b09962c3df98138.ctex"
+uid="uid://cmuy2krgnc64x"
+path="res://.godot/imported/red_hood_bandit_leader.png-11b2a558b1f3d99535d9fa83fb307b8d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/hobgoblin.png"
-dest_files=["res://.godot/imported/hobgoblin.png-a00487dae47e26249b09962c3df98138.ctex"]
+source_file="res://assets/monsters/red_hood_bandit_leader.png"
+dest_files=["res://.godot/imported/red_hood_bandit_leader.png-11b2a558b1f3d99535d9fa83fb307b8d.ctex"]
 
 [params]
 

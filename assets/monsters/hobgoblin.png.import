@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bcbvup0lff68m"
-path="res://.godot/imported/bandit.png-5f1f645b88701f40632b3725a21041f8.ctex"
+uid="uid://clsiovcvq0o50"
+path="res://.godot/imported/hobgoblin.png-8385c1f8aa2214b6edf245b5b6b81ee5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/bandit.png"
-dest_files=["res://.godot/imported/bandit.png-5f1f645b88701f40632b3725a21041f8.ctex"]
+source_file="res://assets/monsters/hobgoblin.png"
+dest_files=["res://.godot/imported/hobgoblin.png-8385c1f8aa2214b6edf245b5b6b81ee5.ctex"]
 
 [params]
 

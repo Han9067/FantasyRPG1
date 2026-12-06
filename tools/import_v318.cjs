@@ -135,8 +135,10 @@ for(const id of ["bandit","bandit_leader","red_hood_bandit","red_hood_bandit_lea
   document: { createElement: () => createCanvas(32,36) },
 });
 for (const [name, png] of Object.entries(art.result)) {
-  fs.writeFileSync(path.join(root, "assets", name + ".png"), Buffer.from(png, "base64"));
-  if (name !== "adventurers" && name !== "field-trees") monsters[name] = "assets/" + name + ".png";
+  const isMonster = Object.hasOwn(field.definitions, name);
+  const file = (isMonster ? "assets/monsters/" : "assets/") + name + ".png";
+  fs.writeFileSync(path.join(root, file), Buffer.from(png, "base64"));
+  if (isMonster) monsters[name] = file;
 }
 const dataset = {
   map, roads: roads.segments, routes: roads.paths,

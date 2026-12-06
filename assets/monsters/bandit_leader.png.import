@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b513elnllu8cg"
-path="res://.godot/imported/slime_king.png-73397d7f87852e5dccb400b18be05ef0.ctex"
+uid="uid://dpkglkvduw3i1"
+path="res://.godot/imported/bandit_leader.png-30c18ec262cba8862b3df6f4d88b5dd7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/slime_king.png"
-dest_files=["res://.godot/imported/slime_king.png-73397d7f87852e5dccb400b18be05ef0.ctex"]
+source_file="res://assets/monsters/bandit_leader.png"
+dest_files=["res://.godot/imported/bandit_leader.png-30c18ec262cba8862b3df6f4d88b5dd7.ctex"]
 
 [params]
 

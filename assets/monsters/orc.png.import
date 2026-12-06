@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://8x1t2hx1cfu2"
-path="res://.godot/imported/skeleton_elite.png-2490ca558f217c676cc2d9b579fae74f.ctex"
+uid="uid://bkilf6a2sdq2n"
+path="res://.godot/imported/orc.png-b5960a786432bd4807f11fa7919eef56.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/skeleton_elite.png"
-dest_files=["res://.godot/imported/skeleton_elite.png-2490ca558f217c676cc2d9b579fae74f.ctex"]
+source_file="res://assets/monsters/orc.png"
+dest_files=["res://.godot/imported/orc.png-b5960a786432bd4807f11fa7919eef56.ctex"]
 
 [params]
 

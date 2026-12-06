@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmuy2krgnc64x"
-path="res://.godot/imported/red_hood_bandit_leader.png-32c66ca311d7f3e24c4465b52aad2f8c.ctex"
+uid="uid://b5xs72mrbqojb"
+path="res://.godot/imported/red_hood_bandit.png-aee28870d532ec9e39960dfda73cfa0e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/red_hood_bandit_leader.png"
-dest_files=["res://.godot/imported/red_hood_bandit_leader.png-32c66ca311d7f3e24c4465b52aad2f8c.ctex"]
+source_file="res://assets/monsters/red_hood_bandit.png"
+dest_files=["res://.godot/imported/red_hood_bandit.png-aee28870d532ec9e39960dfda73cfa0e.ctex"]
 
 [params]
 

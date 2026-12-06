@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b6vcyocwxwvpb"
-path="res://.godot/imported/gnoll.png-7b9806dd3c06a025912445708470037b.ctex"
+uid="uid://dyvetvit6i818"
+path="res://.godot/imported/skeleton.png-f9d95053be3172608e0d25c923dd6ef5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/gnoll.png"
-dest_files=["res://.godot/imported/gnoll.png-7b9806dd3c06a025912445708470037b.ctex"]
+source_file="res://assets/monsters/skeleton.png"
+dest_files=["res://.godot/imported/skeleton.png-f9d95053be3172608e0d25c923dd6ef5.ctex"]
 
 [params]
 

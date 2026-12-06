@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dyvetvit6i818"
-path="res://.godot/imported/skeleton.png-126a0340932079216a2e5361891b8093.ctex"
+uid="uid://c86p3ih0axd1"
+path="res://.godot/imported/goblin.png-792b4d4f805bde3d132aae7d9c23365b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/skeleton.png"
-dest_files=["res://.godot/imported/skeleton.png-126a0340932079216a2e5361891b8093.ctex"]
+source_file="res://assets/monsters/goblin.png"
+dest_files=["res://.godot/imported/goblin.png-792b4d4f805bde3d132aae7d9c23365b.ctex"]
 
 [params]
 

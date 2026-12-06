@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bkilf6a2sdq2n"
-path="res://.godot/imported/orc.png-9ae73a3ea8b8f6c7745c90e79301777a.ctex"
+uid="uid://bcbvup0lff68m"
+path="res://.godot/imported/bandit.png-bc0109c6f0ab5fecac87b98316095163.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/orc.png"
-dest_files=["res://.godot/imported/orc.png-9ae73a3ea8b8f6c7745c90e79301777a.ctex"]
+source_file="res://assets/monsters/bandit.png"
+dest_files=["res://.godot/imported/bandit.png-bc0109c6f0ab5fecac87b98316095163.ctex"]
 
 [params]
 

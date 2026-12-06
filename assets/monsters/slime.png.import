@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bt45mlg58f84"
-path="res://.godot/imported/mine_slime.png-a108b8b7ff0ac018838a6316c7437b6a.ctex"
+uid="uid://bpyqdonblp0mw"
+path="res://.godot/imported/slime.png-6de022235761f632653b2fc276cc25b9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/mine_slime.png"
-dest_files=["res://.godot/imported/mine_slime.png-a108b8b7ff0ac018838a6316c7437b6a.ctex"]
+source_file="res://assets/monsters/slime.png"
+dest_files=["res://.godot/imported/slime.png-6de022235761f632653b2fc276cc25b9.ctex"]
 
 [params]
 
