@@ -8,7 +8,7 @@ const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
-const ARMOR_ICONS := "resource/MadeInAi/Inventory/Armor/"
+const ARMOR_ICONS := "resource/Sprites/Inventory/Armor/"
 
 var weapon_types: Dictionary = {}
 var armor_types: Dictionary = {}
@@ -22,6 +22,10 @@ var _textures: Dictionary = {}
 
 func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/sylvaren.json"))
+	var item_ids: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/inventory_item_ids.json"))
+	for type: String in item_ids:
+		data.items[type].inventoryId = item_ids[type]
+		data.items[type].image = "resource/Sprites/Inventory/Item/%s.png" % item_ids[type]
 	assert(data.map.cities.size() == 14 and data.looks.size() == 64)
 
 

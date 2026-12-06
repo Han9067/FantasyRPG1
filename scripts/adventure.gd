@@ -824,17 +824,48 @@ func _companions(parent: Control) -> void:
 		_label(row, str(monster.get("name", Game.data.monsters.get(kind, {}).get("name", kind))))
 
 
+func _adventurer_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: String) -> VBoxContainer:
+	var band := PanelContainer.new()
+	band.custom_minimum_size.y = 80
+	band.add_theme_stylebox_override("panel", _skin("title_plate", 4, 12))
+	root_box.add_child(band)
+	var heading := _label(band, title, 26, Color.WHITE)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var close := _button(band, "X", popup.hide)
+	close.tooltip_text = "닫기"
+	close.custom_minimum_size = Vector2(44, 44)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
+	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close.theme_type_variation = "CreatorChoice"
+	close.add_theme_stylebox_override("pressed", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.DOWN, 8))
+
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 10)
+	root_box.add_child(margin)
+	return _column(margin)
+
+
 func _service_popup(section: String) -> void:
 	var popup := PopupPanel.new()
 	popup.theme = theme
 	popup.transparent_bg = true
 	screen.add_child(popup)
-	var stack := _column(popup)
-	var header := _row(stack)
+	var root_box := _column(popup)
+	var stack := root_box
 	var titles := {"inventory": "인벤토리", "character": "캐릭터", "journal": "일지", "companions": "동료", "guild": "길드", "inn": "여관", "explore": "탐험", "craft": "제작"}
-	_title_panel(header, titles.get(section, Game.data.merchants[merchant]), 24)
-	_spacer(header)
-	_button(header, "닫기", popup.hide)
+	var title: String = titles.get(section, Game.data.merchants[merchant])
+	if section in ["inventory", "character", "journal", "companions"]:
+		popup.theme = theme.duplicate()
+		popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 4))
+		root_box.add_theme_constant_override("separation", 0)
+		stack = _adventurer_popup_body(popup, root_box, title)
+	else:
+		var header := _row(stack)
+		_title_panel(header, title, 24)
+		_spacer(header)
+		_button(header, "닫기", popup.hide)
 	popup.popup_hide.connect(popup.queue_free)
 	match section:
 		"inventory": _inventory(stack)
