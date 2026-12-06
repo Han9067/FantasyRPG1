@@ -1,4 +1,4 @@
 .godot/
 build/
 
-/resource/sprites/**/*.png.import
+/resource/Sprites/**/*.png.import

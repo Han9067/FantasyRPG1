@@ -3,7 +3,7 @@ extends Node
 signal updated
 
 const CSV_URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/gviz/tq?tqx=out:csv&headers=1&sheet="
-const ROOT := "res://resource/sprites/"
+const ROOT := "res://resource/Sprites/"
 var _packaged_weapons: Dictionary
 var weapons: Dictionary = {}
 var armor: Dictionary = {}

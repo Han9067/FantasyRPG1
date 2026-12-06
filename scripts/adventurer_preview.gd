@@ -1,6 +1,6 @@
 extends Control
 
-const ROOT := "resource/sprites/"
+const ROOT := "resource/Sprites/"
 const COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "light gold"]
 const COLOR_NAMES := ["검정", "진한 갈색", "밝은 갈색", "진한 금색", "금색", "밝은 금색"]
 const BODY := Vector2(64, 48)

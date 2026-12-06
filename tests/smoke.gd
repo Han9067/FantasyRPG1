@@ -85,11 +85,11 @@ func run() -> void:
 	for id: String in sheet.armor:
 		var folder := id + "/"
 		for frame in range(1, 9):
-			check(game.texture("resource/sprites/Armor/%s%d.png" % [folder, frame]) != null, "armour frame " + folder + str(frame))
+			check(game.texture("resource/Sprites/Armor/%s%d.png" % [folder, frame]) != null, "armour frame " + folder + str(frame))
 	for prefix in ["m", "f"]:
 		for color: String in preview.COLORS:
 			for style in range(1, 8 if prefix == "m" else 9):
-				check(game.texture("resource/sprites/Characters/hair/%s/%s%d.png" % [color, prefix, style]) != null, "hair variant")
+				check(game.texture("resource/Sprites/Characters/hair/%s/%s%d.png" % [color, prefix, style]) != null, "hair variant")
 	preview.set_walking(true)
 	preview._process(0.1)
 	check(preview.frame == 1, "walking animation advances")
