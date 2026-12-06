@@ -18,7 +18,7 @@ python3 -m http.server 3000 --directory build/web
 ## 모험가 생성
 
 - `resource/sprites/Characters`의 얼굴, 눈, 머리, 손에 `Armor`의 의상을 겹쳐 표시합니다. 대기는 의상 1~4번 프레임, 걷기는 5~8번 프레임을 사용합니다.
-- 무기 선택기는 [연동 시트의 무기 탭](https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/edit?gid=1631180263#gid=1631180263)을 읽습니다. ID와 `Weapons/Melee` 또는 `Weapons/Ranged` 아래의 PNG 파일명이 대소문자까지 일치하는 장비를 표시합니다. ID 열은 필수이며 이름과 Y축 보정 열은 선택 사항입니다. 브라우저에서 시트를 읽을 수 없을 때는 시트의 제목 행과 데이터를 함께 복사해 **시트 붙여넣기**로 적용할 수 있습니다.
+- 의상은 장비 탭의 ID와 Armor 폴더를 대조해 한글 이름으로 표시합니다. 무기 선택기는 [연동 시트의 무기 탭](https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/edit?gid=1405360998#gid=1405360998)을 읽습니다. ID와 `Weapons/Melee` 또는 `Weapons/Ranged` 아래의 PNG 파일명이 대소문자까지 일치하는 장비를 표시합니다. ID 열은 필수이며 이름과 Y축 보정 열은 선택 사항입니다. 시트 연결이 지연되면 빌드에 포함된 목록을 사용합니다. 무기 목록을 직접 갱신하려면 시트의 제목 행과 데이터를 함께 복사해 **시트 붙여넣기**로 적용할 수 있습니다.
 - NPC 데이터와 저장 불러오기는 비활성화했습니다. 몬스터 처치 보상은 경험치만 지급합니다.
 
 ## 원본 데이터 가져오기

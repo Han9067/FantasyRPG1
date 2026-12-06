@@ -1,0 +1,16 @@
+{
+  "weapons": {
+    "TrainingSword": "훈련용 검",
+    "OutdatedLongsword": "구식 장검",
+    "HandAxe": "손도끼",
+    "LoggingAxe": "벌목 도끼",
+    "WoodenClub": "나무 곤봉"
+  },
+  "armor": {
+    "Shirt": "셔츠",
+    "PeasantTunic": "농부의 튜닉",
+    "CarpenterTunic": "목수의 튜닉",
+    "MerchantTunic": "상인의 튜닉",
+    "BlackLeatherVest": "검정 가죽조끼"
+  }
+}

@@ -76,4 +76,7 @@ func _draw() -> void:
 			center = Vector2(74, 68 + bob + swing)
 		layer(weapon.path, center - Vector2(0, weapon.get("y", 0)), true)
 	layer(hand, support)
-	layer(hand, grip - Vector2(8, 8))
+	var primary := grip - Vector2(8, 8)
+	if weapon.is_empty():
+		primary.x = support.x
+	layer(hand, primary)

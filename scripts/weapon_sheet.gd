@@ -2,15 +2,17 @@ extends Node
 
 signal updated
 
-const URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/export?format=csv&gid=1631180263"
+const CSV_URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/gviz/tq?tqx=out:csv&headers=0&sheet="
 const ROOT := "res://resource/sprites/"
 # Pixel distance from the center of each sprite to its grip, when the sheet omits Y.
 const GRIP_Y := {"TrainingSword": 8, "WoodenClub": 6, "HandAxe": 5, "LoggingAxe": 8, "OutdatedLongsword": 10}
 
 var weapons: Dictionary = {}
+var armor: Dictionary = {}
 var message := ""
 var _images: Dictionary = {}
 var _request := HTTPRequest.new()
+var _armor_request := HTTPRequest.new()
 
 
 func _ready() -> void:
@@ -24,23 +26,28 @@ func _ready() -> void:
 					# Ambiguous filenames cannot identify a unique equipped sprite.
 					_images[id] = {} if _images.has(id) else {
 						"path": category + group + id, "family": group.trim_suffix("/")}
-	add_child(_request)
-	_request.timeout = 12
+	var packaged: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/creator_equipment.json"))
+	_apply_armor(packaged.armor)
+	_apply_weapons(packaged.weapons, {})
+	for request: HTTPRequest in [_request, _armor_request]:
+		add_child(request)
+		request.timeout = 12
 	_request.request_completed.connect(_completed)
+	_armor_request.request_completed.connect(_armor_completed)
 
 
 func refresh() -> void:
 	_request.cancel_request()
-	weapons.clear()
+	_armor_request.cancel_request()
 	message = "무기 시트를 읽는 중…"
 	updated.emit()
-	if _request.request(URL) != OK:
+	_armor_request.request(CSV_URL + "장비".uri_encode())
+	if _request.request(CSV_URL + "무기".uri_encode()) != OK:
 		unavailable()
 
 
 func unavailable() -> void:
-	weapons.clear()
-	message = "무기 시트를 열 수 없습니다. 시트의 행을 복사해 붙여넣을 수 있습니다."
+	message = "무기 시트 연결 지연 · 확인된 무기 %d종" % weapons.size()
 	updated.emit()
 
 
@@ -51,47 +58,72 @@ func _completed(result: int, status: int, _headers: PackedStringArray, body: Pac
 		unavailable()
 
 
+func _armor_completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result == HTTPRequest.RESULT_SUCCESS and status == 200:
+		var table := _parse_table(body.get_string_from_utf8())
+		if table.has("names"):
+			_apply_armor(table.names)
+			updated.emit()
+
+
+func _apply_armor(names: Dictionary) -> void:
+	armor.clear()
+	for id: String in names:
+		if names[id] != "" and not "/" in id and ResourceLoader.exists(ROOT + "Armor/%s/1.png" % id):
+			armor[id] = names[id]
+
+
+func _apply_weapons(names: Dictionary, offsets: Dictionary) -> void:
+	weapons.clear()
+	for id: String in names:
+		if not _images.has(id) or _images[id].is_empty():
+			continue
+		var item: Dictionary = _images[id].duplicate()
+		item.label = id if names[id] == "" else names[id]
+		item.y = offsets.get(id, GRIP_Y.get(id, 0))
+		weapons[id] = item
+
+
 func read_table(table: String) -> void:
 	_request.cancel_request()
-	weapons.clear()
-	# Godot's CSV reader handles quoted commas, embedded newlines and escaped quotes.
+	var parsed := _parse_table(table)
+	if parsed.is_empty():
+		message = "ID 열을 찾지 못했습니다. ID 제목 행까지 함께 복사하세요."
+	else:
+		_apply_weapons(parsed.names, parsed.offsets)
+		message = "시트와 이미지가 일치하는 무기 %d종" % weapons.size()
+	updated.emit()
+
+
+func _parse_table(table: String) -> Dictionary:
 	var input := FileAccess.create_temp(FileAccess.READ_WRITE)
 	if input == null:
-		unavailable()
-		return
+		return {}
 	input.store_string(table.trim_prefix("\uFEFF"))
 	input.seek(0)
 	var delimiter := "\t" if "\t" in table.get_slice("\n", 0) else ","
 	var id_col := -1
 	var label_col := -1
 	var y_col := -1
+	var names := {}
+	var offsets := {}
 	while input.get_position() < input.get_length():
 		var row := input.get_csv_line(delimiter)
 		if id_col < 0:
+			label_col = -1
+			y_col = -1
 			for i in row.size():
 				match row[i].strip_edges().to_lower():
 					"id": id_col = i
 					"이름", "이름(한글)", "이름(한국어)", "한글 이름", "무기명", "무기 이름", "name": label_col = i
 					"y": y_col = i
-			if id_col < 0:
-				label_col = -1
-				y_col = -1
 			continue
 		if row.size() <= id_col:
 			continue
 		var id := row[id_col].strip_edges()
-		if not _images.has(id) or _images[id].is_empty():
+		if id.is_empty():
 			continue
-		var item: Dictionary = _images[id].duplicate()
-		item.label = row[label_col].strip_edges() if label_col >= 0 and label_col < row.size() else id
-		if item.label.is_empty():
-			item.label = id
-		item.y = GRIP_Y.get(id, 0)
+		names[id] = row[label_col].strip_edges() if label_col >= 0 and label_col < row.size() else ""
 		if y_col >= 0 and y_col < row.size() and row[y_col].strip_edges().is_valid_int():
-			item.y = int(row[y_col])
-		weapons[id] = item
-	if id_col < 0:
-		message = "ID 열을 찾지 못했습니다. ID 제목 행까지 함께 복사하세요."
-	else:
-		message = "시트와 이미지가 일치하는 무기 %d종" % weapons.size()
-	updated.emit()
+			offsets[id] = int(row[y_col])
+	return {"names": names, "offsets": offsets} if id_col >= 0 else {}

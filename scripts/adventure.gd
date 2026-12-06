@@ -218,7 +218,7 @@ func new_character() -> void:
 	var attributes := {}
 	for attr: Array in Game.data.attributes:
 		attributes[attr[0]] = 5
-	identity = {"name": "", "age": 20, "gender": 0, "skin": 1, "eye": 1, "hair": 1, "color": 0, "armor": "3003", "weapon": {}, "attributes": attributes}
+	identity = {"name": "", "age": 20, "gender": 0, "skin": 1, "eye": 1, "hair": 1, "color": 0, "armor": "Shirt", "weapon": {}, "attributes": attributes}
 	walking = false
 	sheet.refresh()
 	selected_city = 1
@@ -301,47 +301,39 @@ func show_creator() -> void:
 	var selectors := GridContainer.new()
 	selectors.columns = 2
 	appearance.add_child(selectors)
-	var prefix := "m" if identity.gender == 0 else "f"
 	var root_path := AdventurerPreview.ROOT
-	var faces := _option(selectors, "얼굴")
+	var faces: Array[String] = []
+	var eyes: Array[String] = []
+	var hair: Array[String] = ["머리카락 없음"]
 	for i in range(1, 8):
-		faces.add_icon_item(Game.texture(root_path + "Characters/head/%s%d.png" % [prefix, i]), "얼굴 %d" % i)
-	faces.select(identity.skin - 1)
-	faces.item_selected.connect(func(index: int): identity.skin = index + 1)
-	var eyes := _option(selectors, "눈")
+		faces.append("얼굴 %d" % i)
 	for i in range(1, 9):
-		eyes.add_icon_item(Game.texture(root_path + "Characters/eye/%d.png" % i), "눈 %d" % i)
-	eyes.select(identity.eye - 1)
-	eyes.item_selected.connect(func(index: int): identity.eye = index + 1)
-	var hair := _option(selectors, "머리 모양")
-	hair.add_item("머리카락 없음")
+		eyes.append("눈 %d" % i)
 	for i in range(1, 8 if identity.gender == 0 else 9):
-		hair.add_item("머리 %d" % i)
-	hair.select(identity.hair)
-	hair.item_selected.connect(func(index: int): identity.hair = index)
-	var color := _option(selectors, "머리 색")
-	for label: String in AdventurerPreview.COLOR_NAMES:
-		color.add_item(label)
-	color.select(identity.color)
-	color.item_selected.connect(func(index: int): identity.color = index)
+		hair.append("머리 %d" % i)
+	_appearance_arrows(selectors, preview, "얼굴", "skin", faces, 1)
+	_appearance_arrows(selectors, preview, "눈", "eye", eyes, 1)
+	_appearance_arrows(selectors, preview, "머리 모양", "hair", hair, 0)
+	_appearance_arrows(selectors, preview, "머리 색", "color", AdventurerPreview.COLOR_NAMES, 0)
 	var equipment := _panel(detail)
 	_label(equipment, "착용 장비", 22, GOLD)
 	var equip_grid := GridContainer.new()
 	equip_grid.columns = 2
 	equipment.add_child(equip_grid)
 	var armor := _option(equip_grid, "의상 · 방어구")
-	var suits: Array[String] = []
-	for folder in ResourceLoader.list_directory("res://" + root_path + "Armor"):
-		if folder.ends_with("/"):
-			suits.append(folder.trim_suffix("/"))
-	suits.sort_custom(func(a: String, b: String): return int(a) < int(b))
-	for id: String in suits:
-		armor.add_icon_item(Game.texture(root_path + "Armor/%s/1.png" % id), id)
-	armor.select(suits.find(identity.armor))
-	armor.item_selected.connect(func(index: int): identity.armor = suits[index])
+	armor.item_selected.connect(func(index: int): identity.armor = armor.get_item_metadata(index))
 	var weapons := _option(equip_grid, "무기")
 	var status := _label(equipment, "", 14, MUTED, true)
 	var populate := func():
+		armor.clear()
+		for id: String in sheet.armor:
+			armor.add_icon_item(Game.texture(root_path + "Armor/%s/1.png" % id), sheet.armor[id])
+			var index := armor.item_count - 1
+			armor.set_item_metadata(index, id)
+			if id == identity.armor:
+				armor.select(index)
+		if armor.selected >= 0:
+			identity.armor = armor.get_item_metadata(armor.selected)
 		weapons.clear()
 		weapons.add_item("맨손")
 		var selected := 0
@@ -401,6 +393,26 @@ func show_creator() -> void:
 				points_refresh.call()
 		)
 	points_refresh.call()
+
+
+func _appearance_arrows(parent: Control, preview: Control, title: String, key: String, labels: Array, first: int) -> void:
+	var cell := _column(parent)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label(cell, title, 15, MUTED)
+	var row := _row(cell)
+	var value := _label(row, labels[int(identity[key]) - first])
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for step: int in [-1, 1]:
+		var arrow := _button(row, "◀" if step < 0 else "▶", func():
+			var index := posmod(int(identity[key]) - first + step, labels.size())
+			identity[key] = index + first
+			value.text = labels[index]
+			preview.queue_redraw()
+		)
+		arrow.tooltip_text = title + (" 이전" if step < 0 else " 다음")
+		if step < 0:
+			row.move_child(arrow, 0)
 
 
 func _option(parent: Control, title: String) -> OptionButton:

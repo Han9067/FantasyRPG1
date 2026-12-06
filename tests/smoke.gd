@@ -28,6 +28,16 @@ func run() -> void:
 	for button: Button in buttons:
 		check(button.text not in ["이어하기", "시작 도시 선택", "공격"], "creator stays inside preview")
 	var sheet: Node = adventure.sheet
+	check(sheet.weapons.size() == 5 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
+	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 4, "sheet-matched Korean body names")
+	for arrow: Button in buttons:
+		if arrow.tooltip_text == "얼굴 이전":
+			arrow.pressed.emit()
+			check(adventure.identity.skin == 7, "face wraps back from the first to last sprite")
+	for arrow: Button in buttons:
+		if arrow.tooltip_text == "얼굴 다음":
+			arrow.pressed.emit()
+			check(adventure.identity.skin == 1, "face wraps forward to the first sprite")
 	sheet.read_table("이름(한글),ID,Y\n나무 몽둥이,WoodenClub,4\n틀린 대소문자,woodenclub,2\n없음,unknown,0")
 	check(sheet.weapons.keys() == ["WoodenClub"], "only exact sheet and image IDs are selectable")
 	check(sheet.weapons.WoodenClub.label == "나무 몽둥이" and sheet.weapons.WoodenClub.y == 4, "weapon label and offset")
@@ -37,7 +47,8 @@ func run() -> void:
 		func(node): return node.get_script() != null and node.get_script().resource_path == "res://scripts/adventurer_preview.gd"
 	)[0]
 	preview.set_process(false)
-	for folder: String in ResourceLoader.list_directory("res://resource/sprites/Armor"):
+	for id: String in sheet.armor:
+		var folder := id + "/"
 		for frame in range(1, 9):
 			check(game.texture("resource/sprites/Armor/%s%d.png" % [folder, frame]) != null, "armour frame " + folder + str(frame))
 	for prefix in ["m", "f"]:
@@ -50,7 +61,7 @@ func run() -> void:
 	preview.set_walking(false)
 	check(preview.frame == 0, "idle restarts at frame one")
 	sheet.read_table("name\nWoodenClub")
-	check(sheet.weapons.is_empty(), "missing ID column clears weapons")
+	check(sheet.weapons.keys() == ["TrainingSword"], "invalid response preserves verified options")
 	adventure.show_menu()
 	sheet.unavailable()
 	check(game.data.npcs.is_empty() and game.data.drops.is_empty(), "NPC and drop tables disabled")
