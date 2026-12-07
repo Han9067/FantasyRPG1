@@ -1,7 +1,7 @@
 extends RefCounted
 
 const SCALE := 2.0
-const PRIMARY_GRIP_OUTSET := 2.0
+const PRIMARY_GRIP_OUTSET := 1.0
 const CUT_START := 0.24
 const CUT_END := 0.62
 # The cursor lies 68–154 degrees ahead of the resting blade in right-facing space.

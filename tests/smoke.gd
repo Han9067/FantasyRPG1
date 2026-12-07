@@ -72,15 +72,15 @@ func run() -> void:
 			arrow.pressed.emit()
 			check(adventure.identity.skin == 1, "face wraps forward to the first sprite")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
-	var centers := {"TrainingSword": Vector2(68, 65), "OutdatedLongsword": Vector2(68, 60),
-		"HandAxe": Vector2(68, 67), "LoggingAxe": Vector2(68, 61), "WoodenClub": Vector2(68, 66)}
+	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
+		"HandAxe": Vector2(69, 67), "LoggingAxe": Vector2(69, 61), "WoodenClub": Vector2(69, 66)}
 	var palms := {"TrainingSword": 73, "OutdatedLongsword": 70, "HandAxe": 71, "LoggingAxe": 66, "WoodenClub": 71}
 	var support_y := {"TrainingSword": 0, "OutdatedLongsword": 3, "HandAxe": 0, "LoggingAxe": 4, "WoodenClub": 3}
 	for id: String in centers:
 		check(art.preview_weapon_center(sheet.weapons[id]) == centers[id], "preview weapon placement " + id)
 		var weapon: Dictionary = sheet.weapons[id]
 		var palm: Vector2 = centers[id] + art.palm_offset(weapon)
-		check(palm == Vector2(68, palms[id]), "palm lies on sheet grip " + id)
+		check(palm == Vector2(69, palms[id]), "palm lies on sheet grip " + id)
 		check(art.support_offset(weapon) == Vector2(0, support_y[id]), "second hand placement " + id)
 	for skin in range(1, 8):
 		for variant: int in [skin, skin + 10]:
@@ -222,11 +222,11 @@ func test_field_attack() -> void:
 		var direction := Vector2.from_angle(deg_to_rad(degrees))
 		var side := -1 if direction.x < 0 else 1
 		var rest: Transform2D = pose.pose(Vector2.ZERO, direction, side, -1.0, false, false)
-		check(rest.origin == Vector2(side * 20, 0) and rest.y.y > 0, "armed primary grip ten source pixels from torso")
+		check(rest.origin == Vector2(side * 18, 0) and rest.y.y > 0, "armed primary grip nine source pixels from torso")
 		for phase: float in [-1.0, pose.CUT_START, pose.CUT_END, 1.0]:
 			var armed: Transform2D = pose.pose(Vector2.ZERO, direction, side, phase, false, false)
 			var empty: Transform2D = pose.pose(Vector2.ZERO, direction, side, phase, false, false, false)
-			check(armed.origin.is_equal_approx(empty.origin + Vector2(side * 4, 0)), "equipped grip spacing mirrors throughout swing")
+			check(armed.origin.is_equal_approx(empty.origin + Vector2(side * 2, 0)), "equipped grip spacing mirrors throughout swing")
 		var start: Transform2D = pose.pose(Vector2.ZERO, direction, side, pose.CUT_START, false, false)
 		var finish: Transform2D = pose.pose(Vector2.ZERO, direction, side, pose.CUT_END, false, false)
 		check(is_equal_approx(rest.y.angle_to(start.y) * side, deg_to_rad(20)), "same approach at every aim")
