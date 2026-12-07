@@ -92,14 +92,16 @@ static func hand_pose(weapon: Dictionary, bob: int, swing: int) -> Dictionary:
 	var family: String = weapon.get("family", "")
 	var kind := int(weapon.get("equip_type", -1))
 	var motion := Vector2(0, bob + swing)
-	var support := Vector2(88, 73 + bob - swing)
+	var support := Vector2(89, 73 + bob - swing)
 	var primary := Vector2(67, 73) + motion
 	if weapon.is_empty():
-		primary.x = 72
+		primary.x = 2 * FEET.x - support.x
 		return {"primary": primary, "support": support}
 
+	if str(weapon.get("path", "")).begins_with("Weapons/Melee/"):
+		primary.x += 1
 	if kind == 3:
-		primary = Vector2(67, 69) + motion
+		primary.y = 69 + motion.y
 		support = primary + Vector2(4, -2)
 	else:
 		if kind == 2:

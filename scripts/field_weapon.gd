@@ -16,6 +16,13 @@ static func visible_rect(art: Texture2D) -> Rect2:
 	return visible_rects[art]
 
 
+static func resting_transform(body: Transform2D, grip: Dictionary, offhand: bool) -> Transform2D:
+	var anchor: Vector2 = grip.primary
+	if offhand:
+		anchor.x = 2 * AdventurerPreview.FEET.x - anchor.x
+	return body.translated_local(anchor)
+
+
 static func grip_center(feet: Vector2, grip: Dictionary) -> Vector2:
 	return feet + Vector2(0, (grip.primary.y - AdventurerPreview.FEET.y) * SCALE)
 

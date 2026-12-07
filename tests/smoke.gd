@@ -72,8 +72,8 @@ func run() -> void:
 			arrow.pressed.emit()
 			check(adventure.identity.skin == 1, "face wraps forward to the first sprite")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
-	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
-		"HandAxe": Vector2(69, 67), "LoggingAxe": Vector2(69, 61), "WoodenClub": Vector2(69, 66)}
+	var centers := {"TrainingSword": Vector2(70, 65), "OutdatedLongsword": Vector2(70, 60),
+		"HandAxe": Vector2(70, 67), "LoggingAxe": Vector2(70, 61), "WoodenClub": Vector2(70, 66)}
 	for id: String in centers:
 		check(art.hand_pose(sheet.weapons[id], 0, 0).weapon_center == centers[id], "preview weapon placement " + id)
 		var weapon: Dictionary = sheet.weapons[id]
@@ -83,8 +83,8 @@ func run() -> void:
 			if weapon.equip_type in [1, 2]:
 				check(grip.support - grip.primary == Vector2(0, 2 + int(weapon.equip_type)), "second hand spacing " + id)
 	var bare: Dictionary = art.hand_pose({}, 0, 0)
-	check(bare.primary.x == 72 and bare.support.x == 88, "only the empty second hand moves out one pixel")
-	check(art.hand_pose(sheet.weapons.TrainingSword, 0, 0).support.x == 88, "free second hand beside one-handed weapon")
+	check(bare.primary.x == 71 and bare.support.x == 89, "bare hands are equally spaced from the body center")
+	check(art.hand_pose(sheet.weapons.TrainingSword, 0, 0).support.x == 89, "free second hand beside one-handed weapon")
 	for skin in range(1, 8):
 		for family: String in ["one_sword", "two_sword"]:
 			var path: String = art.ROOT + art.hand_image(skin, {"family": family}) + ".png"
@@ -223,18 +223,19 @@ func test_field_attack() -> void:
 		for moving: bool in [false, true]:
 			for frame in range(4):
 				var frame_grip: Dictionary = preview.motion_grip(sprite, frame, moving)
-				var center: Vector2 = pose.grip_center(field.position_on_map.round(), frame_grip)
-				var rest: Transform2D = pose.pose(center, Vector2.RIGHT, "sword", pose.grip_radius(frame_grip))
+				var body := Transform2D(0, Vector2.ONE * 2, 0, field.position_on_map.round() - preview.FEET * 2)
+				var rest: Transform2D = pose.resting_transform(body, frame_grip, false)
+				check(rest.origin == body * frame_grip.primary and rest.x == body.x, "resting weapon follows body pose")
 				var feet_y: float = field.position_on_map.round().y
 				check(rest.origin.y == feet_y + (frame_grip.primary.y - preview.FEET.y) * 2, "primary grip at authored frame height")
 				if sprite.equip_type > 0:
-					var support: Vector2 = rest * ((frame_grip.support - frame_grip.primary) * 2)
+					var support: Vector2 = rest * (frame_grip.support - frame_grip.primary)
 					check(support.y == feet_y + (frame_grip.support.y - preview.FEET.y) * 2, "support grip at authored frame height")
 	var grip: Dictionary = preview.hand_pose(game.weapon_sprites.sword, 0, 0)
 	var radius: float = pose.grip_radius(grip)
-	check(radius == 22.0, "training sword grip matches the fixed pose at 2x")
+	check(radius == 20.0, "training sword grip matches the fixed pose at 2x")
 	var idle: Transform2D = pose.pose(Vector2.ZERO, Vector2.RIGHT, "sword", radius)
-	check(idle.origin == Vector2(22, 0) and idle.x == Vector2.RIGHT, "v318 upright rest pose")
+	check(idle.origin == Vector2(20, 0) and idle.x == Vector2.RIGHT, "v318 upright rest pose")
 	for phase: float in [0.0, 0.5, 1.0]:
 		var right: Transform2D = pose.pose(Vector2.ZERO, Vector2.RIGHT, "sword", radius, phase)
 		var left: Transform2D = pose.pose(Vector2.ZERO, Vector2.LEFT, "sword", radius, phase)
@@ -242,8 +243,8 @@ func test_field_attack() -> void:
 		check(right.origin.is_equal_approx(Vector2.from_angle(angle) * radius), "swing stays at the fixed-pose distance")
 		check(left.origin.is_equal_approx(right.origin * Vector2(-1, 1)), "mirrored swing")
 		check(right.y.is_equal_approx(-Vector2.from_angle(angle)), "blade points outwards during swing")
-	var spear_radius: float = pose.grip_radius(preview.hand_pose({"family": "two_spear", "equip_type": 3}, 0, 0))
-	check(spear_radius == 26, "weapon-specific fixed grip")
+	var spear_radius: float = pose.grip_radius(preview.hand_pose({"family": "two_spear", "equip_type": 3, "path": "Weapons/Melee/two_spear/Test"}, 0, 0))
+	check(spear_radius == 24, "weapon-specific fixed grip")
 	check(pose.pose(Vector2.ZERO, Vector2.RIGHT, "spear", spear_radius, 0.5).origin.is_equal_approx(Vector2(spear_radius + 42, 0)), "spear extension")
 	var behind: Dictionary = field._spawn("slime", field.position_on_map - Vector2(52, 0))
 	var untouched: float = behind.hp

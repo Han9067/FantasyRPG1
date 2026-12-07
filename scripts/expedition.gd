@@ -826,7 +826,6 @@ func _draw_adventurer() -> void:
 	var look: Dictionary = Game.player.appearance
 	draw_set_transform_matrix(body_transform)
 	AdventurerPreview.draw_body(self, look, motion_frame, walking)
-	var direction := _aim_direction()
 	var free_pose := AdventurerPreview.motion_grip({}, motion_frame, walking)
 	var both_hands := false
 	for slot: String in ["left", "right"]:
@@ -846,17 +845,12 @@ func _draw_adventurer() -> void:
 				AdventurerPreview.draw_hand(self, look.skin, {}, free_pose.primary if slot == "left" else free_pose.support)
 			continue
 		var pose := AdventurerPreview.motion_grip(sprite, motion_frame, walking)
-		var center := FieldWeapon.grip_center(at, pose)
-		var grip_distance := FieldWeapon.grip_radius(pose)
-		var transform: Transform2D
-		if slot == "right" and not active:
-			transform = Transform2D(0, center + Vector2(-facing, direction.y) * grip_distance)
-		elif active:
-			transform = FieldWeapon.pose(center, attack_direction, attack_kind, attack_grip_radius, attack_elapsed / attack_duration)
-		else:
-			transform = FieldWeapon.pose(center, direction, str(Game.data.items[type].get("kind", "")), grip_distance)
-		# Draw the weapon and all gripping hands in the same native-pixel coordinate system.
-		draw_set_transform_matrix(transform.scaled_local(Vector2.ONE * FieldWeapon.SCALE))
+		var transform := FieldWeapon.resting_transform(body_transform, pose, slot == "right")
+		if active:
+			var center := FieldWeapon.grip_center(at, pose)
+			var swing := FieldWeapon.pose(center, attack_direction, attack_kind, attack_grip_radius, attack_elapsed / attack_duration)
+			transform = swing.scaled_local(Vector2.ONE * FieldWeapon.SCALE)
+		draw_set_transform_matrix(transform)
 		var offset := FieldWeapon.art_offset(image, pose) / FieldWeapon.SCALE
 		draw_texture(image, offset)
 		both_hands = int(sprite.get("equip_type", 0)) > 0
