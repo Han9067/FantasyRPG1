@@ -231,10 +231,17 @@ func test_field_attack() -> void:
 				if sprite.equip_type > 0:
 					var support: Vector2 = rest * (frame_grip.support - frame_grip.primary)
 					check(support.y == feet_y + (frame_grip.support.y - preview.FEET.y) * 2, "support grip at authored frame height")
+	for mirror: float in [-1.0, 1.0]:
+		var grip := Transform2D(Vector2(mirror, 0), Vector2.DOWN, Vector2(70, 73))
+		var sword: Dictionary = game.weapon_sprites.sword
+		var lifted: Transform2D = pose.melee_transform(grip, sword, 1)
+		check(lifted.origin == grip * Vector2(6, -25) and lifted.y.is_equal_approx(-grip.x), "windup turns 90 degrees at the raised grip")
+		var finish: Transform2D = pose.melee_transform(grip, sword, 5)
+		check(finish.y.is_equal_approx(grip.x), "follow-through turns forward")
 	for index in range(3):
 		var frame := index + 2
 		check(pose.frame_at((frame + 0.5) / 6.0) == frame, "guide impact frame")
-		check(pose.SLASH[index].resource_path.ends_with("weaponfx03_%02d.png" % (4 + index)), "authored slash frame order")
+		check(pose.SLASH[index].resource_path.ends_with("/weaponfx03/%d.png" % (10 + index)), "authored slash frame order")
 	var behind: Dictionary = field._spawn("slime", field.position_on_map - Vector2(52, 0))
 	var untouched: float = behind.hp
 	field.enemies.append(behind)

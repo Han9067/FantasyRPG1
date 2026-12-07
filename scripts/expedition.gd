@@ -825,7 +825,7 @@ func _draw_adventurer() -> void:
 			if effect_frame >= 0 and effect_frame < FieldWeapon.SLASH.size():
 				draw_texture(FieldWeapon.SLASH[effect_frame], FieldWeapon.FX_OFFSET)
 				continue
-			draw_set_transform_matrix(transform.translated_local(FieldWeapon.attack_offset(sprite, frame)))
+			draw_set_transform_matrix(FieldWeapon.melee_transform(transform, sprite, frame))
 		draw_texture(image, pose.weapon_center - pose.primary - (image.get_size() / 2).floor())
 		if both_hands:
 			AdventurerPreview.draw_hand(self, look.skin, sprite, pose.support - pose.primary)

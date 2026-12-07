@@ -10,9 +10,9 @@ const THRUST := [Vector2.ZERO, Vector2(13, 6), Vector2(0, 6), Vector2(0, 6), Vec
 const JAB := [0, 3, -7, -9, -5, 0]
 const FX_OFFSET := Vector2(-35, -28)
 const SLASH := [
-	preload("res://resource/Sprites/VFX/weapon/weaponfx03/weaponfx03_04.png"),
-	preload("res://resource/Sprites/VFX/weapon/weaponfx03/weaponfx03_05.png"),
-	preload("res://resource/Sprites/VFX/weapon/weaponfx03/weaponfx03_06.png"),
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/10.png"),
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/11.png"),
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/12.png"),
 ]
 
 static var visible_rects: Dictionary[Texture2D, Rect2] = {}
@@ -43,3 +43,13 @@ static func attack_offset(sprite: Dictionary, frame: int) -> Vector2:
 	if sprite.get("family") == "two_spear":
 		return THRUST[frame]
 	return CHOP[frame]
+
+
+static func melee_transform(grip: Transform2D, sprite: Dictionary, frame: int) -> Transform2D:
+	var pose := grip.translated_local(attack_offset(sprite, frame))
+	if frame == 1:
+		var windup := -PI / 2 if sprite.get("family") == "two_spear" else PI / 2
+		return pose.rotated_local(windup)
+	if frame == FRAMES - 1:
+		return pose.rotated_local(-PI / 2)
+	return pose
