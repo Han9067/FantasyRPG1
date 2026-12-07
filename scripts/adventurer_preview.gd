@@ -5,8 +5,6 @@ const COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "lig
 const COLOR_NAMES := ["검정", "진한 갈색", "밝은 갈색", "진한 금색", "금색", "밝은 금색"]
 const BODY := Vector2(64, 48)
 const FEET := BODY + Vector2(16, 32)
-# Across the head and armor sets, the merged opaque bounds are (9, 10 + bob) to (25, 32).
-const FACE_TORSO_CENTER := BODY + Vector2(17, 21)
 var appearance: Dictionary
 var walking := false
 var fixed_zoom := 0.0
@@ -59,8 +57,7 @@ static func body_bob(step: int, moving: bool) -> int:
 static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
 	var weapon: Dictionary = look.weapon
 	if not weapon.is_empty():
-		var swing := int([0, 1, 1, 0][step]) if moving else 0
-		_layer(canvas, weapon.path, preview_weapon_center(weapon) + Vector2(0, body_bob(step, moving) + swing), true)
+		_layer(canvas, weapon.path, preview_weapon_center(weapon) + grip_motion(step, moving), true)
 
 
 static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
@@ -74,17 +71,34 @@ static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: b
 		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head)
 
 
-static func preview_weapon_center(weapon: Dictionary) -> Vector2:
+static func grip_motion(step: int, moving: bool) -> Vector2:
+	var swing := int([0, 1, 1, 0][step]) if moving else 0
+	return Vector2(0, body_bob(step, moving) + swing)
+
+
+# Primary hand anchors in native sprite pixels, including weapon-family adjustments.
+static func primary_grip(weapon: Dictionary) -> Vector2:
 	var family: String = weapon.get("family", "")
+	if weapon.is_empty():
+		return Vector2(71, 73)
 	if family == "crossbow":
-		return Vector2(74, 68)
-	var center := Vector2(70, 73)
+		return Vector2(73, 73)
 	if family == "bow":
+		return Vector2(67, 69)
+	var grip := Vector2(70, 73)
+	if int(weapon.get("equip_type", 0)) == 2:
+		grip.y -= 7
+	match family:
+		"one_sword": grip.y += 2
+		"one_axe", "one_blunt": grip.y -= 2
+		"two_sword": grip.y -= 3
+	return grip
+
+
+static func preview_weapon_center(weapon: Dictionary) -> Vector2:
+	if weapon.get("family") == "crossbow":
+		return Vector2(74, 68)
+	var center := primary_grip(weapon)
+	if weapon.get("family") == "bow":
 		center = Vector2(69, 70)
-	elif int(weapon.get("equip_type", 0)) == 2:
-		center.y -= 7
-	if family in ["one_axe", "one_blunt"]:
-		center.y -= 2
-	elif family == "two_sword":
-		center.y -= 3
 	return center - Vector2(0, weapon.get("y", 0))
