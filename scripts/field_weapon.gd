@@ -1,6 +1,6 @@
 extends RefCounted
 
-const SCALE := 2.0
+const SCALE := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 # Six native-pixel poses from the chop and thrust examples in Animation Guide.
 const FRAMES := 6

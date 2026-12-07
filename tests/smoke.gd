@@ -219,18 +219,19 @@ func test_field_attack() -> void:
 	var interval: float = weapon.attackInterval
 	var pose: Script = load("res://scripts/field_weapon.gd")
 	var preview: Script = load("res://scripts/adventurer_preview.gd")
+	var body: Transform2D = field._field_body_transform(field.position_on_map.round())
+	check(body.x.length() == 1.0 and body.y.length() == 1.0, "field character draws at native pixel size")
 	for sprite: Dictionary in game.weapon_sprites.values():
 		for moving: bool in [false, true]:
 			for frame in range(4):
 				var frame_grip: Dictionary = preview.motion_grip(sprite, frame, moving)
-				var body := Transform2D(0, Vector2.ONE * 2, 0, field.position_on_map.round() - preview.FEET * 2)
 				var rest: Transform2D = pose.resting_transform(body, frame_grip, false)
 				check(rest.origin == body * frame_grip.primary and rest.x == body.x, "resting weapon follows body pose")
 				var feet_y: float = field.position_on_map.round().y
-				check(rest.origin.y == feet_y + (frame_grip.primary.y - preview.FEET.y) * 2, "primary grip at authored frame height")
+				check(rest.origin.y == feet_y + (frame_grip.primary.y - preview.FEET.y), "primary grip at authored frame height")
 				if sprite.equip_type > 0:
 					var support: Vector2 = rest * (frame_grip.support - frame_grip.primary)
-					check(support.y == feet_y + (frame_grip.support.y - preview.FEET.y) * 2, "support grip at authored frame height")
+					check(support.y == feet_y + (frame_grip.support.y - preview.FEET.y), "support grip at authored frame height")
 	for mirror: float in [-1.0, 1.0]:
 		var grip := Transform2D(Vector2(mirror, 0), Vector2.DOWN, Vector2(70, 73))
 		var sword: Dictionary = game.weapon_sprites.sword
