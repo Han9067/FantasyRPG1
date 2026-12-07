@@ -72,26 +72,10 @@ func run() -> void:
 			arrow.pressed.emit()
 			check(adventure.identity.skin == 1, "face wraps forward to the first sprite")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
-	var expected := {
-		"TrainingSword": [8, 0, Vector2(69, 73), Vector2(87, 73)],
-		"OutdatedLongsword": [10, 1, Vector2(69, 70), Vector2(69, 73)],
-		"HandAxe": [4, 0, Vector2(69, 71), Vector2(87, 73)],
-		"LoggingAxe": [5, 2, Vector2(69, 66), Vector2(69, 70)],
-		"WoodenClub": [5, 1, Vector2(69, 71), Vector2(69, 74)],
-	}
-	for swing in [0, 1]:
-		for bob in [-1, 0, 1, 2]:
-			var bare: Dictionary = art.hand_pose({}, bob, swing)
-			check(79.5 - bare.primary.x == bare.support.x - 79.5, "symmetric bare hands")
-			for id: String in expected:
-				var item: Dictionary = sheet.weapons[id]
-				var values: Array = expected[id]
-				var pose: Dictionary = art.hand_pose(item, bob, swing)
-				check(item.y == values[0] and item.equip_type == values[1], "sheet metadata " + id)
-				check(pose.primary == values[2] + Vector2(0, bob + swing), "primary grip " + id)
-				var support_y: int = bob - swing if item.equip_type == 0 else bob + swing
-				check(pose.support == values[3] + Vector2(0, support_y), "support hand " + id)
-				check(pose.weapon_center == pose.primary - Vector2(0, item.y), "weapon pivot " + id)
+	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
+		"HandAxe": Vector2(69, 67), "LoggingAxe": Vector2(69, 61), "WoodenClub": Vector2(69, 66)}
+	for id: String in centers:
+		check(art.preview_weapon_center(sheet.weapons[id]) == centers[id], "preview weapon placement " + id)
 	sheet.read_table("ID,Y,착용 타입,공격속도(초 단위)\nLoggingAxe,-2,0,0.81")
 	check(is_equal_approx(game.data.items.logging_axe.attackInterval, 0.81), "live weapon cooldown in seconds")
 	check(sheet.weapons.LoggingAxe.y == -2 and sheet.weapons.LoggingAxe.equip_type == 0, "live sheet overrides packaged grip")
@@ -220,6 +204,20 @@ func test_field_attack() -> void:
 	field.enemies.append(enemy)
 	var weapon: Dictionary = game.data.items.sword
 	var interval: float = weapon.attackInterval
+	var pose := preload("res://scripts/field_weapon.gd")
+	var idle := pose.pose(Vector2.ZERO, Vector2.RIGHT, "sword")
+	check(idle.origin == Vector2(34, 0) and idle.x == Vector2.RIGHT, "v318 upright rest pose")
+	for phase: float in [0.0, 0.5, 1.0]:
+		var right := pose.pose(Vector2.ZERO, Vector2.RIGHT, "sword", phase)
+		var left := pose.pose(Vector2.ZERO, Vector2.LEFT, "sword", phase)
+		var angle := lerpf(-1.25, 1.25, phase)
+		check(right.origin.is_equal_approx(Vector2.from_angle(angle) * 34), "legacy swing arc")
+		check(left.origin.is_equal_approx(right.origin * Vector2(-1, 1)), "mirrored swing")
+		check(right.y.is_equal_approx(-Vector2.from_angle(angle)), "blade points outwards during swing")
+	check(pose.pose(Vector2.ZERO, Vector2.RIGHT, "spear", 0.5).origin.is_equal_approx(Vector2(76, 0)), "spear extension")
+	var behind: Dictionary = field._spawn("slime", field.position_on_map - Vector2(52, 0))
+	var untouched: float = behind.hp
+	field.enemies.append(behind)
 	for cooldown: float in [0.42, 0.95]:
 		weapon.attackInterval = cooldown
 		var before: float = enemy.hp
@@ -228,11 +226,13 @@ func test_field_attack() -> void:
 		check(is_equal_approx(field.attack_delay, cooldown) and enemy.hp == before, "weapon cooldown and windup")
 		field._basic_attack(true)
 		check(game.player.sp == sp - int(weapon.spCost), "cooldown blocks extra input")
-		field._tick_basic_attack(minf(cooldown, 0.6) / 3.0 + 0.001)
+		check(is_equal_approx(field.attack_duration, minf(0.34, cooldown * 0.7)), "v318 swing duration")
+		field._tick_basic_attack(field.attack_duration * 0.8)
 		var after: float = enemy.hp
-		check(after < before, "first effect frame applies damage")
+		check(after < before, "swept blade applies damage")
 		field._tick_basic_attack(cooldown)
 		check(enemy.hp == after and field.attack_duration == 0.0, "one hit and return to idle")
+	check(behind.hp == untouched, "target behind the swing takes no damage")
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
@@ -253,17 +253,24 @@ func test_field_attack() -> void:
 	field.enemies.clear()
 	game.player.sp = snapshot.sp
 	field._basic_attack()
-	field._process(0.1)
+	field._process(0.01)
 	field.walk_target = field.position_on_map + Vector2(120, 0)
 	field._process(0.02)
 	field._process(0.1)
 	check(field.walking and int(field.locomotion_time) == 1, "walk frames advance during the swing")
-	check(is_equal_approx(field.attack_elapsed, 0.22), "starting to walk preserves swing time")
+	check(is_equal_approx(field.attack_elapsed, 0.13), "starting to walk preserves swing time")
 	field.walk_target = Vector2(-1, -1)
 	field._process(0.01)
-	field._process(0.18)
+	field._process(0.17)
 	check(not field.walking and int(field.locomotion_time) == 1, "idle frames advance during the same swing")
-	check(is_equal_approx(field.attack_elapsed, 0.41), "stopping preserves swing time")
+	check(is_equal_approx(field.attack_elapsed, 0.31), "stopping preserves swing time")
+	field._tick_basic_attack(1.0)
+	var second := {"type": "sword", "slot": "right", "quantity": 1}
+	game.player.items.append(second)
+	field._basic_attack(true)
+	check(field.attack_slot == "left", "dual wield starts with the main weapon")
+	field._tick_basic_attack(float(weapon.attackInterval))
+	check(field.attack_slot == "right" and field.attack_duration > 0, "one click follows with the second weapon")
 	weapon.attackInterval = interval
 	game.player = snapshot
 	adventure.show_city()
