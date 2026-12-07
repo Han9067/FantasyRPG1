@@ -1,11 +1,11 @@
 extends RefCounted
 
-const SCALE := 1.0
+const SCALE := 2.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 # Six native-pixel poses from the chop and thrust examples in Animation Guide.
 const FRAMES := 6
 const IMPACT := 2
-const CHOP := [Vector2.ZERO, Vector2(6, -25), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2(-3, -2)]
+const CHOP := [Vector2.ZERO, Vector2(6, -23), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2(-3, -2)]
 const THRUST := [Vector2.ZERO, Vector2(13, 6), Vector2(0, 6), Vector2(0, 6), Vector2(0, 6), Vector2(-4, 6)]
 const JAB := [0, 3, -7, -9, -5, 0]
 const FX_OFFSET := Vector2(-35, -28)
