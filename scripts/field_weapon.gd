@@ -16,6 +16,10 @@ static func visible_rect(art: Texture2D) -> Rect2:
 	return visible_rects[art]
 
 
+static func grip_center(feet: Vector2, grip: Dictionary) -> Vector2:
+	return feet + Vector2(0, (grip.primary.y - AdventurerPreview.FEET.y) * SCALE)
+
+
 static func grip_radius(grip: Dictionary) -> float:
 	return absf(AdventurerPreview.FEET.x - grip.primary.x) * SCALE
 

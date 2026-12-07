@@ -82,6 +82,9 @@ func run() -> void:
 			check(grip.primary - grip.weapon_center == Vector2(0, weapon.y), "hand stays at grip " + id)
 			if weapon.equip_type in [1, 2]:
 				check(grip.support - grip.primary == Vector2(0, 2 + int(weapon.equip_type)), "second hand spacing " + id)
+	var bare: Dictionary = art.hand_pose({}, 0, 0)
+	check(bare.primary.x == 72 and bare.support.x == 88, "only the empty second hand moves out one pixel")
+	check(art.hand_pose(sheet.weapons.TrainingSword, 0, 0).support.x == 88, "free second hand beside one-handed weapon")
 	for skin in range(1, 8):
 		for family: String in ["one_sword", "two_sword"]:
 			var path: String = art.ROOT + art.hand_image(skin, {"family": family}) + ".png"
@@ -216,6 +219,17 @@ func test_field_attack() -> void:
 	var interval: float = weapon.attackInterval
 	var pose: Script = load("res://scripts/field_weapon.gd")
 	var preview: Script = load("res://scripts/adventurer_preview.gd")
+	for sprite: Dictionary in game.weapon_sprites.values():
+		for moving: bool in [false, true]:
+			for frame in range(4):
+				var frame_grip: Dictionary = preview.motion_grip(sprite, frame, moving)
+				var center: Vector2 = pose.grip_center(field.position_on_map.round(), frame_grip)
+				var rest: Transform2D = pose.pose(center, Vector2.RIGHT, "sword", pose.grip_radius(frame_grip))
+				var feet_y: float = field.position_on_map.round().y
+				check(rest.origin.y == feet_y + (frame_grip.primary.y - preview.FEET.y) * 2, "primary grip at authored frame height")
+				if sprite.equip_type > 0:
+					var support: Vector2 = rest * ((frame_grip.support - frame_grip.primary) * 2)
+					check(support.y == feet_y + (frame_grip.support.y - preview.FEET.y) * 2, "support grip at authored frame height")
 	var grip: Dictionary = preview.hand_pose(game.weapon_sprites.sword, 0, 0)
 	var radius: float = pose.grip_radius(grip)
 	check(radius == 22.0, "training sword grip matches the fixed pose at 2x")

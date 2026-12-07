@@ -481,8 +481,8 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	attack_sprite = Game.weapon_sprites.get(item.get("type", ""), {})
 	attack_damage = float(Game.stats().attack)
 	attack_hits.clear()
-	previous_swing_center = _weapon_center()
-	var grip := AdventurerPreview.hand_pose(attack_sprite, 0, 0)
+	var grip := AdventurerPreview.motion_grip(attack_sprite, int(locomotion_time), walking)
+	previous_swing_center = FieldWeapon.grip_center(position_on_map.round(), grip)
 	attack_grip_radius = FieldWeapon.grip_radius(grip)
 	var image := _weapon_image(attack_sprite)
 	attack_bounds = Rect2(-5, -5, 10, 10)
@@ -520,7 +520,8 @@ func _tick_basic_attack(delta: float) -> void:
 
 
 func _sweep_contacts(from: float, to: float) -> void:
-	var center := _weapon_center()
+	var grip := AdventurerPreview.motion_grip(attack_sprite, int(locomotion_time), walking)
+	var center := FieldWeapon.grip_center(position_on_map.round(), grip)
 	var start := previous_swing_center
 	previous_swing_center = center
 	var max_grip_distance := attack_grip_radius + (42.0 if attack_kind == "spear" else 0.0)
@@ -825,7 +826,6 @@ func _draw_adventurer() -> void:
 	var look: Dictionary = Game.player.appearance
 	draw_set_transform_matrix(body_transform)
 	AdventurerPreview.draw_body(self, look, motion_frame, walking)
-	var center := _weapon_center() - camera
 	var direction := _aim_direction()
 	var free_pose := AdventurerPreview.motion_grip({}, motion_frame, walking)
 	var both_hands := false
@@ -838,14 +838,15 @@ func _draw_adventurer() -> void:
 		var image := _weapon_image(sprite)
 		if not image or type == "arrow":
 			if active and type.is_empty():
-				var punch := FieldWeapon.pose(center, attack_direction, attack_kind, attack_grip_radius, attack_elapsed / attack_duration)
+				var punch := FieldWeapon.pose(FieldWeapon.grip_center(at, free_pose), attack_direction, attack_kind, attack_grip_radius, attack_elapsed / attack_duration)
 				draw_set_transform_matrix(punch.scaled_local(Vector2.ONE * FieldWeapon.SCALE))
 				AdventurerPreview.draw_hand(self, look.skin, {}, Vector2.ZERO)
 			else:
 				draw_set_transform_matrix(body_transform)
 				AdventurerPreview.draw_hand(self, look.skin, {}, free_pose.primary if slot == "left" else free_pose.support)
 			continue
-		var pose := AdventurerPreview.hand_pose(sprite, 0, 0)
+		var pose := AdventurerPreview.motion_grip(sprite, motion_frame, walking)
+		var center := FieldWeapon.grip_center(at, pose)
 		var grip_distance := FieldWeapon.grip_radius(pose)
 		var transform: Transform2D
 		if slot == "right" and not active:
@@ -869,22 +870,6 @@ func _weapon_image(sprite: Dictionary) -> Texture2D:
 	if sprite.is_empty():
 		return null
 	return Game.texture(AdventurerPreview.ROOT + sprite.path + ".png")
-
-
-func _weapon_center() -> Vector2:
-	var look: Dictionary = Game.player.appearance
-	var step := int(locomotion_time)
-	var bob := AdventurerPreview.body_bob(step, walking)
-	var prefix := "m" if look.gender == 0 else "f"
-	var head := Game.texture(AdventurerPreview.ROOT + "Characters/head/%s%d.png" % [prefix, look.skin])
-	var bounds := FieldWeapon.visible_rect(head)
-	if look.hair > 0:
-		var hair := Game.texture(AdventurerPreview.ROOT + "Characters/hair/%s/%s%d.png" % [AdventurerPreview.COLORS[look.color], prefix, look.hair])
-		bounds = bounds.merge(FieldWeapon.visible_rect(hair))
-	bounds.position.y += bob
-	var armor := Game.texture(AdventurerPreview.ROOT + "Armor/%s/%d.png" % [look.armor, step + (5 if walking else 1)])
-	bounds = bounds.merge(FieldWeapon.visible_rect(armor))
-	return position_on_map.round() + Vector2(0, (bounds.get_center().y - 32.0) * 2)
 
 
 func _draw_enemy(enemy: Dictionary) -> void:

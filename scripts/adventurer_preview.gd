@@ -92,11 +92,10 @@ static func hand_pose(weapon: Dictionary, bob: int, swing: int) -> Dictionary:
 	var family: String = weapon.get("family", "")
 	var kind := int(weapon.get("equip_type", -1))
 	var motion := Vector2(0, bob + swing)
-	var support := Vector2(87, 73 + bob - swing)
+	var support := Vector2(88, 73 + bob - swing)
 	var primary := Vector2(67, 73) + motion
 	if weapon.is_empty():
-		# A 32px body spans pixel indices 0..31, so mirror around 15.5.
-		primary.x = 2 * (BODY.x + 15.5) - support.x
+		primary.x = 72
 		return {"primary": primary, "support": support}
 
 	if kind == 3:
