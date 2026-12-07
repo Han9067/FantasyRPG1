@@ -44169,7 +44169,7 @@
     "ogre": "assets/monsters/ogre-312.png",
     "grootslang": "assets/monsters/grootslang-316.png",
     "orc": "assets/monsters/orc.png",
-    "slime": "assets/monsters/slime.png",
+    "slime": "resource/Sprites/Monster/Slime/1.png",
     "mine_slime": "assets/monsters/mine_slime.png",
     "swamp_slime": "assets/monsters/swamp_slime.png",
     "slime_king": "assets/monsters/slime_king.png",

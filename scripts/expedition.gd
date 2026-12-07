@@ -4,6 +4,14 @@ signal returned
 
 const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const TILE := 64
+const SLIME_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/Monster/Slime/1.png"),
+	preload("res://resource/Sprites/Monster/Slime/2.png"),
+	preload("res://resource/Sprites/Monster/Slime/3.png"),
+	preload("res://resource/Sprites/Monster/Slime/4.png"),
+]
+const SLIME_FPS := 6.0
+const SLIME_SCALE := 2.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldWeapon := preload("res://scripts/field_weapon.gd")
 const FieldSkills := preload("res://scripts/field_skills.gd")
@@ -573,10 +581,20 @@ func _sweep_melee(previous: float, phase: float) -> void:
 				Game.practice(attack_kind, 1)
 
 
+func _enemy_texture(enemy: Dictionary) -> Texture2D:
+	if enemy.kind == "slime":
+		return SLIME_FRAMES[floori(clock * SLIME_FPS) % SLIME_FRAMES.size()]
+	return Game.texture(Game.data.monster_art.get(enemy.kind, ""))
+
+
+func _enemy_scale(kind: String, art: Texture2D) -> float:
+	return SLIME_SCALE if kind == "slime" else 62 / maxf(art.get_width(), art.get_height())
+
+
 func _enemy_bounds(enemy: Dictionary) -> Rect2:
-	var art := Game.texture(Game.data.monster_art.get(enemy.kind, ""))
+	var art := _enemy_texture(enemy)
 	if art:
-		var zoom := 62 / maxf(art.get_width(), art.get_height())
+		var zoom := _enemy_scale(enemy.kind, art)
 		var visible := FieldWeapon.visible_rect(art)
 		var origin: Vector2 = enemy.at - Vector2(art.get_width() / 2.0, art.get_height()) * zoom
 		return Rect2(origin + visible.position * zoom, visible.size * zoom)
@@ -920,9 +938,9 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		"감전", "기절": tint = Color("#ffe78a")
 	if enemy.flash > clock:
 		tint = Color("#ffc7a3")
-	var art := Game.texture(Game.data.monster_art.get(enemy.kind, ""))
+	var art := _enemy_texture(enemy)
 	if art:
-		var dimensions := art.get_size() * (62 / maxf(art.get_width(), art.get_height()))
+		var dimensions := art.get_size() * _enemy_scale(enemy.kind, art)
 		draw_texture_rect(art, Rect2(Vector2(at.x - dimensions.x / 2, at.y - dimensions.y), dimensions), false, tint)
 	elif enemy.kind.contains("slime"):
 		var bounce := sin(clock * 6.0 + enemy.home.x) * 3
@@ -935,12 +953,13 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		var shading := Color("#a5ba83") if enemy.kind.contains("goblin") else Color("#c6c0b2")
 		draw_texture_rect_region(adventurers, Rect2(at - Vector2(28, 54), Vector2(56, 63)), Rect2(0, row * 36, 32, 36), tint * shading)
 	var width := 60.0
-	draw_rect(Rect2(at - Vector2(width / 2, 72), Vector2(width, 5)), Color("#15251f"))
-	draw_rect(Rect2(at - Vector2(width / 2, 72), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
+	var bar_height := 40 if enemy.kind == "slime" else 72
+	draw_rect(Rect2(at - Vector2(width / 2, bar_height), Vector2(width, 5)), Color("#15251f"))
+	draw_rect(Rect2(at - Vector2(width / 2, bar_height), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
 	var name: String = definition.name
 	if enemy.has("companion"):
 		name = "동료 · " + name
 	elif enemy.has("status"):
 		name += " · " + str(enemy.status.type)
 	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	draw_string(FONT, at - Vector2(text_width / 2, 77), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f9e8bb"))
+	draw_string(FONT, at - Vector2(text_width / 2, bar_height + 5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f9e8bb"))

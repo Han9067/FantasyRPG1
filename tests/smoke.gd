@@ -211,6 +211,16 @@ func test_field_attack() -> void:
 	var field: Control = adventure.field
 	field.enemies.clear()
 	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(30, 0))
+	var start_time: float = field.clock
+	for tick in range(5):
+		field.clock = (tick + 0.5) / 6.0
+		var frame: Texture2D = field._enemy_texture(enemy)
+		check(frame.resource_path.get_file() == "%d.png" % (tick % 4 + 1), "slime frames loop in order")
+		check(frame.get_size() * field._enemy_scale("slime", frame) == Vector2(36, 36), "slime renders at two times native size")
+		var visible := Rect2(frame.get_image().get_used_rect())
+		var bounds: Rect2 = field._enemy_bounds(enemy)
+		check(bounds == Rect2(enemy.at - Vector2(18, 36) + visible.position * 2, visible.size * 2), "slime targets its visible frame")
+	field.clock = start_time
 	enemy.hp = 10000.0
 	field.enemies.append(enemy)
 	var weapon: Dictionary = game.data.items.sword
