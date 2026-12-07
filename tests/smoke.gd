@@ -74,8 +74,18 @@ func run() -> void:
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(70, 65), "OutdatedLongsword": Vector2(70, 60),
 		"HandAxe": Vector2(70, 67), "LoggingAxe": Vector2(70, 61), "WoodenClub": Vector2(70, 66)}
+	var palms := {"TrainingSword": 73, "OutdatedLongsword": 70, "HandAxe": 71, "LoggingAxe": 66, "WoodenClub": 71}
+	var support_y := {"TrainingSword": 0, "OutdatedLongsword": 3, "HandAxe": 0, "LoggingAxe": 4, "WoodenClub": 3}
 	for id: String in centers:
 		check(art.preview_weapon_center(sheet.weapons[id]) == centers[id], "preview weapon placement " + id)
+		var weapon: Dictionary = sheet.weapons[id]
+		var palm: Vector2 = centers[id] + art.palm_offset(weapon)
+		check(palm == Vector2(70, palms[id]), "palm lies on sheet grip " + id)
+		check(art.support_offset(weapon) == Vector2(0, support_y[id]), "second hand placement " + id)
+	for skin in range(1, 8):
+		for variant: int in [skin, skin + 10]:
+			check(game.texture("resource/Sprites/Characters/hand/%d.png" % variant) != null, "restored hand " + str(variant))
+	check(art.free_palm(true, 0, false).x + art.free_palm(false, 0, false).x == 2 * art.FEET.x, "empty hands flank the torso symmetrically")
 	sheet.read_table("ID,Y,착용 타입,공격속도(초 단위)\nLoggingAxe,-2,0,0.81")
 	check(is_equal_approx(game.data.items.logging_axe.attackInterval, 0.81), "live weapon cooldown in seconds")
 	check(sheet.weapons.LoggingAxe.y == -2 and sheet.weapons.LoggingAxe.equip_type == 0, "live sheet overrides packaged grip")

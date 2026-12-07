@@ -870,21 +870,38 @@ func _draw_field_weapons(center: Vector2, foreground: bool) -> void:
 		var type: String = Game.item_at_slot(slot).get("type", "")
 		var sprite: Dictionary = attack_sprite if active else Game.weapon_sprites.get(type, {})
 		var image := _weapon_image(sprite)
+		var offhand := slot == "right"
+		var phase := attack_elapsed / attack_duration if active else -1.0
+		var aim := attack_direction if active else aim_direction
+		var ranged: bool = sprite.get("family") in ["bow", "crossbow"]
+		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged)
+		var in_front := active and -pose.y.y > 0.0
+		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":
-			var phase := attack_elapsed / attack_duration if active else -1.0
-			var aim := attack_direction if active else aim_direction
-			var offhand := slot == "right"
-			var ranged: bool = sprite.get("family") in ["bow", "crossbow"]
-			var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged)
-			var in_front := active and -pose.y.y > 0.0
 			if foreground == in_front:
 				if active and not ranged:
 					FieldWeapon.trail(self, center, aim, facing, phase, offhand, FieldWeapon.blade_length(image, sprite))
 				draw_set_transform_matrix(pose)
 				draw_texture(image, FieldWeapon.image_origin(image, sprite))
-				draw_set_transform(Vector2.ZERO)
-		if slot == "left" and int(sprite.get("equip_type", 0)) > 0:
+				var palm := AdventurerPreview.palm_offset(sprite) - Vector2(0, sprite.get("y", 0))
+				_draw_field_hand(pose * palm, sprite, offhand)
+				if two_handed:
+					_draw_field_hand(pose * (palm + AdventurerPreview.support_offset(sprite)), sprite, false)
+		elif active and foreground == in_front:
+			_draw_field_hand(pose.origin, {}, offhand)
+		elif not active and foreground:
+			var body := _field_body_transform((position_on_map - camera).round())
+			var palm := AdventurerPreview.free_palm(offhand, int(locomotion_time), walking)
+			_draw_field_hand(body * palm, {}, offhand)
+		if two_handed:
 			break
+
+
+# Follow the transformed grip while keeping the hand pixels aligned with the body.
+func _draw_field_hand(at: Vector2, sprite: Dictionary, offhand: bool) -> void:
+	draw_set_transform(at, 0, Vector2(-facing, 1) * FieldWeapon.SCALE)
+	AdventurerPreview.draw_hand(self, Game.player.appearance.skin, sprite, Vector2.ZERO, offhand)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _weapon_image(sprite: Dictionary) -> Texture2D:

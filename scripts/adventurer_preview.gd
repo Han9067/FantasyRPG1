@@ -6,6 +6,7 @@ const COLOR_NAMES := ["검정", "진한 갈색", "밝은 갈색", "진한 금색
 const BODY := Vector2(64, 48)
 const FEET := BODY + Vector2(16, 32)
 var appearance: Dictionary
+var offhand_weapon: Dictionary
 var walking := false
 var fixed_zoom := 0.0
 var frame := 0
@@ -15,6 +16,12 @@ var elapsed := 0.0
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func use_equipped_appearance() -> void:
+	appearance = Game.player.appearance
+	var type: String = Game.item_at_slot("right").get("type", "")
+	offhand_weapon = {} if type == "arrow" else Game.weapon_sprites.get(type, {})
 
 
 func set_walking(value: bool) -> void:
@@ -46,19 +53,73 @@ func _draw() -> void:
 	# Center the character's feet and keep each source pixel on the pixel grid.
 	var zoom := fixed_zoom if fixed_zoom > 0.0 else float(maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68)))))
 	draw_set_transform((size / 2 - Vector2(80, 63) * zoom).round(), 0, Vector2.ONE * zoom)
-	draw_resting_equipment(self, appearance, frame, walking)
 	draw_body(self, appearance, frame, walking)
+	draw_resting_equipment(self, appearance, offhand_weapon, frame, walking)
 
 
 static func body_bob(step: int, moving: bool) -> int:
 	return [0, 1, 0, -1][step] if moving else [0, 1, 2, 1][step]
 
 
-static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
-	var weapon: Dictionary = look.weapon
-	if not weapon.is_empty():
-		var swing := int([0, 1, 1, 0][step]) if moving else 0
-		_layer(canvas, weapon.path, preview_weapon_center(weapon) + Vector2(0, body_bob(step, moving) + swing), true)
+static func draw_hand(canvas: CanvasItem, skin: int, weapon: Dictionary, at: Vector2, mirrored := false) -> void:
+	var variant := skin + (10 if weapon.get("family") == "two_sword" else 0)
+	var image := Game.texture(ROOT + "Characters/hand/%d.png" % variant)
+	if image:
+		_draw_centered(canvas, image, at, mirrored)
+
+
+static func _draw_centered(canvas: CanvasItem, image: Texture2D, at: Vector2, mirrored: bool) -> void:
+	var dimensions := image.get_size()
+	var top_left := at - (dimensions / 2).floor()
+	if mirrored:
+		# Mirror around the grip pixel, including on even-width textures.
+		top_left.x += int(image.get_width() % 2 == 0)
+		dimensions.x = -dimensions.x
+	canvas.draw_texture_rect(image, Rect2(top_left, dimensions), false)
+
+
+# Native pixels from the unrotated image center to the palm.
+static func palm_offset(weapon: Dictionary) -> Vector2:
+	var y := float(weapon.get("y", 0))
+	match weapon.get("family", ""):
+		"bow": return Vector2(-2, y - 1)
+		"crossbow": return Vector2(-1, 5)
+	return Vector2(0, y)
+
+
+static func support_offset(weapon: Dictionary) -> Vector2:
+	match int(weapon.get("equip_type", 0)):
+		1: return Vector2(0, 3)
+		2: return Vector2(0, 4)
+		3: return Vector2(4, -2)
+	return Vector2.ZERO
+
+
+static func free_palm(offhand: bool, step: int, moving: bool) -> Vector2:
+	var swing := int(moving and step in [1, 2])
+	return Vector2(FEET.x + (9 if offhand else -9), 73 + body_bob(step, moving) + (-swing if offhand else swing))
+
+
+static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second: Dictionary, step: int, moving: bool) -> void:
+	for offhand: bool in [false, true]:
+		var weapon: Dictionary = second if offhand else look.weapon
+		if weapon.is_empty():
+			draw_hand(canvas, look.skin, {}, free_palm(offhand, step, moving), offhand)
+			continue
+		var at := preview_weapon_center(weapon) + Vector2(0, body_bob(step, moving) + int(moving and step in [1, 2]))
+		var palm := at + palm_offset(weapon)
+		if offhand:
+			at.x = 2 * FEET.x - at.x
+			palm.x = 2 * FEET.x - palm.x
+			var image := Game.texture(ROOT + weapon.path + ".png")
+			if image:
+				_draw_centered(canvas, image, at, true)
+		else:
+			_layer(canvas, weapon.path, at, true)
+		draw_hand(canvas, look.skin, weapon, palm, offhand)
+		if int(weapon.get("equip_type", 0)) > 0:
+			draw_hand(canvas, look.skin, weapon, palm + support_offset(weapon))
+			break
 
 
 static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:

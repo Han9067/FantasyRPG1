@@ -807,7 +807,7 @@ func _start_journey() -> void:
 func _profile(parent: Node) -> void:
 	var profile := _row(parent)
 	var portrait := AdventurerPreview.new()
-	portrait.appearance = Game.player.appearance
+	portrait.use_equipped_appearance()
 	portrait.custom_minimum_size = Vector2(60, 68)
 	profile.add_child(portrait)
 	var data_box := _column(profile)
@@ -1066,7 +1066,7 @@ func _inventory(parent: Control) -> void:
 	var row := _row(parent)
 	var party := _panel(row, 8)
 	var portrait := AdventurerPreview.new()
-	portrait.appearance = Game.player.appearance
+	portrait.use_equipped_appearance()
 	portrait.fixed_zoom = 1.5
 	portrait.custom_minimum_size = Vector2(96, 104)
 	party.add_child(portrait)
