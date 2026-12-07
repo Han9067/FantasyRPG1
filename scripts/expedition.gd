@@ -40,7 +40,7 @@ var recovery_clock := 0.0
 var walking := false
 var facing := -1
 var quick_buttons: Array[Button] = []
-var animation_time := 0.0
+var locomotion_time := 0.0
 var walk_target := Vector2(-1, -1)
 var closed := false
 var title_label: Label
@@ -287,9 +287,9 @@ func _process(delta: float) -> void:
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
 		walking = moved
-		animation_time = 0.0
+		locomotion_time = 0.0
 	else:
-		animation_time = fmod(animation_time + delta * (12 if walking else 6), 4.0)
+		locomotion_time = fmod(locomotion_time + delta * (12 if walking else 6), 4.0)
 	_tick_basic_attack(delta)
 	exits.visible = _is_exit()
 	for enemy: Dictionary in enemies:
@@ -761,13 +761,18 @@ func _draw_adventurer() -> void:
 	var at := (position_on_map - camera).round()
 	var pixel_scale := Vector2(-2 * facing, 2)
 	var origin := at - Vector2(80, 80) * pixel_scale
+	var body_transform := Transform2D(0, pixel_scale, 0, origin)
+	var motion_frame := int(locomotion_time)
+	var look: Dictionary = Game.player.appearance
+	draw_set_transform_matrix(body_transform)
+	AdventurerPreview.draw_body(self, look, motion_frame, walking)
 	if attack_duration > 0:
-		var step := mini(AdventurerPreview.ATTACK_FRAMES - 1, floori(attack_elapsed / attack_duration * AdventurerPreview.ATTACK_FRAMES))
-		AdventurerPreview.draw_attack(self, Game.player.appearance, attack_sprite, step,
-			Transform2D(0, pixel_scale, 0, origin), (attack_direction / pixel_scale).normalized())
+		var attack_frame := mini(AdventurerPreview.ATTACK_FRAMES - 1, floori(attack_elapsed / attack_duration * AdventurerPreview.ATTACK_FRAMES))
+		var grip := AdventurerPreview.motion_grip(attack_sprite, motion_frame, walking)
+		AdventurerPreview.draw_attack_equipment(self, look, attack_sprite, grip, attack_frame,
+			body_transform, (attack_direction / pixel_scale).normalized())
 	else:
-		draw_set_transform(origin, 0, pixel_scale)
-		AdventurerPreview.draw_pose(self, Game.player.appearance, int(animation_time), walking)
+		AdventurerPreview.draw_resting_equipment(self, look, motion_frame, walking)
 	draw_set_transform(Vector2.ZERO)
 
 

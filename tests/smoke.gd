@@ -250,6 +250,20 @@ func test_field_attack() -> void:
 	var after_release: int = game.player.sp
 	field._tick_basic_attack(1.5)
 	check(not field.attack_held and game.player.sp == after_release, "release stops repeat")
+	field.enemies.clear()
+	game.player.sp = snapshot.sp
+	field._basic_attack()
+	field._process(0.1)
+	field.walk_target = field.position_on_map + Vector2(120, 0)
+	field._process(0.02)
+	field._process(0.1)
+	check(field.walking and int(field.locomotion_time) == 1, "walk frames advance during the swing")
+	check(is_equal_approx(field.attack_elapsed, 0.22), "starting to walk preserves swing time")
+	field.walk_target = Vector2(-1, -1)
+	field._process(0.01)
+	field._process(0.18)
+	check(not field.walking and int(field.locomotion_time) == 1, "idle frames advance during the same swing")
+	check(is_equal_approx(field.attack_elapsed, 0.41), "stopping preserves swing time")
 	weapon.attackInterval = interval
 	game.player = snapshot
 	adventure.show_city()

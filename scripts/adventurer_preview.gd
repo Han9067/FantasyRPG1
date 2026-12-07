@@ -52,16 +52,23 @@ func _draw() -> void:
 	# Center the character's feet and keep each source pixel on the pixel grid.
 	var zoom := fixed_zoom if fixed_zoom > 0.0 else float(maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68)))))
 	draw_set_transform((size / 2 - Vector2(80, 63) * zoom).round(), 0, Vector2.ONE * zoom)
-	draw_pose(self, appearance, frame, walking)
+	draw_body(self, appearance, frame, walking)
+	draw_resting_equipment(self, appearance, frame, walking)
 
 
-static func draw_pose(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
-	var bob := int([0, 1, 0, -1][step] if moving else [0, 1, 2, 1][step])
+static func body_bob(step: int, moving: bool) -> int:
+	return [0, 1, 0, -1][step] if moving else [0, 1, 2, 1][step]
+
+
+static func motion_grip(weapon: Dictionary, step: int, moving: bool) -> Dictionary:
 	var swing := int([0, 1, 1, 0][step]) if moving else 0
-	_draw_body(canvas, look, step + (5 if moving else 1), bob)
+	return hand_pose(weapon, body_bob(step, moving), swing)
+
+
+static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
 	var weapon: Dictionary = look.weapon
 	var family: String = weapon.get("family", "")
-	var pose := hand_pose(weapon, bob, swing)
+	var pose := motion_grip(weapon, step, moving)
 	var hand := "Characters/hand/%d" % (int(look.skin) + (10 if family == "two_sword" else 0))
 	if not weapon.is_empty():
 		_layer(canvas, weapon.path, pose.weapon_center, true)
@@ -69,8 +76,9 @@ static func draw_pose(canvas: CanvasItem, look: Dictionary, step: int, moving: b
 	_layer(canvas, hand, pose.primary - Vector2(8, 8))
 
 
-static func _draw_body(canvas: CanvasItem, look: Dictionary, armor_frame: int, bob: int) -> void:
-	var head := BODY + Vector2(0, bob)
+static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
+	var armor_frame := step + (5 if moving else 1)
+	var head := BODY + Vector2(0, body_bob(step, moving))
 	var prefix := "m" if look.gender == 0 else "f"
 	_layer(canvas, "Armor/%s/%d" % [look.armor, armor_frame], BODY)
 	_layer(canvas, "Characters/head/%s%d" % [prefix, look.skin], head)
@@ -79,12 +87,9 @@ static func _draw_body(canvas: CanvasItem, look: Dictionary, armor_frame: int, b
 		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head)
 
 
-static func draw_attack(canvas: CanvasItem, look: Dictionary, weapon: Dictionary, step: int,
+static func draw_attack_equipment(canvas: CanvasItem, look: Dictionary, weapon: Dictionary, pose: Dictionary, step: int,
 		body_transform: Transform2D, aim: Vector2) -> void:
-	canvas.draw_set_transform_matrix(body_transform)
-	_draw_body(canvas, look, 1, 0)
 	var family: String = weapon.get("family", "")
-	var pose := hand_pose(weapon, 0, 0)
 	var hand := "Characters/hand/%d" % (int(look.skin) + (10 if family == "two_sword" else 0))
 	var two_handed := int(weapon.get("equip_type", 0)) > 0
 	if not two_handed:
