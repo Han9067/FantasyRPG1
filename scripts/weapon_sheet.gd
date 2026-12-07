@@ -106,6 +106,7 @@ func _parse_table(table: String) -> Dictionary:
 	var label_col := -1
 	var y_col := -1
 	var type_col := -1
+	var interval_col := -1
 	var trade_columns := {}
 	var trade_fields := {"가격": "price", "등급": "grade", "판매 장소": "saleLocation", "판매 도시": "saleCity", "선호 장소": "preferredLocation", "내구도": "maxDurability"}
 	var items := {}
@@ -117,6 +118,8 @@ func _parse_table(table: String) -> Dictionary:
 			type_col = -1
 			for i in row.size():
 				var header := row[i].strip_edges()
+				if header.replace(" ", "").begins_with("공격속도"):
+					interval_col = i
 				if trade_fields.has(header):
 					trade_columns[trade_fields[header]] = i
 				match header.to_lower():
@@ -147,6 +150,10 @@ func _parse_table(table: String) -> Dictionary:
 						trade[key] = int(value)
 				else:
 					trade[key] = value
+		if interval_col >= 0 and interval_col < row.size():
+			var seconds: String = row[interval_col].strip_edges()
+			if seconds.is_valid_float() and seconds.to_float() > 0 and is_finite(seconds.to_float()):
+				trade.attackInterval = seconds.to_float()
 		item.trade = trade
 		items[id] = item
 	return {"items": items} if id_col >= 0 else {}

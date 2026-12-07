@@ -26,6 +26,13 @@ var effects: Array[Dictionary] = []
 var visited: Dictionary = {}
 var cooldowns: Dictionary = {}
 var attack_delay := 0.0
+var attack_held := false
+var attack_elapsed := 0.0
+var attack_duration := 0.0
+var attack_direction := Vector2.LEFT
+var attack_sprite: Dictionary
+var attack_kind := ""
+var attack_damage := 0.0
 var clock := 0.0
 var action_clock := 0.0
 var last_combat := -10.0
@@ -189,6 +196,8 @@ func _spawn(type: String, at: Vector2) -> Dictionary:
 func _enter_floor(index: int, right: bool) -> void:
 	if not enemies.is_empty():
 		visited[floor_index] = {"enemies": enemies, "loot": loot}
+	attack_held = false
+	attack_duration = 0.0
 	floor_index = index
 	enemies = []
 	loot = []
@@ -236,7 +245,6 @@ func _process(delta: float) -> void:
 		if int(Game.player.actionPoints) <= 0:
 			_rescue("행동력이 바닥나 구조되었습니다.")
 			return
-	attack_delay = maxf(0.0, attack_delay - delta)
 	for key: String in cooldowns:
 		cooldowns[key] = maxf(0.0, float(cooldowns[key]) - delta)
 	var movement := Vector2.ZERO
@@ -274,7 +282,7 @@ func _process(delta: float) -> void:
 			else:
 				message_label.text = "다음 층으로 가려면 이 층의 적을 모두 처치하세요."
 	var cursor_offset := get_local_mouse_position().x - (position_on_map.x - camera.x)
-	if absf(cursor_offset) >= 0.5:
+	if attack_duration == 0.0 and absf(cursor_offset) >= 0.5:
 		facing = 1 if cursor_offset > 0 else -1
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
@@ -282,6 +290,7 @@ func _process(delta: float) -> void:
 		animation_time = 0.0
 	else:
 		animation_time = fmod(animation_time + delta * (12 if walking else 6), 4.0)
+	_tick_basic_attack(delta)
 	exits.visible = _is_exit()
 	for enemy: Dictionary in enemies:
 		_tick_enemy(enemy, delta)
@@ -421,7 +430,7 @@ func _weapon() -> Dictionary:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or attack_delay > 0:
+	if closed or attack_delay > 0 or attack_duration > 0:
 		return
 	var weapon := _weapon()
 	var cost := int(weapon.get("spCost", 1))
@@ -443,16 +452,46 @@ func _basic_attack(auto_target := false) -> void:
 		return
 	Game.player.sp -= cost
 	last_combat = clock
-	attack_delay = maxf(0.16, float(weapon.get("attackInterval", 0.42)) - floorf(float(Game.player.attributes.str) / 10) * 0.01)
-	var damage := float(Game.stats().attack)
-	if bow:
-		_fire(direction, damage, 600, 530, false, Color("#f3d68a"))
+	attack_delay = maxf(0.001, float(weapon.get("attackInterval", 0.42)))
+	# Six 100ms frames at guide speed; fit faster weapons into their own cooldown.
+	attack_duration = minf(0.6, attack_delay)
+	attack_elapsed = 0.0
+	attack_kind = str(weapon.get("kind", ""))
+	attack_direction = direction
+	attack_sprite = Game.player.appearance.weapon
+	attack_damage = float(Game.stats().attack)
+	if absf(direction.x) > 0.001:
+		facing = 1 if direction.x > 0 else -1
+	queue_redraw()
+
+
+func _tick_basic_attack(delta: float) -> void:
+	attack_delay = maxf(0.0, attack_delay - delta)
+	if attack_duration > 0:
+		var impact_time := attack_duration * AdventurerPreview.IMPACT_FRAME / AdventurerPreview.ATTACK_FRAMES
+		var previous := attack_elapsed
+		attack_elapsed += delta
+		if previous < impact_time and attack_elapsed >= impact_time:
+			_resolve_basic_attack()
+		if attack_elapsed >= attack_duration:
+			attack_duration = 0.0
+	if attack_held:
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_basic_attack()
+		else:
+			attack_held = false
+
+
+func _resolve_basic_attack() -> void:
+	if attack_kind == "bow":
+		_fire(attack_direction, attack_damage, 600, 530, false, Color("#f3d68a"))
 		return
+	var reach := 112.0 if attack_kind == "spear" else 78.0
 	for enemy: Dictionary in enemies:
 		var offset: Vector2 = enemy.at - position_on_map
-		if enemy.hp > 0 and offset.length() <= reach and _clear_line(position_on_map, enemy.at) and (offset.length() < 20 or direction.dot(offset.normalized()) >= 0.3):
-			_hit(enemy, damage, false)
-			Game.practice(weapon.get("kind", ""), 1)
+		if enemy.hp > 0 and offset.length() <= reach and _clear_line(position_on_map, enemy.at) and (offset.length() < 20 or attack_direction.dot(offset.normalized()) >= 0.3):
+			_hit(enemy, attack_damage, false)
+			Game.practice(attack_kind, 1)
 
 
 func _hit(enemy: Dictionary, damage: float, magic: bool) -> void:
@@ -619,6 +658,16 @@ func _finish() -> void:
 	returned.emit()
 
 
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_DISABLED]:
+		attack_held = false
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		attack_held = false
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -626,6 +675,7 @@ func _gui_input(event: InputEvent) -> void:
 			if event.device == InputEvent.DEVICE_ID_EMULATION and _nearest(target, 42).is_empty():
 				_set_destination(target)
 			else:
+				attack_held = true
 				_basic_attack()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_set_destination(event.position + camera)
@@ -710,8 +760,14 @@ func _draw() -> void:
 func _draw_adventurer() -> void:
 	var at := (position_on_map - camera).round()
 	var pixel_scale := Vector2(-2 * facing, 2)
-	draw_set_transform(at - Vector2(80, 80) * pixel_scale, 0, pixel_scale)
-	AdventurerPreview.draw_pose(self, Game.player.appearance, int(animation_time), walking)
+	var origin := at - Vector2(80, 80) * pixel_scale
+	if attack_duration > 0:
+		var step := mini(AdventurerPreview.ATTACK_FRAMES - 1, floori(attack_elapsed / attack_duration * AdventurerPreview.ATTACK_FRAMES))
+		AdventurerPreview.draw_attack(self, Game.player.appearance, attack_sprite, step,
+			Transform2D(0, pixel_scale, 0, origin), (attack_direction / pixel_scale).normalized())
+	else:
+		draw_set_transform(origin, 0, pixel_scale)
+		AdventurerPreview.draw_pose(self, Game.player.appearance, int(animation_time), walking)
 	draw_set_transform(Vector2.ZERO)
 
 

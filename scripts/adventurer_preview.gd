@@ -4,6 +4,13 @@ const ROOT := "resource/Sprites/"
 const COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "light gold"]
 const COLOR_NAMES := ["검정", "진한 갈색", "밝은 갈색", "진한 금색", "금색", "밝은 금색"]
 const BODY := Vector2(64, 48)
+# Native-pixel grip travel from the six-frame chop and thrust references.
+const CHOP_TRAVEL := [Vector2.ZERO, Vector2(6, -25), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2(-3, -2)]
+const THRUST_TRAVEL := [Vector2.ZERO, Vector2(13, 6), Vector2(0, 6), Vector2(0, 6), Vector2(0, 6), Vector2(-4, 6)]
+const CHOP_TURNS := [0, 1, 0, 0, 0, -1]
+const ATTACK_FRAMES := 6
+const IMPACT_FRAME := 2
+
 var appearance: Dictionary
 var walking := false
 var fixed_zoom := 0.0
@@ -51,13 +58,7 @@ func _draw() -> void:
 static func draw_pose(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
 	var bob := int([0, 1, 0, -1][step] if moving else [0, 1, 2, 1][step])
 	var swing := int([0, 1, 1, 0][step]) if moving else 0
-	var head := BODY + Vector2(0, bob)
-	var prefix := "m" if look.gender == 0 else "f"
-	_layer(canvas, "Armor/%s/%d" % [look.armor, step + (5 if moving else 1)], BODY)
-	_layer(canvas, "Characters/head/%s%d" % [prefix, look.skin], head)
-	_layer(canvas, "Characters/eye/%d" % look.eye, head)
-	if look.hair > 0:
-		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head)
+	_draw_body(canvas, look, step + (5 if moving else 1), bob)
 	var weapon: Dictionary = look.weapon
 	var family: String = weapon.get("family", "")
 	var pose := hand_pose(weapon, bob, swing)
@@ -66,6 +67,66 @@ static func draw_pose(canvas: CanvasItem, look: Dictionary, step: int, moving: b
 		_layer(canvas, weapon.path, pose.weapon_center, true)
 	_layer(canvas, hand, pose.support - Vector2(8, 8))
 	_layer(canvas, hand, pose.primary - Vector2(8, 8))
+
+
+static func _draw_body(canvas: CanvasItem, look: Dictionary, armor_frame: int, bob: int) -> void:
+	var head := BODY + Vector2(0, bob)
+	var prefix := "m" if look.gender == 0 else "f"
+	_layer(canvas, "Armor/%s/%d" % [look.armor, armor_frame], BODY)
+	_layer(canvas, "Characters/head/%s%d" % [prefix, look.skin], head)
+	_layer(canvas, "Characters/eye/%d" % look.eye, head)
+	if look.hair > 0:
+		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head)
+
+
+static func draw_attack(canvas: CanvasItem, look: Dictionary, weapon: Dictionary, step: int,
+		body_transform: Transform2D, aim: Vector2) -> void:
+	canvas.draw_set_transform_matrix(body_transform)
+	_draw_body(canvas, look, 1, 0)
+	var family: String = weapon.get("family", "")
+	var pose := hand_pose(weapon, 0, 0)
+	var hand := "Characters/hand/%d" % (int(look.skin) + (10 if family == "two_sword" else 0))
+	var two_handed := int(weapon.get("equip_type", 0)) > 0
+	if not two_handed:
+		_layer(canvas, hand, pose.support, true)
+
+	var grip: Vector2 = pose.primary
+	var thrust := family == "two_spear"
+	# Type 2 holds its weapon higher at rest. The chop reference starts at normal grip height.
+	if int(weapon.get("equip_type", 0)) == 2 and not thrust:
+		grip.y += 7
+	var attack_transform := body_transform.translated_local(grip).rotated_local(Vector2.LEFT.angle_to(aim))
+	if weapon.is_empty():
+		var jab := [0, 3, -7, -9, -5, 0]
+		canvas.draw_set_transform_matrix(attack_transform)
+		_layer(canvas, hand, Vector2(jab[step], 0), true)
+		return
+	if family in ["bow", "crossbow"]:
+		canvas.draw_set_transform_matrix(attack_transform)
+		_layer(canvas, weapon.path, pose.weapon_center - pose.primary, true)
+		_layer(canvas, hand, pose.support - pose.primary, true)
+		_layer(canvas, hand, Vector2.ZERO, true)
+		return
+
+	if step >= IMPACT_FRAME and step <= 4:
+		var effect := "weaponfx02" if thrust else "weaponfx03"
+		var offset := Vector2(-35, -28)
+		if thrust:
+			offset = Vector2(-37 if step == IMPACT_FRAME else -45, -11)
+			# Translate the unrotated tile's origin so the rotated 32px tile starts at offset.
+			attack_transform = attack_transform.translated_local(offset + Vector2(0, 32)).rotated_local(-PI / 2)
+			offset = Vector2.ZERO
+		canvas.draw_set_transform_matrix(attack_transform)
+		_layer(canvas, "VFX/weapon/%s/%s_%02d" % [effect, effect, step - IMPACT_FRAME + 1], offset)
+		return
+
+	var travel: Vector2 = THRUST_TRAVEL[step] if thrust else CHOP_TRAVEL[step]
+	var turns: int = (0 if step == 0 else -1) if thrust else CHOP_TURNS[step]
+	canvas.draw_set_transform_matrix(attack_transform.translated_local(travel).rotated_local(turns * PI / 2))
+	_layer(canvas, weapon.path, pose.weapon_center - pose.primary, true)
+	if two_handed:
+		_layer(canvas, hand, pose.support - pose.primary, true)
+	_layer(canvas, hand, Vector2.ZERO, true)
 
 
 # Native pixel centers. Type 1 and 2 put the support hand 3 and 4 pixels below the grip.

@@ -92,7 +92,8 @@ func run() -> void:
 				var support_y: int = bob - swing if item.equip_type == 0 else bob + swing
 				check(pose.support == values[3] + Vector2(0, support_y), "support hand " + id)
 				check(pose.weapon_center == pose.primary - Vector2(0, item.y), "weapon pivot " + id)
-	sheet.read_table("ID,Y,착용 타입\nLoggingAxe,-2,0")
+	sheet.read_table("ID,Y,착용 타입,공격속도(초 단위)\nLoggingAxe,-2,0,0.81")
+	check(is_equal_approx(game.data.items.logging_axe.attackInterval, 0.81), "live weapon cooldown in seconds")
 	check(sheet.weapons.LoggingAxe.y == -2 and sheet.weapons.LoggingAxe.equip_type == 0, "live sheet overrides packaged grip")
 	sheet.read_table("이름(한글),ID,Y\n나무 몽둥이,WoodenClub,4\n틀린 대소문자,woodenclub,2\n없음,unknown,0")
 	check(sheet.weapons.keys() == ["WoodenClub"], "only exact sheet and image IDs are selectable")
@@ -139,6 +140,7 @@ func run() -> void:
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "peasant_tunic", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
+	test_field_attack()
 	check(not game.stock("smith").has("axe") and not game.stock("smith").has("arrow") and game.stock("smith").has("sword"), "smith filters unlisted weapon IDs")
 	check(game.buy("smith", "sword"), "purchase from eligible city shop")
 	var purchased: Dictionary = game.bag_item_at(Vector2i(1, 0))
@@ -206,3 +208,48 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)
+
+
+func test_field_attack() -> void:
+	var snapshot: Dictionary = game.player.duplicate(true)
+	adventure._enter_field(game.data.regions[0])
+	var field: Control = adventure.field
+	field.enemies.clear()
+	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(30, 0))
+	enemy.hp = 10000.0
+	field.enemies.append(enemy)
+	var weapon: Dictionary = game.data.items.sword
+	var interval: float = weapon.attackInterval
+	for cooldown: float in [0.42, 0.95]:
+		weapon.attackInterval = cooldown
+		var before: float = enemy.hp
+		var sp: int = game.player.sp
+		field._basic_attack(true)
+		check(is_equal_approx(field.attack_delay, cooldown) and enemy.hp == before, "weapon cooldown and windup")
+		field._basic_attack(true)
+		check(game.player.sp == sp - int(weapon.spCost), "cooldown blocks extra input")
+		field._tick_basic_attack(minf(cooldown, 0.6) / 3.0 + 0.001)
+		var after: float = enemy.hp
+		check(after < before, "first effect frame applies damage")
+		field._tick_basic_attack(cooldown)
+		check(enemy.hp == after and field.attack_duration == 0.0, "one hit and return to idle")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	Input.parse_input_event(click)
+	Input.flush_buffered_events()
+	field._gui_input(click)
+	var after_press: int = game.player.sp
+	field._tick_basic_attack(0.96)
+	check(field.attack_held and game.player.sp == after_press - int(weapon.spCost), "holding left repeats on cooldown")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
+	field._input(release)
+	var after_release: int = game.player.sp
+	field._tick_basic_attack(1.5)
+	check(not field.attack_held and game.player.sp == after_release, "release stops repeat")
+	weapon.attackInterval = interval
+	game.player = snapshot
+	adventure.show_city()
