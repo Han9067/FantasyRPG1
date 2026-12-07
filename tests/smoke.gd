@@ -207,13 +207,21 @@ func test_field_attack() -> void:
 	var pose: Script = load("res://scripts/field_weapon.gd")
 	var body: Transform2D = field._field_body_transform(field.position_on_map.round())
 	check(body.x.length() == 2.0 and body.y.length() == 2.0, "field character draws at double size")
-	for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2(1, 1).normalized()]:
-		var side := -1 if direction.x < 0 else 1
-		var rest: Transform2D = pose.pose(Vector2.ZERO, direction, side, -1.0, false, false)
-		check(rest.origin.length() <= 16.0 and rest.y.y > 0, "idle blade raised close to torso")
-		var cut: Transform2D = pose.pose(Vector2.ZERO, direction, side, (pose.CUT_START + pose.CUT_END) / 2, false, false)
-		check((-cut.y.normalized()).dot(direction) > 0.99, "sweep crosses aim direction")
-	var behind: Dictionary = field._spawn("slime", field.position_on_map - Vector2(52, 0))
+	for side in [-1, 1]:
+		field.facing = side
+		var center: Vector2 = field._weapon_center()
+		check(center == field.position_on_map.round() + Vector2(-2 * side, -22), "pivot at the combined head and torso bounds")
+		for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2(side, 0), Vector2(side, 1).normalized()]:
+			field._track_aim(center + direction * 100)
+			var rest: Transform2D = pose.pose(center, field.aim_direction, side, -1.0, false, false)
+			check((-rest.y.normalized()).is_equal_approx(direction), "rest blade points along cursor ray")
+			check(rest.origin.is_equal_approx(center + direction * 16.0), "idle grip lies on the same ray")
+			for fraction: float in [0.0, 0.5, 1.0]:
+				var phase := lerpf(pose.CUT_START, pose.CUT_END, fraction)
+				var cut: Transform2D = pose.pose(center, direction, side, phase, false, false)
+				var angle := direction.angle_to(-cut.y.normalized())
+				check(is_equal_approx(angle, deg_to_rad(150.0) * side * fraction), "cut turns from the idle heading through 150 degrees")
+	var behind: Dictionary = field._spawn("slime", field.position_on_map - Vector2(45, 38))
 	var untouched: float = behind.hp
 	field.enemies.append(behind)
 	for cooldown: float in [0.42, 0.95]:
@@ -235,7 +243,7 @@ func test_field_attack() -> void:
 	check(behind.hp == untouched, "target behind the swing takes no damage")
 	for direction: Vector2 in [Vector2.DOWN, Vector2.UP]:
 		var front: Dictionary = field._spawn("slime", field.position_on_map + direction * 48)
-		var opposite: Dictionary = field._spawn("slime", field.position_on_map - direction * 72)
+		var opposite: Dictionary = field._spawn("slime", field.position_on_map - direction * 92)
 		front.hp = 10000
 		field.enemies.assign([front, opposite])
 		field._basic_attack(true)

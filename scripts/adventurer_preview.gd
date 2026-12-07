@@ -5,6 +5,8 @@ const COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "lig
 const COLOR_NAMES := ["검정", "진한 갈색", "밝은 갈색", "진한 금색", "금색", "밝은 금색"]
 const BODY := Vector2(64, 48)
 const FEET := BODY + Vector2(16, 32)
+# Across the head and armor sets, the merged opaque bounds are (9, 10 + bob) to (25, 32).
+const FACE_TORSO_CENTER := BODY + Vector2(17, 21)
 var appearance: Dictionary
 var walking := false
 var fixed_zoom := 0.0

@@ -3,6 +3,7 @@ extends RefCounted
 const SCALE := 2.0
 const CUT_START := 0.24
 const CUT_END := 0.62
+const CUT_ANGLE := 150.0 * PI / 180.0
 const CUT_SAMPLES := 28
 const TRAIL_PHASE := 0.105
 
@@ -29,25 +30,22 @@ static func blade_length(art: Texture2D, sprite: Dictionary) -> float:
 # Work in right-facing space so upper and lower aims mirror consistently on either side.
 static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, ranged: bool) -> Transform2D:
 	var elevation := atan2(aim.y, absf(aim.x))
-	var rest_angle := -1.94 + 0.52 * elevation
-	var angle := rest_angle
+	var angle := elevation
 	var extension := 0.0
 	if ranged:
-		angle = elevation + PI / 2
+		angle += PI / 2
 	elif phase >= 0.0:
-		var raised := elevation - 1.32
-		var finish := elevation + 1.20
 		if phase < CUT_START:
 			extension = smoothstep(0.0, CUT_START, phase)
-			angle = lerpf(rest_angle, raised, extension)
 		elif phase <= CUT_END:
 			extension = 1.0
-			angle = lerpf(raised, finish, smoothstep(CUT_START, CUT_END, phase))
+			angle += CUT_ANGLE * smoothstep(CUT_START, CUT_END, phase)
 		else:
 			extension = 1.0 - smoothstep(CUT_END, 1.0, phase)
-			angle = lerp_angle(finish, rest_angle, 1.0 - extension)
+			angle += CUT_ANGLE * extension
 	var ray := Vector2.from_angle(angle)
-	var grip := Vector2(-7 if offhand else 8, 0).lerp(ray * 11.0, extension)
+	var radius := -7.0 if offhand else 8.0
+	var grip := Vector2(radius, 0) if ranged else ray * lerpf(radius, 11.0, extension)
 	var mirror := Vector2(facing, 1)
 	return Transform2D(-ray.orthogonal() * mirror * SCALE, -ray * mirror * SCALE, center + grip * mirror * SCALE)
 

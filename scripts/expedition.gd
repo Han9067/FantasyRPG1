@@ -288,14 +288,14 @@ func _process(delta: float) -> void:
 				_enter_floor(floor_index + 1, false)
 			else:
 				message_label.text = "다음 층으로 가려면 이 층의 적을 모두 처치하세요."
-	if attack_duration == 0.0:
-		_track_aim(get_local_mouse_position() + camera)
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
 		walking = moved
 		locomotion_time = 0.0
 	else:
 		locomotion_time = fmod(locomotion_time + delta * (12 if walking else 6), 4.0)
+	if attack_duration == 0.0:
+		_track_aim(get_local_mouse_position() + camera)
 	_tick_basic_attack(delta)
 	exits.visible = _is_exit()
 	for enemy: Dictionary in enemies:
@@ -437,16 +437,17 @@ func _weapon() -> Dictionary:
 
 func _weapon_center() -> Vector2:
 	var bob := AdventurerPreview.body_bob(int(locomotion_time), walking)
-	return position_on_map.round() + Vector2(0, (bob - 10) * FieldWeapon.SCALE)
+	var local_center := AdventurerPreview.FACE_TORSO_CENTER + Vector2(0, bob * 0.5)
+	return _field_body_transform(position_on_map.round()) * local_center
 
 
 func _track_aim(target: Vector2) -> void:
 	var delta := target - _weapon_center()
-	if delta.length_squared() < 4.0:
+	if delta.is_zero_approx():
 		return
-	aim_direction = delta.normalized()
-	if absf(delta.x) >= 0.5:
+	if not is_zero_approx(delta.x):
 		facing = 1 if delta.x > 0 else -1
+	aim_direction = _weapon_center().direction_to(target)
 
 
 func _basic_attack(auto_target := false) -> void:
@@ -827,7 +828,7 @@ func _draw() -> void:
 func _draw_adventurer() -> void:
 	var center := _weapon_center() - camera
 	_draw_field_weapons(center, false)
-	draw_set_transform_matrix(_field_body_transform((position_on_map - camera).round()))
+	draw_set_transform_matrix(_field_body_transform(position_on_map.round() - camera))
 	AdventurerPreview.draw_body(self, Game.player.appearance, int(locomotion_time), walking)
 	draw_set_transform(Vector2.ZERO)
 	_draw_field_weapons(center, true)
