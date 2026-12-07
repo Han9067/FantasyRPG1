@@ -44,14 +44,11 @@ func _draw() -> void:
 		return
 	# Center the character's feet and keep each source pixel on the pixel grid.
 	var zoom := fixed_zoom if fixed_zoom > 0.0 else float(maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68)))))
-	var origin := (size / 2 - Vector2(80, 63) * zoom).round()
-	var pose_transform := Transform2D(0, Vector2.ONE * zoom, 0, origin)
-	draw_pose(self, appearance, frame, walking, pose_transform)
+	draw_set_transform((size / 2 - Vector2(80, 63) * zoom).round(), 0, Vector2.ONE * zoom)
+	draw_pose(self, appearance, frame, walking)
 
 
-static func draw_pose(canvas: CanvasItem, look: Dictionary, step: int, moving: bool,
-		pose_transform: Transform2D, cursor := Vector2.INF) -> void:
-	canvas.draw_set_transform_matrix(pose_transform)
+static func draw_pose(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
 	var bob := int([0, 1, 0, -1][step] if moving else [0, 1, 2, 1][step])
 	var swing := int([0, 1, 1, 0][step]) if moving else 0
 	var head := BODY + Vector2(0, bob)
@@ -66,20 +63,9 @@ static func draw_pose(canvas: CanvasItem, look: Dictionary, step: int, moving: b
 	var pose := hand_pose(weapon, bob, swing)
 	var hand := "Characters/hand/%d" % (int(look.skin) + (10 if family == "two_sword" else 0))
 	if not weapon.is_empty():
-		var weapon_transform := pose_transform
-		if cursor.is_finite():
-			var pivot: Vector2 = pose.primary
-			var direction := pose_transform.affine_inverse() * cursor - pivot
-			var forward := Vector2.LEFT if family in ["bow", "crossbow"] else Vector2.UP
-			if not direction.is_zero_approx():
-				var angle := forward.angle_to(direction)
-				weapon_transform = pose_transform.translated_local(pivot).rotated_local(angle).translated_local(-pivot)
-		canvas.draw_set_transform_matrix(weapon_transform)
 		_layer(canvas, weapon.path, pose.weapon_center, true)
-		canvas.draw_set_transform_matrix(pose_transform)
 	_layer(canvas, hand, pose.support - Vector2(8, 8))
 	_layer(canvas, hand, pose.primary - Vector2(8, 8))
-	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 # Native pixel centers. Type 1 and 2 put the support hand 3 and 4 pixels below the grip.
