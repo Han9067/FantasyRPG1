@@ -3,6 +3,10 @@ extends RefCounted
 const SCALE := 2.0
 const CUT_START := 0.24
 const CUT_END := 0.62
+# The cursor lies 68–154 degrees ahead of the resting blade in right-facing space.
+# A 20-degree approach keeps it inside the original 2.52-radian damaging arc.
+const APPROACH_ANGLE := PI / 9.0
+const CUT_ANGLE := 2.52
 const CUT_SAMPLES := 28
 const TRAIL_PHASE := 0.105
 
@@ -35,17 +39,17 @@ static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offha
 	if ranged:
 		angle = elevation + PI / 2
 	elif phase >= 0.0:
-		var raised := elevation - 1.32
-		var finish := elevation + 1.20
+		var cut_start_angle := rest_angle + APPROACH_ANGLE
+		var finish := cut_start_angle + CUT_ANGLE
 		if phase < CUT_START:
 			extension = smoothstep(0.0, CUT_START, phase)
-			angle = lerpf(rest_angle, raised, extension)
+			angle = lerpf(rest_angle, cut_start_angle, extension)
 		elif phase <= CUT_END:
 			extension = 1.0
-			angle = lerpf(raised, finish, smoothstep(CUT_START, CUT_END, phase))
+			angle = lerpf(cut_start_angle, finish, smoothstep(CUT_START, CUT_END, phase))
 		else:
 			extension = 1.0 - smoothstep(CUT_END, 1.0, phase)
-			angle = lerp_angle(finish, rest_angle, 1.0 - extension)
+			angle = lerpf(rest_angle, finish, extension)
 	var ray := Vector2.from_angle(angle)
 	var grip := Vector2(-7 if offhand else 8, 0).lerp(ray * 11.0, extension)
 	var mirror := Vector2(facing, 1)

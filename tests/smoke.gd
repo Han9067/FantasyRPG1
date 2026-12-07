@@ -207,12 +207,27 @@ func test_field_attack() -> void:
 	var pose: Script = load("res://scripts/field_weapon.gd")
 	var body: Transform2D = field._field_body_transform(field.position_on_map.round())
 	check(body.x.length() == 2.0 and body.y.length() == 2.0, "field character draws at double size")
-	for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2(1, 1).normalized()]:
+	for degrees in range(360):
+		var direction := Vector2.from_angle(deg_to_rad(degrees))
 		var side := -1 if direction.x < 0 else 1
 		var rest: Transform2D = pose.pose(Vector2.ZERO, direction, side, -1.0, false, false)
 		check(rest.origin.length() <= 16.0 and rest.y.y > 0, "idle blade raised close to torso")
-		var cut: Transform2D = pose.pose(Vector2.ZERO, direction, side, (pose.CUT_START + pose.CUT_END) / 2, false, false)
-		check((-cut.y.normalized()).dot(direction) > 0.99, "sweep crosses aim direction")
+		var start: Transform2D = pose.pose(Vector2.ZERO, direction, side, pose.CUT_START, false, false)
+		var finish: Transform2D = pose.pose(Vector2.ZERO, direction, side, pose.CUT_END, false, false)
+		check(is_equal_approx(rest.y.angle_to(start.y) * side, deg_to_rad(20)), "same approach at every aim")
+		var arc := start.y.angle_to(finish.y) * side
+		var to_cursor := (-start.y).angle_to(direction) * side
+		check(is_equal_approx(arc, 2.52) and to_cursor >= 0.0 and to_cursor <= arc, "same damaging arc crosses every aim")
+		var previous := rest
+		var travel := 0.0
+		for step in range(1, 101):
+			var phase := step / 100.0
+			var current: Transform2D = pose.pose(Vector2.ZERO, direction, side, phase, false, false)
+			var turn := previous.y.angle_to(current.y) * side
+			check(turn >= -0.00001 if phase <= pose.CUT_END else turn <= 0.00001, "recovery retraces swing")
+			travel += turn
+			previous = current
+		check(is_zero_approx(travel) and previous.is_equal_approx(rest), "no extra revolution")
 	var behind: Dictionary = field._spawn("slime", field.position_on_map - Vector2(52, 0))
 	var untouched: float = behind.hp
 	field.enemies.append(behind)
