@@ -2,7 +2,7 @@ extends RefCounted
 
 # v318 FieldCore.weaponPose uses world pixels and mirrors a right-facing swing.
 const SCALE := 2.0
-const REST_RADIUS := 34.0
+const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const HALF_ARC := 1.25
 
 static var visible_rects: Dictionary[Texture2D, Rect2] = {}
@@ -16,14 +16,18 @@ static func visible_rect(art: Texture2D) -> Rect2:
 	return visible_rects[art]
 
 
-static func pose(center: Vector2, direction: Vector2, kind: String, phase := -1.0) -> Transform2D:
+static func grip_radius(grip: Dictionary) -> float:
+	return absf(AdventurerPreview.FEET.x - grip.primary.x) * SCALE
+
+
+static func pose(center: Vector2, direction: Vector2, kind: String, grip_distance: float, phase := -1.0) -> Transform2D:
 	var mirror := -1.0 if direction.x < 0 else 1.0
 	var angle := atan2(direction.y, absf(direction.x))
 	var rotation := angle
-	var radius := REST_RADIUS
+	var radius := grip_distance
 	if phase >= 0.0 and kind != "bow":
 		if kind == "spear":
-			radius = 28.0 + 48.0 * sin(PI * phase)
+			radius += -6.0 + 48.0 * sin(PI * phase)
 		else:
 			angle += lerpf(-HALF_ARC, HALF_ARC, phase)
 		rotation = angle + PI / 2
@@ -31,9 +35,9 @@ static func pose(center: Vector2, direction: Vector2, kind: String, phase := -1.
 	return basis.translated_local(Vector2.from_angle(angle) * radius).rotated_local(rotation)
 
 
-static func art_offset(image: Texture2D, sprite: Dictionary) -> Vector2:
-	# Current sprites record their grip height from the image center in the sheet.
-	return -(image.get_size() / 2 + Vector2(0, sprite.get("y", 0))) * SCALE
+static func art_offset(image: Texture2D, grip: Dictionary) -> Vector2:
+	# Use the same grip pixel as the fixed preview, including off-center handles.
+	return (grip.weapon_center - grip.primary - image.get_size() / 2) * SCALE
 
 
 static func touches(transform: Transform2D, blade: Rect2, target: Rect2) -> bool:
