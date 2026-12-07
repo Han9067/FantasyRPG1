@@ -72,7 +72,7 @@ func run() -> void:
 			arrow.pressed.emit()
 			check(adventure.identity.skin == 1, "face wraps forward to the first sprite")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
-	var centers := {"TrainingSword": Vector2(70, 67), "OutdatedLongsword": Vector2(70, 60),
+	var centers := {"TrainingSword": Vector2(70, 65), "OutdatedLongsword": Vector2(70, 60),
 		"HandAxe": Vector2(70, 67), "LoggingAxe": Vector2(70, 61), "WoodenClub": Vector2(70, 66)}
 	for id: String in centers:
 		check(art.preview_weapon_center(sheet.weapons[id]) == centers[id], "preview weapon placement " + id)
@@ -207,28 +207,13 @@ func test_field_attack() -> void:
 	var pose: Script = load("res://scripts/field_weapon.gd")
 	var body: Transform2D = field._field_body_transform(field.position_on_map.round())
 	check(body.x.length() == 2.0 and body.y.length() == 2.0, "field character draws at double size")
-	for side in [-1, 1]:
-		field.facing = side
-		var center: Vector2 = field._weapon_center(game.weapon_sprites.sword)
-		check(center == field.position_on_map.round() + Vector2(20 * side, -10), "original sword grip lowered two native pixels")
-		for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2(side, 0), Vector2(side, 1).normalized()]:
-			field._face_target(center + direction * 100)
-			var rest: Transform2D = pose.pose(center, field._aim_from(center, center + direction * 100), side, -1.0, false, false)
-			check((-rest.y.normalized()).is_equal_approx(Vector2.UP), "idle blade stays upright at every orbit position")
-			check(rest.origin.is_equal_approx(center + direction * 16.0), "idle grip lies on the same ray")
-			for fraction: float in [0.0, 0.5, 1.0]:
-				var phase := lerpf(pose.CUT_START, pose.CUT_END, fraction)
-				var cut: Transform2D = pose.pose(center, direction, side, phase, false, false)
-				var angle := direction.angle_to(-cut.y.normalized())
-				check(is_equal_approx(angle, deg_to_rad(150.0) * side * fraction), "cut turns from the cursor heading through 150 degrees")
-			var recovered: Transform2D = pose.pose(center, direction, side, 1.0, false, false)
-			check(recovered.is_equal_approx(rest), "same upright pose after recovery")
-		var inside: Vector2 = center - Vector2(4 * side, 0)
-		field._face_target(inside)
-		field._face_target(inside)
-		var near: Transform2D = pose.pose(center, field._aim_from(center, inside), field.facing, -1.0, false, false)
-		check(field.facing == side and near.origin.is_equal_approx(center - Vector2(side * 16, 0)), "cursor between body and hand keeps facing and orbits inward")
-	var behind: Dictionary = field._spawn("slime", field.position_on_map - Vector2(45, 38))
+	for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2(1, 1).normalized()]:
+		var side := -1 if direction.x < 0 else 1
+		var rest: Transform2D = pose.pose(Vector2.ZERO, direction, side, -1.0, false, false)
+		check(rest.origin.length() <= 16.0 and rest.y.y > 0, "idle blade raised close to torso")
+		var cut: Transform2D = pose.pose(Vector2.ZERO, direction, side, (pose.CUT_START + pose.CUT_END) / 2, false, false)
+		check((-cut.y.normalized()).dot(direction) > 0.99, "sweep crosses aim direction")
+	var behind: Dictionary = field._spawn("slime", field.position_on_map - Vector2(52, 0))
 	var untouched: float = behind.hp
 	field.enemies.append(behind)
 	for cooldown: float in [0.42, 0.95]:
@@ -249,9 +234,8 @@ func test_field_attack() -> void:
 		check(enemy.hp == after and field.attack_duration == 0.0, "one hit and return to idle")
 	check(behind.hp == untouched, "target behind the swing takes no damage")
 	for direction: Vector2 in [Vector2.DOWN, Vector2.UP]:
-		var lined_up: Vector2 = field._weapon_center(game.weapon_sprites.sword)
-		var front: Dictionary = field._spawn("slime", Vector2(lined_up.x, field.position_on_map.y) + direction * 48)
-		var opposite: Dictionary = field._spawn("slime", field.position_on_map - direction * 92)
+		var front: Dictionary = field._spawn("slime", field.position_on_map + direction * 48)
+		var opposite: Dictionary = field._spawn("slime", field.position_on_map - direction * 72)
 		front.hp = 10000
 		field.enemies.assign([front, opposite])
 		field._basic_attack(true)

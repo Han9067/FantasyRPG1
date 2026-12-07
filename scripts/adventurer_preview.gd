@@ -57,7 +57,8 @@ static func body_bob(step: int, moving: bool) -> int:
 static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
 	var weapon: Dictionary = look.weapon
 	if not weapon.is_empty():
-		_layer(canvas, weapon.path, preview_weapon_center(weapon) + grip_motion(step, moving), true)
+		var swing := int([0, 1, 1, 0][step]) if moving else 0
+		_layer(canvas, weapon.path, preview_weapon_center(weapon) + Vector2(0, body_bob(step, moving) + swing), true)
 
 
 static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
@@ -71,34 +72,17 @@ static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: b
 		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head)
 
 
-static func grip_motion(step: int, moving: bool) -> Vector2:
-	var swing := int([0, 1, 1, 0][step]) if moving else 0
-	return Vector2(0, body_bob(step, moving) + swing)
-
-
-# Primary hand anchors in native sprite pixels, including weapon-family adjustments.
-static func primary_grip(weapon: Dictionary) -> Vector2:
-	var family: String = weapon.get("family", "")
-	if weapon.is_empty():
-		return Vector2(71, 73)
-	if family == "crossbow":
-		return Vector2(73, 73)
-	if family == "bow":
-		return Vector2(67, 69)
-	var grip := Vector2(70, 73)
-	if int(weapon.get("equip_type", 0)) == 2:
-		grip.y -= 7
-	match family:
-		"one_sword": grip.y += 2
-		"one_axe", "one_blunt": grip.y -= 2
-		"two_sword": grip.y -= 3
-	return grip
-
-
 static func preview_weapon_center(weapon: Dictionary) -> Vector2:
-	if weapon.get("family") == "crossbow":
+	var family: String = weapon.get("family", "")
+	if family == "crossbow":
 		return Vector2(74, 68)
-	var center := primary_grip(weapon)
-	if weapon.get("family") == "bow":
+	var center := Vector2(70, 73)
+	if family == "bow":
 		center = Vector2(69, 70)
+	elif int(weapon.get("equip_type", 0)) == 2:
+		center.y -= 7
+	if family in ["one_axe", "one_blunt"]:
+		center.y -= 2
+	elif family == "two_sword":
+		center.y -= 3
 	return center - Vector2(0, weapon.get("y", 0))
