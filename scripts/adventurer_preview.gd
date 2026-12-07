@@ -1,6 +1,7 @@
 extends Control
 
 const FieldWeapon := preload("res://scripts/field_weapon.gd")
+const SHADOW := preload("res://resource/Sprites/Characters/shadow.png")
 const ROOT := "resource/Sprites/"
 const COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "light gold"]
 const COLOR_NAMES := ["검정", "진한 갈색", "밝은 갈색", "진한 금색", "금색", "밝은 금색"]
@@ -54,8 +55,14 @@ func _draw() -> void:
 	# Center the character's feet and keep each source pixel on the pixel grid.
 	var zoom := fixed_zoom if fixed_zoom > 0.0 else float(maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68)))))
 	draw_set_transform((size / 2 - Vector2(80, 63) * zoom).round(), 0, Vector2.ONE * zoom)
+	draw_ground_shadow(self, FEET, 1.0)
 	draw_body(self, appearance, frame, walking)
 	draw_resting_equipment(self, appearance, offhand_weapon, frame, walking)
+
+
+static func draw_ground_shadow(canvas: CanvasItem, feet: Vector2, scale_factor: float) -> void:
+	var dimensions := SHADOW.get_size() * scale_factor
+	canvas.draw_texture_rect(SHADOW, Rect2(feet - Vector2(dimensions.x / 2, 3 * scale_factor), dimensions), false)
 
 
 static func body_bob(step: int, moving: bool) -> int:
@@ -66,17 +73,17 @@ static func draw_hand(canvas: CanvasItem, skin: int, weapon: Dictionary, at: Vec
 	var variant := skin + (10 if weapon.get("family") == "two_sword" else 0)
 	var image := Game.texture(ROOT + "Characters/hand/%d.png" % variant)
 	if image:
-		_draw_centered(canvas, image, at, mirrored)
+		draw_centered(canvas, image, at, mirrored)
 
 
-static func _draw_centered(canvas: CanvasItem, image: Texture2D, at: Vector2, mirrored: bool) -> void:
+static func draw_centered(canvas: CanvasItem, image: Texture2D, at: Vector2, mirrored: bool, tint := Color.WHITE) -> void:
 	var dimensions := image.get_size()
 	var top_left := at - (dimensions / 2).floor()
 	if mirrored:
 		# Mirror around the grip pixel, including on even-width textures.
 		top_left.x += int(image.get_width() % 2 == 0)
 		dimensions.x = -dimensions.x
-	canvas.draw_texture_rect(image, Rect2(top_left, dimensions), false)
+	canvas.draw_texture_rect(image, Rect2(top_left, dimensions), false, tint)
 
 
 # Native pixels from the unrotated image center to the palm.
@@ -114,7 +121,7 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 			palm.x = 2 * FEET.x - palm.x
 			var image := Game.texture(ROOT + weapon.path + ".png")
 			if image:
-				_draw_centered(canvas, image, at, true)
+				draw_centered(canvas, image, at, true)
 		else:
 			_layer(canvas, weapon.path, at, true)
 		draw_hand(canvas, look.skin, weapon, palm, offhand)

@@ -13,6 +13,13 @@ const SLIME_FRAMES: Array[Texture2D] = [
 const SLIME_FPS := 6.0
 const SLIME_SCALE := 2.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
+const FieldGoblin := preload("res://scripts/field_goblin.gd")
+# Ordinary goblins have a ground shadow painted into every frame.
+const HUMANOIDS_WITH_GROUND_SHADOW := [
+	"bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "hobgoblin", "orc",
+	"skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "gnoll", "lizardman",
+	"forest_troll", "wasteland_troll", "ogre", "corrupted_golem",
+]
 const FieldWeapon := preload("res://scripts/field_weapon.gd")
 const FieldSkills := preload("res://scripts/field_skills.gd")
 const GAUGE_FRAME := preload("res://resource/UI/field_gauge.png")
@@ -216,9 +223,12 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	return button
 
 
-func _spawn(type: String, at: Vector2) -> Dictionary:
+func _spawn(type: String, at: Vector2, weapon := "") -> Dictionary:
 	var monster: Dictionary = Game.data.monsters[type]
-	return {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "flash": 0.0, "respawn": 0.0}
+	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "flash": 0.0, "respawn": 0.0}
+	if type == "goblin":
+		actor.goblin = FieldGoblin.new(weapon)
+	return actor
 
 
 func _enter_floor(index: int, right: bool) -> void:
@@ -428,27 +438,58 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
 			enemy.hp = Game.data.monsters[enemy.kind].max
 			enemy.at = enemy.home
+			if enemy.has("goblin"):
+				enemy.goblin = FieldGoblin.new()
 		return
 	var status: String = enemy.get("status", {}).get("type", "")
 	if status == "기절":
+		if enemy.has("goblin"):
+			enemy.goblin.stop_attack()
 		return
+	var before: Vector2 = enemy.at
 	var distance := position_on_map.distance_to(enemy.at)
+	var aggro: bool = distance < 145 or clock < float(enemy.flash) + 1.5
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
-	if distance < 145 or clock < float(enemy.flash) + 1.5:
+	if aggro:
 		var definition: Dictionary = Game.data.monsters[enemy.kind]
-		if distance > 36:
+		if distance > (27 if enemy.has("goblin") else 36):
 			var speed := clampf(45.0 + float(definition.attributes.agi) * 2.1, 45, 140)
 			enemy.at = _move(enemy.at, (position_on_map - enemy.at).limit_length(speed * delta * (0.7 if status == "동상" else 1.0)))
-		elif enemy.cooldown == 0 and _clear_line(enemy.at, position_on_map):
+		elif not enemy.has("goblin") and enemy.cooldown == 0 and _clear_line(enemy.at, position_on_map):
 			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
-			last_combat = clock
-			var taken := _damage(float(definition.damage), float(Game.stats().defense))
-			Game.player.hp = maxi(0, int(Game.player.hp) - taken)
-			message_label.text = "%s의 공격 · HP −%d" % [definition.name, taken]
-			if int(Game.player.hp) == 0:
-				_rescue("전투에서 쓰러져 구조되었습니다.")
+			_take_monster_hit(definition)
 	elif enemy.at.distance_to(enemy.home) > 1:
 		enemy.at = enemy.at.move_toward(enemy.home, 28 * delta)
+
+	if enemy.has("goblin"):
+		var target := Rect2()
+		if aggro and _clear_line(enemy.at, position_on_map):
+			target = _player_body_bounds()
+		if enemy.goblin.advance(before, enemy.at, target, distance <= 36, delta):
+			_take_monster_hit(Game.data.monsters.goblin)
+
+
+func _player_body_bounds() -> Rect2:
+	var look: Dictionary = Game.player.appearance
+	var step := int(locomotion_time)
+	var frame := step + (5 if walking else 1)
+	var armor := Game.texture(AdventurerPreview.ROOT + "Armor/%s/%d.png" % [look.armor, frame])
+	var head := Game.texture(AdventurerPreview.ROOT + "Characters/head/%s%d.png" % ["m" if look.gender == 0 else "f", look.skin])
+	var torso := FieldWeapon.visible_rect(armor) if armor else Rect2(10, 23, 12, 9)
+	var face := FieldWeapon.visible_rect(head) if head else Rect2(9, 10, 16, 14)
+	face.position.y += AdventurerPreview.body_bob(step, walking)
+	var bounds := torso.merge(face)
+	bounds.position += AdventurerPreview.BODY
+	return _field_body_transform(position_on_map.round()) * bounds
+
+
+func _take_monster_hit(definition: Dictionary) -> void:
+	last_combat = clock
+	var taken := _damage(float(definition.damage), float(Game.stats().defense))
+	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
+	message_label.text = "%s의 공격 · HP −%d" % [definition.name, taken]
+	if int(Game.player.hp) == 0:
+		_rescue("전투에서 쓰러져 구조되었습니다.")
 
 
 func _damage(attack: float, defense: float) -> int:
@@ -557,19 +598,10 @@ func _field_body_transform(feet: Vector2) -> Transform2D:
 
 
 func _sweep_melee(previous: float, phase: float) -> void:
-	var start := maxf(previous, FieldWeapon.CUT_START)
-	var finish := minf(phase, FieldWeapon.CUT_END)
-	if finish <= start:
-		return
 	var art := _weapon_image(attack_sprite)
 	var length := FieldWeapon.blade_length(art, attack_sprite)
 	var width := 2.0 if not art else clampf(FieldWeapon.visible_rect(art).size.x * 0.32, 1.0, 4.0)
-	var center := _weapon_center()
-	var samples := maxi(1, ceili((finish - start) / (FieldWeapon.CUT_END - FieldWeapon.CUT_START) * FieldWeapon.CUT_SAMPLES))
-	for i in range(samples + 1):
-		var t := lerpf(start, finish, float(i) / samples)
-		var at := cut_center.lerp(center, (t - previous) / (phase - previous))
-		var transform := FieldWeapon.pose(at, attack_direction, facing, t, attack_slot == "right", false, art != null)
+	for transform in FieldWeapon.sweep_poses(previous, phase, cut_center, _weapon_center(), attack_direction, facing, attack_slot == "right", art != null):
 		var tip := transform * (Vector2.UP * length)
 		for enemy: Dictionary in enemies:
 			if enemy.hp <= 0 or enemy in hit_enemies:
@@ -582,6 +614,8 @@ func _sweep_melee(previous: float, phase: float) -> void:
 
 
 func _enemy_texture(enemy: Dictionary) -> Texture2D:
+	if enemy.has("goblin"):
+		return enemy.goblin.body()
 	if enemy.kind == "slime":
 		return SLIME_FRAMES[floori(clock * SLIME_FPS) % SLIME_FRAMES.size()]
 	return Game.texture(Game.data.monster_art.get(enemy.kind, ""))
@@ -592,6 +626,8 @@ func _enemy_scale(kind: String, art: Texture2D) -> float:
 
 
 func _enemy_bounds(enemy: Dictionary) -> Rect2:
+	if enemy.has("goblin"):
+		return enemy.goblin.body_bounds(enemy.at)
 	var art := _enemy_texture(enemy)
 	if art:
 		var zoom := _enemy_scale(enemy.kind, art)
@@ -651,7 +687,9 @@ func _tick_shots(delta: float) -> void:
 
 
 func add_field_companion(record: Dictionary, at: Vector2) -> void:
-	var ally := _spawn(record.kind, at)
+	var ally := _spawn(record.kind, at, record.get("weapon", ""))
+	if ally.has("goblin"):
+		record.weapon = ally.goblin.weapon
 	ally.hp = record.hp
 	ally.companion = true
 	field_companions.append(ally)
@@ -660,17 +698,23 @@ func add_field_companion(record: Dictionary, at: Vector2) -> void:
 func _tick_companions(delta: float) -> void:
 	for index in field_companions.size():
 		var ally := field_companions[index]
+		var before: Vector2 = ally.at
+		var bounds := Rect2()
 		var target := _nearest(ally.at, 145)
 		var goal := position_on_map + Vector2(-facing * (64 + index * 48), 0)
 		ally.cooldown = maxf(0, ally.cooldown - delta)
 		if not target.is_empty() and position_on_map.distance_to(ally.at) < 240 and _clear_line(ally.at, target.at):
 			goal = target.at
-			if ally.at.distance_to(goal) < 36 and ally.cooldown <= 0:
+			if ally.has("goblin"):
+				bounds = _enemy_bounds(target)
+			elif ally.at.distance_to(goal) < 36 and ally.cooldown <= 0:
 				var monster: Dictionary = Game.data.monsters[ally.kind]
 				ally.cooldown = monster.attackInterval
 				_hit(target, monster.damage, false)
 		if ally.at.distance_to(goal) > 28:
 			ally.at = _move(ally.at, (goal - ally.at).limit_length(180 * delta))
+		if ally.has("goblin") and ally.goblin.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= 36, delta):
+			_hit(target, Game.data.monsters.goblin.damage, false)
 
 
 func _update_cooldown_slots() -> void:
@@ -853,6 +897,9 @@ func _draw() -> void:
 			order.append({"at": at, "kind": "tree", "style": tree.style})
 	order.append_array(field_companions)
 	order.append({"at": position_on_map, "kind": ""})
+	for entity: Dictionary in order:
+		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
+			AdventurerPreview.draw_ground_shadow(self, (entity.at - camera).round(), FieldWeapon.SCALE)
 	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
 		if entity.kind == "tree":
@@ -939,7 +986,9 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if enemy.flash > clock:
 		tint = Color("#ffc7a3")
 	var art := _enemy_texture(enemy)
-	if art:
+	if enemy.has("goblin"):
+		enemy.goblin.draw(self, at, tint)
+	elif art:
 		var dimensions := art.get_size() * _enemy_scale(enemy.kind, art)
 		draw_texture_rect(art, Rect2(Vector2(at.x - dimensions.x / 2, at.y - dimensions.y), dimensions), false, tint)
 	elif enemy.kind.contains("slime"):
@@ -953,7 +1002,7 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		var shading := Color("#a5ba83") if enemy.kind.contains("goblin") else Color("#c6c0b2")
 		draw_texture_rect_region(adventurers, Rect2(at - Vector2(28, 54), Vector2(56, 63)), Rect2(0, row * 36, 32, 36), tint * shading)
 	var width := 60.0
-	var bar_height := 40 if enemy.kind == "slime" else 72
+	var bar_height := 40 if enemy.kind == "slime" else (50 if enemy.kind == "goblin" else 72)
 	draw_rect(Rect2(at - Vector2(width / 2, bar_height), Vector2(width, 5)), Color("#15251f"))
 	draw_rect(Rect2(at - Vector2(width / 2, bar_height), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
 	var name: String = definition.name

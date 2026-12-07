@@ -209,6 +209,7 @@ func test_field_attack() -> void:
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field
+	test_goblins(field)
 	field.enemies.clear()
 	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(30, 0))
 	var start_time: float = field.clock
@@ -326,6 +327,37 @@ func test_field_attack() -> void:
 	weapon.attackInterval = interval
 	game.player = snapshot
 	adventure.show_city()
+
+
+func test_goblins(field: Control) -> void:
+	var feet: Vector2 = field.position_on_map
+	var actor: Dictionary = field._spawn("goblin", feet)
+	check(actor.goblin.weapon in ["axe", "mace"], "wild goblin equips a melee weapon")
+	for moving: bool in [false, true]:
+		for frame in 4:
+			actor.goblin.walking = moving
+			actor.goblin.motion = frame
+			var path := "res://resource/Sprites/Monster/Goblin/%d.png" % (frame + (5 if moving else 1))
+			check(actor.goblin.body() == load(path), "original goblin body and shadow " + path)
+	for direction: int in [-1, 1]:
+		for weapon: String in ["axe", "mace"]:
+			var foe: Dictionary = field._spawn("goblin", feet + Vector2(25 * direction, 0), weapon)
+			var hp: int = game.player.hp
+			field._tick_enemy(foe, 0.01)
+			check(foe.goblin.duration > 0 and game.player.hp == hp, "goblin winds up without contact damage")
+			field._tick_enemy(foe, foe.goblin.duration * 0.63)
+			check(game.player.hp < hp and foe.goblin.landed, "goblin weapon hits during the cut " + weapon)
+			var after: int = game.player.hp
+			field._tick_enemy(foe, 0.05)
+			check(game.player.hp == after, "one goblin hit per swing")
+			game.player.hp = hp
+	var miss: Dictionary = field._spawn("goblin", feet + Vector2(25, 0), "axe")
+	field._tick_enemy(miss, 0.01)
+	var hp_before: int = game.player.hp
+	field.position_on_map += Vector2(0, 180)
+	field._tick_enemy(miss, 0.3)
+	check(game.player.hp == hp_before, "moving away avoids the goblin swing")
+	field.position_on_map = feet
 
 
 func test_active_skills() -> void:

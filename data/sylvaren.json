@@ -44173,7 +44173,7 @@
     "mine_slime": "assets/monsters/mine_slime.png",
     "swamp_slime": "assets/monsters/swamp_slime.png",
     "slime_king": "assets/monsters/slime_king.png",
-    "goblin": "assets/monsters/goblin.png",
+    "goblin": "resource/Sprites/Monster/Goblin/1.png",
     "hobgoblin": "assets/monsters/hobgoblin.png",
     "skeleton": "assets/monsters/skeleton.png",
     "skeleton_elite": "assets/monsters/skeleton_elite.png",

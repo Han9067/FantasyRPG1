@@ -333,6 +333,8 @@ func tame(enemy: Dictionary, level: int) -> void:
 		field.message_label.text = "%s 길들이기에 실패했습니다." % monster.name
 		return
 	var record := {"kind": enemy.kind, "name": monster.name, "hp": enemy.hp, "level": monster.level, "experience": 0}
+	if enemy.has("goblin"):
+		record.weapon = enemy.goblin.weapon
 	Game.player.get_or_add("companions", []).append(record)
 	field.enemies.erase(enemy)
 	field.add_field_companion(record, enemy.at)

@@ -59,6 +59,22 @@ static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offha
 	return Transform2D(-ray.orthogonal() * mirror * SCALE, -ray * mirror * SCALE, center + grip * mirror * SCALE)
 
 
+# Sample the damaging portion even when a long frame spans the entire cut.
+static func sweep_poses(previous: float, phase: float, old_center: Vector2, center: Vector2,
+		aim: Vector2, facing: int, offhand := false, armed := true) -> Array[Transform2D]:
+	var poses: Array[Transform2D] = []
+	var start := maxf(previous, CUT_START)
+	var end := minf(phase, CUT_END)
+	if end <= start:
+		return poses
+	var samples := maxi(1, ceili((end - start) * CUT_SAMPLES / (CUT_END - CUT_START)))
+	for i in range(samples + 1):
+		var t := lerpf(start, end, float(i) / samples)
+		var at := old_center.lerp(center, (t - previous) / (phase - previous))
+		poses.append(pose(at, aim, facing, t, offhand, false, armed))
+	return poses
+
+
 # The trail and the damaging edge use the same pose and tip distance as the drawn weapon.
 static func trail(canvas: CanvasItem, center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, length: float) -> void:
 	var start := maxf(CUT_START, phase - TRAIL_PHASE)
