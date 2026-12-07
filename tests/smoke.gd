@@ -75,7 +75,17 @@ func run() -> void:
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
 		"HandAxe": Vector2(69, 67), "LoggingAxe": Vector2(69, 61), "WoodenClub": Vector2(69, 66)}
 	for id: String in centers:
-		check(art.preview_weapon_center(sheet.weapons[id]) == centers[id], "preview weapon placement " + id)
+		check(art.hand_pose(sheet.weapons[id], 0, 0).weapon_center == centers[id], "preview weapon placement " + id)
+		var weapon: Dictionary = sheet.weapons[id]
+		for step in range(4):
+			var grip: Dictionary = art.motion_grip(weapon, step, true)
+			check(grip.primary - grip.weapon_center == Vector2(0, weapon.y), "hand stays at grip " + id)
+			if weapon.equip_type in [1, 2]:
+				check(grip.support - grip.primary == Vector2(0, 2 + int(weapon.equip_type)), "second hand spacing " + id)
+	for skin in range(1, 8):
+		for family: String in ["one_sword", "two_sword"]:
+			var path: String = art.ROOT + art.hand_image(skin, {"family": family}) + ".png"
+			check(game.texture(path) != null, "hand texture included " + path)
 	sheet.read_table("ID,Y,착용 타입,공격속도(초 단위)\nLoggingAxe,-2,0,0.81")
 	check(is_equal_approx(game.data.items.logging_axe.attackInterval, 0.81), "live weapon cooldown in seconds")
 	check(sheet.weapons.LoggingAxe.y == -2 and sheet.weapons.LoggingAxe.equip_type == 0, "live sheet overrides packaged grip")

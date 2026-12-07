@@ -823,14 +823,23 @@ func _draw_adventurer() -> void:
 	AdventurerPreview.draw_body(self, look, motion_frame, walking)
 	var center := _weapon_center() - camera
 	var direction := _aim_direction()
+	var free_pose := AdventurerPreview.motion_grip({}, motion_frame, walking)
+	var both_hands := false
 	for slot: String in ["left", "right"]:
+		if slot == "right" and both_hands:
+			continue
 		var active := attack_duration > 0 and attack_slot == slot
 		var type: String = Game.item_at_slot(slot).get("type", "")
-		if type == "arrow":
-			continue
 		var sprite: Dictionary = attack_sprite if active else Game.weapon_sprites.get(type, {})
 		var image := _weapon_image(sprite)
-		if not image:
+		if not image or type == "arrow":
+			if active and type.is_empty():
+				var punch := FieldWeapon.pose(center, attack_direction, attack_kind, attack_elapsed / attack_duration)
+				draw_set_transform_matrix(punch.scaled_local(Vector2.ONE * FieldWeapon.SCALE))
+				AdventurerPreview.draw_hand(self, look.skin, {}, Vector2.ZERO)
+			else:
+				draw_set_transform_matrix(body_transform)
+				AdventurerPreview.draw_hand(self, look.skin, {}, free_pose.primary if slot == "left" else free_pose.support)
 			continue
 		var transform: Transform2D
 		if slot == "right" and not active:
@@ -839,8 +848,16 @@ func _draw_adventurer() -> void:
 			transform = FieldWeapon.pose(center, attack_direction, attack_kind, attack_elapsed / attack_duration)
 		else:
 			transform = FieldWeapon.pose(center, direction, str(Game.data.items[type].get("kind", "")))
-		draw_set_transform_matrix(transform)
-		draw_texture_rect(image, Rect2(FieldWeapon.art_offset(image, sprite), image.get_size() * FieldWeapon.SCALE), false)
+		# Draw the weapon and all gripping hands in the same native-pixel coordinate system.
+		draw_set_transform_matrix(transform.scaled_local(Vector2.ONE * FieldWeapon.SCALE))
+		var offset := FieldWeapon.art_offset(image, sprite) / FieldWeapon.SCALE
+		draw_texture(image, offset)
+		var pose := AdventurerPreview.hand_pose(sprite, 0, 0)
+		var image_center := offset + image.get_size() / 2
+		both_hands = int(sprite.get("equip_type", 0)) > 0
+		if both_hands:
+			AdventurerPreview.draw_hand(self, look.skin, sprite, image_center + pose.support - pose.weapon_center)
+		AdventurerPreview.draw_hand(self, look.skin, sprite, image_center + pose.primary - pose.weapon_center)
 	draw_set_transform(Vector2.ZERO)
 
 
