@@ -65,22 +65,19 @@ static func draw_pose(canvas: CanvasItem, look: Dictionary, step: int, moving: b
 	var family: String = weapon.get("family", "")
 	var pose := hand_pose(weapon, bob, swing)
 	var hand := "Characters/hand/%d" % (int(look.skin) + (10 if family == "two_sword" else 0))
-	var grip_transform := pose_transform
 	if not weapon.is_empty():
+		var weapon_transform := pose_transform
 		if cursor.is_finite():
 			var pivot: Vector2 = pose.primary
 			var direction := pose_transform.affine_inverse() * cursor - pivot
 			var forward := Vector2.LEFT if family in ["bow", "crossbow"] else Vector2.UP
 			if not direction.is_zero_approx():
 				var angle := forward.angle_to(direction)
-				grip_transform = pose_transform.translated_local(pivot).rotated_local(angle).translated_local(-pivot)
-		canvas.draw_set_transform_matrix(grip_transform)
+				weapon_transform = pose_transform.translated_local(pivot).rotated_local(angle).translated_local(-pivot)
+		canvas.draw_set_transform_matrix(weapon_transform)
 		_layer(canvas, weapon.path, pose.weapon_center, true)
-	# Only hands that hold the weapon follow its rotation.
-	if int(weapon.get("equip_type", 0)) == 0:
 		canvas.draw_set_transform_matrix(pose_transform)
 	_layer(canvas, hand, pose.support - Vector2(8, 8))
-	canvas.draw_set_transform_matrix(grip_transform)
 	_layer(canvas, hand, pose.primary - Vector2(8, 8))
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
