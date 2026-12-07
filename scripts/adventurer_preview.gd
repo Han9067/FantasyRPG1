@@ -46,40 +46,19 @@ func _draw() -> void:
 	# Center the character's feet and keep each source pixel on the pixel grid.
 	var zoom := fixed_zoom if fixed_zoom > 0.0 else float(maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68)))))
 	draw_set_transform((size / 2 - Vector2(80, 63) * zoom).round(), 0, Vector2.ONE * zoom)
-	draw_body(self, appearance, frame, walking)
 	draw_resting_equipment(self, appearance, frame, walking)
+	draw_body(self, appearance, frame, walking)
 
 
 static func body_bob(step: int, moving: bool) -> int:
 	return [0, 1, 0, -1][step] if moving else [0, 1, 2, 1][step]
 
 
-static func hand_image(skin: int, weapon: Dictionary) -> String:
-	return "Characters/hand/%d" % (skin + (10 if weapon.get("family") == "two_sword" else 0))
-
-
-static func draw_hand(canvas: CanvasItem, skin: int, weapon: Dictionary, center: Vector2, flip_x := false) -> void:
-	var image := Game.texture(ROOT + hand_image(skin, weapon) + ".png")
-	if image:
-		var dimensions := image.get_size()
-		var top_left := center - (dimensions / 2).floor()
-		if flip_x:
-			dimensions.x = -dimensions.x
-		canvas.draw_texture_rect(image, Rect2(top_left, dimensions), false)
-
-
 static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
 	var weapon: Dictionary = look.weapon
-	var pose := motion_grip(weapon, step, moving)
 	if not weapon.is_empty():
-		_layer(canvas, weapon.path, pose.weapon_center, true)
-	draw_hand(canvas, look.skin, weapon, pose.support, int(weapon.get("equip_type", 0)) == 0)
-	draw_hand(canvas, look.skin, weapon, pose.primary)
-
-
-static func motion_grip(weapon: Dictionary, step: int, moving: bool) -> Dictionary:
-	var swing := int([0, 1, 1, 0][step]) if moving else 0
-	return hand_pose(weapon, body_bob(step, moving), swing)
+		var swing := int([0, 1, 1, 0][step]) if moving else 0
+		_layer(canvas, weapon.path, preview_weapon_center(weapon) + Vector2(0, body_bob(step, moving) + swing), true)
 
 
 static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
@@ -93,38 +72,17 @@ static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: b
 		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head)
 
 
-# Native pixel centers. Type 1 and 2 put the support hand 3 and 4 pixels below the grip.
-static func hand_pose(weapon: Dictionary, bob: int, swing: int) -> Dictionary:
+static func preview_weapon_center(weapon: Dictionary) -> Vector2:
 	var family: String = weapon.get("family", "")
-	var kind := int(weapon.get("equip_type", -1))
-	var motion := Vector2(0, bob + swing)
-	var support := Vector2(89, 73 + bob - swing)
-	var primary := Vector2(67, 73) + motion
-	if weapon.is_empty():
-		primary.x = 2 * FEET.x - support.x
-		return {"primary": primary, "support": support}
-
-	if str(weapon.get("path", "")).begins_with("Weapons/Melee/"):
-		primary.x += 1
-	if kind == 3:
-		primary.y = 69 + motion.y
-		support = primary + Vector2(4, -2)
-	else:
-		if kind == 2:
-			primary.y -= 7
-		primary.x += 6 if family == "crossbow" else 2
-		if family in ["one_axe", "one_blunt"]:
-			primary.y -= 2
-		if family == "two_sword":
-			primary.y -= 3
-		if kind in [1, 2]:
-			support = primary + Vector2(0, 3 if kind == 1 else 4)
-
-	var center := primary
+	if family == "crossbow":
+		return Vector2(74, 68)
+	var center := Vector2(70, 73)
 	if family == "bow":
-		center = Vector2(69, 70) + motion
-	elif family == "crossbow":
-		center = Vector2(74, 68) + motion
-	if family != "crossbow":
-		center.y -= int(weapon.get("y", 0))
-	return {"primary": primary, "support": support, "weapon_center": center}
+		center = Vector2(69, 70)
+	elif int(weapon.get("equip_type", 0)) == 2:
+		center.y -= 7
+	if family in ["one_axe", "one_blunt"]:
+		center.y -= 2
+	elif family == "two_sword":
+		center.y -= 3
+	return center - Vector2(0, weapon.get("y", 0))

@@ -75,20 +75,7 @@ func run() -> void:
 	var centers := {"TrainingSword": Vector2(70, 65), "OutdatedLongsword": Vector2(70, 60),
 		"HandAxe": Vector2(70, 67), "LoggingAxe": Vector2(70, 61), "WoodenClub": Vector2(70, 66)}
 	for id: String in centers:
-		check(art.hand_pose(sheet.weapons[id], 0, 0).weapon_center == centers[id], "preview weapon placement " + id)
-		var weapon: Dictionary = sheet.weapons[id]
-		for step in range(4):
-			var grip: Dictionary = art.motion_grip(weapon, step, true)
-			check(grip.primary - grip.weapon_center == Vector2(0, weapon.y), "hand stays at grip " + id)
-			if weapon.equip_type in [1, 2]:
-				check(grip.support - grip.primary == Vector2(0, 2 + int(weapon.equip_type)), "second hand spacing " + id)
-	var bare: Dictionary = art.hand_pose({}, 0, 0)
-	check(bare.primary.x == 71 and bare.support.x == 89, "bare hands are equally spaced from the body center")
-	check(art.hand_pose(sheet.weapons.TrainingSword, 0, 0).support.x == 89, "free second hand beside one-handed weapon")
-	for skin in range(1, 8):
-		for family: String in ["one_sword", "two_sword"]:
-			var path: String = art.ROOT + art.hand_image(skin, {"family": family}) + ".png"
-			check(game.texture(path) != null, "hand texture included " + path)
+		check(art.preview_weapon_center(sheet.weapons[id]) == centers[id], "preview weapon placement " + id)
 	sheet.read_table("ID,Y,착용 타입,공격속도(초 단위)\nLoggingAxe,-2,0,0.81")
 	check(is_equal_approx(game.data.items.logging_axe.attackInterval, 0.81), "live weapon cooldown in seconds")
 	check(sheet.weapons.LoggingAxe.y == -2 and sheet.weapons.LoggingAxe.equip_type == 0, "live sheet overrides packaged grip")
@@ -218,31 +205,14 @@ func test_field_attack() -> void:
 	var weapon: Dictionary = game.data.items.sword
 	var interval: float = weapon.attackInterval
 	var pose: Script = load("res://scripts/field_weapon.gd")
-	var preview: Script = load("res://scripts/adventurer_preview.gd")
 	var body: Transform2D = field._field_body_transform(field.position_on_map.round())
 	check(body.x.length() == 2.0 and body.y.length() == 2.0, "field character draws at double size")
-	for sprite: Dictionary in game.weapon_sprites.values():
-		for moving: bool in [false, true]:
-			for frame in range(4):
-				var frame_grip: Dictionary = preview.motion_grip(sprite, frame, moving)
-				var rest: Transform2D = pose.resting_transform(body, frame_grip, false)
-				check(rest.origin == body * frame_grip.primary and rest.x == body.x, "resting weapon follows body pose")
-				var feet_y: float = field.position_on_map.round().y
-				check(rest.origin.y == feet_y + (frame_grip.primary.y - preview.FEET.y) * pose.SCALE, "primary grip at authored frame height")
-				if sprite.equip_type > 0:
-					var support: Vector2 = rest * (frame_grip.support - frame_grip.primary)
-					check(support.y == feet_y + (frame_grip.support.y - preview.FEET.y) * pose.SCALE, "support grip at authored frame height")
-	for mirror: float in [-1.0, 1.0]:
-		var grip := Transform2D(Vector2(mirror, 0), Vector2.DOWN, Vector2(70, 73))
-		var sword: Dictionary = game.weapon_sprites.sword
-		var lifted: Transform2D = pose.melee_transform(grip, sword, 1)
-		check(lifted.origin == grip * Vector2(6, -23) and lifted.y.is_equal_approx(-grip.x), "windup turns 90 degrees at the raised grip")
-		var finish: Transform2D = pose.melee_transform(grip, sword, 5)
-		check(finish.y.is_equal_approx(grip.x), "follow-through turns forward")
-	for index in range(3):
-		var frame := index + 2
-		check(pose.frame_at((frame + 0.5) / 6.0) == frame, "guide impact frame")
-		check(pose.SLASH[index].resource_path.ends_with("/weaponfx03/%d.png" % (10 + index)), "authored slash frame order")
+	for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2(1, 1).normalized()]:
+		var side := -1 if direction.x < 0 else 1
+		var rest: Transform2D = pose.pose(Vector2.ZERO, direction, side, -1.0, false, false)
+		check(rest.origin.length() <= 16.0 and rest.y.y > 0, "idle blade raised close to torso")
+		var cut: Transform2D = pose.pose(Vector2.ZERO, direction, side, (pose.CUT_START + pose.CUT_END) / 2, false, false)
+		check((-cut.y.normalized()).dot(direction) > 0.99, "sweep crosses aim direction")
 	var behind: Dictionary = field._spawn("slime", field.position_on_map - Vector2(52, 0))
 	var untouched: float = behind.hp
 	field.enemies.append(behind)
@@ -254,15 +224,27 @@ func test_field_attack() -> void:
 		check(is_equal_approx(field.attack_delay, cooldown) and enemy.hp == before, "weapon cooldown and windup")
 		field._basic_attack(true)
 		check(game.player.sp == sp - int(weapon.spCost), "cooldown blocks extra input")
-		check(is_equal_approx(field.attack_duration, minf(0.6, cooldown)), "guide animation fits cooldown")
-		field._tick_basic_attack(field.attack_duration * 0.32)
+		check(is_equal_approx(field.attack_duration, minf(0.6, cooldown)), "swing fits cooldown")
+		field._tick_basic_attack(field.attack_duration * 0.20)
 		check(enemy.hp == before, "no hit during anticipation")
-		field._tick_basic_attack(field.attack_duration * 0.02)
+		field._tick_basic_attack(field.attack_duration * 0.38)
 		var after: float = enemy.hp
-		check(after < before, "first impact frame applies damage")
+		check(after < before, "swept blade applies damage")
 		field._tick_basic_attack(cooldown)
 		check(enemy.hp == after and field.attack_duration == 0.0, "one hit and return to idle")
 	check(behind.hp == untouched, "target behind the swing takes no damage")
+	for direction: Vector2 in [Vector2.DOWN, Vector2.UP]:
+		var front: Dictionary = field._spawn("slime", field.position_on_map + direction * 48)
+		var opposite: Dictionary = field._spawn("slime", field.position_on_map - direction * 72)
+		front.hp = 10000
+		field.enemies.assign([front, opposite])
+		field._basic_attack(true)
+		var locked: Vector2 = field.attack_direction
+		field._tick_basic_attack(0.03)
+		check(locked.dot(direction) > 0.98 and field.attack_direction == locked, "vertical aim locked for swing")
+		var hp: float = opposite.hp
+		field._tick_basic_attack(float(weapon.attackInterval))
+		check(front.hp < 10000 and opposite.hp == hp, "vertical cut hits its target even on long frame")
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true

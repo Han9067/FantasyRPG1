@@ -33,6 +33,10 @@ var attack_duration := 0.0
 var attack_sprite: Dictionary
 var attack_kind := ""
 var attack_damage := 0.0
+var aim_direction := Vector2.LEFT
+var attack_direction := Vector2.LEFT
+var cut_center := Vector2.ZERO
+var hit_enemies: Array[Dictionary] = []
 var attack_slot := "left"
 var pending_offhand: Dictionary
 var clock := 0.0
@@ -284,9 +288,8 @@ func _process(delta: float) -> void:
 				_enter_floor(floor_index + 1, false)
 			else:
 				message_label.text = "다음 층으로 가려면 이 층의 적을 모두 처치하세요."
-	var cursor_offset := get_local_mouse_position().x - (position_on_map.x - camera.x)
-	if attack_duration == 0.0 and absf(cursor_offset) >= 0.5:
-		facing = 1 if cursor_offset > 0 else -1
+	if attack_duration == 0.0:
+		_track_aim(get_local_mouse_position() + camera)
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
 		walking = moved
@@ -432,6 +435,20 @@ func _weapon() -> Dictionary:
 	return {} if equipped.is_empty() else Game.data.items[equipped.type]
 
 
+func _weapon_center() -> Vector2:
+	var bob := AdventurerPreview.body_bob(int(locomotion_time), walking)
+	return position_on_map.round() + Vector2(0, (bob - 10) * FieldWeapon.SCALE)
+
+
+func _track_aim(target: Vector2) -> void:
+	var delta := target - _weapon_center()
+	if delta.length_squared() < 4.0:
+		return
+	aim_direction = delta.normalized()
+	if absf(delta.x) >= 0.5:
+		facing = 1 if delta.x > 0 else -1
+
+
 func _basic_attack(auto_target := false) -> void:
 	if closed or attack_delay > 0 or attack_duration > 0:
 		return
@@ -456,10 +473,15 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	if kind == "bow" and Game.arrow_count() < 1:
 		message_label.text = "화살이 없습니다. 대장간에서 구입하세요."
 		return false
+	var aim_at := get_local_mouse_position() + camera
 	if auto_target:
 		var target := _nearest(position_on_map, 600.0 if kind == "bow" else 125.0)
-		if not target.is_empty() and target.at.x != position_on_map.x:
-			facing = 1 if target.at.x > position_on_map.x else -1
+		if not target.is_empty():
+			aim_at = _enemy_bounds(target).get_center()
+	_track_aim(aim_at)
+	attack_direction = aim_direction
+	cut_center = _weapon_center()
+	hit_enemies.clear()
 	Game.player.sp -= cost
 	last_combat = clock
 	attack_delay = maxf(0.001, float(weapon.get("attackInterval", 0.42)))
@@ -481,9 +503,10 @@ func _tick_basic_attack(delta: float) -> void:
 		var phase := attack_elapsed / attack_duration
 		if attack_kind == "bow":
 			if previous < 0.75 and phase >= 0.75 and Game.consume_arrow():
-				_fire(Vector2(facing, 0), attack_damage, 600, 530, false, Color("#f3d68a"))
-		elif FieldWeapon.frame_at(previous) < FieldWeapon.IMPACT and FieldWeapon.frame_at(phase) >= FieldWeapon.IMPACT:
-			_resolve_melee_impact()
+				_fire(attack_direction, attack_damage, 600, 530, false, Color("#f3d68a"))
+		else:
+			_sweep_melee(previous, phase)
+			cut_center = _weapon_center()
 		if phase >= 1.0:
 			attack_duration = 0.0
 	if attack_delay == 0 and not pending_offhand.is_empty():
@@ -503,20 +526,29 @@ func _field_body_transform(feet: Vector2) -> Transform2D:
 	return Transform2D(0, scale_xy, 0, feet - AdventurerPreview.FEET * scale_xy)
 
 
-func _resolve_melee_impact() -> void:
-	var grip := AdventurerPreview.motion_grip(attack_sprite, int(locomotion_time), walking)
-	var transform := FieldWeapon.resting_transform(_field_body_transform(position_on_map.round()), grip, attack_slot == "right")
-	var bounds: Rect2
-	if attack_sprite.is_empty():
-		bounds = Rect2(FieldWeapon.attack_offset({}, FieldWeapon.IMPACT) - Vector2(3, 3), Vector2(6, 6))
-	else:
-		bounds = FieldWeapon.visible_rect(FieldWeapon.SLASH[0])
-		bounds.position += FieldWeapon.FX_OFFSET
-	var hitbox := transform * bounds
-	for enemy: Dictionary in enemies:
-		if enemy.hp > 0 and hitbox.intersects(_enemy_bounds(enemy)) and _clear_line(position_on_map, enemy.at):
-			_hit(enemy, attack_damage, false)
-			Game.practice(attack_kind, 1)
+func _sweep_melee(previous: float, phase: float) -> void:
+	var start := maxf(previous, FieldWeapon.CUT_START)
+	var finish := minf(phase, FieldWeapon.CUT_END)
+	if finish <= start:
+		return
+	var art := _weapon_image(attack_sprite)
+	var length := FieldWeapon.blade_length(art, attack_sprite)
+	var width := 2.0 if not art else clampf(FieldWeapon.visible_rect(art).size.x * 0.32, 1.0, 4.0)
+	var center := _weapon_center()
+	var samples := maxi(1, ceili((finish - start) / (FieldWeapon.CUT_END - FieldWeapon.CUT_START) * FieldWeapon.CUT_SAMPLES))
+	for i in range(samples + 1):
+		var t := lerpf(start, finish, float(i) / samples)
+		var at := cut_center.lerp(center, (t - previous) / (phase - previous))
+		var transform := FieldWeapon.pose(at, attack_direction, facing, t, attack_slot == "right", false)
+		var tip := transform * (Vector2.UP * length)
+		for enemy: Dictionary in enemies:
+			if enemy.hp <= 0 or enemy in hit_enemies:
+				continue
+			var bounds := _enemy_bounds(enemy).grow(width * FieldWeapon.SCALE)
+			if FieldWeapon.crosses_bounds(transform.origin, tip, bounds) and _clear_line(position_on_map, enemy.at):
+				hit_enemies.append(enemy)
+				_hit(enemy, attack_damage, false)
+				Game.practice(attack_kind, 1)
 
 
 func _enemy_bounds(enemy: Dictionary) -> Rect2:
@@ -793,44 +825,35 @@ func _draw() -> void:
 
 
 func _draw_adventurer() -> void:
-	var at := (position_on_map - camera).round()
-	var body_transform := _field_body_transform(at)
-	var motion_frame := int(locomotion_time)
-	var look: Dictionary = Game.player.appearance
-	draw_set_transform_matrix(body_transform)
-	AdventurerPreview.draw_body(self, look, motion_frame, walking)
-	var free_pose := AdventurerPreview.motion_grip({}, motion_frame, walking)
-	var both_hands := false
+	var center := _weapon_center() - camera
+	_draw_field_weapons(center, false)
+	draw_set_transform_matrix(_field_body_transform((position_on_map - camera).round()))
+	AdventurerPreview.draw_body(self, Game.player.appearance, int(locomotion_time), walking)
+	draw_set_transform(Vector2.ZERO)
+	_draw_field_weapons(center, true)
+
+
+func _draw_field_weapons(center: Vector2, foreground: bool) -> void:
 	for slot: String in ["left", "right"]:
-		if slot == "right" and both_hands:
-			continue
-		var active := attack_duration > 0 and attack_slot == slot
-		var frame := FieldWeapon.frame_at(attack_elapsed / attack_duration) if active else 0
+		var active := attack_duration > 0.0 and attack_slot == slot
 		var type: String = Game.item_at_slot(slot).get("type", "")
 		var sprite: Dictionary = attack_sprite if active else Game.weapon_sprites.get(type, {})
 		var image := _weapon_image(sprite)
-		if not image or type == "arrow":
-			var hand: Vector2 = free_pose.primary if slot == "left" else free_pose.support
-			if active and type.is_empty():
-				hand += FieldWeapon.attack_offset({}, frame)
-			draw_set_transform_matrix(body_transform)
-			AdventurerPreview.draw_hand(self, look.skin, {}, hand, slot == "right")
-			continue
-		var pose := AdventurerPreview.motion_grip(sprite, motion_frame, walking)
-		var transform := FieldWeapon.resting_transform(body_transform, pose, slot == "right")
-		both_hands = int(sprite.get("equip_type", 0)) > 0
-		draw_set_transform_matrix(transform)
-		if active and attack_kind != "bow":
-			var effect_frame := frame - FieldWeapon.IMPACT
-			if effect_frame >= 0 and effect_frame < FieldWeapon.SLASH.size():
-				draw_texture(FieldWeapon.SLASH[effect_frame], FieldWeapon.FX_OFFSET)
-				continue
-			draw_set_transform_matrix(FieldWeapon.melee_transform(transform, sprite, frame))
-		draw_texture(image, pose.weapon_center - pose.primary - (image.get_size() / 2).floor())
-		if both_hands:
-			AdventurerPreview.draw_hand(self, look.skin, sprite, pose.support - pose.primary)
-		AdventurerPreview.draw_hand(self, look.skin, sprite, Vector2.ZERO)
-	draw_set_transform(Vector2.ZERO)
+		if image and type != "arrow":
+			var phase := attack_elapsed / attack_duration if active else -1.0
+			var aim := attack_direction if active else aim_direction
+			var offhand := slot == "right"
+			var ranged: bool = sprite.get("family") in ["bow", "crossbow"]
+			var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged)
+			var in_front := active and -pose.y.y > 0.0
+			if foreground == in_front:
+				if active and not ranged:
+					FieldWeapon.trail(self, center, aim, facing, phase, offhand, FieldWeapon.blade_length(image, sprite))
+				draw_set_transform_matrix(pose)
+				draw_texture(image, FieldWeapon.image_origin(image, sprite))
+				draw_set_transform(Vector2.ZERO)
+		if slot == "left" and int(sprite.get("equip_type", 0)) > 0:
+			break
 
 
 func _weapon_image(sprite: Dictionary) -> Texture2D:

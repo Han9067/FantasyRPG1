@@ -1,55 +1,80 @@
 extends RefCounted
 
 const SCALE := 2.0
-const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
-# Six native-pixel poses from the chop and thrust examples in Animation Guide.
-const FRAMES := 6
-const IMPACT := 2
-const CHOP := [Vector2.ZERO, Vector2(6, -23), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2(-3, -2)]
-const THRUST := [Vector2.ZERO, Vector2(13, 6), Vector2(0, 6), Vector2(0, 6), Vector2(0, 6), Vector2(-4, 6)]
-const JAB := [0, 3, -7, -9, -5, 0]
-const FX_OFFSET := Vector2(-35, -28)
-const SLASH := [
-	preload("res://resource/Sprites/VFX/weapon/weaponfx03/10.png"),
-	preload("res://resource/Sprites/VFX/weapon/weaponfx03/11.png"),
-	preload("res://resource/Sprites/VFX/weapon/weaponfx03/12.png"),
-]
+const CUT_START := 0.24
+const CUT_END := 0.62
+const CUT_SAMPLES := 28
+const TRAIL_PHASE := 0.105
 
 static var visible_rects: Dictionary[Texture2D, Rect2] = {}
 
 
 static func visible_rect(art: Texture2D) -> Rect2:
-	if art == null:
-		return Rect2()
 	if not visible_rects.has(art):
 		visible_rects[art] = Rect2(art.get_image().get_used_rect())
 	return visible_rects[art]
 
 
-static func resting_transform(body: Transform2D, grip: Dictionary, offhand: bool) -> Transform2D:
-	var anchor: Vector2 = grip.primary
-	if offhand:
-		anchor.x = 2 * AdventurerPreview.FEET.x - anchor.x
-	return body.translated_local(anchor)
+# Native weapon art points up. The sheet's Y measures the grip from the image center.
+static func image_origin(art: Texture2D, sprite: Dictionary) -> Vector2:
+	return -(art.get_size() / 2).floor() - Vector2(0, sprite.get("y", 0))
 
 
-static func frame_at(phase: float) -> int:
-	return clampi(floori(phase * FRAMES), 0, FRAMES - 1)
+static func blade_length(art: Texture2D, sprite: Dictionary) -> float:
+	if art == null:
+		return 5.0
+	return maxf(1.0, -(visible_rect(art).position.y + image_origin(art, sprite).y))
 
 
-static func attack_offset(sprite: Dictionary, frame: int) -> Vector2:
-	if sprite.is_empty():
-		return Vector2(JAB[frame], 0)
-	if sprite.get("family") == "two_spear":
-		return THRUST[frame]
-	return CHOP[frame]
+# Work in right-facing space so upper and lower aims mirror consistently on either side.
+static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, ranged: bool) -> Transform2D:
+	var elevation := atan2(aim.y, absf(aim.x))
+	var rest_angle := -1.94 + 0.52 * elevation
+	var angle := rest_angle
+	var extension := 0.0
+	if ranged:
+		angle = elevation + PI / 2
+	elif phase >= 0.0:
+		var raised := elevation - 1.32
+		var finish := elevation + 1.20
+		if phase < CUT_START:
+			extension = smoothstep(0.0, CUT_START, phase)
+			angle = lerpf(rest_angle, raised, extension)
+		elif phase <= CUT_END:
+			extension = 1.0
+			angle = lerpf(raised, finish, smoothstep(CUT_START, CUT_END, phase))
+		else:
+			extension = 1.0 - smoothstep(CUT_END, 1.0, phase)
+			angle = lerp_angle(finish, rest_angle, 1.0 - extension)
+	var ray := Vector2.from_angle(angle)
+	var grip := Vector2(-7 if offhand else 8, 0).lerp(ray * 11.0, extension)
+	var mirror := Vector2(facing, 1)
+	return Transform2D(-ray.orthogonal() * mirror * SCALE, -ray * mirror * SCALE, center + grip * mirror * SCALE)
 
 
-static func melee_transform(grip: Transform2D, sprite: Dictionary, frame: int) -> Transform2D:
-	var pose := grip.translated_local(attack_offset(sprite, frame))
-	if frame == 1:
-		var windup := -PI / 2 if sprite.get("family") == "two_spear" else PI / 2
-		return pose.rotated_local(windup)
-	if frame == FRAMES - 1:
-		return pose.rotated_local(-PI / 2)
-	return pose
+# The trail and the damaging edge use the same pose and tip distance as the drawn weapon.
+static func trail(canvas: CanvasItem, center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, length: float) -> void:
+	var start := maxf(CUT_START, phase - TRAIL_PHASE)
+	var finish := minf(CUT_END, phase)
+	if finish <= start:
+		return
+	var previous := pose(center, aim, facing, start, offhand, false)
+	for i in range(1, 9):
+		var t := float(i) / 8
+		var current := pose(center, aim, facing, lerpf(start, finish, t), offhand, false)
+		var inner := Vector2.UP * length * 0.57
+		var tip := Vector2.UP * length
+		var quad := PackedVector2Array([previous * inner, previous * tip, current * tip, current * inner])
+		if absf((quad[1] - quad[0]).cross(quad[2] - quad[0])) > 0.01:
+			canvas.draw_colored_polygon(quad, Color(1.0, 0.92, 0.75, 0.42 * t))
+		previous = current
+
+
+static func crosses_bounds(from: Vector2, to: Vector2, bounds: Rect2) -> bool:
+	if bounds.has_point(from) or bounds.has_point(to):
+		return true
+	var corners := [bounds.position, Vector2(bounds.end.x, bounds.position.y), bounds.end, Vector2(bounds.position.x, bounds.end.y)]
+	for edge in range(4):
+		if Geometry2D.segment_intersects_segment(from, to, corners[edge], corners[(edge + 1) % 4]) != null:
+			return true
+	return false
