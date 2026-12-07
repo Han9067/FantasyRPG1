@@ -1,9 +1,19 @@
 extends RefCounted
 
-# v318 FieldCore.weaponPose uses world pixels and mirrors a right-facing swing.
 const SCALE := 2.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
-const HALF_ARC := 1.25
+# Six native-pixel poses from the chop and thrust examples in Animation Guide.
+const FRAMES := 6
+const IMPACT := 2
+const CHOP := [Vector2.ZERO, Vector2(6, -25), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2(-3, -2)]
+const THRUST := [Vector2.ZERO, Vector2(13, 6), Vector2(0, 6), Vector2(0, 6), Vector2(0, 6), Vector2(-4, 6)]
+const JAB := [0, 3, -7, -9, -5, 0]
+const FX_OFFSET := Vector2(-35, -28)
+const SLASH := [
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/weaponfx03_04.png"),
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/weaponfx03_05.png"),
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/weaponfx03_06.png"),
+]
 
 static var visible_rects: Dictionary[Texture2D, Rect2] = {}
 
@@ -23,42 +33,13 @@ static func resting_transform(body: Transform2D, grip: Dictionary, offhand: bool
 	return body.translated_local(anchor)
 
 
-static func grip_center(feet: Vector2, grip: Dictionary) -> Vector2:
-	return feet + Vector2(0, (grip.primary.y - AdventurerPreview.FEET.y) * SCALE)
+static func frame_at(phase: float) -> int:
+	return clampi(floori(phase * FRAMES), 0, FRAMES - 1)
 
 
-static func grip_radius(grip: Dictionary) -> float:
-	return absf(AdventurerPreview.FEET.x - grip.primary.x) * SCALE
-
-
-static func pose(center: Vector2, direction: Vector2, kind: String, grip_distance: float, phase := -1.0) -> Transform2D:
-	var mirror := -1.0 if direction.x < 0 else 1.0
-	var angle := atan2(direction.y, absf(direction.x))
-	var rotation := angle
-	var radius := grip_distance
-	if phase >= 0.0 and kind != "bow":
-		if kind == "spear":
-			radius += -6.0 + 48.0 * sin(PI * phase)
-		else:
-			angle += lerpf(-HALF_ARC, HALF_ARC, phase)
-		rotation = angle + PI / 2
-	var basis := Transform2D(Vector2(mirror, 0), Vector2.DOWN, center)
-	return basis.translated_local(Vector2.from_angle(angle) * radius).rotated_local(rotation)
-
-
-static func art_offset(image: Texture2D, grip: Dictionary) -> Vector2:
-	# Use the same grip pixel as the fixed preview, including off-center handles.
-	return (grip.weapon_center - grip.primary - image.get_size() / 2) * SCALE
-
-
-static func touches(transform: Transform2D, blade: Rect2, target: Rect2) -> bool:
-	# Project the two rectangles onto both pairs of axes.
-	var delta := transform * blade.get_center() - target.get_center()
-	var half := blade.size / 2
-	var extent := target.size / 2
-	var x := transform.x
-	var y := transform.y
-	return (absf(delta.x) <= extent.x + absf(x.x) * half.x + absf(y.x) * half.y
-		and absf(delta.y) <= extent.y + absf(x.y) * half.x + absf(y.y) * half.y
-		and absf(delta.dot(x)) <= half.x + extent.dot(x.abs())
-		and absf(delta.dot(y)) <= half.y + extent.dot(y.abs()))
+static func attack_offset(sprite: Dictionary, frame: int) -> Vector2:
+	if sprite.is_empty():
+		return Vector2(JAB[frame], 0)
+	if sprite.get("family") == "two_spear":
+		return THRUST[frame]
+	return CHOP[frame]

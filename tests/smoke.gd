@@ -231,21 +231,10 @@ func test_field_attack() -> void:
 				if sprite.equip_type > 0:
 					var support: Vector2 = rest * (frame_grip.support - frame_grip.primary)
 					check(support.y == feet_y + (frame_grip.support.y - preview.FEET.y) * 2, "support grip at authored frame height")
-	var grip: Dictionary = preview.hand_pose(game.weapon_sprites.sword, 0, 0)
-	var radius: float = pose.grip_radius(grip)
-	check(radius == 20.0, "training sword grip matches the fixed pose at 2x")
-	var idle: Transform2D = pose.pose(Vector2.ZERO, Vector2.RIGHT, "sword", radius)
-	check(idle.origin == Vector2(20, 0) and idle.x == Vector2.RIGHT, "v318 upright rest pose")
-	for phase: float in [0.0, 0.5, 1.0]:
-		var right: Transform2D = pose.pose(Vector2.ZERO, Vector2.RIGHT, "sword", radius, phase)
-		var left: Transform2D = pose.pose(Vector2.ZERO, Vector2.LEFT, "sword", radius, phase)
-		var angle := lerpf(-1.25, 1.25, phase)
-		check(right.origin.is_equal_approx(Vector2.from_angle(angle) * radius), "swing stays at the fixed-pose distance")
-		check(left.origin.is_equal_approx(right.origin * Vector2(-1, 1)), "mirrored swing")
-		check(right.y.is_equal_approx(-Vector2.from_angle(angle)), "blade points outwards during swing")
-	var spear_radius: float = pose.grip_radius(preview.hand_pose({"family": "two_spear", "equip_type": 3, "path": "Weapons/Melee/two_spear/Test"}, 0, 0))
-	check(spear_radius == 24, "weapon-specific fixed grip")
-	check(pose.pose(Vector2.ZERO, Vector2.RIGHT, "spear", spear_radius, 0.5).origin.is_equal_approx(Vector2(spear_radius + 42, 0)), "spear extension")
+	for index in range(3):
+		var frame := index + 2
+		check(pose.frame_at((frame + 0.5) / 6.0) == frame, "guide impact frame")
+		check(pose.SLASH[index].resource_path.ends_with("weaponfx03_%02d.png" % (4 + index)), "authored slash frame order")
 	var behind: Dictionary = field._spawn("slime", field.position_on_map - Vector2(52, 0))
 	var untouched: float = behind.hp
 	field.enemies.append(behind)
@@ -257,10 +246,12 @@ func test_field_attack() -> void:
 		check(is_equal_approx(field.attack_delay, cooldown) and enemy.hp == before, "weapon cooldown and windup")
 		field._basic_attack(true)
 		check(game.player.sp == sp - int(weapon.spCost), "cooldown blocks extra input")
-		check(is_equal_approx(field.attack_duration, minf(0.34, cooldown * 0.7)), "v318 swing duration")
-		field._tick_basic_attack(field.attack_duration * 0.8)
+		check(is_equal_approx(field.attack_duration, minf(0.6, cooldown)), "guide animation fits cooldown")
+		field._tick_basic_attack(field.attack_duration * 0.32)
+		check(enemy.hp == before, "no hit during anticipation")
+		field._tick_basic_attack(field.attack_duration * 0.02)
 		var after: float = enemy.hp
-		check(after < before, "swept blade applies damage")
+		check(after < before, "first impact frame applies damage")
 		field._tick_basic_attack(cooldown)
 		check(enemy.hp == after and field.attack_duration == 0.0, "one hit and return to idle")
 	check(behind.hp == untouched, "target behind the swing takes no damage")

@@ -58,8 +58,14 @@ static func hand_image(skin: int, weapon: Dictionary) -> String:
 	return "Characters/hand/%d" % (skin + (10 if weapon.get("family") == "two_sword" else 0))
 
 
-static func draw_hand(canvas: CanvasItem, skin: int, weapon: Dictionary, center: Vector2) -> void:
-	_layer(canvas, hand_image(skin, weapon), center, true)
+static func draw_hand(canvas: CanvasItem, skin: int, weapon: Dictionary, center: Vector2, flip_x := false) -> void:
+	var image := Game.texture(ROOT + hand_image(skin, weapon) + ".png")
+	if image:
+		var dimensions := image.get_size()
+		var top_left := center - (dimensions / 2).floor()
+		if flip_x:
+			dimensions.x = -dimensions.x
+		canvas.draw_texture_rect(image, Rect2(top_left, dimensions), false)
 
 
 static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
@@ -67,7 +73,7 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, step: i
 	var pose := motion_grip(weapon, step, moving)
 	if not weapon.is_empty():
 		_layer(canvas, weapon.path, pose.weapon_center, true)
-	draw_hand(canvas, look.skin, weapon, pose.support)
+	draw_hand(canvas, look.skin, weapon, pose.support, int(weapon.get("equip_type", 0)) == 0)
 	draw_hand(canvas, look.skin, weapon, pose.primary)
 
 
