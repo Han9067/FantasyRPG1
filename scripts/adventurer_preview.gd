@@ -1,5 +1,6 @@
 extends Control
 
+const FieldWeapon := preload("res://scripts/field_weapon.gd")
 const ROOT := "resource/Sprites/"
 const COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "light gold"]
 const COLOR_NAMES := ["검정", "진한 갈색", "밝은 갈색", "진한 금색", "금색", "밝은 금색"]
@@ -106,7 +107,7 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 		if weapon.is_empty():
 			draw_hand(canvas, look.skin, {}, free_palm(offhand, step, moving), offhand)
 			continue
-		var at := preview_weapon_center(weapon) + Vector2(0, body_bob(step, moving) + int(moving and step in [1, 2]))
+		var at := preview_weapon_center(weapon, offhand) + Vector2(0, body_bob(step, moving) + int(moving and step in [1, 2]))
 		var palm := at + palm_offset(weapon)
 		if offhand:
 			at.x = 2 * FEET.x - at.x
@@ -133,10 +134,11 @@ static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: b
 		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head)
 
 
-static func preview_weapon_center(weapon: Dictionary) -> Vector2:
+static func preview_weapon_center(weapon: Dictionary, offhand := false) -> Vector2:
+	var outset := 0.0 if offhand else FieldWeapon.PRIMARY_GRIP_OUTSET
 	var family: String = weapon.get("family", "")
 	if family == "crossbow":
-		return Vector2(74, 68)
+		return Vector2(74 - outset, 68)
 	var center := Vector2(70, 73)
 	if family == "bow":
 		center = Vector2(69, 70)
@@ -146,4 +148,4 @@ static func preview_weapon_center(weapon: Dictionary) -> Vector2:
 		center.y -= 2
 	elif family == "two_sword":
 		center.y -= 3
-	return center - Vector2(0, weapon.get("y", 0))
+	return center - Vector2(outset, weapon.get("y", 0))

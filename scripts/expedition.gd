@@ -561,7 +561,7 @@ func _sweep_melee(previous: float, phase: float) -> void:
 	for i in range(samples + 1):
 		var t := lerpf(start, finish, float(i) / samples)
 		var at := cut_center.lerp(center, (t - previous) / (phase - previous))
-		var transform := FieldWeapon.pose(at, attack_direction, facing, t, attack_slot == "right", false)
+		var transform := FieldWeapon.pose(at, attack_direction, facing, t, attack_slot == "right", false, art != null)
 		var tip := transform * (Vector2.UP * length)
 		for enemy: Dictionary in enemies:
 			if enemy.hp <= 0 or enemy in hit_enemies:
@@ -874,7 +874,7 @@ func _draw_field_weapons(center: Vector2, foreground: bool) -> void:
 		var phase := attack_elapsed / attack_duration if active else -1.0
 		var aim := attack_direction if active else aim_direction
 		var ranged: bool = sprite.get("family") in ["bow", "crossbow"]
-		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged)
+		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow")
 		var in_front := active and -pose.y.y > 0.0
 		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":
