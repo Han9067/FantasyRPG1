@@ -83,7 +83,8 @@ const files = [
   "assets/terrain/meadow-variants64.png", "assets/terrain/cave.png",
   "assets/npcs/guild-receptionist.png",
   ...Object.values(monsters),
-  ...Object.values(core.ACTIVE_SKILLS).map((skill) => skill.icon).filter((icon) => icon?.startsWith("assets/skills/")),
+  ...Object.values(core.ACTIVE_SKILLS).flatMap((skill) => [skill.icon, skill.sheet, skill.flightSheet]).filter((file) => file?.startsWith("assets/skills/")),
+  "assets/skills/wide-slash-uploaded.png",
 ].filter((file) => file && fs.existsSync(path.join(dist, file)));
 new Set(files).forEach(copy);
 
@@ -145,15 +146,23 @@ const items = Object.fromEntries(Object.entries(core.TYPES).map(([id, item]) => 
 const slots = [["left", "무기1"], ["head", "투구"], ["right", "무기2"], ["hands", "장갑"],
   ["body", "갑옷"], ["feet", "신발"], ["neck", "목걸이"], ["ring1", "반지1"], ["ring2", "반지2"]];
 // The five utility skills generate their hotbar icons on a canvas in v318.
-vm.runInNewContext(text("utility-skills.js"), {
+const utilityContext = {
   GameCore: core,
   document: { createElement: () => createCanvas(32, 32) },
-});
+};
+vm.runInNewContext(text("utility-skills.js"), utilityContext);
 for (const [id, skill] of Object.entries(core.ACTIVE_SKILLS)) {
   if (!skill.icon?.startsWith("data:image/png;base64,")) continue;
   const file = "assets/skills/" + id + ".png";
   fs.writeFileSync(path.join(root, file), Buffer.from(skill.icon.split(",")[1], "base64"));
   skill.icon = file;
+  skill.frames = 8;
+  skill.sheet = id === "wide_slash" ? "assets/skills/wide-slash-uploaded.png" : "assets/skills/" + id + "-sheet.png";
+  if (id !== "wide_slash") {
+    const capture = { save() {}, restore() {}, translate() {}, rotate() {},
+      drawImage(sheet) { fs.writeFileSync(path.join(root, skill.sheet), sheet.toBuffer("image/png")); } };
+    utilityContext.UtilitySkills.draw(capture, { id, x: 0, y: 0, duration: 1 }, 0);
+  }
 }
 const active = Object.fromEntries(Object.entries(core.ACTIVE_SKILLS).map(([id, skill]) =>
   [id, skill.icon === "assets/items/return_scroll_v85.png" ? { ...skill, icon: "assets/skills/return_scroll.png" } : skill]));

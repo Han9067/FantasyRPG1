@@ -6,6 +6,7 @@ const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const TILE := 64
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldWeapon := preload("res://scripts/field_weapon.gd")
+const FieldSkills := preload("res://scripts/field_skills.gd")
 const GAUGE_FRAME := preload("res://resource/UI/field_gauge.png")
 const SLOT_SIZE := 44
 const SLOT_GAP := 4
@@ -25,7 +26,10 @@ var loot: Array[Dictionary] = []
 var shots: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
 var visited: Dictionary = {}
-var cooldowns: Dictionary = {}
+var cooldowns: Dictionary
+var skills := FieldSkills.new(self)
+var cooldown_labels: Array[Label] = []
+var field_companions: Array[Dictionary] = []
 var attack_delay := 0.0
 var attack_held := false
 var attack_elapsed := 0.0
@@ -62,6 +66,7 @@ func _ready() -> void:
 	meadow = Game.texture("assets/terrain/cave.png" if region.type == "던전" else "assets/terrain/meadow-variants64.png")
 	adventurers = Game.texture("assets/adventurers.png")
 	tree_art = Game.texture("assets/field-trees.png")
+	cooldowns = Game.player.get_or_add("skillCooldowns", {})
 	_hud()
 	_enter_floor(0, false)
 
@@ -151,7 +156,7 @@ func _add_meter(parent: Control, key: String, caption: String, tint: Color) -> v
 
 
 func _add_slot(parent: Control, index: int) -> void:
-	var button := _button(parent, "", _use_slot.bind(index))
+	var button := _button(parent, "", _use_slot.bind(index, true))
 	button.custom_minimum_size = Vector2.ONE * SLOT_SIZE
 	quick_buttons.append(button)
 	button.expand_icon = true
@@ -159,6 +164,15 @@ func _add_slot(parent: Control, index: int) -> void:
 	var number := _hud_label(button, 12)
 	number.text = str((index + 1) % 10)
 	number.position = Vector2(4, 1)
+	var cover := _hud_label(button, 17)
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cover.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cover.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var shade := StyleBoxFlat.new()
+	shade.bg_color = Color("#19141bcc")
+	cover.add_theme_stylebox_override("normal", shade)
+	cover.hide()
+	cooldown_labels.append(cover)
 
 
 func refresh_slots() -> void:
@@ -175,13 +189,13 @@ func _slot_skill(index: int) -> String:
 	if index >= quick.size():
 		return ""
 	var id := str(quick[index]).trim_prefix("skill:")
-	return id if Game.data.active.has(id) else ""
+	return id if Game.data.active.has(id) and Game.player.activeSkills.has(id) else ""
 
 
-func _use_slot(index: int) -> void:
+func _use_slot(index: int, from_button := false) -> void:
 	var id := _slot_skill(index)
 	if not id.is_empty():
-		_skill(id)
+		skills.select(id, from_button)
 
 
 func _button(parent: Node, text: String, action: Callable) -> Button:
@@ -208,6 +222,7 @@ func _enter_floor(index: int, right: bool) -> void:
 	floor_index = index
 	enemies = []
 	loot = []
+	skills.reset()
 	shots.clear()
 	effects.clear()
 	walk_target = Vector2(-1, -1)
@@ -233,6 +248,10 @@ func _enter_floor(index: int, right: bool) -> void:
 		for spawn: Dictionary in floor_data.monsters:
 			enemies.append(_spawn(spawn.kind, Vector2(spawn.x, spawn.y)))
 
+	field_companions.clear()
+	for record: Dictionary in Game.player.get("companions", []):
+		if Game.data.monsters.has(record.kind) and record.hp > 0:
+			add_field_companion(record, position_on_map)
 	title_label.text = region.name
 	exits.visible = _is_exit()
 	camera = (position_on_map - size / 2).clamp(Vector2.ZERO, (world_size - size).max(Vector2.ZERO))
@@ -276,7 +295,9 @@ func _process(delta: float) -> void:
 		else:
 			movement = position_on_map.direction_to(walk_target)
 	var previous := position_on_map
-	if movement != Vector2.ZERO:
+	if skills.dash_left > 0:
+		skills.advance_dash(delta)
+	elif movement != Vector2.ZERO:
 		var speed := 164.0 + (float(Game.player.attributes.agi) - 5.0) * 0.8
 		position_on_map = _move(position_on_map, movement.normalized() * speed * delta)
 	camera = (position_on_map - size / 2).clamp(Vector2.ZERO, (world_size - size).max(Vector2.ZERO))
@@ -303,6 +324,8 @@ func _process(delta: float) -> void:
 		if closed:
 			return
 	_tick_shots(delta)
+	skills.advance(delta)
+	_tick_companions(delta)
 	recovery_clock += delta
 	if recovery_clock >= 1.0:
 		recovery_clock -= 1.0
@@ -392,10 +415,14 @@ func _move(origin: Vector2, displacement: Vector2) -> Vector2:
 
 
 func _tick_enemy(enemy: Dictionary, delta: float) -> void:
+	skills.tick_status(enemy)
 	if enemy.hp <= 0:
 		if not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
 			enemy.hp = Game.data.monsters[enemy.kind].max
 			enemy.at = enemy.home
+		return
+	var status: String = enemy.get("status", {}).get("type", "")
+	if status == "기절":
 		return
 	var distance := position_on_map.distance_to(enemy.at)
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
@@ -403,7 +430,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		var definition: Dictionary = Game.data.monsters[enemy.kind]
 		if distance > 36:
 			var speed := clampf(45.0 + float(definition.attributes.agi) * 2.1, 45, 140)
-			enemy.at = _move(enemy.at, (position_on_map - enemy.at).limit_length(speed * delta))
+			enemy.at = _move(enemy.at, (position_on_map - enemy.at).limit_length(speed * delta * (0.7 if status == "동상" else 1.0)))
 		elif enemy.cooldown == 0 and _clear_line(enemy.at, position_on_map):
 			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
 			last_combat = clock
@@ -430,11 +457,6 @@ func _nearest(from: Vector2, maximum: float) -> Dictionary:
 	return target
 
 
-func _weapon() -> Dictionary:
-	var equipped := Game.item_at_slot("left")
-	return {} if equipped.is_empty() else Game.data.items[equipped.type]
-
-
 func _weapon_center() -> Vector2:
 	var bob := AdventurerPreview.body_bob(int(locomotion_time), walking)
 	return position_on_map.round() + Vector2(0, (bob - 10) * FieldWeapon.SCALE)
@@ -450,7 +472,7 @@ func _track_aim(target: Vector2) -> void:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or attack_delay > 0 or attack_duration > 0:
+	if closed or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
 	var left := Game.item_at_slot("left")
 	var right := Game.item_at_slot("right")
@@ -564,12 +586,17 @@ func _enemy_bounds(enemy: Dictionary) -> Rect2:
 	return Rect2(enemy.at - Vector2(18, 44), Vector2(36, 44))
 
 
-func _hit(enemy: Dictionary, damage: float, magic: bool) -> void:
+func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0) -> int:
 	if enemy.hp <= 0:
-		return
+		return 0
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var defense := float(definition.get("magicDefense" if magic else "defense", 0))
-	var dealt := _damage(damage, defense)
+	var dealt := maxi(1, floori(_damage(damage, defense) * multiplier))
+	_deal_damage(enemy, dealt)
+	return dealt
+
+
+func _deal_damage(enemy: Dictionary, dealt: int) -> void:
 	enemy.hp -= dealt
 	enemy.flash = clock + 0.14
 	last_combat = clock
@@ -605,61 +632,42 @@ func _tick_shots(delta: float) -> void:
 			shots.remove_at(index)
 
 
-func _skill(id: String) -> void:
-	if closed or float(cooldowns.get(id, 0.0)) > 0:
-		return
-	var skill: Dictionary = Game.data.active[id]
-	var resource: String = skill.resource
-	var cost := int(skill.cost)
-	if int(Game.player[resource]) < cost:
-		message_label.text = "%s에 필요한 %s가 부족합니다." % [skill.name, resource.to_upper()]
-		return
-	if skill.has("requiredWeapon") and _weapon().get("kind") != skill.requiredWeapon:
-		message_label.text = "이 기술에 맞는 무기를 장착하세요."
-		return
-	if id == "taming":
-		message_label.text = "이 포트에서는 길들이기를 지원하지 않습니다."
-		return
-	var stats := Game.stats()
-	var direction := position_on_map.direction_to(get_local_mouse_position() + camera)
-	var reach := float(skill.get("castDistance", skill.get("range", 192)))
-	var target := _nearest(position_on_map, reach)
-	var magic: bool = skill.category == "마법"
-	var damage := float(stats.magicAttack if magic else stats.attack) * float(skill.get("multiplier", 1))
-	if skill.castType == "target" and target.is_empty():
-		message_label.text = "기술 범위에 대상이 없습니다."
-		return
-	Game.player[resource] -= cost
-	cooldowns[id] = float(skill.cooldown)
-	match skill.castType:
-		"self":
-			_finish()
-		"recovery":
-			Game.player.sp = mini(stats.sp, int(Game.player.sp) + ceili(stats.sp * 0.2))
-			Game.player.mp = mini(stats.mp, int(Game.player.mp) + ceili(stats.mp * 0.2))
-		"movement":
-			position_on_map = _move(position_on_map, direction * float(skill.distance))
-		"projectile":
-			var count := int(skill.get("pellets", skill.get("burstCount", 1)))
-			var spread := float(skill.get("spread", 0.08))
-			for i in range(count):
-				var offset := (i / maxf(1, count - 1.0) - 0.5) * spread if count > 1 else 0.0
-				_fire(direction.rotated(offset), damage, float(skill.range), float(skill.speed), true, Color("#a4d8ff"))
-		"target":
-			_hit(target, damage, magic)
-			if id == "double_slash":
-				_hit(target, damage, magic)
-		"area", "meleeArea":
-			var cursor := get_local_mouse_position() + camera - position_on_map
-			var center := position_on_map + cursor.limit_length(reach) if skill.castType == "area" else position_on_map + direction * 73
-			var radius := float(skill.get("radius", 94))
-			for enemy: Dictionary in enemies:
-				if center.distance_to(enemy.at) < radius:
-					_hit(enemy, damage, magic)
-	message_label.text = skill.name
+func add_field_companion(record: Dictionary, at: Vector2) -> void:
+	var ally := _spawn(record.kind, at)
+	ally.hp = record.hp
+	ally.companion = true
+	field_companions.append(ally)
+
+
+func _tick_companions(delta: float) -> void:
+	for index in field_companions.size():
+		var ally := field_companions[index]
+		var target := _nearest(ally.at, 145)
+		var goal := position_on_map + Vector2(-facing * (64 + index * 48), 0)
+		ally.cooldown = maxf(0, ally.cooldown - delta)
+		if not target.is_empty() and position_on_map.distance_to(ally.at) < 240 and _clear_line(ally.at, target.at):
+			goal = target.at
+			if ally.at.distance_to(goal) < 36 and ally.cooldown <= 0:
+				var monster: Dictionary = Game.data.monsters[ally.kind]
+				ally.cooldown = monster.attackInterval
+				_hit(target, monster.damage, false)
+		if ally.at.distance_to(goal) > 28:
+			ally.at = _move(ally.at, (goal - ally.at).limit_length(180 * delta))
+
+
+func _update_cooldown_slots() -> void:
+	for index in quick_buttons.size():
+		var id := _slot_skill(index)
+		var left := float(cooldowns.get(id, 0))
+		var label := cooldown_labels[index]
+		label.visible = left > 0
+		quick_buttons[index].disabled = id.is_empty() or left > 0
+		if left > 0:
+			label.text = "%.1f" % (ceilf(left * 10) / 10)
 
 
 func _update_hud() -> void:
+	_update_cooldown_slots()
 	var maximum := Game.stats()
 	for key: String in resources:
 		var entry: Array = resources[key]
@@ -730,15 +738,28 @@ func _finish() -> void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_DISABLED]:
 		attack_held = false
+		skills.held_slot = -1
+		skills.aiming = ""
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and not event.pressed and event.keycode >= KEY_0 and event.keycode <= KEY_9:
+		if skills.held_slot == (int(event.keycode) - int(KEY_0) + 9) % 10:
+			skills.held_slot = -1
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		attack_held = false
 
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
+		if not skills.aiming.is_empty() and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			var selected := skills.aiming
+			skills.aiming = ""
+			message_label.text = ""
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				skills.cast(selected, event.position + camera)
+			accept_event()
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var target: Vector2 = event.position + camera
 			if event.device == InputEvent.DEVICE_ID_EMULATION and _nearest(target, 42).is_empty():
@@ -757,11 +778,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE: _basic_attack(true)
 		KEY_E, KEY_CTRL: _pickup()
 		KEY_Q: _potion()
-		KEY_ESCAPE: _return_to_city()
+		KEY_ESCAPE:
+			if not skills.aiming.is_empty():
+				skills.aiming = ""
+				message_label.text = ""
+				accept_event()
+			else:
+				_return_to_city()
 		_:
 			if event.keycode >= KEY_0 and event.keycode <= KEY_9:
 				var index := (int(event.keycode) - int(KEY_0) + 9) % 10
 				_use_slot(index)
+				if Game.data.active.get(_slot_skill(index), {}).get("castType") == "projectile":
+					skills.held_slot = index
 
 
 func _draw() -> void:
@@ -804,6 +833,7 @@ func _draw() -> void:
 		var at := Vector2(tree.x, tree.y)
 		if Rect2(-100, -120, size.x + 210, size.y + 260).has_point(at - camera):
 			order.append({"at": at, "kind": "tree", "style": tree.style})
+	order.append_array(field_companions)
 	order.append({"at": position_on_map, "kind": ""})
 	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
@@ -813,6 +843,7 @@ func _draw() -> void:
 			_draw_adventurer()
 		else:
 			_draw_enemy(entity)
+	skills.draw()
 	for shot: Dictionary in shots:
 		var at: Vector2 = shot.at - camera - Vector2(0, 12)
 		draw_line(at - shot.direction * 16, at, shot.color, 4, true)
@@ -865,7 +896,13 @@ func _weapon_image(sprite: Dictionary) -> Texture2D:
 func _draw_enemy(enemy: Dictionary) -> void:
 	var at: Vector2 = (enemy.at - camera).round()
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
-	var tint := Color("#ffc7a3") if enemy.flash > clock else Color.WHITE
+	var tint := Color.WHITE
+	match enemy.get("status", {}).get("type", ""):
+		"동상": tint = Color("#8bcfff")
+		"화상": tint = Color("#ffad75")
+		"감전", "기절": tint = Color("#ffe78a")
+	if enemy.flash > clock:
+		tint = Color("#ffc7a3")
 	var art := Game.texture(Game.data.monster_art.get(enemy.kind, ""))
 	if art:
 		var dimensions := art.get_size() * (62 / maxf(art.get_width(), art.get_height()))
@@ -884,5 +921,9 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	draw_rect(Rect2(at - Vector2(width / 2, 72), Vector2(width, 5)), Color("#15251f"))
 	draw_rect(Rect2(at - Vector2(width / 2, 72), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
 	var name: String = definition.name
+	if enemy.has("companion"):
+		name = "동료 · " + name
+	elif enemy.has("status"):
+		name += " · " + str(enemy.status.type)
 	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	draw_string(FONT, at - Vector2(text_width / 2, 77), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f9e8bb"))

@@ -125,6 +125,7 @@ func run() -> void:
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
 	test_field_attack()
+	test_active_skills()
 	check(not game.stock("smith").has("axe") and not game.stock("smith").has("arrow") and game.stock("smith").has("sword"), "smith filters unlisted weapon IDs")
 	check(game.buy("smith", "sword"), "purchase from eligible city shop")
 	var purchased: Dictionary = game.bag_item_at(Vector2i(1, 0))
@@ -299,5 +300,126 @@ func test_field_attack() -> void:
 	field._tick_basic_attack(float(weapon.attackInterval))
 	check(field.attack_slot == "right" and field.attack_duration > 0, "one click follows with the second weapon")
 	weapon.attackInterval = interval
+	game.player = snapshot
+	adventure.show_city()
+
+
+func test_active_skills() -> void:
+	var snapshot: Dictionary = game.player.duplicate(true)
+	adventure._enter_field(game.data.regions[0])
+	var field: Control = adventure.field
+	var skills = field.skills
+	game.player.activeSkills = game.data.active.keys()
+	game.player.sp = 1000
+	game.player.mp = 1000
+	var origin: Vector2 = field.position_on_map
+	var enemy: Dictionary = field._spawn("slime", origin + Vector2(70, 0))
+	enemy.hp = 10000
+	field.enemies.assign([enemy])
+	var point: Vector2 = field._enemy_bounds(enemy).get_center()
+	var cost_before: int = game.player.sp
+	field._use_slot(2)
+	check(skills.aiming == "double_slash" and game.player.sp == cost_before, "selecting a target skill costs nothing")
+	check(not skills.cast("double_slash", origin + Vector2(0, 200)) and not field.cooldowns.get("double_slash", 0), "missed target cancels without cooldown")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = point - field.camera
+	field._gui_input(click)
+	var first_hp: float = enemy.hp
+	check(skills.aiming == "" and first_hp < 10000 and not field.attack_held, "mouse confirms target instead of basic attack")
+	check(not skills.cast("double_slash", point) and game.player.sp == cost_before - 8, "shared skill cooldown rejects extra casts")
+	field.clock += 0.15
+	skills.advance(0.15)
+	check(enemy.hp == first_hp, "second slash waits 160 ms")
+	field.clock += 0.02
+	skills.advance(0.02)
+	check(enemy.hp < first_hp, "second slash hits the selected target")
+	field._update_hud()
+	check(field.cooldown_labels[2].visible and field.cooldown_labels[2].text == "4.0", "cooldown displayed in slot")
+	var before: float = enemy.hp
+	var rear: Dictionary = field._spawn("slime", origin - Vector2(70, 0))
+	field.enemies.append(rear)
+	var rear_hp: float = rear.hp
+	check(skills.cast("wide_slash", point) and enemy.hp < before and rear.hp == rear_hp, "wide slash front rectangle")
+	check(not skills.cast("head_splitter", point), "axe skill requires an axe")
+	var equipped: Dictionary = game.item_at_slot("left")
+	equipped.type = "axe"
+	check(skills.cast("head_splitter", point) and enemy.status.type == "출혈", "axe hit applies bleeding")
+	before = enemy.hp
+	field.clock += 0.5
+	skills.tick_status(enemy)
+	check(enemy.hp < before, "bleed tick damages without another cast")
+	check(skills.cast("dash", origin + Vector2(250, 0)), "dash activated")
+	skills.advance_dash(0.1)
+	check(is_equal_approx(field.position_on_map.distance_to(origin), 96.0), "dash advances over time")
+	skills.advance_dash(0.2)
+	check(is_equal_approx(field.position_on_map.distance_to(origin), 192.0), "dash stops at three tiles")
+	field.position_on_map = origin
+	field.floor_data.trees.append({"x": origin.x + 50, "y": origin.y, "style": 0})
+	field.cooldowns.dash = 0
+	skills.cast("dash", origin + Vector2.RIGHT * 250)
+	skills.advance_dash(0.3)
+	check(field.position_on_map.x < origin.x + 30 and skills.dash_left == 0.0, "dash stops at obstacles")
+	field.floor_data.trees.pop_back()
+	field.position_on_map = origin
+	game.player.sp = 1
+	game.player.mp = 1
+	check(skills.cast("meditation", point) and game.player.sp > 1 and game.player.mp > 1, "meditation restores both pools")
+	game.player.mp = 2000
+	game.player.sp = 2000
+	for id: String in ["magic_arrow", "fireball", "iceball", "mana_scatter", "mana_barrage", "magic_blade"]:
+		skills.missiles.clear()
+		var front2 := enemy.duplicate(true)
+		front2.at = enemy.at + Vector2(40, 0)
+		field.enemies.assign([enemy, front2])
+		before = enemy.hp
+		var further_hp: float = front2.hp
+		check(skills.cast(id, point), "can cast " + id)
+		check(skills.missiles.size() == (5 if id == "mana_scatter" else 1), "projectile count " + id)
+		if id == "mana_barrage":
+			field.clock += 0.11
+			skills.advance(0.0)
+			check(skills.missiles.size() == 2, "second shot fires after interval")
+			field.clock += 0.10
+			skills.advance(0.0)
+			check(skills.missiles.size() == 3, "third shot fires after interval")
+		skills.advance(0.30)
+		check(enemy.hp < before, "projectile hits " + id)
+		if id == "magic_blade":
+			check(front2.hp < further_hp, "piercing projectile hits second enemy")
+	field.enemies.assign([enemy])
+	var near: Dictionary = enemy.duplicate(true)
+	near.at += Vector2(100, 0)
+	field.enemies.append(near)
+	before = near.hp
+	check(skills.cast("chain_lightning", point) and near.hp < before, "chain jumps to another monster")
+	for id: String in ["electric_shock", "frost_cloud", "lightning_bolt", "magic_cannon", "flamethrowing"]:
+		before = enemy.hp
+		check(skills.cast(id, point), "area cast " + id)
+		var delay: float = game.data.active[id].get("impactDelay", 0) / 1000.0
+		if delay > 0:
+			check(enemy.hp == before, "waits before impact " + id)
+			field.clock += delay + 0.001
+			skills.advance(delay + 0.001)
+		check(enemy.hp < before, "area damage " + id)
+	var xp: int = game.player.experience
+	game.player.attributes.cha = 999
+	check(skills.cast("taming", point) and game.player.companions.size() == 1 and not field.enemies.has(enemy) and game.player.experience == xp, "capture without kill reward")
+	field._enter_floor(0, false)
+	check(field.field_companions.size() == 1 and skills.scheduled.is_empty() and skills.visuals.is_empty(), "companions persist and pending effects clear on travel")
+	for id: String in game.data.active:
+		var definition: Dictionary = game.data.active[id]
+		for key: String in ["sheet", "flightSheet"]:
+			if definition.has(key):
+				var texture: Texture2D = game.texture(definition[key])
+				check(texture != null and texture.get_width() % 8 == 0, "archived eight-frame strip " + id)
+	field.returned.disconnect(adventure._transition.bind(adventure._resume_world))
+	check(skills.cast("return", point) and field.closed and game.player.skillCooldowns["return"] == 200, "return to town starts persistent cooldown")
+	adventure._enter_field(game.data.regions[0])
+	check(adventure.field.cooldowns["return"] == 200, "reentering field cannot reset cooldown")
+	adventure.field.cooldowns.double_slash = 0.01
+	adventure.field._process(0.03)
+	check(not adventure.field.cooldown_labels[2].visible and not adventure.field.quick_buttons[2].disabled, "slot reactivates on expiry")
 	game.player = snapshot
 	adventure.show_city()

@@ -1,0 +1,423 @@
+extends RefCounted
+
+# v318 field.js, spell-geometry.js and utility-skills.js use map pixels and milliseconds.
+# Store elapsed time in seconds throughout the Godot simulation.
+const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
+const MAGIC_PRACTICE := {"일반 마법": "normal_magic", "화염 마법": "fire_magic", "얼음 마법": "ice_magic", "전기 마법": "electric_magic"}
+const STATUS_SECONDS := {"출혈": 4.0, "화상": 5.0, "동상": 3.0, "감전": 6.0, "기절": 2.0}
+
+var field: Control
+var aiming := ""
+var held_slot := -1
+var dash_left := 0.0
+var dash_direction := Vector2.ZERO
+var visuals: Array[Dictionary] = []
+var scheduled: Array[Dictionary] = []
+var missiles: Array[Dictionary] = []
+
+
+func _init(owner_field: Control) -> void:
+	field = owner_field
+
+
+func reset() -> void:
+	aiming = ""
+	held_slot = -1
+	dash_left = 0
+	visuals.clear()
+	scheduled.clear()
+	missiles.clear()
+
+
+func cursor() -> Vector2:
+	return field.get_local_mouse_position() + field.camera
+
+
+func direction(from: Vector2, to: Vector2) -> Vector2:
+	return Vector2(field.facing, 0) if from.is_equal_approx(to) else from.direction_to(to)
+
+
+func target_at(point: Vector2, reach: float) -> Dictionary:
+	var selected := {}
+	for enemy: Dictionary in field.enemies:
+		if enemy.hp <= 0 or field.position_on_map.distance_to(enemy.at) > reach:
+			continue
+		if field._enemy_bounds(enemy).has_point(point) and field._clear_line(field.position_on_map, enemy.at):
+			if selected.is_empty() or selected.at.y < enemy.at.y:
+				selected = enemy
+	return selected
+
+
+func can_use(id: String) -> bool:
+	if field.closed or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
+		return false
+	if Game.player.hp <= 0 or (id != "meditation" and Game.player.sp <= 0):
+		field.message_label.text = "휴식이 필요합니다."
+		return false
+	var skill: Dictionary = Game.data.active[id]
+	var required: String = skill.get("requiredWeapon", "")
+	if required != "":
+		for slot in ["left", "right"]:
+			var item: Dictionary = Game.data.items.get(Game.item_at_slot(slot).get("type", ""), {})
+			if item.get("kind") == required:
+				return true
+		field.message_label.text = "이 기술에 맞는 무기를 장착하세요."
+		return false
+	return true
+
+
+func select(id: String, from_button: bool) -> void:
+	aiming = ""
+	held_slot = -1
+	if not can_use(id):
+		return
+	var kind: String = Game.data.active[id].castType
+	if kind in ["area", "target", "meleeArea"] or (from_button and kind in ["movement", "projectile"]):
+		aiming = id
+		field.attack_held = false
+		field.attack_duration = 0
+		field.pending_offhand = {}
+		field.message_label.text = "%s · 지점을 클릭하세요" % Game.data.active[id].name
+	else:
+		cast(id, cursor())
+
+
+func cast(id: String, point: Vector2) -> bool:
+	if not can_use(id):
+		return false
+	var skill: Dictionary = Game.data.active[id]
+	var origin: Vector2 = field.position_on_map
+	var selected := {}
+	if skill.castType == "target":
+		selected = target_at(point, skill.castDistance)
+		if selected.is_empty():
+			field.message_label.text = "사거리 안의 대상을 클릭하세요."
+			return false
+		if id == "taming" and Game.data.monsters[selected.kind].get("taming", 1) != 0:
+			field.message_label.text = "길들일 수 없는 대상입니다."
+			return false
+	if skill.castType == "area" and (origin.distance_to(point) > skill.castDistance or not field._clear_line(origin, point)):
+		field.message_label.text = "사거리와 시야 안의 지점을 선택하세요."
+		return false
+	var learned: Dictionary = Game.player.get_or_add("activeProgress", {})
+	var progress: Dictionary = learned.get_or_add(id, {"level": 0, "xp": 0})
+	var level := int(progress.level)
+	var cost := maxi(0, skill.cost + floori(level * float(skill.get("additionalCost", 0))))
+	if Game.player[skill.resource] < cost:
+		field.message_label.text = "%s에 필요한 %s가 부족합니다." % [skill.name, str(skill.resource).to_upper()]
+		return false
+	var stats := Game.stats()
+	var damage := floorf(stats.magicAttack * skill.multiplier + level * skill.additionalDamage)
+	if skill.category == "무기":
+		damage = maxf(1, floorf(stats.attack * (skill.multiplier + level * skill.additionalDamage)))
+	Game.player[skill.resource] -= cost
+	field.cooldowns[id] = float(skill.cooldown)
+	field.message_label.text = skill.name
+	if MAGIC_PRACTICE.has(skill.school):
+		Game.practice(MAGIC_PRACTICE[skill.school], 1)
+	progress.xp += 1
+	var threshold := int(LEVEL_XP[level]) if level < LEVEL_XP.size() else level * 100
+	if progress.xp >= threshold:
+		progress.xp -= threshold
+		progress.level += 1
+	match id:
+		"return":
+			field._finish()
+		"meditation":
+			var fraction := minf(1, (skill.baseRecovery + level * skill.additionalDamage) / 100.0)
+			for meter in ["mp", "sp"]:
+				Game.player[meter] = mini(stats[meter], Game.player[meter] + ceili(stats[meter] * fraction))
+			effect(id, origin, 0.64)
+		"dash":
+			dash_left = skill.distance
+			dash_direction = direction(origin, point)
+			field.walk_target = Vector2(-1, -1)
+			field.waypoints.clear()
+			field.attack_held = false
+			field.attack_duration = 0
+			field.pending_offhand = {}
+			effect(id, origin, 0.26).angle = dash_direction.angle()
+		"taming":
+			tame(selected, level)
+		"double_slash", "head_splitter":
+			effect(id, selected.at, 0.32).target = selected
+			hit(selected, skill, damage)
+			if id == "double_slash":
+				scheduled.append({"id": id, "target": selected, "damage": damage, "due": field.clock + 0.16})
+		"chain_lightning":
+			var struck: Array[Dictionary] = []
+			var enemy := selected
+			var from := origin + Vector2(0, -24)
+			while not enemy.is_empty() and struck.size() < int(skill.chainCount):
+				var to: Vector2 = enemy.at + Vector2(0, -24)
+				effect(id, from, skill.effectDuration / 1000.0).to = to
+				hit(enemy, skill, damage)
+				struck.append(enemy)
+				from = to
+				var next := {}
+				var nearest := INF
+				for other: Dictionary in field.enemies:
+					if other.hp <= 0 or other in struck or selected.at.distance_to(other.at) > skill.chainRadius:
+						continue
+					var dist: float = enemy.at.distance_to(other.at)
+					if dist < nearest and field._clear_line(enemy.at, other.at):
+						nearest = dist
+						next = other
+				enemy = next
+		_:
+			match skill.castType:
+				"meleeArea":
+					var shape := melee_shape(point)
+					effect(id, shape.origin, skill.effectDuration / 1000.0).angle = shape.get_rotation()
+					for enemy: Dictionary in field.enemies:
+						if enemy.hp > 0 and overlaps(shape, Vector2(skill.width, skill.height), field._enemy_bounds(enemy)) and field._clear_line(origin, enemy.at):
+							hit(enemy, skill, damage)
+				"projectile":
+					emit(skill, point, damage)
+					for i in range(1, int(skill.get("burstCount", 1))):
+						scheduled.append({"id": id, "damage": damage, "due": field.clock + i * skill.burstInterval})
+				"area":
+					var fx := effect(id, point, skill.get("effectDuration", 480) / 1000.0)
+					fx.from = origin + Vector2(0, -24)
+					if skill.has("impactDelay"):
+						scheduled.append({"id": id, "point": point, "damage": damage, "due": field.clock + skill.impactDelay / 1000.0})
+					else:
+						area_hit(skill, point, damage)
+	return true
+
+
+func effect(id: String, at: Vector2, duration: float) -> Dictionary:
+	var fx := {"id": id, "at": at, "start": field.clock, "duration": duration}
+	visuals.append(fx)
+	return fx
+
+
+func melee_shape(point: Vector2) -> Transform2D:
+	var from: Vector2 = field.position_on_map + Vector2(0, -12)
+	var ray := direction(from, point)
+	return Transform2D(ray.angle(), from + ray * 20)
+
+
+# The X axis runs from the near edge to the far edge. Test all four separating axes.
+func overlaps(shape: Transform2D, dimensions: Vector2, box: Rect2) -> bool:
+	var half := dimensions / 2
+	var gap := box.get_center() - (shape.origin + shape.x * half.x)
+	for axis: Vector2 in [shape.x, shape.y, Vector2.RIGHT, Vector2.DOWN]:
+		var extent := half.x * absf(shape.x.dot(axis)) + half.y * absf(shape.y.dot(axis)) + box.size.dot(axis.abs()) / 2
+		if absf(gap.dot(axis)) > extent:
+			return false
+	return true
+
+
+func advance_dash(delta: float) -> void:
+	var remaining := minf(dash_left, 960 * delta)
+	while remaining > 0.001:
+		var step := minf(4, remaining)
+		var next: Vector2 = field.position_on_map + dash_direction * step
+		if not next.is_equal_approx(field._clamp_position(next)) or not field._passable(next):
+			dash_left = 0
+			return
+		field.position_on_map = next
+		dash_left = maxf(0, dash_left - step)
+		remaining -= step
+
+
+func area_hit(skill: Dictionary, point: Vector2, damage: float) -> void:
+	for enemy: Dictionary in field.enemies:
+		if enemy.hp > 0 and point.distance_to(enemy.at) <= skill.radius and field._clear_line(point, enemy.at):
+			hit(enemy, skill, damage)
+
+
+func emit(skill: Dictionary, point: Vector2, damage: float) -> void:
+	var origin: Vector2 = field.position_on_map + Vector2(0, -24)
+	var count := int(skill.get("pellets", 1))
+	for i in count:
+		var offset := (float(i) / (count - 1) - 0.5) * float(skill.spread) if count > 1 else 0.0
+		missiles.append({"id": skill.id, "at": origin, "ray": direction(origin, point).rotated(offset),
+			"damage": damage, "remaining": float(skill.range), "age": 0.0, "struck": []})
+
+
+func advance(delta: float) -> void:
+	for i in range(missiles.size() - 1, -1, -1):
+		if advance_missile(missiles[i], delta):
+			missiles.remove_at(i)
+	# Preserve chronological order when a slow frame crosses multiple due times.
+	for event: Dictionary in scheduled.duplicate():
+		if event.due > field.clock:
+			continue
+		scheduled.erase(event)
+		var skill: Dictionary = Game.data.active[event.id]
+		if event.has("target"):
+			if event.target in field.enemies and event.target.hp > 0:
+				hit(event.target, skill, event.damage)
+		elif event.has("point"):
+			area_hit(skill, event.point, event.damage)
+		else:
+			emit(skill, cursor(), event.damage)
+	for i in range(visuals.size() - 1, -1, -1):
+		if field.clock - visuals[i].start >= visuals[i].duration:
+			visuals.remove_at(i)
+	if held_slot >= 0:
+		var id: String = field._slot_skill(held_slot)
+		if Game.data.active.get(id, {}).get("castType") == "projectile" and field.cooldowns.get(id, 0) <= 0:
+			cast(id, cursor())
+
+
+func advance_missile(shot: Dictionary, delta: float) -> bool:
+	var skill: Dictionary = Game.data.active[shot.id]
+	var distance := minf(shot.remaining, skill.speed * delta)
+	var previous: Vector2 = shot.at
+	shot.at += shot.ray * distance
+	shot.remaining -= distance
+	shot.age += delta
+	var width := float(skill.get("projectileWidth", 8))
+	var height := float(skill.get("projectileHeight", 8))
+	var sweep := Transform2D(shot.ray.angle(), previous - shot.ray * width / 2)
+	var nearest := {}
+	var nearest_distance := INF
+	for enemy: Dictionary in field.enemies:
+		if enemy.hp <= 0 or enemy in shot.struck:
+			continue
+		var bounds: Rect2 = field._enemy_bounds(enemy)
+		if not overlaps(sweep, Vector2(distance + width, height), bounds) or not field._clear_line(previous, bounds.get_center()):
+			continue
+		if skill.get("piercing", false):
+			hit(enemy, skill, shot.damage)
+			shot.struck.append(enemy)
+		else:
+			var along := (bounds.get_center() - previous).dot(shot.ray)
+			if along < nearest_distance:
+				nearest_distance = along
+				nearest = enemy
+	if not nearest.is_empty():
+		hit(nearest, skill, shot.damage)
+		return true
+	return shot.remaining <= 0 or not field._clear_line(previous, shot.at)
+
+
+func hit(enemy: Dictionary, skill: Dictionary, damage: float) -> void:
+	var charged: bool = skill.get("school") == "전기 마법" and enemy.get("status", {}).get("type") == "감전"
+	var critical_multiplier := 1.0 + floorf(Game.player.attributes.agi / 4.0) / 100.0 if charged else 1.0
+	var dealt: int = field._hit(enemy, damage, skill.category == "마법", critical_multiplier)
+	if enemy.hp <= 0:
+		return
+	var status: String = "기절" if charged else str(skill.get("statusEffect", ""))
+	if not STATUS_SECONDS.has(status) or (not charged and randf() >= float(skill.get("statusChance", 0))):
+		return
+	var dot := 0
+	if status == "출혈":
+		dot = maxi(1, floori(Game.data.monsters[enemy.kind].max * 0.01))
+	elif status == "화상":
+		dot = maxi(1, floori(dealt * 0.1))
+	enemy.status = {"type": status, "until": field.clock + STATUS_SECONDS[status], "next": field.clock + 0.5, "damage": dot}
+
+
+func tick_status(enemy: Dictionary) -> void:
+	var status: Dictionary = enemy.get("status", {})
+	if status.is_empty():
+		return
+	while status.damage > 0 and status.next <= minf(field.clock, status.until) and enemy.hp > 0:
+		field._deal_damage(enemy, status.damage)
+		status.next += 0.5
+	if field.clock >= status.until or enemy.hp <= 0:
+		enemy.erase("status")
+
+
+func tame(enemy: Dictionary, level: int) -> void:
+	var monster: Dictionary = Game.data.monsters[enemy.kind]
+	var ratio: float = 100.0 * float(enemy.hp) / monster.max
+	var bonus := 20 if ratio <= 10 else (10 if ratio <= 25 else (0 if ratio <= 50 else (-10 if ratio <= 75 else -20)))
+	var chance := clampf(30 + (maxi(1, level) * 2 + Game.player.attributes.cha / 3.0) * 3 + bonus, 0, 100)
+	if randf() * 100 >= chance:
+		enemy.flash = field.clock + 0.15
+		field.message_label.text = "%s 길들이기에 실패했습니다." % monster.name
+		return
+	var record := {"kind": enemy.kind, "name": monster.name, "hp": enemy.hp, "level": monster.level, "experience": 0}
+	Game.player.get_or_add("companions", []).append(record)
+	field.enemies.erase(enemy)
+	field.add_field_companion(record, enemy.at)
+	field.message_label.text = "%s 길들이기에 성공했습니다." % monster.name
+
+
+func draw_sheet(path: String, frame: int, at: Vector2, size: Vector2, offset: Vector2, angle := 0.0) -> void:
+	var art := Game.texture(path)
+	if not art:
+		return
+	var cell := Vector2(art.get_width() / 8.0, art.get_height())
+	field.draw_set_transform(at - field.camera, angle)
+	field.draw_texture_rect_region(art, Rect2(offset, size), Rect2(Vector2(cell.x * frame, 0), cell))
+	field.draw_set_transform(Vector2.ZERO)
+
+
+func draw() -> void:
+	for shot: Dictionary in missiles:
+		var skill: Dictionary = Game.data.active[shot.id]
+		var size := Vector2(skill.get("projectileWidth", 64), skill.get("projectileHeight", 64))
+		draw_sheet(skill.sheet, floori(shot.age * skill.get("animationFps", 24)) % 8, shot.at, size, -size / 2, shot.ray.angle())
+	for fx: Dictionary in visuals:
+		draw_effect(fx)
+	if aiming != "":
+		draw_aim(Game.data.active[aiming])
+
+
+func draw_effect(fx: Dictionary) -> void:
+	var skill: Dictionary = Game.data.active[fx.id]
+	var age: float = field.clock - fx.start
+	var phase := clampf(age / fx.duration, 0, 1)
+	var frame := mini(7, floori(phase * 8))
+	var at: Vector2 = fx.at
+	var angle: float = fx.get("angle", 0)
+	var size := Vector2(96, 96)
+	var offset := -size / 2
+	match fx.id:
+		"meditation", "dash":
+			at = field.position_on_map + Vector2(0, -28)
+		"double_slash", "head_splitter":
+			at = fx.target.at + Vector2(0, -28)
+		"wide_slash", "flamethrowing":
+			size = Vector2(skill.width, skill.height)
+			offset = Vector2(-40 if fx.id == "wide_slash" else 0, -size.y / 2)
+		"chain_lightning":
+			size = Vector2(at.distance_to(fx.to), 48)
+			if size.x < 1:
+				return
+			offset = Vector2(0, -24)
+			angle = at.angle_to_point(fx.to)
+		"lightning_bolt":
+			size = Vector2(skill.radius * 2, 288)
+			offset = Vector2(-skill.radius, -256)
+		_:
+			size = Vector2.ONE * skill.radius * 2
+			offset = -size / 2
+			if fx.id == "magic_cannon":
+				var flight_time: float = skill.impactDelay / 1000.0
+				if age < flight_time:
+					var t := age / flight_time
+					var point: Vector2 = fx.from.lerp(at, t) + Vector2.UP * 400 * t * (1 - t)
+					var tangent: Vector2 = at - fx.from + Vector2.UP * 400 * (1 - 2 * t)
+					draw_sheet(skill.flightSheet, floori(age * 24) % 8, point, Vector2(96, 96), Vector2(-48, -48), tangent.angle())
+					return
+				frame = clampi(floori(8 * (age - flight_time) / (fx.duration - flight_time)), 0, 7)
+	draw_sheet(skill.sheet, frame, at, size, offset, angle)
+
+
+func draw_aim(skill: Dictionary) -> void:
+	var point := cursor()
+	if skill.castType == "meleeArea":
+		var shape := melee_shape(point)
+		field.draw_set_transform(shape.origin - field.camera, shape.get_rotation())
+		var rect := Rect2(0, -skill.height / 2.0, skill.width, skill.height)
+		field.draw_rect(rect, Color("#d943434d"))
+		field.draw_rect(rect, Color("#ff5a52cc"), false, 2)
+		field.draw_set_transform(Vector2.ZERO)
+		return
+	var reach := float(skill.get("castDistance", skill.get("range", skill.get("distance", 0))))
+	field.draw_arc(field.position_on_map - field.camera, reach, 0, TAU, 80, Color("#ffffff75"), 2)
+	if skill.castType == "area" and point.distance_to(field.position_on_map) <= reach and field._clear_line(field.position_on_map, point):
+		field.draw_circle(point - field.camera, skill.radius, Color("#4caf5040"))
+		field.draw_arc(point - field.camera, skill.radius, 0, TAU, 48, Color("#72d572cc"), 2)
+	elif skill.castType == "target":
+		var target := target_at(point, reach)
+		if not target.is_empty():
+			var bounds: Rect2 = field._enemy_bounds(target)
+			field.draw_rect(Rect2(bounds.position - field.camera, bounds.size), Color("#ff7560"), false, 2)
