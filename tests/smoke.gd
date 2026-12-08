@@ -278,7 +278,7 @@ func test_grassland_spawns() -> void:
 			var playable := Rect2(Vector2.ZERO, field.world_size)
 			check(playable.size == Vector2(1440, 1080), "grassland floor dimensions")
 			for enemy: Dictionary in field.enemies:
-				check(enemy.home == enemy.at and playable.encloses(field._enemy_bounds(enemy)), "spawn and respawn inside " + region.id)
+				check(playable.has_point(enemy.home) and playable.encloses(field._enemy_bounds(enemy)), "spawn and respawn inside " + region.id)
 		field.free()
 
 
@@ -300,6 +300,7 @@ func test_field_attack() -> void:
 	test_field_speeds(field)
 	test_running(field)
 	test_monster_behavior(field)
+	test_monster_spacing(field)
 	test_wolf_frames(field)
 	test_goblins(field)
 	field.enemies.clear()
@@ -543,7 +544,10 @@ func test_monster_behavior(field: Control) -> void:
 		if wild.behavior == field.Behavior.PATROL:
 			break
 	check(wild.behavior == field.Behavior.PATROL, "resumes patrol after rest")
-	field.position_on_map = wild.at + Vector2(290, 0)
+	field.position_on_map = wild.at + Vector2(280, 0)
+	field._tick_enemy(wild, 0.0)
+	check(wild.behavior != field.Behavior.CHASE, "no detection at the former outer range")
+	field.position_on_map = wild.at + Vector2(265, 0)
 	field._tick_enemy(wild, 0.1)
 	var until: float = wild.notice_until
 	check(wild.behavior == field.Behavior.CHASE and is_equal_approx(until - start, 1.1), "detect and show notice")
@@ -596,6 +600,59 @@ func test_monster_behavior(field: Control) -> void:
 	field.position_on_map = player_at
 	field.clock = start
 	randomize()
+
+
+func test_monster_spacing(field: Control) -> void:
+	var foes: Array = field.enemies.duplicate()
+	var allies: Array = field.field_companions.duplicate()
+	var feet := Vector2(24, 24)
+	var slime: Dictionary = field._spawn("slime", feet)
+	var wolf: Dictionary = field._spawn("wolf", feet)
+	var goblin: Dictionary = field._spawn("goblin", feet)
+	var dead: Dictionary = field._spawn("wolf", feet)
+	dead.hp = 0
+	field.enemies.assign([slime, wolf, dead])
+	field.field_companions.assign([goblin])
+	check(wolf.foot_half_size.x > slime.foot_half_size.x, "footprint follows body size")
+	for tick in 10:
+		field._separate_monsters()
+	for pair in [[slime, wolf], [slime, goblin], [wolf, goblin]]:
+		var gap: Vector2 = (pair[0].at - pair[1].at).abs()
+		var needed: Vector2 = pair[0].foot_half_size + pair[1].foot_half_size
+		check(gap.x >= needed.x - 0.02 or gap.y >= needed.y - 0.02, "living monsters separate at map corner")
+		check(field._clamp_position(pair[0].at) == pair[0].at, "separation stays on the map")
+	check(dead.at == feet, "dead monsters do not participate in contacts")
+	var player_at: Vector2 = field.position_on_map
+	var trunk := Vector2(520, 500)
+	field.floor_data.trees.append({"x": trunk.x, "y": trunk.y, "style": 0})
+	slime.at = trunk + Vector2(0, 25)
+	wolf.at = slime.at
+	field.field_companions.clear()
+	field._separate_monsters()
+	check(field._passable(slime.at) and field._passable(wolf.at), "separation respects tree trunks")
+	field.floor_data.trees.pop_back()
+	field.position_on_map = Vector2(550, 500)
+	slime.at = field.position_on_map + Vector2(90, 1)
+	wolf.at = field.position_on_map + Vector2(90, 3)
+	for foe: Dictionary in [slime, wolf]:
+		foe.home = foe.at
+		foe.cooldown = 100
+	for tick in 90:
+		field._tick_enemy(slime, 1.0 / 60)
+		field._tick_enemy(wolf, 1.0 / 60)
+		field._separate_monsters()
+	var overlap: Vector2 = slime.foot_half_size + wolf.foot_half_size - (slime.at - wolf.at).abs()
+	check(slime.behavior == field.Behavior.CHASE and wolf.behavior == field.Behavior.CHASE and minf(overlap.x, overlap.y) < 0.02, "pursuers share a target without stacking")
+	var boss: Dictionary = field._spawn("slime_king", Vector2(680, 500), "", true)
+	field.position_on_map = boss.at + Vector2(410, 0)
+	field._tick_enemy(boss, 0.0)
+	check(boss.behavior != field.Behavior.CHASE, "boss outside reduced detection range")
+	field.position_on_map = boss.at + Vector2(400, 0)
+	field._tick_enemy(boss, 0.0)
+	check(boss.behavior == field.Behavior.CHASE, "boss inside reduced detection range")
+	field.position_on_map = player_at
+	field.enemies.assign(foes)
+	field.field_companions.assign(allies)
 
 
 func test_wolf_frames(field: Control) -> void:

@@ -9,6 +9,8 @@ const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
 const HIT_FLASH_DURATION := 0.20
 const HIT_FLASH_COLOR := Color("#ff303b")
 const NOTICE_DURATION := 1.1
+const DETECTION_DISTANCE := 270.0
+const BOSS_DETECTION_DISTANCE := 405.0
 enum Behavior { IDLE, PATROL, CHASE, RETURN }
 const SLIME_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Slime/1.png"),
@@ -255,6 +257,8 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 		actor.goblin = FieldGoblin.new(weapon)
 	elif type == "wolf":
 		actor.wolf = FieldWolf.new()
+	# A fixed ground footprint avoids changing the contact area on every animation frame.
+	actor.foot_half_size = (_enemy_bounds(actor).size * Vector2(0.28, 0.16)).clamp(Vector2(4, 3), Vector2(40, 24))
 	return actor
 
 
@@ -306,6 +310,7 @@ func _enter_floor(index: int, right: bool) -> void:
 	for record: Dictionary in Game.player.get("companions", []):
 		if Game.data.monsters.has(record.kind) and record.hp > 0:
 			add_field_companion(record, position_on_map)
+	_separate_monsters()
 	title_label.text = region.name
 	exits.visible = _is_exit()
 	_update_camera()
@@ -376,6 +381,7 @@ func _process(delta: float) -> void:
 	_tick_shots(delta)
 	skills.advance(delta)
 	_tick_companions(delta)
+	_separate_monsters()
 	recovery_clock += delta
 	if recovery_clock >= 1.0:
 		recovery_clock -= 1.0
@@ -490,6 +496,46 @@ func _move(origin: Vector2, displacement: Vector2) -> Vector2:
 		if _passable(vertical):
 			at.y = goal.y
 	return at
+
+
+func _separate_monsters() -> void:
+	var living: Array[Dictionary] = []
+	for actor: Dictionary in enemies + field_companions:
+		if actor.hp > 0:
+			living.append(actor)
+	# Revisit contacts because moving one neighbour can touch the next.
+	for pass_index in 4:
+		var moved := false
+		for i in living.size():
+			for j in range(i + 1, living.size()):
+				if _separate_pair(living[i], living[j]):
+					moved = true
+		if not moved:
+			break
+
+
+func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
+	var offset: Vector2 = b.at - a.at
+	var overlap: Vector2 = a.foot_half_size + b.foot_half_size - offset.abs()
+	if overlap.x <= 0.01 or overlap.y <= 0.01:
+		return false
+	var axis := Vector2.AXIS_X if overlap.x < overlap.y else Vector2.AXIS_Y
+	for attempt in 2:
+		var push := Vector2.ZERO
+		push[axis] = overlap[axis] * (-1 if offset[axis] < 0 else 1)
+		var start: Vector2 = a.at
+		a.at = _move(start, -push * 0.5)
+		# At a wall or map edge, let the other monster take up the remaining distance.
+		var remainder: Vector2 = push + (a.at - start)
+		var other_start: Vector2 = b.at
+		b.at = _move(other_start, remainder)
+		remainder -= b.at - other_start
+		if remainder.length_squared() > 0.0001:
+			a.at = _move(a.at, -remainder)
+		if not a.at.is_equal_approx(start) or not b.at.is_equal_approx(other_start):
+			return true
+		axis = Vector2.AXIS_Y if axis == Vector2.AXIS_X else Vector2.AXIS_X
+	return false
 
 
 func _reset_behavior(enemy: Dictionary) -> void:
@@ -629,7 +675,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		return
 	var before: Vector2 = enemy.at
 	var distance := position_on_map.distance_to(enemy.at)
-	var detect := 450.0 if enemy.boss else 300.0
+	var detect := BOSS_DETECTION_DISTANCE if enemy.boss else DETECTION_DISTANCE
 	var lose := 540.0 if enemy.boss else 360.0
 	var visible := distance <= lose and _clear_line(enemy.at, position_on_map)
 	var reacted_until := maxf(enemy.hit_until, enemy.tame_flash_until)
