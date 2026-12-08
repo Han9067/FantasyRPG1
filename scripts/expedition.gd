@@ -4,6 +4,8 @@ signal returned
 
 const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const TILE := 64
+const NOTICE_DURATION := 1.1
+enum Behavior { IDLE, PATROL, CHASE, RETURN }
 const SLIME_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Slime/1.png"),
 	preload("res://resource/Sprites/Monster/Slime/2.png"),
@@ -32,6 +34,7 @@ var floor_index := 0
 var position_on_map := Vector2.ZERO
 var world_size := Vector2.ZERO
 var floor_data: Dictionary
+var enemy_navigation: AStarGrid2D
 var navigation: AStarGrid2D
 var waypoints := PackedVector2Array()
 var tree_art: Texture2D
@@ -225,9 +228,10 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	return button
 
 
-func _spawn(type: String, at: Vector2, weapon := "") -> Dictionary:
+func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionary:
 	var monster: Dictionary = Game.data.monsters[type]
-	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "flash": 0.0, "respawn": 0.0}
+	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "flash": 0.0, "respawn": 0.0, "boss": boss}
+	_reset_behavior(actor)
 	if type == "goblin":
 		actor.goblin = FieldGoblin.new(weapon)
 	return actor
@@ -251,6 +255,7 @@ func _enter_floor(index: int, right: bool) -> void:
 	world_size = Vector2(floor_data.width, floor_data.height)
 	position_on_map = Vector2(world_size.x - 145 if right else 145, world_size.y / 2)
 	navigation = null
+	enemy_navigation = null
 	if not floor_data.walls.is_empty():
 		navigation = AStarGrid2D.new()
 		navigation.region = Rect2i(0, 0, 38, 29)
@@ -266,7 +271,7 @@ func _enter_floor(index: int, right: bool) -> void:
 		loot = visited[index].loot
 	else:
 		for spawn: Dictionary in floor_data.monsters:
-			enemies.append(_spawn(spawn.kind, Vector2(spawn.x, spawn.y)))
+			enemies.append(_spawn(spawn.kind, Vector2(spawn.x, spawn.y), "", spawn.get("boss", false)))
 
 	field_companions.clear()
 	for record: Dictionary in Game.player.get("companions", []):
@@ -457,12 +462,129 @@ func _move(origin: Vector2, displacement: Vector2) -> Vector2:
 	return at
 
 
+func _reset_behavior(enemy: Dictionary) -> void:
+	enemy.behavior = Behavior.IDLE
+	enemy.wait = randf_range(0.4, 4.0) if randf() < 0.5 else 0.0
+	enemy.destination = enemy.home
+	enemy.notice_until = -1.0
+	enemy.lost_sight = 0.0
+	enemy.route = PackedVector2Array()
+	enemy.repath_at = 0.0
+	enemy.route_goal = enemy.home
+
+
+func _rest(enemy: Dictionary) -> void:
+	enemy.behavior = Behavior.IDLE
+	enemy.wait = randf_range(2.0, 4.0)
+
+
+func _open_segment(from: Vector2, to: Vector2) -> bool:
+	if from.is_equal_approx(to):
+		return _passable(from)
+	if navigation:
+		for offset: Vector2 in [Vector2(-12, -12), Vector2(12, -12), Vector2(-12, 12), Vector2(12, 12)]:
+			if not _clear_line(from + offset, to + offset):
+				return false
+	for tree: Dictionary in floor_data.trees:
+		var trunk := Vector2(tree.x, tree.y)
+		if Geometry2D.get_closest_point_to_segment(trunk, from, to).distance_squared_to(trunk) < 625:
+			return false
+	return true
+
+
+func _patrol(enemy: Dictionary, step: float, delta: float) -> void:
+	if enemy.behavior == Behavior.IDLE:
+		enemy.wait -= delta
+		if enemy.wait > 0:
+			return
+		for attempt in 16:
+			var target := _clamp_position(enemy.home + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(48, 160))
+			if enemy.at.distance_to(target) >= 32 and _open_segment(enemy.at, target):
+				enemy.destination = target
+				enemy.behavior = Behavior.PATROL
+				break
+		if enemy.behavior == Behavior.IDLE:
+			_rest(enemy)
+			return
+	var previous: Vector2 = enemy.at
+	enemy.at = _move(previous, (enemy.destination - previous).limit_length(step))
+	if enemy.at.distance_to(enemy.destination) < 1 or previous.is_equal_approx(enemy.at):
+		_rest(enemy)
+
+
+func _enemy_grid() -> AStarGrid2D:
+	if navigation:
+		return navigation
+	if enemy_navigation == null:
+		enemy_navigation = AStarGrid2D.new()
+		var cell := 32
+		enemy_navigation.region = Rect2i(Vector2i.ZERO, Vector2i((world_size / cell).ceil()))
+		enemy_navigation.cell_size = Vector2.ONE * cell
+		enemy_navigation.offset = Vector2.ONE * cell / 2
+		enemy_navigation.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		enemy_navigation.update()
+		for tree: Dictionary in floor_data.trees:
+			var trunk := Vector2(tree.x, tree.y)
+			var center := Vector2i(trunk / cell)
+			for y in range(center.y - 2, center.y + 3):
+				for x in range(center.x - 2, center.x + 3):
+					var tile := Vector2i(x, y)
+					if enemy_navigation.is_in_boundsv(tile) and enemy_navigation.get_point_position(tile).distance_to(trunk) < 38:
+						enemy_navigation.set_point_solid(tile)
+	return enemy_navigation
+
+
+func _route_cell(grid: AStarGrid2D, at: Vector2) -> Vector2i:
+	var center := Vector2i((at / grid.cell_size).floor())
+	var nearest := Vector2i(-1, -1)
+	var best := INF
+	for y in range(center.y - 1, center.y + 2):
+		for x in range(center.x - 1, center.x + 2):
+			var tile := Vector2i(x, y)
+			if not grid.is_in_boundsv(tile) or grid.is_point_solid(tile):
+				continue
+			var point := grid.get_point_position(tile)
+			var distance := point.distance_squared_to(at)
+			if distance < best and _clamp_position(point) == point and _open_segment(at, point):
+				nearest = tile
+				best = distance
+	return nearest
+
+
+func _pursue_point(enemy: Dictionary, destination: Vector2, step: float) -> void:
+	var target := destination
+	if _open_segment(enemy.at, destination):
+		enemy.route.clear()
+		enemy.repath_at = 0.0
+	else:
+		if clock >= enemy.repath_at and (enemy.route.is_empty() or enemy.route_goal.distance_to(destination) > 24):
+			var grid := _enemy_grid()
+			var start := _route_cell(grid, enemy.at)
+			var end := _route_cell(grid, destination)
+			enemy.route.clear()
+			if start.x >= 0 and end.x >= 0:
+				enemy.route = grid.get_point_path(start, end)
+			enemy.repath_at = clock + 0.8
+			enemy.route_goal = destination
+		while enemy.route.size() > 1 and _open_segment(enemy.at, enemy.route[1]):
+			enemy.route.remove_at(0)
+		if enemy.route.is_empty():
+			return
+		target = _clamp_position(enemy.route[0])
+		if enemy.at.distance_to(target) < 1:
+			enemy.route.remove_at(0)
+	enemy.at = _move(enemy.at, (target - enemy.at).limit_length(step))
+
+
 func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	skills.tick_status(enemy)
 	if enemy.hp <= 0:
 		if not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
 			enemy.hp = Game.data.monsters[enemy.kind].max
 			enemy.at = enemy.home
+			_reset_behavior(enemy)
+			enemy.erase("status")
+			enemy.cooldown = 0.0
 			if enemy.has("goblin"):
 				enemy.goblin = FieldGoblin.new()
 		return
@@ -473,25 +595,48 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		return
 	var before: Vector2 = enemy.at
 	var distance := position_on_map.distance_to(enemy.at)
-	var aggro: bool = distance < 145 or clock < float(enemy.flash) + 1.5
+	var detect := 450.0 if enemy.boss else 300.0
+	var lose := 540.0 if enemy.boss else 360.0
+	var visible := distance <= lose and _clear_line(enemy.at, position_on_map)
+	var provoked: bool = enemy.flash > 0.0 and clock < enemy.flash + 1.5
+	if enemy.behavior == Behavior.CHASE:
+		if visible:
+			enemy.destination = position_on_map
+			enemy.lost_sight = 0.0
+		else:
+			enemy.lost_sight += delta
+		if distance > lose or enemy.home.distance_to(position_on_map) > lose + 160 or enemy.lost_sight >= 1.0:
+			enemy.behavior = Behavior.RETURN
+			enemy.repath_at = 0.0
+			enemy.route.clear()
+	elif enemy.behavior != Behavior.RETURN and visible and (distance <= detect or provoked):
+		enemy.behavior = Behavior.CHASE
+		enemy.destination = position_on_map
+		enemy.lost_sight = 0.0
+		enemy.notice_until = clock + NOTICE_DURATION
+	var chasing: bool = enemy.behavior == Behavior.CHASE
+	var definition: Dictionary = Game.data.monsters[enemy.kind]
+	var speed := clampf(45.0 + float(definition.attributes.agi) * 2.1, 45, 140)
+	var step := speed * delta * (0.7 if status == "동상" else 1.0)
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
-	if aggro:
-		var definition: Dictionary = Game.data.monsters[enemy.kind]
-		if distance > (FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 36):
-			var speed := clampf(45.0 + float(definition.attributes.agi) * 2.1, 45, 140)
-			var step := speed * delta * (0.7 if status == "동상" else 1.0)
-			if enemy.has("goblin"):
-				step = minf(step, distance - FieldGoblin.STOP_DISTANCE)
-			enemy.at = _move(enemy.at, (position_on_map - enemy.at).limit_length(step))
-		elif not enemy.has("goblin") and enemy.cooldown == 0 and _clear_line(enemy.at, position_on_map):
-			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
-			_take_monster_hit(definition)
-	elif enemy.at.distance_to(enemy.home) > 1:
-		enemy.at = enemy.at.move_toward(enemy.home, 28 * delta)
+	match enemy.behavior:
+		Behavior.CHASE:
+			var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 36.0
+			if not visible or distance > stop:
+				_pursue_point(enemy, enemy.destination, minf(step, distance - stop) if visible else step)
+			elif not enemy.has("goblin") and enemy.cooldown == 0:
+				enemy.cooldown = maxf(0.7, float(definition.attackInterval))
+				_take_monster_hit(definition)
+		Behavior.RETURN:
+			_pursue_point(enemy, enemy.home, step)
+			if enemy.at.distance_to(enemy.home) < 1:
+				_rest(enemy)
+		_:
+			_patrol(enemy, step * 0.55, delta)
 
 	if enemy.has("goblin"):
 		var target := Rect2()
-		if aggro and _clear_line(enemy.at, position_on_map):
+		if chasing and visible:
 			target = _player_body_bounds()
 		if enemy.goblin.advance(before, enemy.at, target, enemy.at.distance_to(position_on_map) <= FieldGoblin.ATTACK_DISTANCE, delta):
 			_take_monster_hit(Game.data.monsters.goblin)
@@ -1047,3 +1192,23 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		name += " · " + str(enemy.status.type)
 	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	draw_string(FONT, at - Vector2(text_width / 2, bar_height + 5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f9e8bb"))
+
+	if clock < enemy.notice_until:
+		_draw_notice(at - Vector2(0, bar_height + 44), enemy.notice_until - clock)
+
+
+func _draw_notice(at: Vector2, remaining: float) -> void:
+	var age := NOTICE_DURATION - remaining
+	var rise := roundf(7 * sin(minf(age / 0.18, 1.0) * PI / 2))
+	var pop := lerpf(0.7, 1.0, minf(age / 0.12, 1.0))
+	var alpha := minf(remaining / 0.35, 1.0)
+	var outline := Color("#35191b")
+	var red := Color("#ff3939")
+	var shine := Color("#ff9393")
+	draw_set_transform(at - Vector2(0, rise), 0, Vector2.ONE * pop)
+	draw_rect(Rect2(-5, -14, 10, 20), Color(outline, alpha))
+	draw_rect(Rect2(-5, 9, 10, 10), Color(outline, alpha))
+	draw_rect(Rect2(-3, -12, 6, 16), Color(red, alpha))
+	draw_rect(Rect2(-3, 11, 6, 6), Color(red, alpha))
+	draw_rect(Rect2(-2, -11, 2, 10), Color(shine, alpha))
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)

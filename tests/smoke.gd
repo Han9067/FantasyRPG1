@@ -210,6 +210,7 @@ func test_field_attack() -> void:
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field
 	test_running(field)
+	test_monster_behavior(field)
 	test_goblins(field)
 	field.enemies.clear()
 	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(30, 0))
@@ -359,6 +360,88 @@ func test_running(field: Control) -> void:
 		var phase: float = lerpf(weapon.CUT_START, weapon.CUT_END, (frame + 0.5) / 3.0)
 		check(weapon.slash_frame(phase) == frame and weapon.SLASH_FRAMES[frame].resource_path.ends_with("/%d.png" % (10 + frame)), "ordered weapon VFX during the cut")
 	check(weapon.slash_frame(0.0) < 0 and weapon.slash_frame(1.0) < 0, "no slash during idle or recovery")
+
+
+func test_monster_behavior(field: Control) -> void:
+	var player_at: Vector2 = field.position_on_map
+	var start: float = field.clock
+	var home := Vector2(900, 900)
+	seed(3737)
+	var movers := 0
+	for index in 24:
+		var wild: Dictionary = field._spawn("slime", home)
+		field._tick_enemy(wild, 0.016)
+		check(wild.notice_until < 0, "spawn does not provoke distant monsters")
+		if wild.at != home:
+			movers += 1
+	check(movers > 0 and movers < 24, "distant monsters start independently")
+	var wild: Dictionary = field._spawn("slime", home)
+	wild.wait = 0.0
+	field._tick_enemy(wild, 0.1)
+	check(wild.behavior == field.Behavior.PATROL and wild.at != home, "starts roaming")
+	for tick in 150:
+		field._tick_enemy(wild, 0.1)
+		if wild.behavior == field.Behavior.IDLE:
+			break
+	check(wild.behavior == field.Behavior.IDLE and wild.wait >= 2, "rests at patrol destination")
+	for tick in 45:
+		field._tick_enemy(wild, 0.1)
+		if wild.behavior == field.Behavior.PATROL:
+			break
+	check(wild.behavior == field.Behavior.PATROL, "resumes patrol after rest")
+	field.position_on_map = wild.at + Vector2(290, 0)
+	field._tick_enemy(wild, 0.1)
+	var until: float = wild.notice_until
+	check(wild.behavior == field.Behavior.CHASE and is_equal_approx(until - start, 1.1), "detect and show notice")
+	field.clock += 1.2
+	field.position_on_map = wild.at + Vector2(335, 0)
+	field._tick_enemy(wild, 0.1)
+	check(wild.behavior == field.Behavior.CHASE and wild.notice_until == until and until < field.clock, "sustain chase without repeating notice")
+	# Place a trunk between the monster and its home on disengagement.
+	wild.at = home + Vector2(160, 0)
+	field.floor_data.trees.append({"x": home.x + 80, "y": home.y, "style": 0})
+	field.position_on_map = wild.at + Vector2(400, 0)
+	field._tick_enemy(wild, 0.1)
+	check(wild.behavior == field.Behavior.RETURN, "break pursuit beyond sight range")
+	field.position_on_map = home + Vector2(180, 0)
+	for tick in 160:
+		field.clock += 0.1
+		field._tick_enemy(wild, 0.1)
+		check(field._passable(wild.at), "return respects trunk collision")
+		if wild.behavior != field.Behavior.RETURN:
+			break
+	check(wild.at.distance_to(home) < 1 and wild.behavior == field.Behavior.IDLE, "return around tree before another encounter")
+	field._tick_enemy(wild, 0.1)
+	check(wild.notice_until > field.clock, "new encounter shows notice again")
+	field.floor_data.trees.pop_back()
+	field.enemy_navigation = null
+	# A wall hides the player and requires a detour on the way home.
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, 38, 29)
+	grid.cell_size = Vector2(64, 64)
+	grid.offset = grid.cell_size / 2
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	grid.set_point_solid(Vector2i(10, 10))
+	field.navigation = grid
+	wild = field._spawn("slime", grid.get_point_position(Vector2i(9, 10)))
+	field.position_on_map = grid.get_point_position(Vector2i(11, 10))
+	wild.wait = 2.0
+	field._tick_enemy(wild, 0.1)
+	check(wild.behavior == field.Behavior.IDLE and wild.notice_until < 0, "cannot spot player through dungeon wall")
+	wild.at = field.position_on_map
+	wild.behavior = field.Behavior.RETURN
+	for tick in 160:
+		field.clock += 0.1
+		field._tick_enemy(wild, 0.1)
+		check(field._passable(wild.at), "return respects dungeon wall")
+		if wild.behavior != field.Behavior.RETURN:
+			break
+	check(wild.at.distance_to(wild.home) < 1, "finds a route home around dungeon wall")
+	field.navigation = null
+	field.position_on_map = player_at
+	field.clock = start
+	randomize()
 
 
 func test_goblins(field: Control) -> void:
