@@ -1147,7 +1147,7 @@ func _draw_field_weapons(center: Vector2, foreground: bool, tint: Color) -> void
 		var thrust: bool = sprite.get("family") == "two_spear"
 		var aim := attack_direction if active and not ranged else aim_direction
 		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow", 0.0, thrust)
-		var in_front := ranged or (active and -pose.y.y > 0.0)
+		var in_front := ranged or thrust or (active and -pose.y.y > 0.0)
 		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":
 			if foreground == in_front:
