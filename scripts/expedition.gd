@@ -334,7 +334,7 @@ func _process(delta: float) -> void:
 				_enter_floor(floor_index + 1, false)
 			else:
 				message_label.text = "다음 층으로 가려면 이 층의 적을 모두 처치하세요."
-	if attack_duration == 0.0 or attack_kind == "bow":
+	if attack_duration == 0.0:
 		_track_aim(get_local_mouse_position() + camera)
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
@@ -721,7 +721,8 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 		message_label.text = "공격에 필요한 SP가 부족합니다."
 		return false
 	var kind := str(weapon.get("kind", ""))
-	if kind == "bow" and Game.arrow_count() < 1:
+	var damage := float(Game.stats().attack)
+	if kind == "bow" and not Game.consume_arrow():
 		message_label.text = "화살이 없습니다. 대장간에서 구입하세요."
 		return false
 	var aim_at := get_local_mouse_position() + camera
@@ -739,12 +740,14 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	last_attack = clock
 	last_combat = clock
 	attack_delay = maxf(0.001, float(weapon.get("attackInterval", 0.42)))
-	attack_duration = minf(0.6, attack_delay)
+	attack_duration = 0.0 if kind == "bow" else minf(0.6, attack_delay)
 	attack_elapsed = 0.0
 	attack_slot = slot
 	attack_kind = kind
 	attack_sprite = Game.weapon_sprites.get(item.get("type", ""), {})
-	attack_damage = float(Game.stats().attack)
+	attack_damage = damage
+	if kind == "bow":
+		_release_arrow()
 	queue_redraw()
 	return true
 
@@ -755,12 +758,8 @@ func _tick_basic_attack(delta: float) -> void:
 		var previous := attack_elapsed / attack_duration
 		attack_elapsed = minf(attack_elapsed + delta, attack_duration)
 		var phase := attack_elapsed / attack_duration
-		if attack_kind == "bow":
-			if previous < 0.75 and phase >= 0.75 and Game.consume_arrow():
-				_release_arrow()
-		else:
-			_sweep_melee(previous, phase)
-			cut_center = _weapon_center()
+		_sweep_melee(previous, phase)
+		cut_center = _weapon_center()
 		if phase >= 1.0:
 			attack_duration = 0.0
 	if attack_delay == 0 and not pending_offhand.is_empty():

@@ -224,22 +224,38 @@ func test_new_weapons(sheet: Node) -> void:
 		var side: Dictionary = field._spawn("slime", start + Vector2(0, -75))
 		foe.hp = 10000
 		field.enemies.assign([foe, side] if id == "ShortSpear" else [foe])
+		var starting_arrows: int = game.arrow_count()
 		field.attack_delay = 0
 		field._basic_attack(true)
-		check(field.attack_duration > 0 and field.attack_sprite.path == identity.weapon.path, "starts attack with " + id)
+		check(field.attack_delay > 0 and field.attack_sprite.path == identity.weapon.path, "starts attack with " + id)
 		if id == "Shortbow":
-			var stock: int = game.arrow_count()
-			check(stock == 200 and not game.data.items[type].melee, "archer starts with equipped arrows")
+			check(starting_arrows == 200 and not game.data.items[type].melee, "archer starts with equipped arrows")
 			var weapon: Script = load("res://scripts/field_weapon.gd")
 			for angle in range(0, 360, 15):
 				var aim := Vector2.from_angle(deg_to_rad(angle))
 				var pose: Transform2D = weapon.pose(Vector2.ZERO, aim, 1 if aim.x >= 0 else -1, -1, false, true)
 				check(pose.origin.is_equal_approx(aim * 24) and (-pose.x).normalized().is_equal_approx(aim), "bow center orbits and points at cursor")
-			field._track_aim(field._enemy_bounds(foe).get_center())
-			field._tick_basic_attack(0.5)
-			check(game.arrow_count() == stock - 1 and field.shots.size() == 1, "releases one arrow")
+			check(game.arrow_count() == starting_arrows - 1 and field.shots.size() == 1, "fires once in the input handler before any tick")
 			check(field.shots[0].at.is_equal_approx(field._weapon_center() + field.aim_direction * 24), "arrow leaves from bow center")
 			field._tick_shots(0.4)
+			var press := InputEventMouseButton.new()
+			press.button_index = MOUSE_BUTTON_LEFT
+			press.pressed = true
+			Input.parse_input_event(press)
+			Input.flush_buffered_events()
+			field._gui_input(press)
+			var interval: float = game.data.items[type].attackInterval
+			field._tick_basic_attack(interval - 0.02)
+			check(game.arrow_count() == starting_arrows - 1 and field.shots.is_empty(), "holding and repeated clicks respect bow cooldown")
+			field._tick_basic_attack(0.03)
+			check(game.arrow_count() == starting_arrows - 2 and field.shots.size() == 1, "held bow fires as soon as cooldown expires")
+			var release: InputEventMouseButton = press.duplicate()
+			release.pressed = false
+			Input.parse_input_event(release)
+			Input.flush_buffered_events()
+			field._input(release)
+			field._tick_basic_attack(interval)
+			check(game.arrow_count() == starting_arrows - 2, "releasing the bow stops repeat fire")
 		else:
 			check(game.data.items[type].melee, "melee inventory art for " + id)
 		field._tick_basic_attack(0.8)
