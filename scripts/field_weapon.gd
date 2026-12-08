@@ -1,7 +1,7 @@
 extends RefCounted
 
-const SCALE := 2.0
-const BOW_ORBIT_RADIUS := 24.0 # Field pixels; v318 used 34.
+const SCALE := 1.0
+const BOW_ORBIT_RADIUS := 12.0
 const PRIMARY_GRIP_OUTSET := 1.0
 const CUT_START := 0.24
 const CUT_END := 0.62

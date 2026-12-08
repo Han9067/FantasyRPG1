@@ -220,7 +220,7 @@ func test_new_weapons(sheet: Node) -> void:
 		var type: String = game.item_at_slot("left").type
 		check(type == game.weapon_types[id] and game.texture(game.data.items[type].image) != null, "starting equipment resolves " + id)
 		var start: Vector2 = field.position_on_map
-		var foe: Dictionary = field._spawn("slime", start + Vector2.RIGHT * (135 if id == "Shortbow" else 50))
+		var foe: Dictionary = field._spawn("slime", start + Vector2.RIGHT * (135 if id == "Shortbow" else 25))
 		var side: Dictionary = field._spawn("slime", start + Vector2(0, -75))
 		foe.hp = 10000
 		field.enemies.assign([foe, side] if id == "ShortSpear" else [foe])
@@ -234,9 +234,9 @@ func test_new_weapons(sheet: Node) -> void:
 			for angle in range(0, 360, 15):
 				var aim := Vector2.from_angle(deg_to_rad(angle))
 				var pose: Transform2D = weapon.pose(Vector2.ZERO, aim, 1 if aim.x >= 0 else -1, -1, false, true)
-				check(pose.origin.is_equal_approx(aim * 24) and (-pose.x).normalized().is_equal_approx(aim), "bow center orbits and points at cursor")
+				check(pose.origin.is_equal_approx(aim * 12) and (-pose.x).normalized().is_equal_approx(aim), "bow center orbits and points at cursor")
 			check(game.arrow_count() == starting_arrows - 1 and field.shots.size() == 1, "fires once in the input handler before any tick")
-			check(field.shots[0].at.is_equal_approx(field._weapon_center() + field.aim_direction * 24), "arrow leaves from bow center")
+			check(field.shots[0].at.is_equal_approx(field._weapon_center() + field.aim_direction * 12), "arrow leaves from bow center")
 			field._tick_shots(0.4)
 			var press := InputEventMouseButton.new()
 			press.button_index = MOUSE_BUTTON_LEFT
@@ -274,16 +274,16 @@ func test_field_attack() -> void:
 	test_monster_behavior(field)
 	test_goblins(field)
 	field.enemies.clear()
-	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(30, 0))
+	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(15, 0))
 	var start_time: float = field.clock
 	for tick in range(5):
 		field.clock = (tick + 0.5) / 6.0
 		var frame: Texture2D = field._enemy_texture(enemy)
 		check(frame.resource_path.get_file() == "%d.png" % (tick % 4 + 1), "slime frames loop in order")
-		check(frame.get_size() * field._enemy_scale("slime", frame) == Vector2(36, 36), "slime renders at two times native size")
+		check(frame.get_size() == Vector2(18, 18), "native slime frame")
 		var visible := Rect2(frame.get_image().get_used_rect())
 		var bounds: Rect2 = field._enemy_bounds(enemy)
-		check(bounds == Rect2(enemy.at - Vector2(18, 36) + visible.position * 2, visible.size * 2), "slime targets its visible frame")
+		check(bounds == Rect2(enemy.at - Vector2(9, 18) + visible.position, visible.size), "slime targets its visible frame")
 	field.clock = start_time
 	enemy.hp = 10000.0
 	field.enemies.append(enemy)
@@ -291,16 +291,28 @@ func test_field_attack() -> void:
 	var interval: float = weapon.attackInterval
 	var pose: Script = load("res://scripts/field_weapon.gd")
 	var body: Transform2D = field._field_body_transform(field.position_on_map.round())
-	check(body.x.length() == 2.0 and body.y.length() == 2.0, "field character draws at double size")
+	check(body.x.length() == 1.0 and body.y.length() == 1.0, "character uses native world pixels")
+	var view: Transform2D = field.world_view.transform
+	check(view.get_scale() == Vector2(2, 2) and field.exits.get_global_transform().get_scale() == Vector2.ONE, "only the world is zoomed")
+	var target: Vector2 = field.position_on_map + Vector2(43, -27)
+	check(field.screen_to_world(view * target).is_equal_approx(target), "cursor matches world target at camera zoom")
+	var saved_feet: Vector2 = field.position_on_map
+	for feet: Vector2 in [Vector2.ZERO, field.world_size / 2, field.world_size]:
+		field.position_on_map = feet
+		field._update_camera()
+		var screen_world := Rect2(field.screen_to_world(Vector2.ZERO), field.size / field.CAMERA_ZOOM)
+		check(Rect2(Vector2.ZERO, field.world_size).encloses(screen_world), "zoomed camera stays within map")
+	field.position_on_map = saved_feet
+	field._update_camera()
 	for degrees in range(360):
 		var direction := Vector2.from_angle(deg_to_rad(degrees))
 		var side := -1 if direction.x < 0 else 1
 		var rest: Transform2D = pose.pose(Vector2.ZERO, direction, side, -1.0, false, false)
-		check(rest.origin == Vector2(side * 18, 0) and rest.y.y > 0, "armed primary grip nine source pixels from torso")
+		check(rest.origin == Vector2(side * 9, 0) and rest.y.y > 0, "armed primary grip nine source pixels from torso")
 		for phase: float in [-1.0, pose.CUT_START, pose.CUT_END, 1.0]:
 			var armed: Transform2D = pose.pose(Vector2.ZERO, direction, side, phase, false, false)
 			var empty: Transform2D = pose.pose(Vector2.ZERO, direction, side, phase, false, false, false)
-			check(armed.origin.is_equal_approx(empty.origin + Vector2(side * 2, 0)), "equipped grip spacing mirrors throughout swing")
+			check(armed.origin.is_equal_approx(empty.origin + Vector2(side, 0)), "equipped grip spacing mirrors throughout swing")
 		var start: Transform2D = pose.pose(Vector2.ZERO, direction, side, pose.CUT_START, false, false)
 		var finish: Transform2D = pose.pose(Vector2.ZERO, direction, side, pose.CUT_END, false, false)
 		check(is_equal_approx(rest.y.angle_to(start.y) * side, deg_to_rad(20)), "same approach at every aim")
@@ -338,7 +350,7 @@ func test_field_attack() -> void:
 		check(enemy.hp == after and field.attack_duration == 0.0, "one hit and return to idle")
 	check(behind.hp == untouched, "target behind the swing takes no damage")
 	for direction: Vector2 in [Vector2.DOWN, Vector2.UP]:
-		var front: Dictionary = field._spawn("slime", field.position_on_map + direction * 48)
+		var front: Dictionary = field._spawn("slime", field.position_on_map + direction * 24)
 		var opposite: Dictionary = field._spawn("slime", field.position_on_map - direction * 72)
 		front.hp = 10000
 		field.enemies.assign([front, opposite])
@@ -518,7 +530,7 @@ func test_goblins(field: Control) -> void:
 			check(actor.goblin.body() == load(path), "original goblin body and shadow " + path)
 	for direction: int in [-1, 1]:
 		for weapon: String in ["axe", "mace"]:
-			var foe: Dictionary = field._spawn("goblin", feet + Vector2(56 * direction, 0), weapon)
+			var foe: Dictionary = field._spawn("goblin", feet + Vector2(28 * direction, 0), weapon)
 			var hp: int = game.player.hp
 			field._tick_enemy(foe, 0.01)
 			check(foe.goblin.duration > 0 and game.player.hp == hp, "goblin winds up without contact damage")
@@ -558,7 +570,7 @@ func test_active_skills() -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
-	click.position = point - field.camera
+	click.position = field.world_view.transform * point
 	field._gui_input(click)
 	var first_hp: float = enemy.hp
 	check(skills.aiming == "" and first_hp < 10000 and not field.attack_held, "mouse confirms target instead of basic attack")

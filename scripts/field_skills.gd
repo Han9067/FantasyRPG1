@@ -30,7 +30,7 @@ func reset() -> void:
 
 
 func cursor() -> Vector2:
-	return field.get_local_mouse_position() + field.camera
+	return field.screen_to_world(field.get_local_mouse_position())
 
 
 func direction(from: Vector2, to: Vector2) -> Vector2:
@@ -149,9 +149,9 @@ func cast(id: String, point: Vector2) -> bool:
 		"chain_lightning":
 			var struck: Array[Dictionary] = []
 			var enemy := selected
-			var from := origin + Vector2(0, -24)
+			var from: Vector2 = field._weapon_center()
 			while not enemy.is_empty() and struck.size() < int(skill.chainCount):
-				var to: Vector2 = enemy.at + Vector2(0, -24)
+				var to: Vector2 = field._enemy_bounds(enemy).get_center()
 				effect(id, from, skill.effectDuration / 1000.0).to = to
 				hit(enemy, skill, damage)
 				struck.append(enemy)
@@ -180,7 +180,7 @@ func cast(id: String, point: Vector2) -> bool:
 						scheduled.append({"id": id, "damage": damage, "due": field.clock + i * skill.burstInterval})
 				"area":
 					var fx := effect(id, point, skill.get("effectDuration", 480) / 1000.0)
-					fx.from = origin + Vector2(0, -24)
+					fx.from = field._weapon_center()
 					if skill.has("impactDelay"):
 						scheduled.append({"id": id, "point": point, "damage": damage, "due": field.clock + skill.impactDelay / 1000.0})
 					else:
@@ -231,7 +231,7 @@ func area_hit(skill: Dictionary, point: Vector2, damage: float) -> void:
 
 
 func emit(skill: Dictionary, point: Vector2, damage: float) -> void:
-	var origin: Vector2 = field.position_on_map + Vector2(0, -24)
+	var origin: Vector2 = field._weapon_center()
 	var count := int(skill.get("pellets", 1))
 	for i in count:
 		var offset := (float(i) / (count - 1) - 0.5) * float(skill.spread) if count > 1 else 0.0
@@ -343,21 +343,31 @@ func tame(enemy: Dictionary, level: int) -> void:
 	field.message_label.text = "%s 길들이기에 성공했습니다." % monster.name
 
 
-func draw_sheet(path: String, frame: int, at: Vector2, size: Vector2, offset: Vector2, angle := 0.0) -> void:
+# Each horizontal atlas contains eight frames. Draw them in native world pixels.
+func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := Vector2(0.5, 0.5), beam_length := 0.0) -> void:
 	var art := Game.texture(path)
 	if not art:
 		return
 	var cell := Vector2(art.get_width() / 8.0, art.get_height())
-	field.draw_set_transform(at - field.camera, angle)
-	field.draw_texture_rect_region(art, Rect2(offset, size), Rect2(Vector2(cell.x * frame, 0), cell))
-	field.draw_set_transform(Vector2.ZERO)
+	var source := Rect2(Vector2(cell.x * frame, 0), cell)
+	var dest := Rect2(-cell * anchor, cell)
+	field.world_view.draw_set_transform(at, angle)
+	if beam_length > 0:
+		# Repeat native pixels between the two targets, cropping the last segment.
+		for x in range(0, ceili(beam_length), int(cell.x)):
+			dest.position.x = x
+			dest.size.x = minf(cell.x, beam_length - x)
+			source.size.x = dest.size.x
+			field.world_view.draw_texture_rect_region(art, dest, source)
+	else:
+		field.world_view.draw_texture_rect_region(art, dest, source)
+	field.world_view.draw_set_transform(Vector2.ZERO)
 
 
 func draw() -> void:
 	for shot: Dictionary in missiles:
 		var skill: Dictionary = Game.data.active[shot.id]
-		var size := Vector2(skill.get("projectileWidth", 64), skill.get("projectileHeight", 64))
-		draw_sheet(skill.sheet, floori(shot.age * skill.get("animationFps", 24)) % 8, shot.at, size, -size / 2, shot.ray.angle())
+		draw_sheet(skill.sheet, floori(shot.age * skill.get("animationFps", 24)) % 8, shot.at, shot.ray.angle())
 	for fx: Dictionary in visuals:
 		draw_effect(fx)
 	if aiming != "":
@@ -371,57 +381,50 @@ func draw_effect(fx: Dictionary) -> void:
 	var frame := mini(7, floori(phase * 8))
 	var at: Vector2 = fx.at
 	var angle: float = fx.get("angle", 0)
-	var size := Vector2(96, 96)
-	var offset := -size / 2
+	var anchor := Vector2(0.5, 0.5)
 	match fx.id:
 		"meditation", "dash":
-			at = field.position_on_map + Vector2(0, -28)
+			at = field._player_body_bounds().get_center()
 		"double_slash", "head_splitter":
-			at = fx.target.at + Vector2(0, -28)
+			at = field._enemy_bounds(fx.target).get_center()
 		"wide_slash", "flamethrowing":
-			size = Vector2(skill.width, skill.height)
-			offset = Vector2(-40 if fx.id == "wide_slash" else 0, -size.y / 2)
+			anchor.x = 40.0 / skill.width if fx.id == "wide_slash" else 0.0
 		"chain_lightning":
-			size = Vector2(at.distance_to(fx.to), 48)
-			if size.x < 1:
-				return
-			offset = Vector2(0, -24)
-			angle = at.angle_to_point(fx.to)
+			var length := at.distance_to(fx.to)
+			if length > 0:
+				draw_sheet(skill.sheet, frame, at, at.angle_to_point(fx.to), Vector2(0, 0.5), length)
+			return
 		"lightning_bolt":
-			size = Vector2(skill.radius * 2, 288)
-			offset = Vector2(-skill.radius, -256)
-		_:
-			size = Vector2.ONE * skill.radius * 2
-			offset = -size / 2
-			if fx.id == "magic_cannon":
-				var flight_time: float = skill.impactDelay / 1000.0
-				if age < flight_time:
-					var t := age / flight_time
-					var point: Vector2 = fx.from.lerp(at, t) + Vector2.UP * 400 * t * (1 - t)
-					var tangent: Vector2 = at - fx.from + Vector2.UP * 400 * (1 - 2 * t)
-					draw_sheet(skill.flightSheet, floori(age * 24) % 8, point, Vector2(96, 96), Vector2(-48, -48), tangent.angle())
-					return
-				frame = clampi(floori(8 * (age - flight_time) / (fx.duration - flight_time)), 0, 7)
-	draw_sheet(skill.sheet, frame, at, size, offset, angle)
+			anchor.y = 8.0 / 9.0
+		"magic_cannon":
+			var flight_time: float = skill.impactDelay / 1000.0
+			if age < flight_time:
+				var t := age / flight_time
+				var point: Vector2 = fx.from.lerp(at, t) + Vector2.UP * 400 * t * (1 - t)
+				var tangent: Vector2 = at - fx.from + Vector2.UP * 400 * (1 - 2 * t)
+				draw_sheet(skill.flightSheet, floori(age * 24) % 8, point, tangent.angle())
+				return
+			frame = clampi(floori(8 * (age - flight_time) / (fx.duration - flight_time)), 0, 7)
+	draw_sheet(skill.sheet, frame, at, angle, anchor)
 
 
 func draw_aim(skill: Dictionary) -> void:
 	var point := cursor()
 	if skill.castType == "meleeArea":
 		var shape := melee_shape(point)
-		field.draw_set_transform(shape.origin - field.camera, shape.get_rotation())
+		field.world_view.draw_set_transform(shape.origin, shape.get_rotation())
 		var rect := Rect2(0, -skill.height / 2.0, skill.width, skill.height)
-		field.draw_rect(rect, Color("#d943434d"))
-		field.draw_rect(rect, Color("#ff5a52cc"), false, 2)
-		field.draw_set_transform(Vector2.ZERO)
+		field.world_view.draw_rect(rect, Color("#d943434d"))
+		field.world_view.draw_rect(rect, Color("#ff5a52cc"), false, 2)
+		field.world_view.draw_set_transform(Vector2.ZERO)
 		return
 	var reach := float(skill.get("castDistance", skill.get("range", skill.get("distance", 0))))
-	field.draw_arc(field.position_on_map - field.camera, reach, 0, TAU, 80, Color("#ffffff75"), 2)
+	field.world_view.draw_arc(field.position_on_map, reach, 0, TAU, 80, Color("#ffffff75"), 2)
 	if skill.castType == "area" and point.distance_to(field.position_on_map) <= reach and field._clear_line(field.position_on_map, point):
-		field.draw_circle(point - field.camera, skill.radius, Color("#4caf5040"))
-		field.draw_arc(point - field.camera, skill.radius, 0, TAU, 48, Color("#72d572cc"), 2)
+		field.world_view.draw_circle(point, skill.radius, Color("#4caf5040"))
+		field.world_view.draw_arc(point, skill.radius, 0, TAU, 48, Color("#72d572cc"), 2)
 	elif skill.castType == "target":
 		var target := target_at(point, reach)
 		if not target.is_empty():
 			var bounds: Rect2 = field._enemy_bounds(target)
-			field.draw_rect(Rect2(bounds.position - field.camera, bounds.size), Color("#ff7560"), false, 2)
+			field.world_view.draw_rect(bounds, Color("#ff7560"), false, 2)

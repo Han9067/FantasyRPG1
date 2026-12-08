@@ -13,8 +13,8 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Goblin/7.png"),
 	preload("res://resource/Sprites/Monster/Goblin/8.png"),
 ]
-const ATTACK_DISTANCE := 56.0
-const STOP_DISTANCE := 48.0
+const ATTACK_DISTANCE := 28.0
+const STOP_DISTANCE := 24.0
 const EXTRA_REACH := 9.0 # Native pixels at full extension.
 const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {

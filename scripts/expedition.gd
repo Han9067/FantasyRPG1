@@ -16,7 +16,7 @@ const SLIME_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Slime/4.png"),
 ]
 const SLIME_FPS := 6.0
-const SLIME_SCALE := 2.0
+const CAMERA_ZOOM := 2.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldGoblin := preload("res://scripts/field_goblin.gd")
 # Ordinary goblins have a ground shadow painted into every frame.
@@ -41,6 +41,7 @@ var enemy_navigation: AStarGrid2D
 var navigation: AStarGrid2D
 var waypoints := PackedVector2Array()
 var tree_art: Texture2D
+var world_view := Node2D.new()
 var camera := Vector2.ZERO
 var enemies: Array[Dictionary] = []
 var loot: Array[Dictionary] = []
@@ -91,6 +92,9 @@ func _ready() -> void:
 	adventurers = Game.texture("assets/adventurers.png")
 	tree_art = Game.texture("assets/field-trees.png")
 	cooldowns = Game.player.get_or_add("skillCooldowns", {})
+	add_child(world_view)
+	world_view.draw.connect(_draw_world)
+	resized.connect(_update_camera)
 	_hud()
 	_enter_floor(0, false)
 
@@ -283,8 +287,8 @@ func _enter_floor(index: int, right: bool) -> void:
 			add_field_companion(record, position_on_map)
 	title_label.text = region.name
 	exits.visible = _is_exit()
-	camera = (position_on_map - size / 2).clamp(Vector2.ZERO, (world_size - size).max(Vector2.ZERO))
-	queue_redraw()
+	_update_camera()
+	world_view.queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -325,7 +329,7 @@ func _process(delta: float) -> void:
 			movement = position_on_map.direction_to(walk_target)
 	var previous := position_on_map
 	_move_adventurer(movement, Input.is_key_pressed(KEY_SHIFT), delta)
-	camera = (position_on_map - size / 2).clamp(Vector2.ZERO, (world_size - size).max(Vector2.ZERO))
+	_update_camera()
 	if absf(position_on_map.y - world_size.y / 2) < 96:
 		if position_on_map.x < 54 and floor_index > 0:
 			_enter_floor(floor_index - 1, true)
@@ -335,7 +339,7 @@ func _process(delta: float) -> void:
 			else:
 				message_label.text = "다음 층으로 가려면 이 층의 적을 모두 처치하세요."
 	if attack_duration == 0.0:
-		_track_aim(get_local_mouse_position() + camera)
+		_track_aim(screen_to_world(get_local_mouse_position()))
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
 		walking = moved
@@ -359,7 +363,7 @@ func _process(delta: float) -> void:
 			Game.player.hp = mini(maximum.hp, int(Game.player.hp) + 1)
 			Game.player.mp = mini(maximum.mp, int(Game.player.mp) + 1)
 	_update_hud()
-	queue_redraw()
+	world_view.queue_redraw()
 
 
 func exhausted() -> bool:
@@ -626,7 +630,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	match enemy.behavior:
 		Behavior.CHASE:
-			var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 36.0
+			var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 18.0
 			if not visible or distance > stop:
 				_pursue_point(enemy, enemy.destination, minf(step, distance - stop) if visible else step)
 			elif not enemy.has("goblin") and enemy.cooldown == 0:
@@ -666,7 +670,7 @@ func _take_monster_hit(definition: Dictionary) -> void:
 	var taken := _damage(float(definition.damage), float(Game.stats().defense))
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
-	queue_redraw()
+	world_view.queue_redraw()
 	message_label.text = "%s의 공격 · HP −%d" % [definition.name, taken]
 	if int(Game.player.hp) == 0:
 		_rescue("전투에서 쓰러져 구조되었습니다.")
@@ -725,7 +729,7 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	if kind == "bow" and not Game.consume_arrow():
 		message_label.text = "화살이 없습니다. 대장간에서 구입하세요."
 		return false
-	var aim_at := get_local_mouse_position() + camera
+	var aim_at := screen_to_world(get_local_mouse_position())
 	if auto_target:
 		var target := _nearest(position_on_map, 600.0 if kind == "bow" else 125.0)
 		if not target.is_empty():
@@ -748,7 +752,7 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	attack_damage = damage
 	if kind == "bow":
 		_release_arrow()
-	queue_redraw()
+	world_view.queue_redraw()
 	return true
 
 
@@ -803,23 +807,18 @@ func _enemy_texture(enemy: Dictionary) -> Texture2D:
 	return Game.texture(Game.data.monster_art.get(enemy.kind, ""))
 
 
-func _enemy_scale(kind: String, art: Texture2D) -> float:
-	return SLIME_SCALE if kind == "slime" else 62 / maxf(art.get_width(), art.get_height())
-
-
 func _enemy_bounds(enemy: Dictionary) -> Rect2:
 	if enemy.has("goblin"):
 		return enemy.goblin.body_bounds(enemy.at)
 	var art := _enemy_texture(enemy)
 	if art:
-		var zoom := _enemy_scale(enemy.kind, art)
 		var visible := FieldWeapon.visible_rect(art)
-		var origin: Vector2 = enemy.at - Vector2(art.get_width() / 2.0, art.get_height()) * zoom
-		return Rect2(origin + visible.position * zoom, visible.size * zoom)
+		var origin: Vector2 = enemy.at - Vector2(art.get_width() / 2.0, art.get_height())
+		return Rect2(origin + visible.position, visible.size)
 	if enemy.kind.contains("slime"):
 		var bounce := sin(clock * 6.0 + enemy.home.x) * 3
 		return Rect2(enemy.at + Vector2(-18, -30 + bounce), Vector2(36, 36))
-	return Rect2(enemy.at - Vector2(18, 44), Vector2(36, 44))
+	return Rect2(enemy.at - Vector2(10, 25), Vector2(20, 25))
 
 
 func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0) -> int:
@@ -1016,18 +1015,18 @@ func _gui_input(event: InputEvent) -> void:
 			skills.aiming = ""
 			message_label.text = ""
 			if event.button_index == MOUSE_BUTTON_LEFT:
-				skills.cast(selected, event.position + camera)
+				skills.cast(selected, screen_to_world(event.position))
 			accept_event()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			var target: Vector2 = event.position + camera
+			var target: Vector2 = screen_to_world(event.position)
 			if event.device == InputEvent.DEVICE_ID_EMULATION and _nearest(target, 42).is_empty():
 				_set_destination(target)
 			else:
 				attack_held = true
 				_basic_attack()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_set_destination(event.position + camera)
+			_set_destination(screen_to_world(event.position))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -1052,14 +1051,27 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					skills.held_slot = index
 
 
-func _draw() -> void:
+func _update_camera() -> void:
+	var visible_size := size / CAMERA_ZOOM
+	camera = (position_on_map - visible_size / 2).clamp(Vector2.ZERO, (world_size - visible_size).max(Vector2.ZERO))
+	camera = (camera * CAMERA_ZOOM).round() / CAMERA_ZOOM
+	world_view.transform = Transform2D(0, Vector2.ONE * CAMERA_ZOOM, 0, -camera * CAMERA_ZOOM)
+	world_view.queue_redraw()
+
+
+func screen_to_world(point: Vector2) -> Vector2:
+	return world_view.transform.affine_inverse() * point
+
+
+func _draw_world() -> void:
 	if meadow == null:
 		return
+	var visible_area := Rect2(camera, size / CAMERA_ZOOM)
 	var first := Vector2i((camera / TILE).floor())
-	var last := Vector2i(((camera + size) / TILE).ceil())
+	var last := Vector2i(((camera + visible_area.size) / TILE).ceil())
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
-			var at := Vector2(x, y) * TILE - camera
+			var at := Vector2(x, y) * TILE
 			var variant := posmod(x * 37 + y * 11 + x * y, int(meadow.get_width() / TILE))
 			var tint := Color.WHITE
 			if navigation:
@@ -1072,51 +1084,53 @@ func _draw() -> void:
 				tint = Color("#7b9d8f")
 			elif region.id.contains("madris") or region.id == "brown_plains":
 				tint = Color("#c2a581")
-			draw_texture_rect_region(meadow, Rect2(at, Vector2.ONE * TILE), Rect2(variant * TILE, 0, TILE, TILE), tint)
+			world_view.draw_texture_rect_region(meadow, Rect2(at, Vector2.ONE * TILE), Rect2(variant * TILE, 0, TILE, TILE), tint)
 	if floor_index == 0:
 		var exit_area := _city_exit_area()
-		draw_rect(Rect2(exit_area.position - camera, exit_area.size), Color("#d4bc7468"))
+		world_view.draw_rect(exit_area, Color("#d4bc7468"))
 	else:
-		draw_rect(Rect2(Vector2(0, world_size.y / 2 - 70) - camera, Vector2(74, 114)), Color("#a6dfc099"))
+		world_view.draw_rect(Rect2(Vector2(0, world_size.y / 2 - 70), Vector2(74, 114)), Color("#a6dfc099"))
 	if floor_index + 1 < int(region.maps):
-		draw_rect(Rect2(Vector2(world_size.x - 74, world_size.y / 2 - 70) - camera, Vector2(74, 114)), Color("#a6dfc099"))
+		world_view.draw_rect(Rect2(Vector2(world_size.x - 74, world_size.y / 2 - 70), Vector2(74, 114)), Color("#a6dfc099"))
 	for entry: Dictionary in loot:
-		var at: Vector2 = entry.at - camera
-		draw_rect(Rect2(at - Vector2(8, 7), Vector2(16, 12)), Color("#442d20"))
-		draw_rect(Rect2(at - Vector2(7, 6), Vector2(14, 6)), Color("#bc8d51"))
+		var at: Vector2 = entry.at
+		world_view.draw_rect(Rect2(at - Vector2(8, 7), Vector2(16, 12)), Color("#442d20"))
+		world_view.draw_rect(Rect2(at - Vector2(7, 6), Vector2(14, 6)), Color("#bc8d51"))
 	var order: Array[Dictionary] = []
 	for enemy: Dictionary in enemies:
-		if (enemy.hp > 0 or enemy.hit_until > clock) and Rect2(-160, -160, size.x + 320, size.y + 320).has_point(enemy.at - camera):
+		if (enemy.hp > 0 or enemy.hit_until > clock) and visible_area.grow(160).has_point(enemy.at):
 			order.append(enemy)
 	for tree: Dictionary in floor_data.trees:
 		var at := Vector2(tree.x, tree.y)
-		if Rect2(-100, -120, size.x + 210, size.y + 260).has_point(at - camera):
+		if visible_area.grow(120).has_point(at):
 			order.append({"at": at, "kind": "tree", "style": tree.style})
 	order.append_array(field_companions)
 	order.append({"at": position_on_map, "kind": ""})
 	for entity: Dictionary in order:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			var offset := Vector2.DOWN * FieldWeapon.SCALE if entity.kind == "" else Vector2.ZERO
-			AdventurerPreview.draw_ground_shadow(self, (entity.at - camera).round() + offset, FieldWeapon.SCALE)
+			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, FieldWeapon.SCALE)
 	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
 		if entity.kind == "tree":
-			draw_texture_rect_region(tree_art, Rect2(entity.at - camera - Vector2(48, 103), Vector2(96, 120)), Rect2(float(entity.style) * 96, 0, 96, 120))
+			world_view.draw_texture_rect_region(tree_art, Rect2(entity.at - Vector2(48, 103), Vector2(96, 120)), Rect2(float(entity.style) * 96, 0, 96, 120))
 		elif entity.kind.is_empty():
 			_draw_adventurer()
 		else:
 			_draw_enemy(entity)
 	skills.draw()
 	for shot: Dictionary in shots:
-		draw_set_transform(shot.at - camera, shot.direction.angle())
-		draw_texture(ARROW_ART, -Vector2(FieldWeapon.visible_rect(ARROW_ART).end.x - 1, ARROW_ART.get_height() / 2.0))
-		draw_set_transform(Vector2.ZERO)
+		world_view.draw_set_transform(shot.at, shot.direction.angle())
+		world_view.draw_texture(ARROW_ART, -Vector2(FieldWeapon.visible_rect(ARROW_ART).end.x - 1, ARROW_ART.get_height() / 2.0))
+		world_view.draw_set_transform(Vector2.ZERO)
 	for index in range(effects.size() - 1, -1, -1):
 		var effect := effects[index]
 		if effect.until < clock:
 			effects.remove_at(index)
 		else:
-			draw_string(FONT, effect.at - camera - Vector2(4, 62 + (0.6 - (effect.until - clock)) * 28), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, effect.color)
+			world_view.draw_set_transform(effect.at, 0, Vector2.ONE / CAMERA_ZOOM)
+			world_view.draw_string(FONT, -Vector2(4, 62 + (0.6 - (effect.until - clock)) * 28), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, effect.color)
+			world_view.draw_set_transform(Vector2.ZERO)
 
 
 func _hit_tint(until: float, base := Color.WHITE) -> Color:
@@ -1127,11 +1141,11 @@ func _hit_tint(until: float, base := Color.WHITE) -> Color:
 
 func _draw_adventurer() -> void:
 	var tint := _hit_tint(player_hit_until)
-	var center := _weapon_center() - camera
+	var center := _weapon_center()
 	_draw_field_weapons(center, false, tint)
-	draw_set_transform_matrix(_field_body_transform((position_on_map - camera).round()))
-	AdventurerPreview.draw_body(self, Game.player.appearance, int(locomotion_time), walking, tint)
-	draw_set_transform(Vector2.ZERO)
+	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round()))
+	AdventurerPreview.draw_body(world_view, Game.player.appearance, int(locomotion_time), walking, tint)
+	world_view.draw_set_transform(Vector2.ZERO)
 	_draw_field_weapons(center, true, tint)
 
 
@@ -1154,21 +1168,21 @@ func _draw_field_weapons(center: Vector2, foreground: bool, tint: Color) -> void
 				if active and not ranged:
 					var length := FieldWeapon.blade_length(image, sprite)
 					if thrust:
-						FieldWeapon.draw_thrust(self, pose, phase, length)
+						FieldWeapon.draw_thrust(world_view, pose, phase, length)
 					else:
-						FieldWeapon.draw_slash(self, center, aim, facing, offhand, phase, length)
-				draw_set_transform_matrix(pose)
+						FieldWeapon.draw_slash(world_view, center, aim, facing, offhand, phase, length)
+				world_view.draw_set_transform_matrix(pose)
 				var origin := FieldWeapon.image_origin(image, sprite)
-				draw_texture(image, origin, tint)
+				world_view.draw_texture(image, origin, tint)
 				var palm := origin + (image.get_size() / 2).floor() + AdventurerPreview.palm_offset(sprite)
-				AdventurerPreview.draw_hand(self, Game.player.appearance.skin, sprite, palm, offhand, tint)
+				AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, sprite, palm, offhand, tint)
 				if two_handed:
-					AdventurerPreview.draw_hand(self, Game.player.appearance.skin, sprite, palm + AdventurerPreview.support_offset(sprite), false, tint)
-				draw_set_transform(Vector2.ZERO)
+					AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, sprite, palm + AdventurerPreview.support_offset(sprite), false, tint)
+				world_view.draw_set_transform(Vector2.ZERO)
 		elif active and foreground == in_front:
 			_draw_free_hand(pose.origin, offhand, tint)
 		elif not active and foreground:
-			var body := _field_body_transform((position_on_map - camera).round())
+			var body := _field_body_transform(position_on_map.round())
 			var palm := AdventurerPreview.free_palm(offhand, int(locomotion_time), walking)
 			_draw_free_hand(body * palm, offhand, tint)
 		if two_handed:
@@ -1176,9 +1190,9 @@ func _draw_field_weapons(center: Vector2, foreground: bool, tint: Color) -> void
 
 
 func _draw_free_hand(at: Vector2, offhand: bool, tint: Color) -> void:
-	draw_set_transform(at, 0, Vector2(-facing, 1) * FieldWeapon.SCALE)
-	AdventurerPreview.draw_hand(self, Game.player.appearance.skin, {}, Vector2.ZERO, offhand, tint)
-	draw_set_transform(Vector2.ZERO)
+	world_view.draw_set_transform(at, 0, Vector2(-facing, 1) * FieldWeapon.SCALE)
+	AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, {}, Vector2.ZERO, offhand, tint)
+	world_view.draw_set_transform(Vector2.ZERO)
 
 
 func _weapon_image(sprite: Dictionary) -> Texture2D:
@@ -1188,7 +1202,7 @@ func _weapon_image(sprite: Dictionary) -> Texture2D:
 
 
 func _draw_enemy(enemy: Dictionary) -> void:
-	var at: Vector2 = (enemy.at - camera).round()
+	var at: Vector2 = enemy.at.round()
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var tint := Color.WHITE
 	match enemy.get("status", {}).get("type", ""):
@@ -1200,36 +1214,38 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	tint = _hit_tint(enemy.hit_until, tint)
 	var art := _enemy_texture(enemy)
 	if enemy.has("goblin"):
-		enemy.goblin.draw(self, at, tint)
+		enemy.goblin.draw(world_view, at, tint)
 	elif art:
-		var dimensions := art.get_size() * _enemy_scale(enemy.kind, art)
-		draw_texture_rect(art, Rect2(Vector2(at.x - dimensions.x / 2, at.y - dimensions.y), dimensions), false, tint)
+		var dimensions := art.get_size()
+		world_view.draw_texture_rect(art, Rect2(Vector2(at.x - dimensions.x / 2, at.y - dimensions.y), dimensions), false, tint)
 	elif enemy.kind.contains("slime"):
 		var bounce := sin(clock * 6.0 + enemy.home.x) * 3
-		draw_circle(at + Vector2(0, -12 + bounce), 18, tint * Color("#35564a"), true, -1, true)
-		draw_circle(at + Vector2(-1, -14 + bounce), 14, tint * Color("#86bca0"), true, -1, true)
-		draw_rect(Rect2(at + Vector2(-6, -18 + bounce), Vector2(3, 4)), tint * Color("#1b372f"))
-		draw_rect(Rect2(at + Vector2(4, -18 + bounce), Vector2(3, 4)), tint * Color("#1b372f"))
+		world_view.draw_circle(at + Vector2(0, -12 + bounce), 18, tint * Color("#35564a"), true, -1, true)
+		world_view.draw_circle(at + Vector2(-1, -14 + bounce), 14, tint * Color("#86bca0"), true, -1, true)
+		world_view.draw_rect(Rect2(at + Vector2(-6, -18 + bounce), Vector2(3, 4)), tint * Color("#1b372f"))
+		world_view.draw_rect(Rect2(at + Vector2(4, -18 + bounce), Vector2(3, 4)), tint * Color("#1b372f"))
 	else:
 		var row := 26 if enemy.kind.contains("goblin") else 4
 		var shading := Color("#a5ba83") if enemy.kind.contains("goblin") else Color("#c6c0b2")
-		draw_texture_rect_region(adventurers, Rect2(at - Vector2(28, 54), Vector2(56, 63)), Rect2(0, row * 36, 32, 36), tint * shading)
+		world_view.draw_texture_rect_region(adventurers, Rect2(at - Vector2(16, 31), Vector2(32, 36)), Rect2(0, row * 36, 32, 36), tint * shading)
 	if enemy.hp <= 0:
 		return
 	var width := 60.0
-	var bar_height := 40 if enemy.kind == "slime" else (50 if enemy.kind == "goblin" else 72)
-	draw_rect(Rect2(at - Vector2(width / 2, bar_height), Vector2(width, 5)), Color("#15251f"))
-	draw_rect(Rect2(at - Vector2(width / 2, bar_height), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
+	var top := Vector2(at.x, floorf(_enemy_bounds(enemy).position.y) - 5)
+	world_view.draw_set_transform(top, 0, Vector2.ONE / CAMERA_ZOOM)
+	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width, 5)), Color("#15251f"))
+	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
 	var name: String = definition.name
 	if enemy.has("companion"):
 		name = "동료 · " + name
 	elif enemy.has("status"):
 		name += " · " + str(enemy.status.type)
 	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	draw_string(FONT, at - Vector2(text_width / 2, bar_height + 5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f9e8bb"))
+	world_view.draw_string(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f9e8bb"))
 
+	world_view.draw_set_transform(Vector2.ZERO)
 	if clock < enemy.notice_until:
-		_draw_notice(at - Vector2(0, bar_height + 44), enemy.notice_until - clock)
+		_draw_notice(top - Vector2(0, 44 / CAMERA_ZOOM), enemy.notice_until - clock)
 
 
 func _draw_notice(at: Vector2, remaining: float) -> void:
@@ -1240,10 +1256,10 @@ func _draw_notice(at: Vector2, remaining: float) -> void:
 	var outline := Color("#35191b")
 	var red := Color("#ff3939")
 	var shine := Color("#ff9393")
-	draw_set_transform(at - Vector2(0, rise), 0, Vector2.ONE * pop)
-	draw_rect(Rect2(-5, -14, 10, 20), Color(outline, alpha))
-	draw_rect(Rect2(-5, 9, 10, 10), Color(outline, alpha))
-	draw_rect(Rect2(-3, -12, 6, 16), Color(red, alpha))
-	draw_rect(Rect2(-3, 11, 6, 6), Color(red, alpha))
-	draw_rect(Rect2(-2, -11, 2, 10), Color(shine, alpha))
-	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	world_view.draw_set_transform(at - Vector2(0, rise / CAMERA_ZOOM), 0, Vector2.ONE * pop / CAMERA_ZOOM)
+	world_view.draw_rect(Rect2(-5, -14, 10, 20), Color(outline, alpha))
+	world_view.draw_rect(Rect2(-5, 9, 10, 10), Color(outline, alpha))
+	world_view.draw_rect(Rect2(-3, -12, 6, 16), Color(red, alpha))
+	world_view.draw_rect(Rect2(-3, 11, 6, 6), Color(red, alpha))
+	world_view.draw_rect(Rect2(-2, -11, 2, 10), Color(shine, alpha))
+	world_view.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
