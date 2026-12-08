@@ -613,12 +613,21 @@ func test_monster_spacing(field: Control) -> void:
 	dead.hp = 0
 	field.enemies.assign([slime, wolf, dead])
 	field.field_companions.assign([goblin])
-	check(wolf.foot_half_size.x > slime.foot_half_size.x, "footprint follows body size")
+	check(wolf.contact_half_size.x > slime.contact_half_size.x, "footprint follows body size")
+	for actor: Dictionary in [wolf, goblin, slime]:
+		var body: Rect2 = field._enemy_bounds(actor, true)
+		var expected_center := body.position + body.size * Vector2(0.5, 0.6)
+		check(field._contact_center(actor).is_equal_approx(expected_center), "contact is below the visible body midpoint")
+		check(is_equal_approx(2.0 * actor.contact_half_size.y, body.size.y * 0.44), "body contact covers 44 percent of height")
+	var initial_center: Vector2 = field._contact_center(wolf)
+	wolf.wolf.advance(Vector2.RIGHT, 0.2)
+	var mirrored_center: Vector2 = field._contact_center(wolf)
+	check(mirrored_center.is_equal_approx(Vector2(2 * feet.x - initial_center.x, initial_center.y)), "turning mirrors the body contact horizontally")
 	for tick in 10:
 		field._separate_monsters()
 	for pair in [[slime, wolf], [slime, goblin], [wolf, goblin]]:
-		var gap: Vector2 = (pair[0].at - pair[1].at).abs()
-		var needed: Vector2 = pair[0].foot_half_size + pair[1].foot_half_size
+		var gap: Vector2 = (field._contact_center(pair[0]) - field._contact_center(pair[1])).abs()
+		var needed: Vector2 = pair[0].contact_half_size + pair[1].contact_half_size
 		check(gap.x >= needed.x - 0.02 or gap.y >= needed.y - 0.02, "living monsters separate at map corner")
 		check(field._clamp_position(pair[0].at) == pair[0].at, "separation stays on the map")
 	check(dead.at == feet, "dead monsters do not participate in contacts")
@@ -641,7 +650,7 @@ func test_monster_spacing(field: Control) -> void:
 		field._tick_enemy(slime, 1.0 / 60)
 		field._tick_enemy(wolf, 1.0 / 60)
 		field._separate_monsters()
-	var overlap: Vector2 = slime.foot_half_size + wolf.foot_half_size - (slime.at - wolf.at).abs()
+	var overlap: Vector2 = slime.contact_half_size + wolf.contact_half_size - (field._contact_center(slime) - field._contact_center(wolf)).abs()
 	check(slime.behavior == field.Behavior.CHASE and wolf.behavior == field.Behavior.CHASE and minf(overlap.x, overlap.y) < 0.02, "pursuers share a target without stacking")
 	var boss: Dictionary = field._spawn("slime_king", Vector2(680, 500), "", true)
 	field.position_on_map = boss.at + Vector2(410, 0)

@@ -257,8 +257,10 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 		actor.goblin = FieldGoblin.new(weapon)
 	elif type == "wolf":
 		actor.wolf = FieldWolf.new()
-	# A fixed ground footprint avoids changing the contact area on every animation frame.
-	actor.foot_half_size = (_enemy_bounds(actor).size * Vector2(0.28, 0.16)).clamp(Vector2(4, 3), Vector2(40, 24))
+	# Use the resting body to keep contact stable while the sprite bobs or walks.
+	var body := _enemy_bounds(actor, true)
+	actor.contact_offset = body.position + body.size * Vector2(0.5, 0.6) - at.round()
+	actor.contact_half_size = (body.size * Vector2(0.28, 0.22)).clamp(Vector2(4, 3), Vector2(40, 33))
 	return actor
 
 
@@ -514,9 +516,16 @@ func _separate_monsters() -> void:
 			break
 
 
+func _contact_center(actor: Dictionary) -> Vector2:
+	var offset: Vector2 = actor.contact_offset
+	if (actor.has("wolf") and actor.wolf.facing > 0) or (actor.has("goblin") and actor.goblin.facing > 0):
+		offset.x = -offset.x
+	return actor.at + offset
+
+
 func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
-	var offset: Vector2 = b.at - a.at
-	var overlap: Vector2 = a.foot_half_size + b.foot_half_size - offset.abs()
+	var offset := _contact_center(b) - _contact_center(a)
+	var overlap: Vector2 = a.contact_half_size + b.contact_half_size - offset.abs()
 	if overlap.x <= 0.01 or overlap.y <= 0.01:
 		return false
 	var axis := Vector2.AXIS_X if overlap.x < overlap.y else Vector2.AXIS_Y
@@ -885,19 +894,19 @@ func _enemy_texture(enemy: Dictionary) -> Texture2D:
 	return Game.texture(Game.data.monster_art.get(enemy.kind, ""))
 
 
-func _enemy_bounds(enemy: Dictionary) -> Rect2:
+func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 	if enemy.has("wolf"):
 		return enemy.wolf.bounds(enemy.at, OBJECT_SCALE)
 	if enemy.has("goblin"):
 		return enemy.goblin.body_bounds(enemy.at)
 	var body := Transform2D(0, Vector2.ONE * OBJECT_SCALE, 0, enemy.at.round())
-	var art := _enemy_texture(enemy)
+	var art := SLIME_FRAMES[0] if resting and enemy.kind == "slime" else _enemy_texture(enemy)
 	if art:
 		var visible := FieldWeapon.visible_rect(art)
 		visible.position -= Vector2(art.get_width() / 2.0, art.get_height())
 		return body * visible
 	if enemy.kind.contains("slime"):
-		var bounce := sin(clock * 6.0 + enemy.home.x) * 3
+		var bounce := 0.0 if resting else sin(clock * 6.0 + enemy.home.x) * 3
 		return body * Rect2(Vector2(-18, -30 + bounce), Vector2(36, 36))
 	return body * Rect2(-10, -25, 20, 25)
 
