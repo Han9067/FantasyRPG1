@@ -13,6 +13,9 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Goblin/7.png"),
 	preload("res://resource/Sprites/Monster/Goblin/8.png"),
 ]
+const ATTACK_DISTANCE := 56.0
+const STOP_DISTANCE := 48.0
+const EXTRA_REACH := 9.0 # Native pixels at full extension.
 const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {
 	"axe": {"path": "Weapons/Melee/one_axe/HandAxe", "y": 4, "equip_type": 0},
@@ -89,7 +92,7 @@ func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, del
 		var length := Weapon.blade_length(art, equipment)
 		var width := clampf(Weapon.visible_rect(art).size.x * 0.32, 1, 4)
 		var bounds := target.grow(width * Weapon.SCALE)
-		for pose in Weapon.sweep_poses(previous, phase, previous_center, center(feet), aim, facing):
+		for pose in Weapon.sweep_poses(previous, phase, previous_center, center(feet), aim, facing, false, true, EXTRA_REACH):
 			if Weapon.crosses_bounds(pose.origin, pose * (Vector2.UP * length), bounds):
 				landed = true
 				hit = true
@@ -103,7 +106,7 @@ func draw(canvas: CanvasItem, feet: Vector2, tint: Color) -> void:
 	var equipment := sprite()
 	var art := Game.texture(Preview.ROOT + equipment.path + ".png")
 	var phase := elapsed / duration if duration > 0 else -1.0
-	var pose := Weapon.pose(center(feet), aim, facing, phase, false, false)
+	var pose := Weapon.pose(center(feet), aim, facing, phase, false, false, true, EXTRA_REACH)
 	var in_front := duration > 0 and -pose.y.y > 0
 	var basis := Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, feet)
 	for front: bool in [false, true]:
@@ -116,7 +119,7 @@ func draw(canvas: CanvasItem, feet: Vector2, tint: Color) -> void:
 			canvas.draw_set_transform(Vector2.ZERO)
 		if front == in_front:
 			if duration > 0:
-				Weapon.trail(canvas, center(feet), aim, facing, phase, false, Weapon.blade_length(art, equipment))
+				Weapon.draw_slash(canvas, center(feet), aim, facing, false, phase, Weapon.blade_length(art, equipment), EXTRA_REACH)
 			canvas.draw_set_transform_matrix(pose)
 			canvas.draw_texture(art, Weapon.image_origin(art, equipment))
 			Preview.draw_centered(canvas, HAND, Vector2.ZERO, false, tint)

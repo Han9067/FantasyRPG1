@@ -9,7 +9,11 @@ const CUT_END := 0.62
 const APPROACH_ANGLE := PI / 9.0
 const CUT_ANGLE := 2.52
 const CUT_SAMPLES := 28
-const TRAIL_PHASE := 0.105
+const SLASH_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/10.png"),
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/11.png"),
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/12.png"),
+]
 
 static var visible_rects: Dictionary[Texture2D, Rect2] = {}
 
@@ -32,7 +36,7 @@ static func blade_length(art: Texture2D, sprite: Dictionary) -> float:
 
 
 # Work in right-facing space so upper and lower aims mirror consistently on either side.
-static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, ranged: bool, armed := true) -> Transform2D:
+static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, ranged: bool, armed := true, extra_reach := 0.0) -> Transform2D:
 	var elevation := atan2(aim.y, absf(aim.x))
 	var rest_angle := -1.94 + 0.52 * elevation
 	var angle := rest_angle
@@ -52,7 +56,7 @@ static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offha
 			extension = 1.0 - smoothstep(CUT_END, 1.0, phase)
 			angle = lerpf(rest_angle, finish, extension)
 	var ray := Vector2.from_angle(angle)
-	var grip := Vector2(-7 if offhand else 8, 0).lerp(ray * 11.0, extension)
+	var grip := Vector2(-7 if offhand else 8, 0).lerp(ray * (11.0 + extra_reach), extension)
 	if armed and not offhand:
 		grip.x += PRIMARY_GRIP_OUTSET
 	var mirror := Vector2(facing, 1)
@@ -61,7 +65,7 @@ static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offha
 
 # Sample the damaging portion even when a long frame spans the entire cut.
 static func sweep_poses(previous: float, phase: float, old_center: Vector2, center: Vector2,
-		aim: Vector2, facing: int, offhand := false, armed := true) -> Array[Transform2D]:
+		aim: Vector2, facing: int, offhand := false, armed := true, extra_reach := 0.0) -> Array[Transform2D]:
 	var poses: Array[Transform2D] = []
 	var start := maxf(previous, CUT_START)
 	var end := minf(phase, CUT_END)
@@ -71,26 +75,30 @@ static func sweep_poses(previous: float, phase: float, old_center: Vector2, cent
 	for i in range(samples + 1):
 		var t := lerpf(start, end, float(i) / samples)
 		var at := old_center.lerp(center, (t - previous) / (phase - previous))
-		poses.append(pose(at, aim, facing, t, offhand, false, armed))
+		poses.append(pose(at, aim, facing, t, offhand, false, armed, extra_reach))
 	return poses
 
 
-# The trail and the damaging edge use the same pose and tip distance as the drawn weapon.
-static func trail(canvas: CanvasItem, center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, length: float) -> void:
-	var start := maxf(CUT_START, phase - TRAIL_PHASE)
-	var finish := minf(CUT_END, phase)
-	if finish <= start:
+static func slash_frame(phase: float) -> int:
+	if phase < CUT_START or phase >= CUT_END:
+		return -1
+	return mini(2, floori(3 * (phase - CUT_START) / (CUT_END - CUT_START)))
+
+
+static func draw_slash(canvas: CanvasItem, center: Vector2, aim: Vector2, facing: int, offhand: bool, phase: float, length: float, extra_reach := 0.0) -> void:
+	var frame := slash_frame(phase)
+	if frame < 0:
 		return
-	var previous := pose(center, aim, facing, start, offhand, false)
-	for i in range(1, 9):
-		var t := float(i) / 8
-		var current := pose(center, aim, facing, lerpf(start, finish, t), offhand, false)
-		var inner := Vector2.UP * length * 0.57
-		var tip := Vector2.UP * length
-		var quad := PackedVector2Array([previous * inner, previous * tip, current * tip, current * inner])
-		if absf((quad[1] - quad[0]).cross(quad[2] - quad[0])) > 0.01:
-			canvas.draw_colored_polygon(quad, Color(1.0, 0.92, 0.75, 0.42 * t))
-		previous = current
+	var middle := pose(center, aim, facing, (CUT_START + CUT_END) / 2, offhand, false, true, extra_reach)
+	var mirror := Vector2(facing, 1)
+	var ray := -middle.y.normalized()
+	var rotation := Transform2D((ray * mirror).angle(), Vector2.ZERO)
+	# The left edge of frame 10 is 25 native pixels from the effect's pivot.
+	var scale_factor := (length + 11 + extra_reach) * SCALE / 25.0
+	var pivot := middle.origin - ray * (11 + extra_reach) * SCALE
+	canvas.draw_set_transform_matrix(Transform2D(-rotation.x * mirror * scale_factor, rotation.y * mirror * scale_factor, pivot))
+	canvas.draw_texture(SLASH_FRAMES[frame], -SLASH_FRAMES[frame].get_size() / 2)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 static func crosses_bounds(from: Vector2, to: Vector2, bounds: Rect2) -> bool:

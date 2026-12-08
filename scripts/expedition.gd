@@ -60,6 +60,8 @@ var attack_slot := "left"
 var pending_offhand: Dictionary
 var clock := 0.0
 var action_clock := 0.0
+var last_attack := -10.0
+var running := false
 var last_combat := -10.0
 var recovery_clock := 0.0
 var walking := false
@@ -313,11 +315,7 @@ func _process(delta: float) -> void:
 		else:
 			movement = position_on_map.direction_to(walk_target)
 	var previous := position_on_map
-	if skills.dash_left > 0:
-		skills.advance_dash(delta)
-	elif movement != Vector2.ZERO:
-		var speed := 164.0 + (float(Game.player.attributes.agi) - 5.0) * 0.8
-		position_on_map = _move(position_on_map, movement.normalized() * speed * delta)
+	_move_adventurer(movement, Input.is_key_pressed(KEY_SHIFT), delta)
 	camera = (position_on_map - size / 2).clamp(Vector2.ZERO, (world_size - size).max(Vector2.ZERO))
 	if absf(position_on_map.y - world_size.y / 2) < 96:
 		if position_on_map.x < 54 and floor_index > 0:
@@ -334,7 +332,7 @@ func _process(delta: float) -> void:
 		walking = moved
 		locomotion_time = 0.0
 	else:
-		locomotion_time = fmod(locomotion_time + delta * (12 if walking else 6), 4.0)
+		locomotion_time = fmod(locomotion_time + delta * (18 if running else (12 if walking else 6)), 4.0)
 	_tick_basic_attack(delta)
 	exits.visible = _is_exit()
 	for enemy: Dictionary in enemies:
@@ -348,12 +346,39 @@ func _process(delta: float) -> void:
 	if recovery_clock >= 1.0:
 		recovery_clock -= 1.0
 		var maximum := Game.stats()
-		Game.player.sp = mini(maximum.sp, int(Game.player.sp) + 2)
 		if clock - last_combat > 4.0:
 			Game.player.hp = mini(maximum.hp, int(Game.player.hp) + 1)
 			Game.player.mp = mini(maximum.mp, int(Game.player.mp) + 1)
 	_update_hud()
 	queue_redraw()
+
+
+func exhausted() -> bool:
+	return Game.player.sp <= 0 or (Game.player.get("spRecovering", false) and Game.player.sp < Game.stats().sp * 0.5)
+
+
+func _move_adventurer(movement: Vector2, sprint: bool, delta: float) -> void:
+	var maximum: float = Game.stats().sp
+	var recovering := exhausted()
+	Game.player.spRecovering = recovering
+	var agility := float(Game.player.attributes.agi)
+	var walk_speed := 1.5 * minf(200, 100 + floorf(maxf(agility, 0) / 10) * 5)
+	running = false
+	if skills.dash_left > 0:
+		skills.advance_dash(delta)
+	elif not recovering and movement != Vector2.ZERO:
+		var step_time := minf(delta, float(Game.player.sp) / 12) if sprint else delta
+		var before := position_on_map
+		position_on_map = _move(before, movement.normalized() * walk_speed * (1.5 if sprint else 1.0) * step_time)
+		running = sprint and not position_on_map.is_equal_approx(before)
+		if running:
+			Game.player.sp = maxf(0, float(Game.player.sp) - 12 * step_time)
+			Game.player.spRecovering = Game.player.sp <= 0
+	if not running and (recovering or clock - last_attack > 0.7):
+		var recovery_rate := minf(80, 40 + floorf(float(Game.player.attributes.end) / 10) * 2) / 100
+		Game.player.sp = minf(maximum, float(Game.player.sp) + maximum * recovery_rate * delta)
+		if Game.player.sp >= maximum * 0.5:
+			Game.player.spRecovering = false
 
 
 func _floor_cleared() -> bool:
@@ -452,9 +477,12 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	if aggro:
 		var definition: Dictionary = Game.data.monsters[enemy.kind]
-		if distance > (27 if enemy.has("goblin") else 36):
+		if distance > (FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 36):
 			var speed := clampf(45.0 + float(definition.attributes.agi) * 2.1, 45, 140)
-			enemy.at = _move(enemy.at, (position_on_map - enemy.at).limit_length(speed * delta * (0.7 if status == "동상" else 1.0)))
+			var step := speed * delta * (0.7 if status == "동상" else 1.0)
+			if enemy.has("goblin"):
+				step = minf(step, distance - FieldGoblin.STOP_DISTANCE)
+			enemy.at = _move(enemy.at, (position_on_map - enemy.at).limit_length(step))
 		elif not enemy.has("goblin") and enemy.cooldown == 0 and _clear_line(enemy.at, position_on_map):
 			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
 			_take_monster_hit(definition)
@@ -465,7 +493,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		var target := Rect2()
 		if aggro and _clear_line(enemy.at, position_on_map):
 			target = _player_body_bounds()
-		if enemy.goblin.advance(before, enemy.at, target, distance <= 36, delta):
+		if enemy.goblin.advance(before, enemy.at, target, enemy.at.distance_to(position_on_map) <= FieldGoblin.ATTACK_DISTANCE, delta):
 			_take_monster_hit(Game.data.monsters.goblin)
 
 
@@ -537,7 +565,7 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	var item := Game.item_at_slot(slot)
 	var weapon: Dictionary = Game.data.items.get(item.get("type", ""), {})
 	var cost := int(weapon.get("spCost", 0))
-	if int(Game.player.sp) < cost:
+	if exhausted() or Game.player.sp < cost:
 		message_label.text = "공격에 필요한 SP가 부족합니다."
 		return false
 	var kind := str(weapon.get("kind", ""))
@@ -554,6 +582,9 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	cut_center = _weapon_center()
 	hit_enemies.clear()
 	Game.player.sp -= cost
+	if Game.player.sp <= 0:
+		Game.player.spRecovering = true
+	last_attack = clock
 	last_combat = clock
 	attack_delay = maxf(0.001, float(weapon.get("attackInterval", 0.42)))
 	attack_duration = minf(0.6, attack_delay)
@@ -711,9 +742,13 @@ func _tick_companions(delta: float) -> void:
 				var monster: Dictionary = Game.data.monsters[ally.kind]
 				ally.cooldown = monster.attackInterval
 				_hit(target, monster.damage, false)
-		if ally.at.distance_to(goal) > 28:
-			ally.at = _move(ally.at, (goal - ally.at).limit_length(180 * delta))
-		if ally.has("goblin") and ally.goblin.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= 36, delta):
+		var stop_distance := FieldGoblin.STOP_DISTANCE if ally.has("goblin") and bounds.has_area() else 28.0
+		if ally.at.distance_to(goal) > stop_distance:
+			var step := 180 * delta
+			if ally.has("goblin") and bounds.has_area():
+				step = minf(step, ally.at.distance_to(goal) - stop_distance)
+			ally.at = _move(ally.at, (goal - ally.at).limit_length(step))
+		if ally.has("goblin") and ally.goblin.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldGoblin.ATTACK_DISTANCE, delta):
 			_hit(target, Game.data.monsters.goblin.damage, false)
 
 
@@ -945,7 +980,7 @@ func _draw_field_weapons(center: Vector2, foreground: bool) -> void:
 		if image and type != "arrow":
 			if foreground == in_front:
 				if active and not ranged:
-					FieldWeapon.trail(self, center, aim, facing, phase, offhand, FieldWeapon.blade_length(image, sprite))
+					FieldWeapon.draw_slash(self, center, aim, facing, offhand, phase, FieldWeapon.blade_length(image, sprite))
 				draw_set_transform_matrix(pose)
 				draw_texture(image, FieldWeapon.image_origin(image, sprite))
 				var palm := AdventurerPreview.palm_offset(sprite) - Vector2(0, sprite.get("y", 0))

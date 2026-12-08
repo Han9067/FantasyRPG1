@@ -209,6 +209,7 @@ func test_field_attack() -> void:
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field
+	test_running(field)
 	test_goblins(field)
 	field.enemies.clear()
 	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(30, 0))
@@ -329,6 +330,37 @@ func test_field_attack() -> void:
 	adventure.show_city()
 
 
+func test_running(field: Control) -> void:
+	var origin: Vector2 = field.position_on_map
+	var maximum: float = game.stats().sp
+	game.player.sp = maximum
+	field._move_adventurer(Vector2.RIGHT, false, 0.1)
+	var walked := origin.distance_to(field.position_on_map)
+	field.position_on_map = origin
+	field._move_adventurer(Vector2.RIGHT, true, 0.1)
+	check(field.running and is_equal_approx(origin.distance_to(field.position_on_map), walked * 1.5), "sprint covers 1.5x walking distance")
+	check(is_equal_approx(game.player.sp, maximum - 1.2), "sprint consumes fractional SP at 12 per second")
+	game.player.sp = 0.6
+	field._move_adventurer(Vector2.RIGHT, true, 0.1)
+	var stopped: Vector2 = field.position_on_map
+	check(field.exhausted() and is_zero_approx(game.player.sp), "depleting SP causes exhaustion")
+	field._move_adventurer(Vector2.RIGHT, true, 0.1)
+	check(field.exhausted() and not field.running and stopped == field.position_on_map, "exhausted runner rests")
+	game.player.sp = maximum * 0.5 - 0.01
+	field._move_adventurer(Vector2.ZERO, false, 0.1)
+	check(not field.exhausted(), "half stamina unlocks movement")
+	field._move_adventurer(Vector2.RIGHT, true, 0.1)
+	check(field.running, "runner can resume after recovery")
+	game.player.sp = maximum
+	field.position_on_map = origin
+	field.running = false
+	var weapon: Script = load("res://scripts/field_weapon.gd")
+	for frame in 3:
+		var phase: float = lerpf(weapon.CUT_START, weapon.CUT_END, (frame + 0.5) / 3.0)
+		check(weapon.slash_frame(phase) == frame and weapon.SLASH_FRAMES[frame].resource_path.ends_with("/%d.png" % (10 + frame)), "ordered weapon VFX during the cut")
+	check(weapon.slash_frame(0.0) < 0 and weapon.slash_frame(1.0) < 0, "no slash during idle or recovery")
+
+
 func test_goblins(field: Control) -> void:
 	var feet: Vector2 = field.position_on_map
 	var actor: Dictionary = field._spawn("goblin", feet)
@@ -341,7 +373,7 @@ func test_goblins(field: Control) -> void:
 			check(actor.goblin.body() == load(path), "original goblin body and shadow " + path)
 	for direction: int in [-1, 1]:
 		for weapon: String in ["axe", "mace"]:
-			var foe: Dictionary = field._spawn("goblin", feet + Vector2(25 * direction, 0), weapon)
+			var foe: Dictionary = field._spawn("goblin", feet + Vector2(56 * direction, 0), weapon)
 			var hp: int = game.player.hp
 			field._tick_enemy(foe, 0.01)
 			check(foe.goblin.duration > 0 and game.player.hp == hp, "goblin winds up without contact damage")

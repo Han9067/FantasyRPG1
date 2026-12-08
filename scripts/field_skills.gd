@@ -51,7 +51,7 @@ func target_at(point: Vector2, reach: float) -> Dictionary:
 func can_use(id: String) -> bool:
 	if field.closed or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
-	if Game.player.hp <= 0 or (id != "meditation" and Game.player.sp <= 0):
+	if Game.player.hp <= 0 or (id != "meditation" and field.exhausted()):
 		field.message_label.text = "휴식이 필요합니다."
 		return false
 	var skill: Dictionary = Game.data.active[id]
@@ -111,6 +111,8 @@ func cast(id: String, point: Vector2) -> bool:
 	if skill.category == "무기":
 		damage = maxf(1, floorf(stats.attack * (skill.multiplier + level * skill.additionalDamage)))
 	Game.player[skill.resource] -= cost
+	if skill.resource == "sp" and Game.player.sp <= 0:
+		Game.player.spRecovering = true
 	field.cooldowns[id] = float(skill.cooldown)
 	field.message_label.text = skill.name
 	if MAGIC_PRACTICE.has(skill.school):
