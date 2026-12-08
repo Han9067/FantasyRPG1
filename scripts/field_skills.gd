@@ -331,7 +331,7 @@ func tame(enemy: Dictionary, level: int) -> void:
 	var bonus := 20 if ratio <= 10 else (10 if ratio <= 25 else (0 if ratio <= 50 else (-10 if ratio <= 75 else -20)))
 	var chance := clampf(30 + (maxi(1, level) * 2 + Game.player.attributes.cha / 3.0) * 3 + bonus, 0, 100)
 	if randf() * 100 >= chance:
-		enemy.flash = field.clock + 0.15
+		enemy.tame_flash_until = field.clock + 0.15
 		field.message_label.text = "%s 길들이기에 실패했습니다." % monster.name
 		return
 	var record := {"kind": enemy.kind, "name": monster.name, "hp": enemy.hp, "level": monster.level, "experience": 0}

@@ -4,6 +4,8 @@ signal returned
 
 const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const TILE := 64
+const HIT_FLASH_DURATION := 0.20
+const HIT_FLASH_COLOR := Color("#ff303b")
 const NOTICE_DURATION := 1.1
 enum Behavior { IDLE, PATROL, CHASE, RETURN }
 const SLIME_FRAMES: Array[Texture2D] = [
@@ -65,6 +67,7 @@ var clock := 0.0
 var action_clock := 0.0
 var last_attack := -10.0
 var running := false
+var player_hit_until := 0.0
 var last_combat := -10.0
 var recovery_clock := 0.0
 var walking := false
@@ -230,7 +233,7 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 
 func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionary:
 	var monster: Dictionary = Game.data.monsters[type]
-	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "flash": 0.0, "respawn": 0.0, "boss": boss}
+	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_flash_until": 0.0, "respawn": 0.0, "boss": boss}
 	_reset_behavior(actor)
 	if type == "goblin":
 		actor.goblin = FieldGoblin.new(weapon)
@@ -598,7 +601,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var detect := 450.0 if enemy.boss else 300.0
 	var lose := 540.0 if enemy.boss else 360.0
 	var visible := distance <= lose and _clear_line(enemy.at, position_on_map)
-	var provoked: bool = enemy.flash > 0.0 and clock < enemy.flash + 1.5
+	var reacted_until := maxf(enemy.hit_until, enemy.tame_flash_until)
+	var provoked := reacted_until > 0.0 and clock < reacted_until + 1.5
 	if enemy.behavior == Behavior.CHASE:
 		if visible:
 			enemy.destination = position_on_map
@@ -660,6 +664,8 @@ func _take_monster_hit(definition: Dictionary) -> void:
 	last_combat = clock
 	var taken := _damage(float(definition.damage), float(Game.stats().defense))
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
+	player_hit_until = clock + HIT_FLASH_DURATION
+	queue_redraw()
 	message_label.text = "%s의 공격 · HP −%d" % [definition.name, taken]
 	if int(Game.player.hp) == 0:
 		_rescue("전투에서 쓰러져 구조되었습니다.")
@@ -827,8 +833,10 @@ func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0) -> i
 
 
 func _deal_damage(enemy: Dictionary, dealt: int) -> void:
+	if dealt <= 0 or enemy.hp <= 0:
+		return
 	enemy.hp -= dealt
-	enemy.flash = clock + 0.14
+	enemy.hit_until = clock + HIT_FLASH_DURATION
 	last_combat = clock
 	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2")})
 	if enemy.hp <= 0:
@@ -1069,7 +1077,7 @@ func _draw() -> void:
 		draw_rect(Rect2(at - Vector2(7, 6), Vector2(14, 6)), Color("#bc8d51"))
 	var order: Array[Dictionary] = []
 	for enemy: Dictionary in enemies:
-		if enemy.hp > 0 and Rect2(-160, -160, size.x + 320, size.y + 320).has_point(enemy.at - camera):
+		if (enemy.hp > 0 or enemy.hit_until > clock) and Rect2(-160, -160, size.x + 320, size.y + 320).has_point(enemy.at - camera):
 			order.append(enemy)
 	for tree: Dictionary in floor_data.trees:
 		var at := Vector2(tree.x, tree.y)
@@ -1100,16 +1108,23 @@ func _draw() -> void:
 			draw_string(FONT, effect.at - camera - Vector2(4, 62 + (0.6 - (effect.until - clock)) * 28), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, effect.color)
 
 
+func _hit_tint(until: float, base := Color.WHITE) -> Color:
+	# Hold at full strength for the first half, then ease back to the actor's color.
+	var strength := smoothstep(0.0, HIT_FLASH_DURATION * 0.5, until - clock)
+	return base.lerp(HIT_FLASH_COLOR, strength)
+
+
 func _draw_adventurer() -> void:
+	var tint := _hit_tint(player_hit_until)
 	var center := _weapon_center() - camera
-	_draw_field_weapons(center, false)
+	_draw_field_weapons(center, false, tint)
 	draw_set_transform_matrix(_field_body_transform((position_on_map - camera).round()))
-	AdventurerPreview.draw_body(self, Game.player.appearance, int(locomotion_time), walking)
+	AdventurerPreview.draw_body(self, Game.player.appearance, int(locomotion_time), walking, tint)
 	draw_set_transform(Vector2.ZERO)
-	_draw_field_weapons(center, true)
+	_draw_field_weapons(center, true, tint)
 
 
-func _draw_field_weapons(center: Vector2, foreground: bool) -> void:
+func _draw_field_weapons(center: Vector2, foreground: bool, tint: Color) -> void:
 	for slot: String in ["left", "right"]:
 		var active := attack_duration > 0.0 and attack_slot == slot
 		var type: String = Game.item_at_slot(slot).get("type", "")
@@ -1127,25 +1142,25 @@ func _draw_field_weapons(center: Vector2, foreground: bool) -> void:
 				if active and not ranged:
 					FieldWeapon.draw_slash(self, center, aim, facing, offhand, phase, FieldWeapon.blade_length(image, sprite))
 				draw_set_transform_matrix(pose)
-				draw_texture(image, FieldWeapon.image_origin(image, sprite))
+				draw_texture(image, FieldWeapon.image_origin(image, sprite), tint)
 				var palm := AdventurerPreview.palm_offset(sprite) - Vector2(0, sprite.get("y", 0))
-				AdventurerPreview.draw_hand(self, Game.player.appearance.skin, sprite, palm, offhand)
+				AdventurerPreview.draw_hand(self, Game.player.appearance.skin, sprite, palm, offhand, tint)
 				if two_handed:
-					AdventurerPreview.draw_hand(self, Game.player.appearance.skin, sprite, palm + AdventurerPreview.support_offset(sprite))
+					AdventurerPreview.draw_hand(self, Game.player.appearance.skin, sprite, palm + AdventurerPreview.support_offset(sprite), false, tint)
 				draw_set_transform(Vector2.ZERO)
 		elif active and foreground == in_front:
-			_draw_free_hand(pose.origin, offhand)
+			_draw_free_hand(pose.origin, offhand, tint)
 		elif not active and foreground:
 			var body := _field_body_transform((position_on_map - camera).round())
 			var palm := AdventurerPreview.free_palm(offhand, int(locomotion_time), walking)
-			_draw_free_hand(body * palm, offhand)
+			_draw_free_hand(body * palm, offhand, tint)
 		if two_handed:
 			break
 
 
-func _draw_free_hand(at: Vector2, offhand: bool) -> void:
+func _draw_free_hand(at: Vector2, offhand: bool, tint: Color) -> void:
 	draw_set_transform(at, 0, Vector2(-facing, 1) * FieldWeapon.SCALE)
-	AdventurerPreview.draw_hand(self, Game.player.appearance.skin, {}, Vector2.ZERO, offhand)
+	AdventurerPreview.draw_hand(self, Game.player.appearance.skin, {}, Vector2.ZERO, offhand, tint)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -1163,8 +1178,9 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		"동상": tint = Color("#8bcfff")
 		"화상": tint = Color("#ffad75")
 		"감전", "기절": tint = Color("#ffe78a")
-	if enemy.flash > clock:
+	if enemy.tame_flash_until > clock:
 		tint = Color("#ffc7a3")
+	tint = _hit_tint(enemy.hit_until, tint)
 	var art := _enemy_texture(enemy)
 	if enemy.has("goblin"):
 		enemy.goblin.draw(self, at, tint)
@@ -1173,14 +1189,16 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		draw_texture_rect(art, Rect2(Vector2(at.x - dimensions.x / 2, at.y - dimensions.y), dimensions), false, tint)
 	elif enemy.kind.contains("slime"):
 		var bounce := sin(clock * 6.0 + enemy.home.x) * 3
-		draw_circle(at + Vector2(0, -12 + bounce), 18, Color("#35564a"), true, -1, true)
+		draw_circle(at + Vector2(0, -12 + bounce), 18, tint * Color("#35564a"), true, -1, true)
 		draw_circle(at + Vector2(-1, -14 + bounce), 14, tint * Color("#86bca0"), true, -1, true)
-		draw_rect(Rect2(at + Vector2(-6, -18 + bounce), Vector2(3, 4)), Color("#1b372f"))
-		draw_rect(Rect2(at + Vector2(4, -18 + bounce), Vector2(3, 4)), Color("#1b372f"))
+		draw_rect(Rect2(at + Vector2(-6, -18 + bounce), Vector2(3, 4)), tint * Color("#1b372f"))
+		draw_rect(Rect2(at + Vector2(4, -18 + bounce), Vector2(3, 4)), tint * Color("#1b372f"))
 	else:
 		var row := 26 if enemy.kind.contains("goblin") else 4
 		var shading := Color("#a5ba83") if enemy.kind.contains("goblin") else Color("#c6c0b2")
 		draw_texture_rect_region(adventurers, Rect2(at - Vector2(28, 54), Vector2(56, 63)), Rect2(0, row * 36, 32, 36), tint * shading)
+	if enemy.hp <= 0:
+		return
 	var width := 60.0
 	var bar_height := 40 if enemy.kind == "slime" else (50 if enemy.kind == "goblin" else 72)
 	draw_rect(Rect2(at - Vector2(width / 2, bar_height), Vector2(width, 5)), Color("#15251f"))

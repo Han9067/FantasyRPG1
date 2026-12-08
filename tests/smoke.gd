@@ -462,6 +462,7 @@ func test_goblins(field: Control) -> void:
 			check(foe.goblin.duration > 0 and game.player.hp == hp, "goblin winds up without contact damage")
 			field._tick_enemy(foe, foe.goblin.duration * 0.63)
 			check(game.player.hp < hp and foe.goblin.landed, "goblin weapon hits during the cut " + weapon)
+			check(field._hit_tint(field.player_hit_until).is_equal_approx(field.HIT_FLASH_COLOR), "goblin contact flashes the player")
 			var after: int = game.player.hp
 			field._tick_enemy(foe, 0.05)
 			check(game.player.hp == after, "one goblin hit per swing")
@@ -499,8 +500,13 @@ func test_active_skills() -> void:
 	field._gui_input(click)
 	var first_hp: float = enemy.hp
 	check(skills.aiming == "" and first_hp < 10000 and not field.attack_held, "mouse confirms target instead of basic attack")
+	var frost := Color("#8bcfff")
+	check(field._hit_tint(enemy.hit_until, frost).is_equal_approx(field.HIT_FLASH_COLOR), "damage flash overrides status tint")
 	check(not skills.cast("double_slash", point) and game.player.sp == cost_before - 8, "shared skill cooldown rejects extra casts")
 	field.clock += 0.15
+	var fading: Color = field._hit_tint(enemy.hit_until, frost)
+	check(fading != frost and fading != field.HIT_FLASH_COLOR, "damage tint fades before it expires")
+	check(field._hit_tint(field.clock, frost) == frost, "expired flash restores status tint")
 	skills.advance(0.15)
 	check(enemy.hp == first_hp, "second slash waits 160 ms")
 	field.clock += 0.02

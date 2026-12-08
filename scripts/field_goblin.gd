@@ -121,7 +121,7 @@ func draw(canvas: CanvasItem, feet: Vector2, tint: Color) -> void:
 			if duration > 0:
 				Weapon.draw_slash(canvas, center(feet), aim, facing, false, phase, Weapon.blade_length(art, equipment), EXTRA_REACH)
 			canvas.draw_set_transform_matrix(pose)
-			canvas.draw_texture(art, Weapon.image_origin(art, equipment))
+			canvas.draw_texture(art, Weapon.image_origin(art, equipment), tint)
 			Preview.draw_centered(canvas, HAND, Vector2.ZERO, false, tint)
 			if int(equipment.equip_type) > 0:
 				Preview.draw_centered(canvas, HAND, Preview.support_offset(equipment), false, tint)

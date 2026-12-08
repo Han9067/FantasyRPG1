@@ -42,11 +42,11 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-static func _layer(canvas: CanvasItem, path: String, at: Vector2, centered := false) -> void:
+static func _layer(canvas: CanvasItem, path: String, at: Vector2, centered := false, tint := Color.WHITE) -> void:
 	var image := Game.texture(ROOT + path + ".png")
 	if image:
 		var offset := (image.get_size() / 2).floor() if centered else Vector2.ZERO
-		canvas.draw_texture(image, at - offset)
+		canvas.draw_texture(image, at - offset, tint)
 
 
 func _draw() -> void:
@@ -69,11 +69,11 @@ static func body_bob(step: int, moving: bool) -> int:
 	return [0, 1, 0, -1][step] if moving else [0, 1, 2, 1][step]
 
 
-static func draw_hand(canvas: CanvasItem, skin: int, weapon: Dictionary, at: Vector2, mirrored := false) -> void:
+static func draw_hand(canvas: CanvasItem, skin: int, weapon: Dictionary, at: Vector2, mirrored := false, tint := Color.WHITE) -> void:
 	var variant := skin + (10 if weapon.get("family") == "two_sword" else 0)
 	var image := Game.texture(ROOT + "Characters/hand/%d.png" % variant)
 	if image:
-		draw_centered(canvas, image, at, mirrored)
+		draw_centered(canvas, image, at, mirrored, tint)
 
 
 static func draw_centered(canvas: CanvasItem, image: Texture2D, at: Vector2, mirrored: bool, tint := Color.WHITE) -> void:
@@ -130,15 +130,15 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 			break
 
 
-static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool) -> void:
+static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool, tint := Color.WHITE) -> void:
 	var armor_frame := step + (5 if moving else 1)
 	var head := BODY + Vector2(0, body_bob(step, moving))
 	var prefix := "m" if look.gender == 0 else "f"
-	_layer(canvas, "Armor/%s/%d" % [look.armor, armor_frame], BODY)
-	_layer(canvas, "Characters/head/%s%d" % [prefix, look.skin], head)
-	_layer(canvas, "Characters/eye/%d" % look.eye, head)
+	_layer(canvas, "Armor/%s/%d" % [look.armor, armor_frame], BODY, false, tint)
+	_layer(canvas, "Characters/head/%s%d" % [prefix, look.skin], head, false, tint)
+	_layer(canvas, "Characters/eye/%d" % look.eye, head, false, tint)
 	if look.hair > 0:
-		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head)
+		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head, false, tint)
 
 
 static func preview_weapon_center(weapon: Dictionary, offhand := false) -> Vector2:
