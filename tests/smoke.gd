@@ -300,6 +300,7 @@ func test_field_attack() -> void:
 	test_field_speeds(field)
 	test_running(field)
 	test_monster_behavior(field)
+	test_wolf_frames(field)
 	test_goblins(field)
 	field.enemies.clear()
 	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(30, 0))
@@ -595,6 +596,27 @@ func test_monster_behavior(field: Control) -> void:
 	field.position_on_map = player_at
 	field.clock = start
 	randomize()
+
+
+func test_wolf_frames(field: Control) -> void:
+	var feet: Vector2 = field.position_on_map
+	var wolf: Dictionary = field._spawn("wolf", feet - Vector2(100, 0))
+	check(game.texture(game.data.monster_art.wolf) == field._enemy_texture(wolf), "wolf portrait matches the idle sprite")
+	for moving: bool in [false, true]:
+		if moving:
+			field._tick_enemy(wolf, 0.01)
+			check(wolf.wolf.moving and wolf.wolf.facing == 1, "chasing wolf turns toward movement")
+		var direction := Vector2.RIGHT if moving else Vector2.ZERO
+		for step in 4:
+			var frame: Texture2D = field._enemy_texture(wolf)
+			var number := step + (5 if moving else 1)
+			check(frame.resource_path.ends_with("/Wolf/%d.png" % number), "wolf cycles its animation in order")
+			wolf.wolf.advance(direction, 1.0 / (12 if moving else 6))
+	wolf.wolf.advance(Vector2.ZERO, 0.1)
+	var box: Rect2 = field._enemy_bounds(wolf)
+	check(field._enemy_texture(wolf).resource_path.ends_with("/Wolf/1.png") and box.end.y == wolf.at.round().y, "resting wolf bounds exclude the shadow")
+	wolf.wolf.advance(Vector2.LEFT, 0.01)
+	check(wolf.wolf.facing == -1 and is_equal_approx(field._enemy_bounds(wolf).position.x, 2 * wolf.at.round().x - box.end.x), "wolf bounds mirror around the feet")
 
 
 func test_goblins(field: Control) -> void:

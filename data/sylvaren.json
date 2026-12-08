@@ -44163,7 +44163,7 @@
     }
   },
   "monster_art": {
-    "wolf": "assets/monsters/wolf-meadow.png",
+    "wolf": "resource/Sprites/Monster/Wolf/1.png",
     "boar": "assets/monsters/boar.png",
     "warg": "assets/monsters/warg-218.png",
     "corrupted_golem": "assets/monsters/corrupted_golem-218.png",

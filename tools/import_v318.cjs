@@ -187,7 +187,7 @@ const dataset = {
   map, roads: roads.segments, routes: roads.paths,
   regions, looks: art.looks, items, starters: core.WEAPONS.starters,
   attributes: core.ATTRIBUTES, slots, reputation: core.REPUTATION,
-  merchants: core.SHOP_LOCATIONS, monsters: field.definitions, monster_art: { ...monsters, goblin: "resource/Sprites/Monster/Goblin/1.png", slime: "resource/Sprites/Monster/Slime/1.png" },
+  merchants: core.SHOP_LOCATIONS, monsters: field.definitions, monster_art: { ...monsters, wolf: "resource/Sprites/Monster/Wolf/1.png", goblin: "resource/Sprites/Monster/Goblin/1.png", slime: "resource/Sprites/Monster/Slime/1.png" },
   drops: {}, recipes: original("craft-data.js"), npcs: [],
   skills: core.SKILL_DATA, active, templates,
 };

@@ -19,6 +19,7 @@ const SLIME_FRAMES: Array[Texture2D] = [
 const SLIME_FPS := 6.0
 const CAMERA_ZOOM := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
+const FieldWolf := preload("res://scripts/field_wolf.gd")
 const FieldGoblin := preload("res://scripts/field_goblin.gd")
 # Ordinary goblins have a ground shadow painted into every frame.
 const HUMANOIDS_WITH_GROUND_SHADOW := [
@@ -252,6 +253,8 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 	_reset_behavior(actor)
 	if type == "goblin":
 		actor.goblin = FieldGoblin.new(weapon)
+	elif type == "wolf":
+		actor.wolf = FieldWolf.new()
 	return actor
 
 
@@ -614,11 +617,15 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			enemy.cooldown = 0.0
 			if enemy.has("goblin"):
 				enemy.goblin = FieldGoblin.new()
+			elif enemy.has("wolf"):
+				enemy.wolf = FieldWolf.new()
 		return
 	var status: String = enemy.get("status", {}).get("type", "")
 	if status == "기절":
 		if enemy.has("goblin"):
 			enemy.goblin.stop_attack()
+		elif enemy.has("wolf"):
+			enemy.wolf.advance(Vector2.ZERO, delta)
 		return
 	var before: Vector2 = enemy.at
 	var distance := position_on_map.distance_to(enemy.at)
@@ -664,7 +671,9 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		_:
 			_patrol(enemy, step, delta)
 
-	if enemy.has("goblin"):
+	if enemy.has("wolf"):
+		enemy.wolf.advance(enemy.at - before, delta)
+	elif enemy.has("goblin"):
 		var target := Rect2()
 		if chasing and visible:
 			target = _player_body_bounds()
@@ -821,6 +830,8 @@ func _sweep_melee(previous: float, phase: float) -> void:
 
 
 func _enemy_texture(enemy: Dictionary) -> Texture2D:
+	if enemy.has("wolf"):
+		return enemy.wolf.body()
 	if enemy.has("goblin"):
 		return enemy.goblin.body()
 	if enemy.kind == "slime":
@@ -829,6 +840,8 @@ func _enemy_texture(enemy: Dictionary) -> Texture2D:
 
 
 func _enemy_bounds(enemy: Dictionary) -> Rect2:
+	if enemy.has("wolf"):
+		return enemy.wolf.bounds(enemy.at, OBJECT_SCALE)
 	if enemy.has("goblin"):
 		return enemy.goblin.body_bounds(enemy.at)
 	var body := Transform2D(0, Vector2.ONE * OBJECT_SCALE, 0, enemy.at.round())
@@ -935,7 +948,9 @@ func _tick_companions(delta: float) -> void:
 			if ally.has("goblin") and bounds.has_area():
 				step = minf(step, ally.at.distance_to(goal) - stop_distance)
 			ally.at = _move(ally.at, (goal - ally.at).limit_length(step))
-		if ally.has("goblin") and ally.goblin.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldGoblin.ATTACK_DISTANCE, delta):
+		if ally.has("wolf"):
+			ally.wolf.advance(ally.at - before, delta)
+		elif ally.has("goblin") and ally.goblin.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldGoblin.ATTACK_DISTANCE, delta):
 			_hit(target, Game.data.monsters.goblin.damage, false)
 
 
@@ -1246,6 +1261,10 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	tint = _hit_tint(enemy.hit_until, tint)
 	if enemy.has("goblin"):
 		enemy.goblin.draw(world_view, at, tint)
+	elif enemy.has("wolf"):
+		world_view.draw_set_transform_matrix(enemy.wolf.pose(at, OBJECT_SCALE))
+		world_view.draw_texture(enemy.wolf.body(), Vector2.ZERO, tint)
+		world_view.draw_set_transform(Vector2.ZERO)
 	else:
 		world_view.draw_set_transform(at, 0, Vector2.ONE * OBJECT_SCALE)
 		_draw_monster_sprite(enemy, tint)
