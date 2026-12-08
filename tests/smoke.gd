@@ -266,10 +266,37 @@ func test_new_weapons(sheet: Node) -> void:
 	field.free()
 
 
+func test_grassland_spawns() -> void:
+	for region: Dictionary in game.data.regions:
+		if region.get("terrain") != "grassland":
+			continue
+		var field: Control = load("res://scripts/expedition.gd").new()
+		field.region = region
+		root.add_child(field)
+		for index in region.floors.size():
+			field._enter_floor(index, false)
+			var playable := Rect2(Vector2.ZERO, field.world_size)
+			check(playable.size == Vector2(1440, 1080), "grassland floor dimensions")
+			for enemy: Dictionary in field.enemies:
+				check(enemy.home == enemy.at and playable.encloses(field._enemy_bounds(enemy)), "spawn and respawn inside " + region.id)
+		field.free()
+
+
 func test_field_attack() -> void:
+	test_grassland_spawns()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field
+	var first_layout: PackedByteArray = field.grassland_tiles.duplicate()
+	check(field.world_size == Vector2(1440, 1080) and field.ground_tile_size == 32, "grassland size and native tiles")
+	check(first_layout.size() == 45 * 34 and field.meadow.get_size() == Vector2(128, 32), "four native variants cover the last partial row")
+	for variant in 4:
+		check(first_layout.has(variant), "grassland includes tile variant %d" % variant)
+	field._enter_floor(1, false)
+	check(field.grassland_tiles != first_layout, "different floors have different grass layouts")
+	field._enter_floor(0, true)
+	check(field.grassland_tiles == first_layout, "return to the same tile layout")
+	field._enter_floor(0, false)
 	test_running(field)
 	test_monster_behavior(field)
 	test_goblins(field)

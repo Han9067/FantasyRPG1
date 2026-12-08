@@ -31,6 +31,22 @@ const fieldBuilders = {
   grootslang_raid: field.grootslangRaidMap, brown_plains: field.brownPlainsMap,
   madris_grassland: field.madrisGrasslandMap, orc_forest: field.orcForestMap,
 };
+function resizeGrassland(region) {
+  if (!region.id.split("_").includes("grassland")) return;
+  region.terrain = "grassland";
+  for (const floor of region.floors) {
+    const scale = 0.6;
+    floor.width = Math.round(floor.width * scale);
+    floor.height = Math.round(floor.height * scale);
+    // Leave enough room for the largest grassland monster's full sprite.
+    const margin = 96;
+    for (const monster of floor.monsters) {
+      monster.x = Math.max(margin, Math.min(floor.width - margin, Math.round(monster.x * scale)));
+      monster.y = Math.max(margin, Math.min(floor.height - margin, Math.round(monster.y * scale)));
+    }
+  }
+}
+
 for (const region of regions) {
   let seed = [...region.id].reduce((value, letter) => (31 * value + letter.charCodeAt(0)) >>> 0, 17);
   const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2**32);
@@ -57,6 +73,7 @@ for (const region of regions) {
       no_respawn: Boolean(area.noRespawn || area.dungeon),
     };
   });
+  resizeGrassland(region);
 }
 const templates = Object.fromEntries(core.WEAPONS.starters.map((id) => [
   id, core.create("이름 없는 모험가", 20, 0, id, core.defaultAttributes()),

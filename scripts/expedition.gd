@@ -5,6 +5,7 @@ signal returned
 const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const ARROW_ART := preload("res://resource/Sprites/Weapons/Arrow1.png")
 const TILE := 64
+const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
 const HIT_FLASH_DURATION := 0.20
 const HIT_FLASH_COLOR := Color("#ff303b")
 const NOTICE_DURATION := 1.1
@@ -81,6 +82,10 @@ var closed := false
 var title_label: Label
 var message_label: Label
 var resources: Dictionary = {}
+var terrain_seed := randi()
+var grassland_tiles := PackedByteArray()
+var tile_columns := 0
+var ground_tile_size := TILE
 var meadow: Texture2D
 var adventurers: Texture2D
 var exits: Button
@@ -88,7 +93,11 @@ var exits: Button
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	meadow = Game.texture("assets/terrain/cave.png" if region.type == "던전" else "assets/terrain/meadow-variants64.png")
+	if region.get("terrain") == "grassland":
+		meadow = GRASSLAND_ATLAS
+		ground_tile_size = meadow.get_height()
+	else:
+		meadow = Game.texture("assets/terrain/cave.png" if region.type == "던전" else "assets/terrain/meadow-variants64.png")
 	adventurers = Game.texture("assets/adventurers.png")
 	tree_art = Game.texture("assets/field-trees.png")
 	cooldowns = Game.player.get_or_add("skillCooldowns", {})
@@ -261,6 +270,14 @@ func _enter_floor(index: int, right: bool) -> void:
 	waypoints.clear()
 	floor_data = region.floors[index]
 	world_size = Vector2(floor_data.width, floor_data.height)
+	if meadow == GRASSLAND_ATLAS:
+		tile_columns = ceili(world_size.x / ground_tile_size)
+		grassland_tiles.resize(tile_columns * ceili(world_size.y / ground_tile_size))
+		var terrain_rng := RandomNumberGenerator.new()
+		terrain_rng.seed = hash([terrain_seed, region.id, index])
+		var last_variant := int(meadow.get_width() / ground_tile_size) - 1
+		for cell in grassland_tiles.size():
+			grassland_tiles[cell] = terrain_rng.randi_range(0, last_variant)
 	position_on_map = Vector2(world_size.x - 145 if right else 145, world_size.y / 2)
 	navigation = null
 	enemy_navigation = null
@@ -1067,24 +1084,29 @@ func _draw_world() -> void:
 	if meadow == null:
 		return
 	var visible_area := Rect2(camera, size / CAMERA_ZOOM)
-	var first := Vector2i((camera / TILE).floor())
-	var last := Vector2i(((camera + visible_area.size) / TILE).ceil())
+	var first := Vector2i((camera / ground_tile_size).floor())
+	var last := Vector2i((visible_area.end.min(world_size) / ground_tile_size).ceil())
+	var tint := Color.WHITE
+	if region.id.contains("ash_forest"):
+		tint = Color("#9c9f9a")
+	elif region.id.contains("swamp") or region.id == "grootslang_raid":
+		tint = Color("#7b9d8f")
+	elif region.id.contains("madris") or region.id == "brown_plains":
+		tint = Color("#c2a581")
 	for y in range(first.y, last.y):
 		for x in range(first.x, last.x):
-			var at := Vector2(x, y) * TILE
-			var variant := posmod(x * 37 + y * 11 + x * y, int(meadow.get_width() / TILE))
-			var tint := Color.WHITE
-			if navigation:
-				var tile := Vector2i(x, y)
-				variant = 0 if _walkable_tile(tile) else 1
-				tint = Color("#716865") if variant == 1 else Color.WHITE
-			elif region.id.contains("ash_forest"):
-				tint = Color("#9c9f9a")
-			elif region.id.contains("swamp") or region.id == "grootslang_raid":
-				tint = Color("#7b9d8f")
-			elif region.id.contains("madris") or region.id == "brown_plains":
-				tint = Color("#c2a581")
-			world_view.draw_texture_rect_region(meadow, Rect2(at, Vector2.ONE * TILE), Rect2(variant * TILE, 0, TILE, TILE), tint)
+			var at := Vector2(x, y) * ground_tile_size
+			var variant: int
+			var tile_tint := tint
+			if not grassland_tiles.is_empty():
+				variant = grassland_tiles[y * tile_columns + x]
+			elif navigation:
+				variant = 0 if _walkable_tile(Vector2i(x, y)) else 1
+				tile_tint = Color("#716865") if variant == 1 else Color.WHITE
+			else:
+				variant = posmod(x * 37 + y * 11 + x * y, int(meadow.get_width() / ground_tile_size))
+			var extent := (world_size - at).min(Vector2.ONE * ground_tile_size)
+			world_view.draw_texture_rect_region(meadow, Rect2(at, extent), Rect2(Vector2(variant * ground_tile_size, 0), extent), tile_tint)
 	if floor_index == 0:
 		var exit_area := _city_exit_area()
 		world_view.draw_rect(exit_area, Color("#d4bc7468"))
