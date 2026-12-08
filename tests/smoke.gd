@@ -297,6 +297,7 @@ func test_field_attack() -> void:
 	field._enter_floor(0, true)
 	check(field.grassland_tiles == first_layout, "return to the same tile layout")
 	field._enter_floor(0, false)
+	test_field_speeds(field)
 	test_running(field)
 	test_monster_behavior(field)
 	test_goblins(field)
@@ -429,6 +430,57 @@ func test_field_attack() -> void:
 	weapon.attackInterval = interval
 	game.player = snapshot
 	adventure.show_city()
+
+
+func test_field_speeds(field: Control) -> void:
+	var origin: Vector2 = field.position_on_map
+	var saved: Dictionary = game.player.duplicate(true)
+	game.player.attributes.agi = 6
+	var ring := {"type": "copper_necklace", "options": [{"id": "agi", "value": 4}, {"id": "movementSpeed", "value": 8}, {"id": "runCost", "value": 25}]}
+	game.player.items.append(ring)
+	check(game.stats().walkSpeed == 150, "carried accessories do not affect speed")
+	for hz in [30, 60]:
+		for sprint: bool in [false, true]:
+			field.position_on_map = origin
+			game.player.sp = game.stats().sp
+			game.player.spRecovering = false
+			for frame in hz:
+				field._move_adventurer(Vector2(1, 1), sprint, 1.0 / hz)
+			check(absf(origin.distance_to(field.position_on_map) - (225.0 if sprint else 150.0)) < 0.02, "one second of diagonal player movement at %s Hz" % hz)
+	field.position_on_map = origin
+	ring.slot = "neck"
+	check(game.stats().walkSpeed == 169.5 and game.stats().runSpCost == 9, "equipped agility, speed and sprint-cost options")
+	check(game.field_walk_speed(220, 8) == 312, "agility caps before accessory speed")
+	game.player = saved
+	var expected := {"slime": 150.0, "goblin": 157.5, "wolf": 165.0}
+	for hz in [30, 60]:
+		for kind: String in expected:
+			var foe: Dictionary = field._spawn(kind, origin + Vector2.RIGHT * 260)
+			var start: Vector2 = foe.at
+			for frame in hz:
+				field._tick_enemy(foe, 1.0 / hz)
+			check(absf(start.distance_to(foe.at) - expected[kind]) < 0.02, "one second of pursuit: %s at %s Hz" % [kind, hz])
+	var patrol: Dictionary = field._spawn("slime", Vector2(900, 600))
+	var home: Vector2 = patrol.home
+	patrol.behavior = field.Behavior.PATROL
+	patrol.destination = home + Vector2.RIGHT * 150
+	for frame in 60:
+		field._tick_enemy(patrol, 1.0 / 60)
+	check(absf(home.distance_to(patrol.at) - 75) < 0.02, "slime patrol moves half chase speed")
+	patrol.status = {"type": "동상", "damage": 0, "until": field.clock + 10}
+	patrol.behavior = field.Behavior.RETURN
+	field._tick_enemy(patrol, 1.0)
+	check(absf(home.distance_to(patrol.at) - 22.5) < 0.02, "frost slows return to 70 percent")
+	var ally: Dictionary = field._spawn("slime", origin + Vector2.RIGHT * 380)
+	var before: Vector2 = ally.at
+	var allies: Array = field.field_companions.duplicate()
+	var foes: Array = field.enemies.duplicate()
+	field.enemies.clear()
+	field.field_companions.assign([ally])
+	field._tick_companions(0.1)
+	check(absf(before.distance_to(ally.at) - maxf(150, game.stats().walkSpeed * 1.6) * 0.1) < 0.02, "distant companion catches up at player follow speed")
+	field.field_companions.assign(allies)
+	field.enemies.assign(foes)
 
 
 func test_running(field: Control) -> void:

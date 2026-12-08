@@ -389,25 +389,26 @@ func exhausted() -> bool:
 
 
 func _move_adventurer(movement: Vector2, sprint: bool, delta: float) -> void:
-	var maximum: float = Game.stats().sp
+	var stats := Game.stats()
+	var maximum: float = stats.sp
 	var recovering := exhausted()
 	Game.player.spRecovering = recovering
-	var agility := float(Game.player.attributes.agi)
-	var walk_speed := 1.5 * minf(200, 100 + floorf(maxf(agility, 0) / 10) * 5)
 	running = false
 	if skills.dash_left > 0:
 		skills.advance_dash(delta)
 	elif not recovering and movement != Vector2.ZERO:
-		var step_time := minf(delta, float(Game.player.sp) / 12) if sprint else delta
+		var step_time := minf(delta, float(Game.player.sp) / stats.runSpCost) if sprint and stats.runSpCost > 0 else delta
 		var before := position_on_map
-		position_on_map = _move(before, movement.normalized() * walk_speed * (1.5 if sprint else 1.0) * step_time)
+		var distance: float = stats.walkSpeed * (1.5 if sprint else 1.0) * step_time
+		if walk_target.x >= 0:
+			distance = minf(distance, before.distance_to(walk_target))
+		position_on_map = _move(before, movement.normalized() * distance)
 		running = sprint and not position_on_map.is_equal_approx(before)
 		if running:
-			Game.player.sp = maxf(0, float(Game.player.sp) - 12 * step_time)
+			Game.player.sp = maxf(0, float(Game.player.sp) - stats.runSpCost * step_time)
 			Game.player.spRecovering = Game.player.sp <= 0
 	if not running and (recovering or clock - last_attack > 0.7):
-		var recovery_rate := minf(80, 40 + floorf(float(Game.player.attributes.end) / 10) * 2) / 100
-		Game.player.sp = minf(maximum, float(Game.player.sp) + maximum * recovery_rate * delta)
+		Game.player.sp = minf(maximum, float(Game.player.sp) + maximum * stats.spRecoveryRate * delta)
 		if Game.player.sp >= maximum * 0.5:
 			Game.player.spRecovering = false
 
@@ -643,7 +644,9 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		enemy.notice_until = clock + NOTICE_DURATION
 	var chasing: bool = enemy.behavior == Behavior.CHASE
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
-	var speed := clampf(45.0 + float(definition.attributes.agi) * 2.1, 45, 140)
+	var speed := Game.field_walk_speed(definition.attributes.agi)
+	if not chasing:
+		speed *= 0.5
 	var step := speed * delta * (0.7 if status == "동상" else 1.0)
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	match enemy.behavior:
@@ -659,7 +662,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			if enemy.at.distance_to(enemy.home) < 1:
 				_rest(enemy)
 		_:
-			_patrol(enemy, step * 0.55, delta)
+			_patrol(enemy, step, delta)
 
 	if enemy.has("goblin"):
 		var target := Rect2()
@@ -914,7 +917,8 @@ func _tick_companions(delta: float) -> void:
 		var target := _nearest(ally.at, 145)
 		var goal := position_on_map + Vector2(-facing * (64 + index * 48), 0)
 		ally.cooldown = maxf(0, ally.cooldown - delta)
-		if not target.is_empty() and position_on_map.distance_to(ally.at) < 240 and _clear_line(ally.at, target.at):
+		var in_combat := not target.is_empty() and position_on_map.distance_to(ally.at) < 240 and _clear_line(ally.at, target.at)
+		if in_combat:
 			goal = target.at
 			if ally.has("goblin"):
 				bounds = _enemy_bounds(target)
@@ -924,7 +928,10 @@ func _tick_companions(delta: float) -> void:
 				_hit(target, monster.damage, false)
 		var stop_distance := FieldGoblin.STOP_DISTANCE if ally.has("goblin") and bounds.has_area() else 28.0
 		if ally.at.distance_to(goal) > stop_distance:
-			var step := 180 * delta
+			var speed := Game.field_walk_speed(Game.data.monsters[ally.kind].attributes.agi)
+			if not in_combat and ally.at.distance_to(goal) > 100:
+				speed = maxf(speed, Game.stats().walkSpeed * 1.6)
+			var step := speed * delta
 			if ally.has("goblin") and bounds.has_area():
 				step = minf(step, ally.at.distance_to(goal) - stop_distance)
 			ally.at = _move(ally.at, (goal - ally.at).limit_length(step))

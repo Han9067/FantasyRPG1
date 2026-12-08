@@ -137,8 +137,15 @@ func start(identity: Dictionary, city_id: int) -> void:
 	record("%s에서 모험을 시작했습니다." % city(city_id).name)
 
 
+# v318 uses a movement rating of 100 for 150 world pixels per second.
+func field_walk_speed(agility: float, rating_bonus := 0.0) -> float:
+	var rating := minf(200, 100 + floorf(maxf(0, agility) / 10) * 5)
+	return (rating + rating_bonus) * 1.5
+
+
 func stats() -> Dictionary:
 	var a: Dictionary = player.attributes
+	var bonuses := {"agi": 0.0, "movementSpeed": 0.0, "runCost": 0.0, "end": 0.0, "spRegen": 0.0}
 	var result := {
 		"hp": int(a.vit) * 4, "sp": int(a.end) * 4, "mp": int(a["for"]) * 4,
 		"actionPoints": 100 + floori(float(a.vit) / 10),
@@ -148,10 +155,17 @@ func stats() -> Dictionary:
 		if not item.has("slot"):
 			continue
 		var definition: Dictionary = data.items[item.type]
+		if definition.get("equipmentClass") in ["목걸이", "반지"]:
+			for option: Dictionary in item.get("options", []):
+				if bonuses.has(option.id):
+					bonuses[option.id] += float(option.value)
 		for key: String in ["attack", "defense", "magicAttack"]:
 			result[key] += int(definition.get(key, 0))
 		for pair: Array in [["hp", "hpFlat"], ["sp", "spFlat"], ["mp", "mpFlat"]]:
 			result[pair[0]] += int(definition.get(pair[1], 0))
+	result.walkSpeed = field_walk_speed(a.agi + bonuses.agi, bonuses.movementSpeed)
+	result.runSpCost = 12 * maxf(0, 1 - bonuses.runCost / 100)
+	result.spRecoveryRate = clampf(40 + floorf((a.end + bonuses.end) / 10) * 2 + bonuses.spRegen, 0, 80) / 100
 	return result
 
 
