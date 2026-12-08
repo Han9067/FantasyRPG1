@@ -1151,8 +1151,12 @@ func _draw_field_weapons(center: Vector2, foreground: bool, tint: Color) -> void
 		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":
 			if foreground == in_front:
-				if active and not ranged and not thrust:
-					FieldWeapon.draw_slash(self, center, aim, facing, offhand, phase, FieldWeapon.blade_length(image, sprite))
+				if active and not ranged:
+					var length := FieldWeapon.blade_length(image, sprite)
+					if thrust:
+						FieldWeapon.draw_thrust(self, pose, phase, length)
+					else:
+						FieldWeapon.draw_slash(self, center, aim, facing, offhand, phase, length)
 				draw_set_transform_matrix(pose)
 				var origin := FieldWeapon.image_origin(image, sprite)
 				draw_texture(image, origin, tint)

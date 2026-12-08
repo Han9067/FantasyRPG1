@@ -420,6 +420,7 @@ func test_running(field: Control) -> void:
 	for frame in 3:
 		var phase: float = lerpf(weapon.CUT_START, weapon.CUT_END, (frame + 0.5) / 3.0)
 		check(weapon.slash_frame(phase) == frame and weapon.SLASH_FRAMES[frame].resource_path.ends_with("/%d.png" % (10 + frame)), "ordered weapon VFX during the cut")
+		check(weapon.THRUST_FRAMES[frame].resource_path.ends_with("/%d.png" % (13 + frame)), "ordered spear VFX during the thrust")
 	check(weapon.slash_frame(0.0) < 0 and weapon.slash_frame(1.0) < 0, "no slash during idle or recovery")
 
 

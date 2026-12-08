@@ -16,6 +16,12 @@ const SLASH_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/VFX/weapon/weaponfx03/12.png"),
 ]
 
+const THRUST_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/13.png"),
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/14.png"),
+	preload("res://resource/Sprites/VFX/weapon/weaponfx03/15.png"),
+]
+
 static var visible_rects: Dictionary[Texture2D, Rect2] = {}
 
 
@@ -96,6 +102,18 @@ static func slash_frame(phase: float) -> int:
 	if phase < CUT_START or phase >= CUT_END:
 		return -1
 	return mini(2, floori(3 * (phase - CUT_START) / (CUT_END - CUT_START)))
+
+
+static func draw_thrust(canvas: CanvasItem, spear_pose: Transform2D, phase: float, length: float) -> void:
+	var frame := slash_frame(phase)
+	if frame < 0:
+		return
+	var tip := spear_pose * (Vector2.UP * length)
+	# The streak points left. Keep its core on the tip as the three frames dissipate.
+	var back := spear_pose.y.normalized()
+	canvas.draw_set_transform_matrix(Transform2D(back, back.orthogonal(), tip))
+	canvas.draw_texture(THRUST_FRAMES[frame], -Vector2(24, 16))
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 static func draw_slash(canvas: CanvasItem, center: Vector2, aim: Vector2, facing: int, offhand: bool, phase: float, length: float, extra_reach := 0.0) -> void:
