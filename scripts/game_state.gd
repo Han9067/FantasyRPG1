@@ -26,6 +26,7 @@ func _ready() -> void:
 	for type: String in item_ids:
 		data.items[type].inventoryId = item_ids[type]
 		data.items[type].image = "resource/Sprites/Inventory/Item/%s.png" % item_ids[type]
+	data.items.arrow.image = "resource/Sprites/Weapons/Arrow1.png"
 	assert(data.map.cities.size() == 14 and data.looks.size() == 64)
 
 
@@ -71,7 +72,7 @@ func sync_equipment(weapons: Dictionary, armors: Dictionary) -> void:
 		var definition: Dictionary = data.items.get(type, {"category": "equipment", "weaponSheet": true, "englishName": id})
 		definition.name = row.label
 		definition.image = "resource/Sprites/%s.png" % row.path
-		definition.melee = str(row.path).begins_with("Weapons/Melee/")
+		definition.melee = row.family not in ["two_bow", "crossbow"]
 		if definition.category != "ammo":
 			definition.hands = 1 if row.equip_type == 0 else 2
 			definition.slots = ["left", "right"] if definition.hands == 1 else ["left"]
@@ -643,6 +644,8 @@ func load_slot(slot: int) -> bool:
 	player = saved
 	if legacy_appearance:
 		clamp_resources()
+	else:
+		player.appearance.weapon = weapon_sprites.get(item_at_slot("left").get("type", ""), {})
 	log_entries.assign(journal)
 	record("저장된 여정을 불러왔습니다.")
 	return true

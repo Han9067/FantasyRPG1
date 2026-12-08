@@ -24,6 +24,26 @@
       "label": "나무 곤봉",
       "y": 5,
       "equip_type": 1
+    },
+    "ShortSpear": {
+      "label": "단창",
+      "y": 6,
+      "equip_type": 2
+    },
+    "Bill": {
+      "label": "빌",
+      "y": 6,
+      "equip_type": 2
+    },
+    "TrainingStaff": {
+      "label": "훈련용 지팡이",
+      "y": 5,
+      "equip_type": 2
+    },
+    "Shortbow": {
+      "label": "단궁",
+      "y": 0,
+      "equip_type": 3
     }
   },
   "armor": {

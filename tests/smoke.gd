@@ -37,7 +37,7 @@ func run() -> void:
 		check(button.text not in ["한글 입력", "시트 새로고침", "시트 붙여넣기"], "creator has no auxiliary actions")
 		if button.tooltip_text == "의상 다음" or button.tooltip_text == "무기 이전":
 			button.pressed.emit()
-	check(adventure.identity.armor == "PeasantTunic" and adventure.identity.weapon.label == "나무 곤봉", "equipment arrows cycle and wrap")
+	check(adventure.identity.armor == "PeasantTunic" and adventure.identity.weapon.label == "단궁", "equipment arrows cycle and wrap")
 	var age_slider: HSlider = adventure.find_children("*", "HSlider", true, false)[0]
 	age_slider.value = 31
 	for button: Button in buttons:
@@ -61,7 +61,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 5 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
+	check(sheet.weapons.size() == 9 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 4, "sheet-matched Korean body names")
 	for arrow: Button in buttons:
 		if arrow.tooltip_text == "얼굴 이전":
@@ -86,6 +86,7 @@ func run() -> void:
 		for variant: int in [skin, skin + 10]:
 			check(game.texture("resource/Sprites/Characters/hand/%d.png" % variant) != null, "restored hand " + str(variant))
 	check(art.free_palm(true, 0, false).x + art.free_palm(false, 0, false).x == 2 * art.FEET.x, "empty hands flank the torso symmetrically")
+	test_new_weapons(sheet)
 	sheet.read_table("ID,Y,착용 타입,공격속도(초 단위)\nLoggingAxe,-2,0,0.81")
 	check(is_equal_approx(game.data.items.logging_axe.attackInterval, 0.81), "live weapon cooldown in seconds")
 	check(sheet.weapons.LoggingAxe.y == -2 and sheet.weapons.LoggingAxe.equip_type == 0, "live sheet overrides packaged grip")
@@ -203,6 +204,50 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)
+
+
+func test_new_weapons(sheet: Node) -> void:
+	var saved: Dictionary = game.player
+	var identity: Dictionary = adventure.identity.duplicate(true)
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions[0]
+	game.start(identity, 1)
+	root.add_child(field)
+	field.set_process(false)
+	for id: String in ["ShortSpear", "Bill", "TrainingStaff", "Shortbow"]:
+		identity.weapon = sheet.weapons[id]
+		game.start(identity, 1)
+		var type: String = game.item_at_slot("left").type
+		check(type == game.weapon_types[id] and game.texture(game.data.items[type].image) != null, "starting equipment resolves " + id)
+		var start: Vector2 = field.position_on_map
+		var foe: Dictionary = field._spawn("slime", start + Vector2.RIGHT * (135 if id == "Shortbow" else 50))
+		var side: Dictionary = field._spawn("slime", start + Vector2(0, -75))
+		foe.hp = 10000
+		field.enemies.assign([foe, side] if id == "ShortSpear" else [foe])
+		field.attack_delay = 0
+		field._basic_attack(true)
+		check(field.attack_duration > 0 and field.attack_sprite.path == identity.weapon.path, "starts attack with " + id)
+		if id == "Shortbow":
+			var stock: int = game.arrow_count()
+			check(stock == 200 and not game.data.items[type].melee, "archer starts with equipped arrows")
+			var weapon: Script = load("res://scripts/field_weapon.gd")
+			for angle in range(0, 360, 15):
+				var aim := Vector2.from_angle(deg_to_rad(angle))
+				var pose: Transform2D = weapon.pose(Vector2.ZERO, aim, 1 if aim.x >= 0 else -1, -1, false, true)
+				check(pose.origin.is_equal_approx(aim * 24) and (-pose.x).normalized().is_equal_approx(aim), "bow center orbits and points at cursor")
+			field._track_aim(field._enemy_bounds(foe).get_center())
+			field._tick_basic_attack(0.5)
+			check(game.arrow_count() == stock - 1 and field.shots.size() == 1, "releases one arrow")
+			check(field.shots[0].at.is_equal_approx(field._weapon_center() + field.aim_direction * 24), "arrow leaves from bow center")
+			field._tick_shots(0.4)
+		else:
+			check(game.data.items[type].melee, "melee inventory art for " + id)
+		field._tick_basic_attack(0.8)
+		check(foe.hp < 10000, "basic attack hits with " + id)
+		if id == "ShortSpear":
+			check(side.hp == game.data.monsters.slime.max, "thrust misses target to the side")
+	game.player = saved
+	field.free()
 
 
 func test_field_attack() -> void:

@@ -55,7 +55,7 @@ func _draw() -> void:
 	# Center the character's feet and keep each source pixel on the pixel grid.
 	var zoom := fixed_zoom if fixed_zoom > 0.0 else float(maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68)))))
 	draw_set_transform((size / 2 - Vector2(80, 63) * zoom).round(), 0, Vector2.ONE * zoom)
-	draw_ground_shadow(self, FEET, 1.0)
+	draw_ground_shadow(self, FEET + Vector2.DOWN, 1.0)
 	draw_body(self, appearance, frame, walking)
 	draw_resting_equipment(self, appearance, offhand_weapon, frame, walking)
 
@@ -90,7 +90,7 @@ static func draw_centered(canvas: CanvasItem, image: Texture2D, at: Vector2, mir
 static func palm_offset(weapon: Dictionary) -> Vector2:
 	var y := float(weapon.get("y", 0))
 	match weapon.get("family", ""):
-		"bow": return Vector2(-2, y - 1)
+		"two_bow": return Vector2(-2, y - 1)
 		"crossbow": return Vector2(-1, 5)
 	return Vector2(0, y)
 
@@ -147,7 +147,7 @@ static func preview_weapon_center(weapon: Dictionary, offhand := false) -> Vecto
 	if family == "crossbow":
 		return Vector2(74 - outset, 68)
 	var center := Vector2(70, 73)
-	if family == "bow":
+	if family == "two_bow":
 		center = Vector2(69, 70)
 	elif int(weapon.get("equip_type", 0)) == 2:
 		center.y -= 7

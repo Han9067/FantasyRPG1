@@ -18,8 +18,8 @@ const STOP_DISTANCE := 48.0
 const EXTRA_REACH := 9.0 # Native pixels at full extension.
 const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {
-	"axe": {"path": "Weapons/Melee/one_axe/HandAxe", "y": 4, "equip_type": 0},
-	"mace": {"path": "Weapons/Melee/one_blunt/WoodenClub", "y": 5, "equip_type": 1},
+	"axe": {"path": "Weapons/one_axe/HandAxe", "y": 4, "equip_type": 0},
+	"mace": {"path": "Weapons/one_blunt/WoodenClub", "y": 5, "equip_type": 1},
 }
 var weapon: String
 var walking := false

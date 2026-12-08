@@ -3,6 +3,7 @@ extends Control
 signal returned
 
 const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
+const ARROW_ART := preload("res://resource/Sprites/Weapons/Arrow1.png")
 const TILE := 64
 const HIT_FLASH_DURATION := 0.20
 const HIT_FLASH_COLOR := Color("#ff303b")
@@ -333,7 +334,7 @@ func _process(delta: float) -> void:
 				_enter_floor(floor_index + 1, false)
 			else:
 				message_label.text = "다음 층으로 가려면 이 층의 적을 모두 처치하세요."
-	if attack_duration == 0.0:
+	if attack_duration == 0.0 or attack_kind == "bow":
 		_track_aim(get_local_mouse_position() + camera)
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
@@ -756,7 +757,7 @@ func _tick_basic_attack(delta: float) -> void:
 		var phase := attack_elapsed / attack_duration
 		if attack_kind == "bow":
 			if previous < 0.75 and phase >= 0.75 and Game.consume_arrow():
-				_fire(attack_direction, attack_damage, 600, 530, false, Color("#f3d68a"))
+				_release_arrow()
 		else:
 			_sweep_melee(previous, phase)
 			cut_center = _weapon_center()
@@ -783,7 +784,7 @@ func _sweep_melee(previous: float, phase: float) -> void:
 	var art := _weapon_image(attack_sprite)
 	var length := FieldWeapon.blade_length(art, attack_sprite)
 	var width := 2.0 if not art else clampf(FieldWeapon.visible_rect(art).size.x * 0.32, 1.0, 4.0)
-	for transform in FieldWeapon.sweep_poses(previous, phase, cut_center, _weapon_center(), attack_direction, facing, attack_slot == "right", art != null):
+	for transform in FieldWeapon.sweep_poses(previous, phase, cut_center, _weapon_center(), attack_direction, facing, attack_slot == "right", art != null, 0.0, attack_sprite.get("family") == "two_spear"):
 		var tip := transform * (Vector2.UP * length)
 		for enemy: Dictionary in enemies:
 			if enemy.hp <= 0 or enemy in hit_enemies:
@@ -846,27 +847,36 @@ func _deal_damage(enemy: Dictionary, dealt: int) -> void:
 		message_label.text = Game.log_entries.front()
 
 
-func _fire(direction: Vector2, damage: float, reach: float, speed: float, magic: bool, color: Color) -> void:
-	shots.append({"at": position_on_map, "direction": direction, "damage": damage, "left": reach, "speed": speed, "magic": magic, "color": color})
+func _release_arrow() -> void:
+	var origin := _weapon_center() + aim_direction * FieldWeapon.BOW_ORBIT_RADIUS
+	if _clear_line(_weapon_center(), origin):
+		shots.append({"at": origin, "direction": aim_direction, "damage": attack_damage, "left": 600.0})
 
 
 func _tick_shots(delta: float) -> void:
 	for index in range(shots.size() - 1, -1, -1):
 		var shot := shots[index]
-		var step := minf(float(shot.speed) * delta, float(shot.left))
+		var step := minf(530.0 * delta, shot.left)
 		var previous: Vector2 = shot.at
 		shot.at += shot.direction * step
 		shot.left -= step
-		if not _clear_line(previous, shot.at):
-			shots.remove_at(index)
-			continue
-		var hit := false
+		var target := {}
+		var nearest := INF
 		for enemy: Dictionary in enemies:
-			if enemy.hp > 0 and enemy.at.distance_to(Geometry2D.get_closest_point_to_segment(enemy.at, previous, shot.at)) < 26:
-				_hit(enemy, shot.damage, shot.magic)
-				hit = true
-				break
-		if hit or shot.left <= 0:
+			if enemy.hp <= 0:
+				continue
+			var bounds := _enemy_bounds(enemy)
+			var entry := FieldWeapon.bounds_entry(previous, shot.at, bounds)
+			if not entry.is_finite():
+				continue
+			var distance := previous.distance_squared_to(entry)
+			if distance < nearest and _clear_line(previous, entry):
+				nearest = distance
+				target = enemy
+		if not target.is_empty():
+			_hit(target, shot.damage, false)
+			Game.practice("bow", 1)
+		if not target.is_empty() or shot.left <= 0 or not _clear_line(previous, shot.at):
 			shots.remove_at(index)
 
 
@@ -1087,7 +1097,8 @@ func _draw() -> void:
 	order.append({"at": position_on_map, "kind": ""})
 	for entity: Dictionary in order:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
-			AdventurerPreview.draw_ground_shadow(self, (entity.at - camera).round(), FieldWeapon.SCALE)
+			var offset := Vector2.DOWN * FieldWeapon.SCALE if entity.kind == "" else Vector2.ZERO
+			AdventurerPreview.draw_ground_shadow(self, (entity.at - camera).round() + offset, FieldWeapon.SCALE)
 	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
 		if entity.kind == "tree":
@@ -1098,8 +1109,9 @@ func _draw() -> void:
 			_draw_enemy(entity)
 	skills.draw()
 	for shot: Dictionary in shots:
-		var at: Vector2 = shot.at - camera - Vector2(0, 12)
-		draw_line(at - shot.direction * 16, at, shot.color, 4, true)
+		draw_set_transform(shot.at - camera, shot.direction.angle())
+		draw_texture(ARROW_ART, -Vector2(FieldWeapon.visible_rect(ARROW_ART).end.x - 1, ARROW_ART.get_height() / 2.0))
+		draw_set_transform(Vector2.ZERO)
 	for index in range(effects.size() - 1, -1, -1):
 		var effect := effects[index]
 		if effect.until < clock:
@@ -1132,18 +1144,20 @@ func _draw_field_weapons(center: Vector2, foreground: bool, tint: Color) -> void
 		var image := _weapon_image(sprite)
 		var offhand := slot == "right"
 		var phase := attack_elapsed / attack_duration if active else -1.0
-		var aim := attack_direction if active else aim_direction
-		var ranged: bool = sprite.get("family") in ["bow", "crossbow"]
-		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow")
-		var in_front := active and -pose.y.y > 0.0
+		var ranged: bool = sprite.get("family") == "two_bow"
+		var thrust: bool = sprite.get("family") == "two_spear"
+		var aim := attack_direction if active and not ranged else aim_direction
+		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow", 0.0, thrust)
+		var in_front := aim.y >= 0 if ranged else active and -pose.y.y > 0.0
 		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":
 			if foreground == in_front:
-				if active and not ranged:
+				if active and not ranged and not thrust:
 					FieldWeapon.draw_slash(self, center, aim, facing, offhand, phase, FieldWeapon.blade_length(image, sprite))
 				draw_set_transform_matrix(pose)
-				draw_texture(image, FieldWeapon.image_origin(image, sprite), tint)
-				var palm := AdventurerPreview.palm_offset(sprite) - Vector2(0, sprite.get("y", 0))
+				var origin := FieldWeapon.image_origin(image, sprite)
+				draw_texture(image, origin, tint)
+				var palm := origin + (image.get_size() / 2).floor() + AdventurerPreview.palm_offset(sprite)
 				AdventurerPreview.draw_hand(self, Game.player.appearance.skin, sprite, palm, offhand, tint)
 				if two_handed:
 					AdventurerPreview.draw_hand(self, Game.player.appearance.skin, sprite, palm + AdventurerPreview.support_offset(sprite), false, tint)

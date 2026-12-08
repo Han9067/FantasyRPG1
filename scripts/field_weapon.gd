@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SCALE := 2.0
+const BOW_ORBIT_RADIUS := 24.0 # Field pixels; v318 used 34.
 const PRIMARY_GRIP_OUTSET := 1.0
 const CUT_START := 0.24
 const CUT_END := 0.62
@@ -26,7 +27,8 @@ static func visible_rect(art: Texture2D) -> Rect2:
 
 # Native weapon art points up. The sheet's Y measures the grip from the image center.
 static func image_origin(art: Texture2D, sprite: Dictionary) -> Vector2:
-	return -(art.get_size() / 2).floor() - Vector2(0, sprite.get("y", 0))
+	var center := -(art.get_size() / 2).floor()
+	return center if sprite.get("family") == "two_bow" else center - Vector2(0, sprite.get("y", 0))
 
 
 static func blade_length(art: Texture2D, sprite: Dictionary) -> float:
@@ -36,14 +38,25 @@ static func blade_length(art: Texture2D, sprite: Dictionary) -> float:
 
 
 # Work in right-facing space so upper and lower aims mirror consistently on either side.
-static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, ranged: bool, armed := true, extra_reach := 0.0) -> Transform2D:
+static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, bow: bool, armed := true, extra_reach := 0.0, thrust := false) -> Transform2D:
+	# The bow artwork faces left. Keep its center and both palms on one rigid transform.
+	if bow:
+		return Transform2D(-aim * SCALE, -aim.orthogonal() * SCALE, center + aim * BOW_ORBIT_RADIUS)
+	if thrust:
+		var reach := 8.0
+		if phase >= 0.0:
+			if phase < CUT_START:
+				reach = lerpf(8.0, 4.0, smoothstep(0.0, CUT_START, phase))
+			elif phase <= CUT_END:
+				reach = lerpf(4.0, 20.0, smoothstep(CUT_START, CUT_END, phase))
+			else:
+				reach = lerpf(20.0, 8.0, smoothstep(CUT_END, 1.0, phase))
+		return Transform2D(aim.orthogonal() * SCALE, -aim * SCALE, center + aim * reach * SCALE)
 	var elevation := atan2(aim.y, absf(aim.x))
 	var rest_angle := -1.94 + 0.52 * elevation
 	var angle := rest_angle
 	var extension := 0.0
-	if ranged:
-		angle = elevation + PI / 2
-	elif phase >= 0.0:
+	if phase >= 0.0:
 		var cut_start_angle := rest_angle + APPROACH_ANGLE
 		var finish := cut_start_angle + CUT_ANGLE
 		if phase < CUT_START:
@@ -65,7 +78,7 @@ static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offha
 
 # Sample the damaging portion even when a long frame spans the entire cut.
 static func sweep_poses(previous: float, phase: float, old_center: Vector2, center: Vector2,
-		aim: Vector2, facing: int, offhand := false, armed := true, extra_reach := 0.0) -> Array[Transform2D]:
+		aim: Vector2, facing: int, offhand := false, armed := true, extra_reach := 0.0, thrust := false) -> Array[Transform2D]:
 	var poses: Array[Transform2D] = []
 	var start := maxf(previous, CUT_START)
 	var end := minf(phase, CUT_END)
@@ -75,7 +88,7 @@ static func sweep_poses(previous: float, phase: float, old_center: Vector2, cent
 	for i in range(samples + 1):
 		var t := lerpf(start, end, float(i) / samples)
 		var at := old_center.lerp(center, (t - previous) / (phase - previous))
-		poses.append(pose(at, aim, facing, t, offhand, false, armed, extra_reach))
+		poses.append(pose(at, aim, facing, t, offhand, false, armed, extra_reach, thrust))
 	return poses
 
 
@@ -102,10 +115,18 @@ static func draw_slash(canvas: CanvasItem, center: Vector2, aim: Vector2, facing
 
 
 static func crosses_bounds(from: Vector2, to: Vector2, bounds: Rect2) -> bool:
-	if bounds.has_point(from) or bounds.has_point(to):
-		return true
+	return bounds.has_point(to) or bounds_entry(from, to, bounds).is_finite()
+
+
+static func bounds_entry(from: Vector2, to: Vector2, bounds: Rect2) -> Vector2:
+	if bounds.has_point(from):
+		return from
+	var nearest := Vector2.INF
+	var distance := INF
 	var corners := [bounds.position, Vector2(bounds.end.x, bounds.position.y), bounds.end, Vector2(bounds.position.x, bounds.end.y)]
 	for edge in range(4):
-		if Geometry2D.segment_intersects_segment(from, to, corners[edge], corners[(edge + 1) % 4]) != null:
-			return true
-	return false
+		var contact: Variant = Geometry2D.segment_intersects_segment(from, to, corners[edge], corners[(edge + 1) % 4])
+		if contact != null and from.distance_squared_to(contact) < distance:
+			nearest = contact
+			distance = from.distance_squared_to(contact)
+	return nearest

@@ -13,16 +13,15 @@ var _armor_request := HTTPRequest.new()
 
 
 func _ready() -> void:
-	for category in ["Weapons/Melee/", "Weapons/Ranged/"]:
-		for group in ResourceLoader.list_directory(ROOT + category):
-			if not group.ends_with("/"):
-				continue
-			for file in ResourceLoader.list_directory(ROOT + category + group):
-				if file.ends_with(".png"):
-					var id := file.get_basename()
-					# Ambiguous filenames cannot identify a unique equipped sprite.
-					_images[id] = {} if _images.has(id) else {
-						"path": category + group + id, "family": group.trim_suffix("/")}
+	for group in ResourceLoader.list_directory(ROOT + "Weapons/"):
+		if not group.ends_with("/"):
+			continue
+		var family := group.trim_suffix("/")
+		for file in ResourceLoader.list_directory(ROOT + "Weapons/" + group):
+			if file.ends_with(".png"):
+				var id := file.get_basename()
+				_images[id] = {} if _images.has(id) else {
+					"path": "Weapons/" + group + id, "family": family}
 	var packaged: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/creator_equipment.json"))
 	_apply_armor(packaged.armor)
 	_packaged_weapons = packaged.weapons
@@ -80,7 +79,7 @@ func _apply_weapons(rows: Dictionary) -> void:
 
 
 func _family_type(family: String) -> int:
-	if family == "bow":
+	if family == "two_bow":
 		return 3
 	if family in ["two_spear", "two_polearm"]:
 		return 2
