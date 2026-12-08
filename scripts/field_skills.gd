@@ -343,7 +343,7 @@ func tame(enemy: Dictionary, level: int) -> void:
 	field.message_label.text = "%s 길들이기에 성공했습니다." % monster.name
 
 
-# Each horizontal atlas contains eight frames. Draw them in native world pixels.
+# The eight animation frames share the same sprite scale as the caster.
 func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := Vector2(0.5, 0.5), beam_length := 0.0) -> void:
 	var art := Game.texture(path)
 	if not art:
@@ -351,12 +351,13 @@ func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := V
 	var cell := Vector2(art.get_width() / 8.0, art.get_height())
 	var source := Rect2(Vector2(cell.x * frame, 0), cell)
 	var dest := Rect2(-cell * anchor, cell)
-	field.world_view.draw_set_transform(at, angle)
+	field.world_view.draw_set_transform(at, angle, Vector2.ONE * field.OBJECT_SCALE)
 	if beam_length > 0:
 		# Repeat native pixels between the two targets, cropping the last segment.
-		for x in range(0, ceili(beam_length), int(cell.x)):
+		var local_length: float = beam_length / field.OBJECT_SCALE
+		for x in range(0, ceili(local_length), int(cell.x)):
 			dest.position.x = x
-			dest.size.x = minf(cell.x, beam_length - x)
+			dest.size.x = minf(cell.x, local_length - x)
 			source.size.x = dest.size.x
 			field.world_view.draw_texture_rect_region(art, dest, source)
 	else:

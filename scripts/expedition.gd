@@ -17,7 +17,7 @@ const SLIME_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Slime/4.png"),
 ]
 const SLIME_FPS := 6.0
-const CAMERA_ZOOM := 2.0
+const CAMERA_ZOOM := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldGoblin := preload("res://scripts/field_goblin.gd")
 # Ordinary goblins have a ground shadow painted into every frame.
@@ -27,6 +27,7 @@ const HUMANOIDS_WITH_GROUND_SHADOW := [
 	"forest_troll", "wasteland_troll", "ogre", "corrupted_golem",
 ]
 const FieldWeapon := preload("res://scripts/field_weapon.gd")
+const OBJECT_SCALE := FieldWeapon.SCALE
 const FieldSkills := preload("res://scripts/field_skills.gd")
 const GAUGE_FRAME := preload("res://resource/UI/field_gauge.png")
 const SLOT_SIZE := 44
@@ -647,7 +648,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	match enemy.behavior:
 		Behavior.CHASE:
-			var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 18.0
+			var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 18.0 * OBJECT_SCALE
 			if not visible or distance > stop:
 				_pursue_point(enemy, enemy.destination, minf(step, distance - stop) if visible else step)
 			elif not enemy.has("goblin") and enemy.cooldown == 0:
@@ -709,7 +710,7 @@ func _nearest(from: Vector2, maximum: float) -> Dictionary:
 
 func _weapon_center() -> Vector2:
 	var bob := AdventurerPreview.body_bob(int(locomotion_time), walking)
-	return position_on_map.round() + Vector2(0, (bob - 10) * FieldWeapon.SCALE)
+	return position_on_map.round() + Vector2(0, (bob - 10) * OBJECT_SCALE)
 
 
 func _track_aim(target: Vector2) -> void:
@@ -796,7 +797,7 @@ func _tick_basic_attack(delta: float) -> void:
 
 
 func _field_body_transform(feet: Vector2) -> Transform2D:
-	var scale_xy := Vector2(-facing, 1) * FieldWeapon.SCALE
+	var scale_xy := Vector2(-facing, 1) * OBJECT_SCALE
 	return Transform2D(0, scale_xy, 0, feet - AdventurerPreview.FEET * scale_xy)
 
 
@@ -809,7 +810,7 @@ func _sweep_melee(previous: float, phase: float) -> void:
 		for enemy: Dictionary in enemies:
 			if enemy.hp <= 0 or enemy in hit_enemies:
 				continue
-			var bounds := _enemy_bounds(enemy).grow(width * FieldWeapon.SCALE)
+			var bounds := _enemy_bounds(enemy).grow(width * OBJECT_SCALE)
 			if FieldWeapon.crosses_bounds(transform.origin, tip, bounds) and _clear_line(position_on_map, enemy.at):
 				hit_enemies.append(enemy)
 				_hit(enemy, attack_damage, false)
@@ -827,15 +828,16 @@ func _enemy_texture(enemy: Dictionary) -> Texture2D:
 func _enemy_bounds(enemy: Dictionary) -> Rect2:
 	if enemy.has("goblin"):
 		return enemy.goblin.body_bounds(enemy.at)
+	var body := Transform2D(0, Vector2.ONE * OBJECT_SCALE, 0, enemy.at.round())
 	var art := _enemy_texture(enemy)
 	if art:
 		var visible := FieldWeapon.visible_rect(art)
-		var origin: Vector2 = enemy.at - Vector2(art.get_width() / 2.0, art.get_height())
-		return Rect2(origin + visible.position, visible.size)
+		visible.position -= Vector2(art.get_width() / 2.0, art.get_height())
+		return body * visible
 	if enemy.kind.contains("slime"):
 		var bounce := sin(clock * 6.0 + enemy.home.x) * 3
-		return Rect2(enemy.at + Vector2(-18, -30 + bounce), Vector2(36, 36))
-	return Rect2(enemy.at - Vector2(10, 25), Vector2(20, 25))
+		return body * Rect2(Vector2(-18, -30 + bounce), Vector2(36, 36))
+	return body * Rect2(-10, -25, 20, 25)
 
 
 func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0) -> int:
@@ -1115,34 +1117,35 @@ func _draw_world() -> void:
 	if floor_index + 1 < int(region.maps):
 		world_view.draw_rect(Rect2(Vector2(world_size.x - 74, world_size.y / 2 - 70), Vector2(74, 114)), Color("#a6dfc099"))
 	for entry: Dictionary in loot:
-		var at: Vector2 = entry.at
-		world_view.draw_rect(Rect2(at - Vector2(8, 7), Vector2(16, 12)), Color("#442d20"))
-		world_view.draw_rect(Rect2(at - Vector2(7, 6), Vector2(14, 6)), Color("#bc8d51"))
+		world_view.draw_set_transform(entry.at, 0, Vector2.ONE * OBJECT_SCALE)
+		world_view.draw_rect(Rect2(Vector2(-8, -7), Vector2(16, 12)), Color("#442d20"))
+		world_view.draw_rect(Rect2(Vector2(-7, -6), Vector2(14, 6)), Color("#bc8d51"))
+		world_view.draw_set_transform(Vector2.ZERO)
 	var order: Array[Dictionary] = []
 	for enemy: Dictionary in enemies:
-		if (enemy.hp > 0 or enemy.hit_until > clock) and visible_area.grow(160).has_point(enemy.at):
+		if (enemy.hp > 0 or enemy.hit_until > clock) and visible_area.grow(160 * OBJECT_SCALE).has_point(enemy.at):
 			order.append(enemy)
 	for tree: Dictionary in floor_data.trees:
 		var at := Vector2(tree.x, tree.y)
-		if visible_area.grow(120).has_point(at):
+		if visible_area.grow(120 * OBJECT_SCALE).has_point(at):
 			order.append({"at": at, "kind": "tree", "style": tree.style})
 	order.append_array(field_companions)
 	order.append({"at": position_on_map, "kind": ""})
 	for entity: Dictionary in order:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
-			var offset := Vector2.DOWN * FieldWeapon.SCALE if entity.kind == "" else Vector2.ZERO
-			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, FieldWeapon.SCALE)
+			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" else Vector2.ZERO
+			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
 	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
 		if entity.kind == "tree":
-			world_view.draw_texture_rect_region(tree_art, Rect2(entity.at - Vector2(48, 103), Vector2(96, 120)), Rect2(float(entity.style) * 96, 0, 96, 120))
+			world_view.draw_texture_rect_region(tree_art, Rect2(entity.at - Vector2(48, 103) * OBJECT_SCALE, Vector2(96, 120) * OBJECT_SCALE), Rect2(float(entity.style) * 96, 0, 96, 120))
 		elif entity.kind.is_empty():
 			_draw_adventurer()
 		else:
 			_draw_enemy(entity)
 	skills.draw()
 	for shot: Dictionary in shots:
-		world_view.draw_set_transform(shot.at, shot.direction.angle())
+		world_view.draw_set_transform(shot.at, shot.direction.angle(), Vector2.ONE * OBJECT_SCALE)
 		world_view.draw_texture(ARROW_ART, -Vector2(FieldWeapon.visible_rect(ARROW_ART).end.x - 1, ARROW_ART.get_height() / 2.0))
 		world_view.draw_set_transform(Vector2.ZERO)
 	for index in range(effects.size() - 1, -1, -1):
@@ -1212,7 +1215,7 @@ func _draw_field_weapons(center: Vector2, foreground: bool, tint: Color) -> void
 
 
 func _draw_free_hand(at: Vector2, offhand: bool, tint: Color) -> void:
-	world_view.draw_set_transform(at, 0, Vector2(-facing, 1) * FieldWeapon.SCALE)
+	world_view.draw_set_transform(at, 0, Vector2(-facing, 1) * OBJECT_SCALE)
 	AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, {}, Vector2.ZERO, offhand, tint)
 	world_view.draw_set_transform(Vector2.ZERO)
 
@@ -1234,22 +1237,12 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if enemy.tame_flash_until > clock:
 		tint = Color("#ffc7a3")
 	tint = _hit_tint(enemy.hit_until, tint)
-	var art := _enemy_texture(enemy)
 	if enemy.has("goblin"):
 		enemy.goblin.draw(world_view, at, tint)
-	elif art:
-		var dimensions := art.get_size()
-		world_view.draw_texture_rect(art, Rect2(Vector2(at.x - dimensions.x / 2, at.y - dimensions.y), dimensions), false, tint)
-	elif enemy.kind.contains("slime"):
-		var bounce := sin(clock * 6.0 + enemy.home.x) * 3
-		world_view.draw_circle(at + Vector2(0, -12 + bounce), 18, tint * Color("#35564a"), true, -1, true)
-		world_view.draw_circle(at + Vector2(-1, -14 + bounce), 14, tint * Color("#86bca0"), true, -1, true)
-		world_view.draw_rect(Rect2(at + Vector2(-6, -18 + bounce), Vector2(3, 4)), tint * Color("#1b372f"))
-		world_view.draw_rect(Rect2(at + Vector2(4, -18 + bounce), Vector2(3, 4)), tint * Color("#1b372f"))
 	else:
-		var row := 26 if enemy.kind.contains("goblin") else 4
-		var shading := Color("#a5ba83") if enemy.kind.contains("goblin") else Color("#c6c0b2")
-		world_view.draw_texture_rect_region(adventurers, Rect2(at - Vector2(16, 31), Vector2(32, 36)), Rect2(0, row * 36, 32, 36), tint * shading)
+		world_view.draw_set_transform(at, 0, Vector2.ONE * OBJECT_SCALE)
+		_draw_monster_sprite(enemy, tint)
+		world_view.draw_set_transform(Vector2.ZERO)
 	if enemy.hp <= 0:
 		return
 	var width := 60.0
@@ -1268,6 +1261,23 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	world_view.draw_set_transform(Vector2.ZERO)
 	if clock < enemy.notice_until:
 		_draw_notice(top - Vector2(0, 44 / CAMERA_ZOOM), enemy.notice_until - clock)
+
+
+func _draw_monster_sprite(enemy: Dictionary, tint: Color) -> void:
+	var art := _enemy_texture(enemy)
+	if art:
+		var dimensions := art.get_size()
+		world_view.draw_texture_rect(art, Rect2(Vector2(-dimensions.x / 2, -dimensions.y), dimensions), false, tint)
+	elif enemy.kind.contains("slime"):
+		var bounce := sin(clock * 6.0 + enemy.home.x) * 3
+		world_view.draw_circle(Vector2(0, -12 + bounce), 18, tint * Color("#35564a"), true, -1, true)
+		world_view.draw_circle(Vector2(-1, -14 + bounce), 14, tint * Color("#86bca0"), true, -1, true)
+		world_view.draw_rect(Rect2(Vector2(-6, -18 + bounce), Vector2(3, 4)), tint * Color("#1b372f"))
+		world_view.draw_rect(Rect2(Vector2(4, -18 + bounce), Vector2(3, 4)), tint * Color("#1b372f"))
+	else:
+		var row := 26 if enemy.kind.contains("goblin") else 4
+		var shading := Color("#a5ba83") if enemy.kind.contains("goblin") else Color("#c6c0b2")
+		world_view.draw_texture_rect_region(adventurers, Rect2(Vector2(-16, -31), Vector2(32, 36)), Rect2(0, row * 36, 32, 36), tint * shading)
 
 
 func _draw_notice(at: Vector2, remaining: float) -> void:
