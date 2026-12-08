@@ -306,7 +306,7 @@ func test_field_attack() -> void:
 	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(30, 0))
 	var start_time: float = field.clock
 	for tick in range(5):
-		field.clock = (tick + 0.5) / 6.0
+		field.clock = (tick + 0.5) / 4.0
 		var frame: Texture2D = field._enemy_texture(enemy)
 		check(frame.resource_path.get_file() == "%d.png" % (tick % 4 + 1), "slime frames loop in order")
 		check(frame.get_size() == Vector2(18, 18), "native slime frame")
@@ -611,7 +611,7 @@ func test_wolf_frames(field: Control) -> void:
 			var frame: Texture2D = field._enemy_texture(wolf)
 			var number := step + (5 if moving else 1)
 			check(frame.resource_path.ends_with("/Wolf/%d.png" % number), "wolf cycles its animation in order")
-			wolf.wolf.advance(direction, 1.0 / (12 if moving else 6))
+			wolf.wolf.advance(direction, 1.0 / (6 if moving else 4))
 	wolf.wolf.advance(Vector2.ZERO, 0.1)
 	var box: Rect2 = field._enemy_bounds(wolf)
 	check(field._enemy_texture(wolf).resource_path.ends_with("/Wolf/1.png") and box.end.y == wolf.at.round().y, "resting wolf bounds exclude the shadow")

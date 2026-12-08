@@ -10,6 +10,8 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Wolf/7.png"),
 	preload("res://resource/Sprites/Monster/Wolf/8.png"),
 ]
+const IDLE_FPS := 4.0
+const WALK_FPS := 6.0
 const FEET := Vector2(20, 30)
 static var body_rects: Dictionary[Texture2D, Rect2] = {}
 var moving := false
@@ -25,7 +27,7 @@ func advance(displacement: Vector2, delta: float) -> void:
 		moving = is_moving
 		phase = 0.0
 	else:
-		phase = fmod(phase + delta * (12 if moving else 6), 4.0)
+		phase = fmod(phase + delta * (WALK_FPS if moving else IDLE_FPS), 4.0)
 
 
 func body() -> Texture2D:

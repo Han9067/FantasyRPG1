@@ -16,7 +16,7 @@ const SLIME_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Slime/3.png"),
 	preload("res://resource/Sprites/Monster/Slime/4.png"),
 ]
-const SLIME_FPS := 6.0
+const SLIME_FPS := 4.0
 const CAMERA_ZOOM := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldWolf := preload("res://scripts/field_wolf.gd")
