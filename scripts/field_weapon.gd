@@ -110,7 +110,7 @@ static func draw_thrust(canvas: CanvasItem, spear_pose: Transform2D, phase: floa
 		return
 	var tip := spear_pose * (Vector2.UP * length)
 	# The streak points left. Keep its core on the tip as the three frames dissipate.
-	var back := spear_pose.y.normalized()
+	var back := spear_pose.y
 	canvas.draw_set_transform_matrix(Transform2D(back, back.orthogonal(), tip))
 	canvas.draw_texture(THRUST_FRAMES[frame], -Vector2(24, 16))
 	canvas.draw_set_transform(Vector2.ZERO)
@@ -122,12 +122,11 @@ static func draw_slash(canvas: CanvasItem, center: Vector2, aim: Vector2, facing
 		return
 	var middle := pose(center, aim, facing, (CUT_START + CUT_END) / 2, offhand, false, true, extra_reach)
 	var mirror := Vector2(facing, 1)
-	var ray := -middle.y.normalized()
+	var ray := -middle.y
 	var rotation := Transform2D((ray * mirror).angle(), Vector2.ZERO)
-	# The left edge of frame 10 is 25 native pixels from the effect's pivot.
-	var scale_factor := (length + 11 + extra_reach) * SCALE / 25.0
-	var pivot := middle.origin - ray * (11 + extra_reach) * SCALE
-	canvas.draw_set_transform_matrix(Transform2D(-rotation.x * mirror * scale_factor, rotation.y * mirror * scale_factor, pivot))
+	# Place the leading edge of frame 10 (25 source pixels from center) at the blade tip.
+	var pivot := middle.origin + ray * (length - 25.0)
+	canvas.draw_set_transform_matrix(Transform2D(-rotation.x * mirror * SCALE, rotation.y * mirror * SCALE, pivot))
 	canvas.draw_texture(SLASH_FRAMES[frame], -SLASH_FRAMES[frame].get_size() / 2)
 	canvas.draw_set_transform(Vector2.ZERO)
 
