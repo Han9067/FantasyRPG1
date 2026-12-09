@@ -42838,10 +42838,10 @@
       "bossAppearance": true,
       "englishName": "Hobgoblin",
       "monsterCode": "Hobgoblin",
-      "features": "보병 장검 착용",
+      "features": "구식 장검 착용",
       "sheetOrder": 3,
       "skills": [],
-      "defaultWeapon": "footman_longsword_new"
+      "defaultWeapon": "footman_longsword"
     },
     "gray_wolf": {
       "name": "대장 늑대",
@@ -44182,9 +44182,9 @@
     "slime": "resource/Sprites/Monster/Slime/1.png",
     "mine_slime": "assets/monsters/mine_slime.png",
     "swamp_slime": "assets/monsters/swamp_slime.png",
-    "slime_king": "assets/monsters/slime_king.png",
+    "slime_king": "resource/Sprites/Monster/SlimeKing/1.png",
     "goblin": "resource/Sprites/Monster/Goblin/1.png",
-    "hobgoblin": "assets/monsters/hobgoblin.png",
+    "hobgoblin": "resource/Sprites/Monster/Hobgoblin/1.png",
     "skeleton": "assets/monsters/skeleton.png",
     "skeleton_elite": "assets/monsters/skeleton_elite.png",
     "skeleton_knight": "assets/monsters/skeleton_knight.png",

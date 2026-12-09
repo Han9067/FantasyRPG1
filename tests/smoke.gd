@@ -304,6 +304,7 @@ func test_field_attack() -> void:
 	test_monster_spacing(field)
 	test_wolf_frames(field)
 	test_goblins(field)
+	test_monster_variants(field)
 	field.enemies.clear()
 	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(30, 0))
 	var start_time: float = field.clock
@@ -721,6 +722,32 @@ func test_goblins(field: Control) -> void:
 	field._tick_enemy(miss, 0.3)
 	check(game.player.hp == hp_before, "moving away avoids the goblin swing")
 	field.position_on_map = feet
+
+
+func test_monster_variants(field: Control) -> void:
+	var original_time: float = field.clock
+	var king: Dictionary = field._spawn("slime_king", field.position_on_map)
+	for step in 5:
+		field.clock = step / 4.0
+		var frame := load("res://resource/Sprites/Monster/SlimeKing/%d.png" % (1 + step % 4))
+		check(field._enemy_texture(king) == frame, "slime king cycles through its own four frames")
+	field.clock = original_time
+	var hob: Dictionary = field._spawn("hobgoblin", field.position_on_map + Vector2(50, 0))
+	check(hob.goblin.weapon == "footman_longsword" and hob.goblin.sprite().path.ends_with("/OutdatedLongsword"), "hobgoblin equips the outdated longsword")
+	check(hob.goblin.hand.resource_path.ends_with("/Hobgoblin/Hand.png"), "hobgoblin uses its own hand")
+	check(hob.goblin.body_anchor() == Vector2(10, 22), "cropped goblin frames align to feet")
+	for moving: bool in [false, true]:
+		hob.goblin.walking = moving
+		for frame in 4:
+			hob.goblin.motion = frame
+			var path := "res://resource/Sprites/Monster/Hobgoblin/%d.png" % (frame + (5 if moving else 1))
+			check(field._enemy_texture(hob) == load(path), "hobgoblin idle and walk " + path)
+	var hp: int = game.player.hp
+	field._tick_enemy(hob, 0.01)
+	check(hob.goblin.duration > 0 and game.player.hp == hp, "hobgoblin winds up its sword")
+	field._tick_enemy(hob, hob.goblin.duration * 0.7)
+	check(hob.goblin.landed and game.player.hp < hp and "홉고블린" in field.message_label.text, "hobgoblin lands its own attack")
+	game.player.hp = hp
 
 
 func test_active_skills() -> void:

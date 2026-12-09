@@ -20,14 +20,20 @@ const SLIME_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Slime/3.png"),
 	preload("res://resource/Sprites/Monster/Slime/4.png"),
 ]
+const SLIME_KING_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/Monster/SlimeKing/1.png"),
+	preload("res://resource/Sprites/Monster/SlimeKing/2.png"),
+	preload("res://resource/Sprites/Monster/SlimeKing/3.png"),
+	preload("res://resource/Sprites/Monster/SlimeKing/4.png"),
+]
 const SLIME_FPS := 4.0
 const CAMERA_ZOOM := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldWolf := preload("res://scripts/field_wolf.gd")
 const FieldGoblin := preload("res://scripts/field_goblin.gd")
-# Ordinary goblins have a ground shadow painted into every frame.
+# Both goblin sprites already include their ground shadow.
 const HUMANOIDS_WITH_GROUND_SHADOW := [
-	"bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "hobgoblin", "orc",
+	"bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "orc",
 	"skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "gnoll", "lizardman",
 	"forest_troll", "wasteland_troll", "ogre", "corrupted_golem",
 ]
@@ -255,8 +261,8 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 	var monster: Dictionary = Game.data.monsters[type]
 	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_flash_until": 0.0, "respawn": 0.0, "boss": boss}
 	_reset_behavior(actor)
-	if type == "goblin":
-		actor.goblin = FieldGoblin.new(weapon)
+	if type in ["goblin", "hobgoblin"]:
+		actor.goblin = FieldGoblin.new(type, weapon)
 	elif type == "wolf":
 		actor.wolf = FieldWolf.new()
 	# Use the resting body to keep contact stable while the sprite bobs or walks.
@@ -673,7 +679,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			enemy.erase("status")
 			enemy.cooldown = 0.0
 			if enemy.has("goblin"):
-				enemy.goblin = FieldGoblin.new()
+				enemy.goblin = FieldGoblin.new(enemy.kind)
 			elif enemy.has("wolf"):
 				enemy.wolf = FieldWolf.new()
 		return
@@ -735,7 +741,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if chasing and visible:
 			target = _player_body_bounds()
 		if enemy.goblin.advance(before, enemy.at, target, enemy.at.distance_to(position_on_map) <= FieldGoblin.ATTACK_DISTANCE, delta):
-			_take_monster_hit(Game.data.monsters.goblin)
+			_take_monster_hit(definition)
 
 
 func _player_body_bounds() -> Rect2:
@@ -886,13 +892,14 @@ func _sweep_melee(previous: float, phase: float) -> void:
 				Game.practice(attack_kind, 1)
 
 
-func _enemy_texture(enemy: Dictionary) -> Texture2D:
+func _enemy_texture(enemy: Dictionary, resting := false) -> Texture2D:
 	if enemy.has("wolf"):
 		return enemy.wolf.body()
 	if enemy.has("goblin"):
 		return enemy.goblin.body()
-	if enemy.kind == "slime":
-		return SLIME_FRAMES[floori(clock * SLIME_FPS) % SLIME_FRAMES.size()]
+	if enemy.kind in ["slime", "slime_king"]:
+		var frames := SLIME_KING_FRAMES if enemy.kind == "slime_king" else SLIME_FRAMES
+		return frames[0 if resting else floori(clock * SLIME_FPS) % frames.size()]
 	return Game.texture(Game.data.monster_art.get(enemy.kind, ""))
 
 
@@ -902,7 +909,7 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 	if enemy.has("goblin"):
 		return enemy.goblin.body_bounds(enemy.at)
 	var body := Transform2D(0, Vector2.ONE * OBJECT_SCALE, 0, enemy.at.round())
-	var art := SLIME_FRAMES[0] if resting and enemy.kind == "slime" else _enemy_texture(enemy)
+	var art := _enemy_texture(enemy, resting)
 	if art:
 		var visible := FieldWeapon.visible_rect(art)
 		visible.position -= Vector2(art.get_width() / 2.0, art.get_height())
@@ -1008,7 +1015,7 @@ func _tick_companions(delta: float) -> void:
 		if ally.has("wolf"):
 			ally.wolf.advance(ally.at - before, delta)
 		elif ally.has("goblin") and ally.goblin.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldGoblin.ATTACK_DISTANCE, delta):
-			_hit(target, Game.data.monsters.goblin.damage, false)
+			_hit(target, Game.data.monsters[ally.kind].damage, false)
 
 
 func _update_cooldown_slots() -> void:

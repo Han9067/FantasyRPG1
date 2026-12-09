@@ -183,11 +183,16 @@ for (const [id, skill] of Object.entries(core.ACTIVE_SKILLS)) {
 }
 const active = Object.fromEntries(Object.entries(core.ACTIVE_SKILLS).map(([id, skill]) =>
   [id, skill.icon === "assets/items/return_scroll_v85.png" ? { ...skill, icon: "assets/skills/return_scroll.png" } : skill]));
+const monsterDefinitions = { ...field.definitions,
+  hobgoblin: { ...field.definitions.hobgoblin, defaultWeapon: "footman_longsword", features: "구식 장검 착용" },
+};
 const dataset = {
   map, roads: roads.segments, routes: roads.paths,
   regions, looks: art.looks, items, starters: core.WEAPONS.starters,
   attributes: core.ATTRIBUTES, slots, reputation: core.REPUTATION,
-  merchants: core.SHOP_LOCATIONS, monsters: field.definitions, monster_art: { ...monsters, wolf: "resource/Sprites/Monster/Wolf/1.png", goblin: "resource/Sprites/Monster/Goblin/1.png", slime: "resource/Sprites/Monster/Slime/1.png" },
+  merchants: core.SHOP_LOCATIONS, monsters: monsterDefinitions, monster_art: { ...monsters,
+    slime_king: "resource/Sprites/Monster/SlimeKing/1.png", hobgoblin: "resource/Sprites/Monster/Hobgoblin/1.png",
+    wolf: "resource/Sprites/Monster/Wolf/1.png", goblin: "resource/Sprites/Monster/Goblin/1.png", slime: "resource/Sprites/Monster/Slime/1.png" },
   drops: {}, recipes: original("craft-data.js"), npcs: [],
   skills: core.SKILL_DATA, active, templates,
 };
