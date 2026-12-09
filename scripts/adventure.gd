@@ -1,6 +1,7 @@
 extends Control
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
+const CharacterInfo := preload("res://scripts/character_info.gd")
 const CreatorPresets := preload("res://scripts/creator_presets.gd")
 const WeaponSheet := preload("res://scripts/weapon_sheet.gd")
 const KingdomMap := preload("res://scripts/kingdom_map.gd")
@@ -804,25 +805,6 @@ func _start_journey() -> void:
 	show_city()
 
 
-func _profile(parent: Node) -> void:
-	var profile := _row(parent)
-	var portrait := AdventurerPreview.new()
-	portrait.use_equipped_appearance()
-	portrait.custom_minimum_size = Vector2(60, 68)
-	profile.add_child(portrait)
-	var data_box := _column(profile)
-	data_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(data_box, "%s  ·  %d세" % [Game.player.name, Game.player.age], 21)
-	_label(data_box, "%s  /  %s등급" % [Game.city(Game.player.city).name, Game.player.adventurerRank], 15, OCHRE)
-	_label(profile, "%d 실링" % Game.player.gold, 17, OCHRE)
-	var stats := Game.stats()
-	var vitals := _row(parent)
-	for key: String in ["hp", "sp", "mp"]:
-		_label(vitals, "%s %d / %d" % [key.to_upper(), Game.player[key], stats[key]], 14, MUTED)
-	_spacer(vitals)
-	_label(vitals, "행동력 %d / %d" % [Game.player.actionPoints, stats.actionPoints], 14, OCHRE)
-
-
 func _city_services(parent: Node) -> void:
 	_label(parent, Game.city(Game.player.city).name, 29)
 	var grid := GridContainer.new()
@@ -842,47 +824,6 @@ func _open_shop(shop: String) -> void:
 	selected_stock = ""
 	stock_page = 0
 	show_city("shops")
-
-
-func _character(parent: Node) -> void:
-	var body := _scroll(parent)
-	var stats := Game.stats()
-	_label(body, "Lv. %d  ·  경험치 %d / %d" % [Game.level(), Game.player.experience, Game.level_cost()], 21, OCHRE)
-	_label(body, "공격력 %d   방어력 %d   마법 공격력 %d" % [stats.attack, stats.defense, stats.magicAttack], 15, MUTED)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	body.add_child(grid)
-	for entry: Array in Game.data.attributes:
-		var key: String = entry[0]
-		var row := _row(grid)
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_label(row, "%s  %d" % [entry[1], Game.player.attributes[key]], 17)
-		_spacer(row)
-		var plus := _button(row, "+", func():
-			if Game.advance_attribute(key):
-				_refresh_service(parent.get_window())
-		)
-		plus.disabled = int(Game.player.experience) <= Game.level_cost()
-	_separator(body)
-	_label(body, "보유 기술", 19, OCHRE)
-	var quick := GridContainer.new()
-	quick.columns = 2
-	body.add_child(quick)
-	for index in range(10):
-		var slot := OptionButton.new()
-		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slot.add_item("%d · 비어 있음" % ((index + 1) % 10))
-		slot.set_item_metadata(0, null)
-		var current: Variant = Game.player.quickSlots[index]
-		for key: String in Game.player.activeSkills:
-			if Game.data.active.has(key):
-				var skill: Dictionary = Game.data.active[key]
-				slot.add_item("%d · %s" % [(index + 1) % 10, skill.name])
-				slot.set_item_metadata(slot.item_count - 1, "skill:" + key)
-				if current == "skill:" + key:
-					slot.select(slot.item_count - 1)
-		quick.add_child(slot)
-		slot.item_selected.connect(func(choice: int): Game.player.quickSlots[index] = slot.get_item_metadata(choice))
 
 
 func _journal(parent: Node) -> void:
@@ -1020,7 +961,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 	var root_box := _column(popup)
 	root_box.name = "Contents"
 	var stack := root_box
-	var titles := {"inventory": "인벤토리", "character": "캐릭터", "journal": "일지", "companions": "동료", "guild": "길드", "inn": "여관", "explore": "탐험", "craft": "제작"}
+	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "inn": "여관", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
 	if section in PERSONAL_SECTIONS:
 		popup.theme = theme.duplicate()
@@ -1033,14 +974,15 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		_spacer(header)
 		_button(header, "닫기", popup.hide)
 	match section:
+		"character":
+			var info := CharacterInfo.new()
+			stack.add_child(info)
+			info.setup(self)
 		"inventory": _inventory(stack)
 		"shops": _shop(stack)
 		_:
 			stack.custom_minimum_size = Vector2(540, 450)
 			match section:
-				"character":
-					_profile(stack)
-					_character(stack)
 				"journal": _journal(stack)
 				"companions": _companions(stack)
 				"guild": _guild(stack)

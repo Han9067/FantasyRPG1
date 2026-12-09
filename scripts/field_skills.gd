@@ -102,7 +102,7 @@ func cast(id: String, point: Vector2) -> bool:
 	var learned: Dictionary = Game.player.get_or_add("activeProgress", {})
 	var progress: Dictionary = learned.get_or_add(id, {"level": 0, "xp": 0})
 	var level := int(progress.level)
-	var cost := maxi(0, skill.cost + floori(level * float(skill.get("additionalCost", 0))))
+	var cost := resource_cost(skill, level)
 	if Game.player[skill.resource] < cost:
 		field.message_label.text = "%s에 필요한 %s가 부족합니다." % [skill.name, str(skill.resource).to_upper()]
 		return false
@@ -118,7 +118,7 @@ func cast(id: String, point: Vector2) -> bool:
 	if MAGIC_PRACTICE.has(skill.school):
 		Game.practice(MAGIC_PRACTICE[skill.school], 1)
 	progress.xp += 1
-	var threshold := int(LEVEL_XP[level]) if level < LEVEL_XP.size() else level * 100
+	var threshold := xp_needed(level)
 	if progress.xp >= threshold:
 		progress.xp -= threshold
 		progress.level += 1
@@ -429,3 +429,11 @@ func draw_aim(skill: Dictionary) -> void:
 		if not target.is_empty():
 			var bounds: Rect2 = field._enemy_bounds(target)
 			field.world_view.draw_rect(bounds, Color("#ff7560"), false, 2)
+
+
+static func resource_cost(skill: Dictionary, level: int) -> int:
+	return maxi(0, skill.cost + floori(level * float(skill.get("additionalCost", 0))))
+
+
+static func xp_needed(level: int) -> int:
+	return int(LEVEL_XP[level]) if level < LEVEL_XP.size() else level * 100

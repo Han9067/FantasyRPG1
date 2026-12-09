@@ -560,7 +560,7 @@ func level_cost() -> int:
 
 
 func advance_attribute(key: String) -> bool:
-	if int(player.experience) <= level_cost() or not player.attributes.has(key):
+	if int(player.experience) < level_cost() or not player.attributes.has(key):
 		return false
 	player.experience -= level_cost()
 	player.attributes[key] += 1
@@ -670,8 +670,12 @@ func practice(id: String, amount: int) -> void:
 		return
 	var skill: Dictionary = player.skills[id]
 	skill.xp += amount
-	var threshold := maxi(100, int(skill.level) * 100)
+	var threshold := passive_xp_needed(skill.level)
 	while int(skill.xp) >= threshold:
 		skill.xp -= threshold
 		skill.level += 1
-		threshold = maxi(100, int(skill.level) * 100)
+		threshold = passive_xp_needed(skill.level)
+
+
+func passive_xp_needed(skill_level: int) -> int:
+	return maxi(100, skill_level * 100)

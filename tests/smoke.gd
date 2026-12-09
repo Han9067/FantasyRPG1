@@ -138,6 +138,7 @@ func run() -> void:
 	test_field_attack()
 	test_active_skills()
 	await test_rescue()
+	await test_character_info()
 	check(not game.stock("smith").has("axe") and not game.stock("smith").has("arrow") and game.stock("smith").has("sword"), "smith filters unlisted weapon IDs")
 	check(game.buy("smith", "sword"), "purchase from eligible city shop")
 	var purchased: Dictionary = game.bag_item_at(Vector2i(1, 0))
@@ -918,3 +919,47 @@ func test_rescue() -> void:
 		await process_frame
 		check(not is_instance_valid(popup) and not is_instance_valid(shades[0]), "confirmation clears dialog and scrim")
 	game.player = saved
+
+func test_character_info() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	for in_field in [false, true]:
+		if in_field:
+			adventure._enter_field(game.data.regions[0])
+		adventure._service_popup("character")
+		await process_frame
+		var popup: PopupPanel = adventure.personal_popup
+		var info = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "정보")[0].get_parent().get_parent()
+		check(info.tabs.get_child_count() == 4 and info.current_tab == 0, "character overview opens first")
+		game.player.experience = game.level_cost()
+		var before: int = game.player.attributes.vit
+		info._raise_attribute("vit")
+		check(game.player.attributes.vit == before + 1 and game.player.experience == 0, "exact level cost upgrades one attribute")
+		info.show_tab(1)
+		info._filter("생활")
+		var cards: Array = info.page.find_children("*", "Button", true, false).filter(func(b): return b.tooltip_text.begins_with("현재 효과"))
+		check(cards.size() == 5, "five life passives with tooltips")
+		info.show_tab(2)
+		info._filter("무기")
+		info._pick_slot("double_slash")
+		var picker: PopupPanel = popup.find_children("*", "PopupPanel", true, false)[0]
+		var slots: Array = picker.find_children("*", "Button", true, false)
+		check(slots.size() == 11, "ten quick slots plus cancel")
+		slots[9].pressed.emit()
+		await process_frame
+		await process_frame
+		check(game.player.quickSlots[9] == "skill:double_slash", "assign active skill to key 0")
+		info._pick_slot("")
+		picker = popup.find_children("*", "PopupPanel", true, false)[0]
+		picker.find_children("*", "Button", true, false)[9].pressed.emit()
+		await process_frame
+		await process_frame
+		check(game.player.quickSlots[9] == null, "clear assigned slot")
+		info.show_tab(3)
+		check(info.page.find_children("*", "Label", true, false).any(func(l): return l.text == "보유한 특성이 없습니다."), "empty traits")
+		popup.hide()
+		await process_frame
+		await process_frame
+		if in_field:
+			check(adventure.field.process_mode == Node.PROCESS_MODE_INHERIT, "closing character info resumes field")
+	game.player = saved
+	adventure.show_city()
