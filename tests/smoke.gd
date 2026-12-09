@@ -668,17 +668,22 @@ func test_wolf_frames(field: Control) -> void:
 	var feet: Vector2 = field.position_on_map
 	var wolf: Dictionary = field._spawn("wolf", feet - Vector2(100, 0))
 	check(game.texture(game.data.monster_art.wolf) == field._enemy_texture(wolf), "wolf portrait matches the idle sprite")
-	for moving: bool in [false, true]:
-		if moving:
-			field._tick_enemy(wolf, 0.01)
-			check(wolf.wolf.moving and wolf.wolf.facing == 1, "chasing wolf turns toward movement")
-		var direction := Vector2.RIGHT if moving else Vector2.ZERO
-		for step in 4:
-			var frame: Texture2D = field._enemy_texture(wolf)
-			var number := step + (5 if moving else 1)
-			check(frame.resource_path.ends_with("/Wolf/%d.png" % number), "wolf cycles its animation in order")
-			wolf.wolf.advance(direction, 1.0 / (6 if moving else 4))
+	for step in 4:
+		check(field._enemy_texture(wolf).resource_path.ends_with("/Wolf/%d.png" % (step + 1)), "wolf cycles its idle frames in order")
+		wolf.wolf.advance(Vector2.ZERO, 0.25)
+	field._tick_enemy(wolf, 0.01)
+	check(wolf.wolf.moving and wolf.wolf.facing == 1, "chasing wolf turns toward movement")
+	var ground_bounds: Rect2 = field._enemy_bounds(wolf)
+	var first: Texture2D = wolf.wolf.FRAMES[0]
+	for hop in 2:
+		wolf.wolf.advance(Vector2.RIGHT, wolf.wolf.HOP_PERIOD * 0.425)
+		check(is_equal_approx(wolf.wolf.hop_height(), 2.0) and field._enemy_texture(wolf) == first, "moving wolf hops with frame one")
+		check(field._enemy_bounds(wolf) == ground_bounds, "hop leaves combat bounds grounded")
+		wolf.wolf.advance(Vector2.RIGHT, wolf.wolf.HOP_PERIOD * 0.575)
+		check(is_zero_approx(wolf.wolf.hop_height()), "wolf lands before its next hop")
+	wolf.wolf.advance(Vector2.RIGHT, wolf.wolf.HOP_PERIOD * 0.425)
 	wolf.wolf.advance(Vector2.ZERO, 0.1)
+	check(is_zero_approx(wolf.wolf.hop_height()), "stopping mid-hop returns the wolf to the ground")
 	var box: Rect2 = field._enemy_bounds(wolf)
 	check(field._enemy_texture(wolf).resource_path.ends_with("/Wolf/1.png") and box.end.y == wolf.at.round().y, "resting wolf bounds exclude the shadow")
 	wolf.wolf.advance(Vector2.LEFT, 0.01)

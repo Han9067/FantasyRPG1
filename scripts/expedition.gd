@@ -1317,9 +1317,7 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if enemy.has("goblin"):
 		enemy.goblin.draw(world_view, at, tint)
 	elif enemy.has("wolf"):
-		world_view.draw_set_transform_matrix(enemy.wolf.pose(at, OBJECT_SCALE))
-		world_view.draw_texture(enemy.wolf.body(), Vector2.ZERO, tint)
-		world_view.draw_set_transform(Vector2.ZERO)
+		enemy.wolf.draw(world_view, at, OBJECT_SCALE, tint)
 	else:
 		world_view.draw_set_transform(at, 0, Vector2.ONE * OBJECT_SCALE)
 		_draw_monster_sprite(enemy, tint)
