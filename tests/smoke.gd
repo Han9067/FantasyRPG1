@@ -137,6 +137,7 @@ func run() -> void:
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
 	test_field_attack()
 	test_active_skills()
+	await test_rescue()
 	check(not game.stock("smith").has("axe") and not game.stock("smith").has("arrow") and game.stock("smith").has("sword"), "smith filters unlisted weapon IDs")
 	check(game.buy("smith", "sword"), "purchase from eligible city shop")
 	var purchased: Dictionary = game.bag_item_at(Vector2i(1, 0))
@@ -837,7 +838,7 @@ func test_active_skills() -> void:
 			if definition.has(key):
 				var texture: Texture2D = game.texture(definition[key])
 				check(texture != null and texture.get_width() % 8 == 0, "archived eight-frame strip " + id)
-	field.returned.disconnect(adventure._transition.bind(adventure._resume_world))
+	field.returned.disconnect(adventure._field_returned)
 	check(skills.cast("return", point) and field.closed and game.player.skillCooldowns["return"] == 200, "return to town starts persistent cooldown")
 	adventure._enter_field(game.data.regions[0])
 	check(adventure.field.cooldowns["return"] == 200, "reentering field cannot reset cooldown")
@@ -846,3 +847,47 @@ func test_active_skills() -> void:
 	check(not adventure.field.cooldown_labels[2].visible and not adventure.field.quick_buttons[2].disabled, "slot reactivates on expiry")
 	game.player = snapshot
 	adventure.show_city()
+
+func test_rescue() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	for cause in ["defeat", "exhaustion", "voluntary"]:
+		game.player = saved.duplicate(true)
+		adventure._enter_field(game.data.regions[0])
+		var field: Control = adventure.field
+		for key in ["hp", "mp", "sp", "actionPoints"]:
+			game.player[key] = 1
+		game.player.spRecovering = true
+		if cause == "defeat":
+			field._take_monster_hit({"damage": 999, "name": "늑대"})
+		elif cause == "exhaustion":
+			field.action_clock = 24
+			field._process(0.01)
+		else:
+			field.position_on_map = field._city_exit_area().get_center()
+			field._return_to_city()
+		while adventure.fading:
+			await process_frame
+		check(adventure.path == "city", "returns to city after " + cause)
+		var popups: Array = adventure.screen.find_children("*", "PopupPanel", true, false)
+		if cause == "voluntary":
+			check(popups.is_empty() and game.quantity("health") == 4, "voluntary return keeps bag without a rescue dialog")
+			continue
+		var maximum: Dictionary = game.stats()
+		check(game.player.hp == maximum.hp and game.player.mp == maximum.mp and game.player.sp == maximum.sp and not game.player.spRecovering, "restores HP, MP and SP after " + cause)
+		check(game.player.actionPoints == (0 if cause == "exhaustion" else maximum.actionPoints), "correct action points after " + cause)
+		check(game.quantity("health") == 0 and game.item_at_slot("left").type == "sword", "rescue removes only bag contents")
+		check(popups.size() == 1, "one rescue dialog")
+		if popups.size() != 1:
+			continue
+		var popup: PopupPanel = popups[0]
+		var shades: Array = adventure.screen.get_children().filter(func(c): return c is ColorRect and c.color == Color(0, 0, 0, 0.25))
+		check(popup.visible and popup.exclusive and shades.size() == 1 and shades[0].size == adventure.screen.size, "modal rescue with fullscreen scrim")
+		var labels := popup.find_children("*", "Label", true, false)
+		var needle := "행동력은 0" if cause == "exhaustion" else "행동력이 모두 회복"
+		check(labels.any(func(l): return needle in l.text), "dialog describes actual recovery")
+		var confirm: Button = popup.find_children("*", "Button", true, false)[0]
+		confirm.pressed.emit()
+		await process_frame
+		await process_frame
+		check(not is_instance_valid(popup) and not is_instance_valid(shades[0]), "confirmation clears dialog and scrim")
+	game.player = saved

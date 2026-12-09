@@ -1,6 +1,8 @@
 extends Control
 
-signal returned
+signal returned(rescue_message: String)
+
+enum RescueCause { DEFEAT, EXHAUSTION }
 
 const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const ARROW_ART := preload("res://resource/Sprites/Weapons/Arrow1.png")
@@ -330,7 +332,7 @@ func _process(delta: float) -> void:
 		if Game.player.actionPoints in [30, 20, 10]:
 			message_label.text = "행동력이 %d 남았습니다." % Game.player.actionPoints
 		if int(Game.player.actionPoints) <= 0:
-			_rescue("행동력이 바닥나 구조되었습니다.")
+			_rescue(RescueCause.EXHAUSTION)
 			return
 	for key: String in cooldowns:
 		cooldowns[key] = maxf(0.0, float(cooldowns[key]) - delta)
@@ -758,7 +760,7 @@ func _take_monster_hit(definition: Dictionary) -> void:
 	world_view.queue_redraw()
 	message_label.text = "%s의 공격 · HP −%d" % [definition.name, taken]
 	if int(Game.player.hp) == 0:
-		_rescue("전투에서 쓰러져 구조되었습니다.")
+		_rescue(RescueCause.DEFEAT)
 
 
 func _damage(attack: float, defense: float) -> int:
@@ -1073,20 +1075,29 @@ func _return_to_city() -> void:
 		_finish()
 
 
-func _rescue(reason: String) -> void:
+func _rescue(cause: RescueCause) -> void:
+	if closed:
+		return
 	for index in range(Game.player.items.size() - 1, -1, -1):
 		if not Game.player.items[index].has("slot"):
 			Game.player.items.remove_at(index)
-	Game.player.hp = maxi(1, int(Game.player.hp))
-	Game.record(reason + " 가방 속 물품을 잃었습니다.")
-	_finish()
+	var maximum := Game.stats()
+	for meter in ["hp", "mp", "sp"]:
+		Game.player[meter] = maximum[meter]
+	Game.player.spRecovering = false
+	var exhausted_on_return := cause == RescueCause.EXHAUSTION
+	Game.player.actionPoints = 0 if exhausted_on_return else maximum.actionPoints
+	var reason := "행동력이 바닥나 의식을 잃었습니다." if exhausted_on_return else "전투 중 쓰러져 의식을 잃었습니다."
+	Game.record(reason + " 도시로 구조되었으며 가방 속 물품을 잃었습니다.")
+	var recovery := "HP·MP·SP가 모두 회복되었습니다. 행동력은 0입니다." if exhausted_on_return else "HP·MP·SP와 행동력이 모두 회복되었습니다."
+	_finish(reason + "\n지나가던 모험가들이 당신을 도시까지 데려다주었습니다.\n구조 과정에서 가방 속 물품을 잃었습니다.\n\n" + recovery)
 
 
-func _finish() -> void:
+func _finish(rescue_message := "") -> void:
 	if closed:
 		return
 	closed = true
-	returned.emit()
+	returned.emit(rescue_message)
 
 
 func _notification(what: int) -> void:

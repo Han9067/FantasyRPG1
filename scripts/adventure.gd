@@ -18,7 +18,7 @@ const STAT_VALUE := Color("#c59a64")
 const IVORY := Color("#fff3d8")
 const STAT_SIZE := Vector2(52, 40)
 const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
-const PERSONAL_SHADE := Color(0, 0, 0, 0.25) # 75% transparent.
+const MODAL_SCRIM := Color(0, 0, 0, 0.25) # 75% transparent.
 const FIELD := Color("#21342a")
 
 # Rows and columns of the 24 px button atlas.
@@ -953,7 +953,7 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 		personal_popup = popup
 		var city_menu_available := path == "city" and not owner_popup
 		popup.exclusive = not city_menu_available
-		var shade := _personal_shade(screen, popup)
+		var shade := _modal_scrim(screen, popup)
 		if city_menu_available:
 			shade.gui_input.connect(func(event: InputEvent):
 				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -964,7 +964,7 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 					popup.grab_focus.call_deferred()
 			)
 		if owner_popup:
-			_personal_shade(owner_popup, popup)
+			_modal_scrim(owner_popup, popup)
 	if path == "field" and not owner_popup:
 		field.process_mode = Node.PROCESS_MODE_DISABLED
 		popup.popup_hide.connect(func():
@@ -984,9 +984,9 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 	_fit_service(popup)
 
 
-func _personal_shade(parent: Node, popup: PopupPanel) -> ColorRect:
+func _modal_scrim(parent: Node, popup: PopupPanel) -> ColorRect:
 	var shade := ColorRect.new()
-	shade.color = PERSONAL_SHADE
+	shade.color = MODAL_SCRIM
 	parent.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	popup.popup_hide.connect(shade.queue_free)
@@ -1352,9 +1352,25 @@ func _enter_field(region: Dictionary) -> void:
 	_clear("field")
 	field = Expedition.new()
 	field.region = region
-	field.returned.connect(_transition.bind(_resume_world))
+	field.returned.connect(_field_returned)
 	screen.add_child(field)
 	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _field_returned(rescue_message: String) -> void:
+	await _transition(_resume_world)
+	if rescue_message.is_empty():
+		return
+	var popup := _modal()
+	_modal_scrim(screen, popup)
+	var body := _panel(popup)
+	_title_panel(body, "탐험 실패", 22)
+	_label(body, rescue_message, 17)
+	var confirm := _button(body, "확인", popup.hide)
+	confirm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	popup.popup_hide.connect(popup.queue_free)
+	popup.popup_centered()
+	confirm.grab_focus()
 
 
 func _resume_world() -> void:
