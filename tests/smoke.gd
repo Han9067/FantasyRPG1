@@ -134,6 +134,10 @@ func run() -> void:
 	check(adventure.selected_city == 2 and adventure.path == "world", "city choice updates the preview")
 	var starts: Array = adventure.screen.find_children("*", "Button", true, false).filter(func(b: Button): return b.text == "이 도시에서 시작")
 	check(starts.size() == 1 and not starts[0].disabled, "starting city is enabled")
+	await process_frame
+	await process_frame
+	var starting_panel: Control = starts[0].get_parent().get_parent()
+	var starting_sidebar_width := starting_panel.size.x
 	starts[0].pressed.emit()
 	check(adventure.fading and adventure.path == "world", "city start fades out first")
 	while adventure.fading:
@@ -146,7 +150,7 @@ func run() -> void:
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
 	await test_inventory_hover()
 	await test_world_menu()
-	await test_city_travel()
+	await test_city_travel(starting_sidebar_width)
 	test_helmets()
 	test_field_attack()
 	test_active_skills()
@@ -289,7 +293,7 @@ func test_world_menu() -> void:
 	check(adventure.path == "city" and game.slots().get_value("slot_1", "player", {}).get("city") == game.player.city, "empty slot saves the current city")
 
 
-func test_city_travel() -> void:
+func test_city_travel(starting_sidebar_width: float) -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var logs: Array = game.log_entries.duplicate()
 	var origin := int(game.player.city)
@@ -299,6 +303,7 @@ func test_city_travel() -> void:
 		func(node): return node.has_signal("city_selected"))[0]
 	var sidebar: Control = map.get_parent().get_parent().get_parent().get_child(1)
 	var map_panel: Control = map.get_parent().get_parent()
+	check(sidebar.size.x == starting_sidebar_width, "starting city and world use equal sidebar widths")
 	check(absf(map_panel.size.x / sidebar.size.x - 2.2) < 0.02, "original world map to sidebar ratio")
 	map.city_selected.emit(origin)
 	check(adventure.screen.find_children("*", "PopupPanel", true, false).is_empty(), "current city has no travel prompt")

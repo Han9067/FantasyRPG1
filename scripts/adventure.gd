@@ -733,16 +733,15 @@ func _world(in_game: bool) -> void:
 		_city_select(destination, in_game)
 	)
 	var sidebar := _column(body)
+	sidebar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var resize_panels := _size_world_panels.bind(left.get_parent(), sidebar)
+	screen.resized.connect(resize_panels)
+	resize_panels.call()
 	if not in_game:
-		sidebar.custom_minimum_size.x = 460
 		var starting_city := _panel(sidebar, 17)
 		starting_city.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_starting_city_detail(starting_city)
 		return
-	var compact := get_viewport_rect().size.x <= 1050
-	left.get_parent().size_flags_stretch_ratio = 1.7 if compact else 2.2
-	sidebar.custom_minimum_size.x = 320 if compact else 340
-	sidebar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var top := _panel(sidebar, 17)
 	var buttons := _row(top)
 	for entry: Array in [["character", "캐릭터"], ["inventory", "인벤토리"], ["journal", "일지"], ["companions", "동료"]]:
@@ -757,6 +756,12 @@ func _world(in_game: bool) -> void:
 		_label(town, note, 15, OCHRE, true)
 		note = ""
 	_city_services(town)
+
+
+func _size_world_panels(map_panel: Control, sidebar: Control) -> void:
+	var compact := get_viewport_rect().size.x <= 1050
+	map_panel.size_flags_stretch_ratio = 1.7 if compact else 2.2
+	sidebar.custom_minimum_size.x = 320 if compact else 340
 
 
 func _action_gauge(parent: Control) -> void:
@@ -816,7 +821,7 @@ func _starting_city_detail(parent: Node) -> void:
 	_label(parent, city.description, 19, MUTED, true)
 	_spacer(parent, false)
 	var traveler: String = identity.name.strip_edges()
-	_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 17, MUTED)
+	_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 17, MUTED, true)
 	_button(parent, "이 도시에서 시작", _transition.bind(_start_journey), true)
 
 
