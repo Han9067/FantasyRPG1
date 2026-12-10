@@ -39,6 +39,7 @@ var selected_item: Dictionary = {}
 var selected_stock := ""
 var selected_recipe := ""
 var note := ""
+var world_menu_popup: PopupPanel
 var personal_popup: PopupPanel
 var field: Control
 var fading := false
@@ -572,6 +573,11 @@ func _personal_shortcut(event: InputEvent) -> String:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and is_instance_valid(world_menu_popup) and world_menu_popup.visible:
+		var top := world_menu_popup.get_last_exclusive_window()
+		get_viewport().set_input_as_handled()
+		top.close_requested.emit()
+		return
 	if is_instance_valid(personal_popup) and personal_popup.visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		personal_popup.hide()
@@ -1338,6 +1344,8 @@ func _resume_world() -> void:
 
 func _world_menu() -> void:
 	var popup := _modal()
+	world_menu_popup = popup
+	popup.focus_exited.connect(_restore_menu_focus, CONNECT_DEFERRED)
 	var shade := _modal_scrim(screen, popup)
 	shade.color = Color(0, 0, 0, 0.75)
 	var body := _panel(popup)
@@ -1352,8 +1360,17 @@ func _world_menu() -> void:
 	save.grab_focus()
 
 
+func _restore_menu_focus() -> void:
+	# Clicking the scrim can unfocus an embedded window. A nested dialog gets first claim.
+	if is_instance_valid(world_menu_popup) and world_menu_popup.visible and world_menu_popup.is_embedded():
+		var top := world_menu_popup.get_last_exclusive_window()
+		if not top.has_focus():
+			top.grab_focus()
+
+
 func _show_save(menu: PopupPanel) -> void:
 	var popup := _modal("", menu)
+	popup.focus_exited.connect(_restore_menu_focus, CONNECT_DEFERRED)
 	var body := _panel(popup)
 	var header := _row(body)
 	_title_panel(header, "저장하기", 22)

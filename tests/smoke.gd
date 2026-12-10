@@ -235,6 +235,23 @@ func test_world_menu() -> void:
 	check(save.visible and save.size.x == 600 and current_screen == adventure.screen, "600 pixel save dialog over active map")
 	var scrims := current_screen.find_children("*", "ColorRect", true, false).filter(func(shade): return shade.color == Color(0, 0, 0, 0.75))
 	check(scrims.size() == 1, "single 75 percent dim behind world menu and save")
+	var cancel := InputEventKey.new()
+	cancel.keycode = KEY_ESCAPE
+	cancel.pressed = true
+	adventure._unhandled_key_input(cancel)
+	await process_frame
+	await process_frame
+	check(menu.visible and menu.find_children("*", "PopupPanel", true, false).is_empty(), "map Escape dismisses only the save window")
+	adventure._unhandled_key_input(cancel)
+	await process_frame
+	await process_frame
+	check(current_screen.find_children("*", "PopupPanel", true, false).is_empty() and adventure.screen == current_screen, "map Escape dismisses the menu and restores the same world")
+	nav_buttons.filter(func(b): return b.text == "메뉴")[0].pressed.emit()
+	menu = adventure.world_menu_popup
+	menu.find_children("*", "Button", true, false)[0].pressed.emit()
+	await process_frame
+	await process_frame
+	save = menu.find_children("*", "PopupPanel", true, false)[0]
 	var slots := save.find_children("*", "Button", true, false).filter(func(b): return b.text == "저장")
 	check(slots.size() == 3, "three selectable save slots")
 	slots[0].pressed.emit()
