@@ -52,6 +52,12 @@ func _center(city: Dictionary, area: Rect2) -> Vector2:
 	return area.position + area.size * Vector2(city.x, city.y) / 100.0
 
 
+func _city_label(city: Dictionary, at: Vector2, area: Rect2) -> Rect2:
+	var width := _font.get_string_size(city.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var x := clampf(at.x - width / 2, area.position.x + 5, area.end.x - width - 5)
+	return Rect2(x - 4, at.y + 10, width + 8, 18)
+
+
 func _draw() -> void:
 	if _tiles.is_empty():
 		return
@@ -76,11 +82,9 @@ func _draw() -> void:
 		draw_circle(at, 6.0, accent, true, -1, true)
 		if id == current:
 			draw_arc(at, 13.0, 0, TAU, 32, Color("#ffe9a1"), 2, true)
-		var label: String = city.name
-		var width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		var label_x := clampf(at.x - width / 2, area.position.x + 5, area.end.x - width - 5)
-		draw_rect(Rect2(label_x - 4, at.y + 10, width + 8, 18), Color("#1c241de8"))
-		draw_string(_font, Vector2(label_x, at.y + 24), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, accent)
+		var label := _city_label(city, at, area)
+		draw_rect(label, Color("#1c241de8"))
+		draw_string(_font, label.position + Vector2(4, 14), city.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, accent)
 	draw_rect(area, Color("#79744f"), false, 2)
 
 
@@ -91,7 +95,11 @@ func _gui_input(event: InputEvent) -> void:
 	var closest := 0
 	var distance := 27.0
 	for city: Dictionary in Game.data.map.cities:
-		var delta: float = event.position.distance_to(_center(city, area) + Vector2(0, 5))
+		var at := _center(city, area)
+		if _city_label(city, at, area).has_point(event.position):
+			closest = int(city.id)
+			break
+		var delta: float = event.position.distance_to(at + Vector2(0, 5))
 		if delta < distance:
 			distance = delta
 			closest = int(city.id)

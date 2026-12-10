@@ -135,6 +135,7 @@ func run() -> void:
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "peasant_tunic", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
+	await test_city_travel()
 	test_helmets()
 	test_field_attack()
 	test_active_skills()
@@ -207,6 +208,44 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)
+
+
+func test_city_travel() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var logs: Array = game.log_entries.duplicate()
+	var origin := int(game.player.city)
+	var destination := 1
+	var days := int(game.travel_days(destination))
+	var map: Control = adventure.screen.find_children("*", "Control", true, false).filter(
+		func(node): return node.has_signal("city_selected"))[0]
+	var sidebar: Control = map.get_parent().get_parent().get_parent().get_child(1)
+	var map_panel: Control = map.get_parent().get_parent()
+	check(absf(map_panel.size.x / sidebar.size.x - 2.2) < 0.02, "original world map to sidebar ratio")
+	map.city_selected.emit(origin)
+	check(adventure.screen.find_children("*", "PopupPanel", true, false).is_empty(), "current city has no travel prompt")
+	map.city_selected.emit(destination)
+	var popup: PopupPanel = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
+	var message := "%s까지 %d일이 걸립니다." % [game.city(destination).name, days]
+	check(days > 0 and popup.find_children("*", "Label", true, false).any(func(l): return l.text == message), "travel prompt shows actual route duration")
+	popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "그만두기")[0].pressed.emit()
+	await process_frame
+	await process_frame
+	check(game.player == saved and adventure.selected_city == origin and map.current == origin, "cancel leaves player and map at origin")
+	var chooser: OptionButton = adventure.screen.find_children("*", "OptionButton", true, false)[0]
+	var index := chooser.get_item_index(destination)
+	chooser.select(index)
+	chooser.item_selected.emit(index)
+	check(chooser.get_selected_id() == origin, "destination chooser preserves current city pending confirmation")
+	popup = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
+	popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "이동하기")[0].pressed.emit()
+	await process_frame
+	await process_frame
+	check(game.player.city == destination and adventure.selected_city == destination and game.player.elapsedDays == saved.elapsedDays + days, "confirmed trip updates city and date exactly once")
+	check(game.player.visits.has(destination), "arrival records destination visit")
+	game.player = saved
+	game.log_entries.assign(logs)
+	adventure.selected_city = origin
+	adventure.show_city()
 
 
 func test_helmets() -> void:

@@ -721,14 +721,23 @@ func _world(in_game: bool) -> void:
 		option.add_item(city.name, int(city.id))
 		if int(city.id) == selected_city:
 			option.select(option.item_count - 1)
-	option.item_selected.connect(func(index: int): _city_select(option.get_item_id(index), in_game))
+	option.item_selected.connect(func(index: int):
+		var destination := option.get_item_id(index)
+		if in_game:
+			option.select(option.get_item_index(int(Game.player.city)))
+		_city_select(destination, in_game)
+	)
 	var sidebar := _column(body)
-	sidebar.custom_minimum_size.x = 460
 	if not in_game:
+		sidebar.custom_minimum_size.x = 460
 		var starting_city := _panel(sidebar, 17)
 		starting_city.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_city_detail(starting_city, false)
+		_starting_city_detail(starting_city)
 		return
+	var compact := get_viewport_rect().size.x <= 1050
+	left.get_parent().size_flags_stretch_ratio = 1.7 if compact else 2.2
+	sidebar.custom_minimum_size.x = 320 if compact else 340
+	sidebar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var top := _panel(sidebar, 17)
 	var buttons := _row(top)
 	for entry: Array in [["character", "캐릭터"], ["inventory", "인벤토리"], ["journal", "일지"], ["companions", "동료"]]:
@@ -742,10 +751,7 @@ func _world(in_game: bool) -> void:
 	if service == "overview" and not note.is_empty():
 		_label(town, note, 15, OCHRE, true)
 		note = ""
-	if selected_city == int(Game.player.city):
-		_city_services(town)
-	else:
-		_city_detail(town, true)
+	_city_services(town)
 
 
 func _action_gauge(parent: Control) -> void:
@@ -768,36 +774,45 @@ func _action_gauge(parent: Control) -> void:
 
 
 func _city_select(id: int, in_game: bool) -> void:
-	selected_city = id
-	if in_game:
-		show_city()
-	else:
+	if not in_game:
+		selected_city = id
 		show_world()
+		return
+	if id == int(Game.player.city) or fading:
+		return
+	var days := Game.travel_days(id)
+	var city_name := str(Game.city(id).name)
+	var popup := _modal()
+	_modal_scrim(screen, popup)
+	var body := _panel(popup)
+	_title_panel(body, "도시 이동", 22)
+	if days > 0:
+		_label(body, "%s까지 %d일이 걸립니다." % [city_name, days])
+		var actions := _row(body)
+		_button(actions, "이동하기", func():
+			if popup.visible and Game.travel(id):
+				popup.hide()
+				selected_city = int(Game.player.city)
+				note = "%s에 도착했습니다." % city_name
+				show_city()
+		, true)
+		_button(actions, "그만두기", popup.hide)
+	else:
+		_label(body, "%s까지 연결된 도로가 없어 이동할 수 없습니다." % city_name)
+		_button(body, "확인", popup.hide)
+	popup.popup_hide.connect(popup.queue_free)
+	popup.popup_centered()
 
 
-func _city_detail(parent: Node, in_game: bool) -> void:
+func _starting_city_detail(parent: Node) -> void:
 	var city := Game.city(selected_city)
 	_label(parent, city.englishName.to_upper(), 14, OCHRE)
 	_label(parent, city.name, 38)
-	if not in_game:
-		_label(parent, city.description, 19, MUTED, true)
+	_label(parent, city.description, 19, MUTED, true)
 	_spacer(parent, false)
-	if in_game:
-		var days := Game.travel_days(selected_city)
-		if days > 0:
-			_label(parent, "도로로 이동 · %d일 소요" % days, 16, OCHRE)
-		else:
-			_label(parent, "연결된 도로가 없습니다.", 16, MUTED)
-		_button(parent, "현재 도시로 돌아가기", _city_select.bind(int(Game.player.city), true))
-		var travel := _button(parent, "이 도시로 이동", func():
-			if Game.travel(selected_city):
-				show_city()
-		, true)
-		travel.disabled = days == 0
-	else:
-		var traveler: String = identity.name.strip_edges()
-		_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 17, MUTED)
-		_button(parent, "이 도시에서 시작", _transition.bind(_start_journey), true)
+	var traveler: String = identity.name.strip_edges()
+	_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 17, MUTED)
+	_button(parent, "이 도시에서 시작", _transition.bind(_start_journey), true)
 
 
 func _start_journey() -> void:
