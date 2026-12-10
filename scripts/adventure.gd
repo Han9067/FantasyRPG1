@@ -975,10 +975,15 @@ func _fit_service(popup: PopupPanel) -> void:
 func _refresh_service(popup: PopupPanel) -> void:
 	if not is_instance_valid(popup) or not popup.visible or popup.is_queued_for_deletion():
 		return
-	var old := popup.get_node("Contents")
+	var old := popup.get_node("Contents") as Control
+	var content_rect := old.get_rect()
 	popup.remove_child(old)
 	old.queue_free()
 	_fill_service(popup, popup.get_meta("section"))
+	if popup.get_meta("fitted_section", "") == popup.get_meta("section"):
+		var content: Control = popup.get_node("Contents")
+		content.position = content_rect.position
+		content.size = content_rect.size
 	_fit_service(popup)
 
 
@@ -1229,11 +1234,15 @@ func _guild(parent: Control) -> void:
 	gauge.show_percentage = false
 	gauge.max_value = goal
 	gauge.value = points
+	gauge.custom_minimum_size.y = 28
+	gauge.add_theme_stylebox_override("background", _style(DARK_BROWN, INK, 0, 1))
+	gauge.add_theme_stylebox_override("fill", _style(OCHRE, INK, 0, 1))
 	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(gauge)
 	var value := _label(gauge, "%d / %s" % [points, "최고 등급" if maximum else str(goal)], 16, Color.WHITE)
 	value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var promote := _button(line, "승급", func():
 		if Guild.promote():
 			Toast.post("%s등급 모험가로 승급했습니다." % Game.player.adventurerRank)
