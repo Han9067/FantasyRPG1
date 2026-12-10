@@ -144,6 +144,7 @@ func run() -> void:
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "peasant_tunic", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
+	await test_world_menu()
 	await test_city_travel()
 	test_helmets()
 	test_field_attack()
@@ -217,6 +218,29 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)
+
+
+func test_world_menu() -> void:
+	var current_screen: Control = adventure.screen
+	var nav_buttons := current_screen.find_children("*", "Button", true, false)
+	nav_buttons.filter(func(b): return b.text == "메뉴")[0].pressed.emit()
+	var menu: PopupPanel = current_screen.find_children("*", "PopupPanel", true, false)[0]
+	var actions := menu.find_children("*", "Button", true, false)
+	check(actions.map(func(b): return b.text) == ["저장하기", "불러오기", "설정", "메인 화면으로", "게임 종료"], "world menu actions in order")
+	check(actions[1].disabled and actions[2].disabled and actions[4].disabled, "unavailable world actions are disabled")
+	actions[0].pressed.emit()
+	await process_frame
+	await process_frame
+	var save: PopupPanel = menu.find_children("*", "PopupPanel", true, false)[0]
+	check(save.visible and save.size.x == 600 and current_screen == adventure.screen, "600 pixel save dialog over active map")
+	var scrims := current_screen.find_children("*", "ColorRect", true, false).filter(func(shade): return shade.color == Color(0, 0, 0, 0.75))
+	check(scrims.size() == 1, "single 75 percent dim behind world menu and save")
+	var slots := save.find_children("*", "Button", true, false).filter(func(b): return b.text == "저장")
+	check(slots.size() == 3, "three selectable save slots")
+	slots[0].pressed.emit()
+	await process_frame
+	await process_frame
+	check(adventure.path == "city" and game.slots().get_value("slot_1", "player", {}).get("city") == game.player.city, "empty slot saves the current city")
 
 
 func test_city_travel() -> void:

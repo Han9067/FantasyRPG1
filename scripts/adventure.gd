@@ -693,8 +693,7 @@ func _world(in_game: bool) -> void:
 	var nav := _nav(shell, "실바렌 왕국", Game.TITLE)
 	if in_game:
 		_label(nav, Game.date_label(), 16, CREAM)
-		_button(nav, "저장", show_save)
-		_button(nav, "메인 메뉴", confirm_menu)
+		_button(nav, "메뉴", _world_menu)
 	else:
 		_button(nav, "캐릭터 편집", show_creator)
 	var body := _row(shell)
@@ -1337,38 +1336,70 @@ func _resume_world() -> void:
 	show_city()
 
 
-func show_save() -> void:
-	_show_slots(true)
+func _world_menu() -> void:
+	var popup := _modal()
+	var shade := _modal_scrim(screen, popup)
+	shade.color = Color(0, 0, 0, 0.75)
+	var body := _panel(popup)
+	_title_panel(body, "메뉴", 22)
+	var save := _button(body, "저장하기", _show_save.bind(popup))
+	_button(body, "불러오기", Callable()).disabled = true
+	_button(body, "설정", Callable()).disabled = true
+	_button(body, "메인 화면으로", _confirm.bind(popup, "저장하지 않은 여정은 사라집니다. 메인 화면으로 돌아갈까요?", show_menu))
+	_button(body, "게임 종료", Callable()).disabled = true
+	popup.popup_hide.connect(popup.queue_free)
+	popup.popup_centered(Vector2i(240, 1))
+	save.grab_focus()
+
+
+func _show_save(menu: PopupPanel) -> void:
+	var popup := _modal("", menu)
+	var body := _panel(popup)
+	var header := _row(body)
+	_title_panel(header, "저장하기", 22)
+	_spacer(header)
+	_button(header, "닫기", popup.hide)
+	_slot_cards(body, popup)
+	popup.popup_hide.connect(popup.queue_free)
+	popup.min_size.x = 600
+	popup.popup_centered(Vector2i(600, menu.size.y))
 
 
 func show_load() -> void:
-	_show_slots(false)
-
-
-func _show_slots(saving: bool) -> void:
 	_clear("slots")
 	var shell := _frame(110, 60)
-	var nav := _nav(shell, "여정 저장" if saving else "이어하기", Game.TITLE)
-	_button(nav, "뒤로", show_city if saving else show_creator)
+	var nav := _nav(shell, "이어하기", Game.TITLE)
+	_button(nav, "뒤로", show_creator)
+	_slot_cards(shell)
+
+
+func _slot_cards(parent: Control, save_popup: PopupPanel = null) -> void:
 	var file := Game.slots()
 	for slot in range(1, 4):
-		var card := _panel(shell, 17)
+		var card := _panel(parent, 12 if save_popup else 17)
 		var saved: Variant = file.get_value("slot_%d" % slot, "player", {})
 		var value: Dictionary = saved if saved is Dictionary else {}
-		_label(card, "슬롯 %d" % slot, 22, OCHRE)
-		var summary := _label(card, "빈 슬롯" if value.is_empty() else "%s · %s" % [value.get("name", "모험가"), Game.city(int(value.get("city", 0))).get("name", "알 수 없는 도시")], 17, MUTED)
-		var action := _button(card, "저장" if saving else "불러오기", func():
-			if saving:
+		var details: Control = _row(card) if save_popup else card
+		_label(details, "슬롯 %d" % slot, 22, OCHRE)
+		var summary := _label(details, "빈 슬롯" if value.is_empty() else "%s · %s" % [value.get("name", "모험가"), Game.city(int(value.get("city", 0))).get("name", "알 수 없는 도시")], 17, MUTED)
+		if save_popup:
+			summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			summary.tooltip_text = summary.text
+			_button(details, "저장", func():
 				if value.is_empty():
 					_save(slot)
 				else:
-					_confirm("슬롯 %d의 기존 여정을 덮어쓸까요?" % slot, _save.bind(slot))
-			elif Game.load_slot(slot):
-				_transition(_resume_world)
-			else:
-				summary.text = "이 슬롯의 저장 데이터를 읽을 수 없습니다."
-		, true)
-		action.disabled = not saving and value.is_empty()
+					_confirm(save_popup, "슬롯 %d의 기존 여정을 덮어쓸까요?" % slot, _save.bind(slot))
+			, true)
+		else:
+			var load_button := _button(details, "불러오기", func():
+				if Game.load_slot(slot):
+					_transition(_resume_world)
+				else:
+					summary.text = "이 슬롯의 저장 데이터를 읽을 수 없습니다."
+			, true)
+			load_button.disabled = value.is_empty()
 
 
 func _save(slot: int) -> void:
@@ -1377,19 +1408,17 @@ func _save(slot: int) -> void:
 	show_city()
 
 
-func _confirm(message: String, action: Callable) -> void:
+func _confirm(owner_popup: PopupPanel, message: String, action: Callable) -> void:
 	var dialog := ConfirmationDialog.new()
 	dialog.theme = theme
 	dialog.title = Game.TITLE
 	dialog.dialog_text = message
 	dialog.ok_button_text = "확인"
 	dialog.cancel_button_text = "취소"
-	screen.add_child(dialog)
-	dialog.confirmed.connect(action)
+	dialog.transient = true
+	dialog.exclusive = true
+	owner_popup.add_child(dialog)
+	dialog.confirmed.connect(action, CONNECT_DEFERRED)
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered(Vector2i(390, 130))
-
-
-func confirm_menu() -> void:
-	_confirm("저장하지 않은 여정은 사라집니다. 메인 메뉴로 돌아갈까요?", show_menu)
