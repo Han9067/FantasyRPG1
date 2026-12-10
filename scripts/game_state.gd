@@ -99,15 +99,27 @@ func sync_equipment(weapons: Dictionary, armors: Dictionary, helmets: Dictionary
 			else:
 				definition.erase("image")
 			continue
-		if ResourceLoader.exists("res://" + ARMOR_ICONS + id + ".png"):
-			definition.image = ARMOR_ICONS + id + ".png"
-		if armors.has(id):
-			armor_types[id] = type
-		else:
-			for sprite: String in armors:
-				if armors[sprite] == definition.name:
-					armor_types[sprite] = type
+		var dedicated_icon := ARMOR_ICONS + id + ".png"
+		if ResourceLoader.exists("res://" + dedicated_icon):
+			definition.image = dedicated_icon
+		var sprite: Variant = id if armors.has(id) else armors.find_key(definition.name)
+		if sprite == null:
+			continue
+		armor_types[sprite] = type
+		definition.name = armors[sprite]
+		if not definition.has("image"):
+			definition.image = "resource/Sprites/Armor/%s/1.png" % sprite
+			var art := texture(definition.image)
+			if art:
+				definition.armorIconRegion = Rect2(art.get_image().get_used_rect())
 	_sync_worn_helmet()
+	_sync_worn_armor()
+
+
+func _sync_worn_armor() -> void:
+	if player.has("appearance"):
+		var sprite: Variant = armor_types.find_key(item_at_slot("body").get("type", ""))
+		player.appearance.armor = sprite if sprite != null else "Shirt"
 
 
 func _sync_worn_helmet() -> void:
@@ -449,8 +461,7 @@ func clamp_resources() -> void:
 	_sync_worn_helmet()
 	if player.has("appearance"):
 		player.appearance.weapon = weapon_sprites.get(item_at_slot("left").get("type", ""), {})
-		var worn: Variant = armor_types.find_key(item_at_slot("body").get("type", ""))
-		player.appearance.armor = worn if worn != null else "Shirt"
+		_sync_worn_armor()
 	var maximum := stats()
 	for resource: String in maximum:
 		if resource in ["hp", "sp", "mp", "actionPoints"]:
@@ -702,6 +713,7 @@ func load_slot(slot: int) -> bool:
 		clamp_resources()
 	else:
 		_sync_worn_helmet()
+		_sync_worn_armor()
 		player.appearance.weapon = weapon_sprites.get(item_at_slot("left").get("type", ""), {})
 	log_entries.assign(journal)
 	record("저장된 여정을 불러왔습니다.")

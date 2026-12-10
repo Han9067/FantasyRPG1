@@ -93,7 +93,11 @@ func _text(box: Rect2, caption: String) -> void:
 func _draw_item(box: Rect2, item: Dictionary) -> void:
 	var def: Dictionary = Game.data.items[item.type]
 	var art := Game.texture(def.get("image", ""))
-	if art:
+	if art and def.has("armorIconRegion"):
+		var region: Rect2 = def.armorIconRegion
+		var size_on_slot := region.size * 2
+		draw_texture_rect_region(art, Rect2((box.get_center() - size_on_slot / 2).round(), size_on_slot), region)
+	elif art:
 		var dimensions := art.get_size()
 		var melee: bool = def.get("melee", false)
 		var zoom := 1.5 if melee else minf(1.0, (box.size.x - 8) / maxf(dimensions.x, dimensions.y))

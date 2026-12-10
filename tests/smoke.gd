@@ -62,7 +62,7 @@ func run() -> void:
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
 	check(sheet.weapons.size() == 17 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
-	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 4, "sheet-matched Korean body names")
+	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 9, "sheet-matched Korean body names")
 	for arrow: Button in buttons:
 		if arrow.tooltip_text == "얼굴 이전":
 			arrow.pressed.emit()
@@ -82,6 +82,11 @@ func run() -> void:
 		var palm: Vector2 = centers[id] + art.palm_offset(weapon)
 		check(palm == Vector2(69, palms[id]), "palm lies on sheet grip " + id)
 		check(art.support_offset(weapon) == Vector2(0, support_y[id]), "second hand placement " + id)
+	for id: String in ["ShortSpear", "Bill", "TrainingStaff"]:
+		var sprite: Dictionary = sheet.weapons[id]
+		var expected_y := 66 if id == "TrainingStaff" else 65
+		var palm: Vector2 = art.preview_weapon_center(sprite) + art.palm_offset(sprite)
+		check(palm == Vector2(69, expected_y) and art.support_offset(sprite) == Vector2(0, 4), "long weapon hand spacing " + id)
 	for skin in range(1, 8):
 		for variant: int in [skin, skin + 10]:
 			check(game.texture("resource/Sprites/Characters/hand/%d.png" % variant) != null, "restored hand " + str(variant))
@@ -108,6 +113,10 @@ func run() -> void:
 		func(node): return node.get_script() != null and node.get_script().resource_path == "res://scripts/adventurer_preview.gd"
 	)[0]
 	preview.set_process(false)
+	for id: String in ["BanditLeatherArmor", "Gambeson", "HunterGambeson", "BanditGambeson", "ChainMail"]:
+		var gear: Dictionary = game.data.items[game.armor_types[id]]
+		check(gear.name == sheet.armor[id] and gear.slots == ["body"], "sheet armor maps to body item " + id)
+		check(game.texture(gear.image) != null and gear.armorIconRegion.has_area(), "armor inventory artwork " + id)
 	for id: String in sheet.armor:
 		var folder := id + "/"
 		for frame in range(1, 9):
@@ -487,6 +496,8 @@ func test_new_weapons(sheet: Node) -> void:
 		game.start(identity, 1)
 		var type: String = game.item_at_slot("left").type
 		check(type == game.weapon_types[id] and game.texture(game.data.items[type].image) != null, "starting equipment resolves " + id)
+		var grip_shift := Vector2(0, -2) if id in ["ShortSpear", "Bill"] else Vector2.ZERO
+		check(field._weapon_center(identity.weapon) == field._weapon_center() + grip_shift, "field weapon grip height " + id)
 		var start: Vector2 = field.position_on_map
 		var foe: Dictionary = field._spawn("slime", start + Vector2.RIGHT * (135 if id == "Shortbow" else 50))
 		var side: Dictionary = field._spawn("slime", start + Vector2(0, -75))

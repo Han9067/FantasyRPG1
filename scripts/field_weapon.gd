@@ -31,6 +31,10 @@ static func visible_rect(art: Texture2D) -> Rect2:
 	return visible_rects[art]
 
 
+static func grip_offset(sprite: Dictionary) -> Vector2:
+	return Vector2.UP if sprite.get("family") in ["two_spear", "two_polearm"] else Vector2.ZERO
+
+
 # Native weapon art points up. The sheet's Y measures the grip from the image center.
 static func image_origin(art: Texture2D, sprite: Dictionary) -> Vector2:
 	var center := -(art.get_size() / 2).floor()

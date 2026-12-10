@@ -158,4 +158,4 @@ static func preview_weapon_center(weapon: Dictionary, offhand := false) -> Vecto
 		center.y -= 2
 	elif family == "two_sword":
 		center.y -= 3
-	return center - Vector2(outset, weapon.get("y", 0))
+	return center + FieldWeapon.grip_offset(weapon) - Vector2(outset, weapon.get("y", 0))

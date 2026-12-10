@@ -783,13 +783,13 @@ func _nearest(from: Vector2, maximum: float) -> Dictionary:
 	return target
 
 
-func _weapon_center() -> Vector2:
+func _weapon_center(sprite: Dictionary = {}) -> Vector2:
 	var bob := AdventurerPreview.body_bob(int(locomotion_time), walking)
-	return position_on_map.round() + Vector2(0, (bob - 10) * OBJECT_SCALE)
+	return position_on_map.round() + (Vector2(0, bob - 10) + FieldWeapon.grip_offset(sprite)) * OBJECT_SCALE
 
 
 func _track_aim(target: Vector2) -> void:
-	var delta := target - _weapon_center()
+	var delta := target - _weapon_center(Game.player.appearance.weapon)
 	if delta.length_squared() < 4.0:
 		return
 	aim_direction = delta.normalized()
@@ -829,7 +829,6 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 			aim_at = _enemy_bounds(target).get_center()
 	_track_aim(aim_at)
 	attack_direction = aim_direction
-	cut_center = _weapon_center()
 	hit_enemies.clear()
 	Game.player.sp -= cost
 	if Game.player.sp <= 0:
@@ -842,6 +841,7 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	attack_slot = slot
 	attack_kind = kind
 	attack_sprite = Game.weapon_sprites.get(item.get("type", ""), {})
+	cut_center = _weapon_center(attack_sprite)
 	attack_damage = damage
 	if kind == "bow":
 		_release_arrow()
@@ -856,7 +856,7 @@ func _tick_basic_attack(delta: float) -> void:
 		attack_elapsed = minf(attack_elapsed + delta, attack_duration)
 		var phase := attack_elapsed / attack_duration
 		_sweep_melee(previous, phase)
-		cut_center = _weapon_center()
+		cut_center = _weapon_center(attack_sprite)
 		if phase >= 1.0:
 			attack_duration = 0.0
 	if attack_delay == 0 and not pending_offhand.is_empty():
@@ -880,7 +880,7 @@ func _sweep_melee(previous: float, phase: float) -> void:
 	var art := _weapon_image(attack_sprite)
 	var length := FieldWeapon.blade_length(art, attack_sprite)
 	var width := 2.0 if not art else clampf(FieldWeapon.visible_rect(art).size.x * 0.32, 1.0, 4.0)
-	for transform in FieldWeapon.sweep_poses(previous, phase, cut_center, _weapon_center(), attack_direction, facing, attack_slot == "right", art != null, 0.0, attack_sprite.get("family") == "two_spear"):
+	for transform in FieldWeapon.sweep_poses(previous, phase, cut_center, _weapon_center(attack_sprite), attack_direction, facing, attack_slot == "right", art != null, 0.0, attack_sprite.get("family") == "two_spear"):
 		var tip := transform * (Vector2.UP * length)
 		for enemy: Dictionary in enemies:
 			if enemy.hp <= 0 or enemy in hit_enemies:
@@ -1261,19 +1261,19 @@ func _hit_tint(until: float, base := Color.WHITE) -> Color:
 
 func _draw_adventurer() -> void:
 	var tint := _hit_tint(player_hit_until)
-	var center := _weapon_center()
-	_draw_field_weapons(center, false, tint)
+	_draw_field_weapons(false, tint)
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round()))
 	AdventurerPreview.draw_body(world_view, Game.player.appearance, int(locomotion_time), walking, tint)
 	world_view.draw_set_transform(Vector2.ZERO)
-	_draw_field_weapons(center, true, tint)
+	_draw_field_weapons(true, tint)
 
 
-func _draw_field_weapons(center: Vector2, foreground: bool, tint: Color) -> void:
+func _draw_field_weapons(foreground: bool, tint: Color) -> void:
 	for slot: String in ["left", "right"]:
 		var active := attack_duration > 0.0 and attack_slot == slot
 		var type: String = Game.item_at_slot(slot).get("type", "")
 		var sprite: Dictionary = attack_sprite if active else Game.weapon_sprites.get(type, {})
+		var center := _weapon_center(sprite)
 		var image := _weapon_image(sprite)
 		var offhand := slot == "right"
 		var phase := attack_elapsed / attack_duration if active else -1.0

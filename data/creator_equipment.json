@@ -91,7 +91,12 @@
     "PeasantTunic": "농부의 튜닉",
     "CarpenterTunic": "목수의 튜닉",
     "MerchantTunic": "상인의 튜닉",
-    "BlackLeatherVest": "검정 가죽조끼"
+    "BlackLeatherVest": "검정 가죽조끼",
+    "BanditLeatherArmor": "도적의 가죽갑옷",
+    "Gambeson": "갬비슨",
+    "HunterGambeson": "사냥용 갬비슨",
+    "BanditGambeson": "도적의 갬비슨",
+    "ChainMail": "사슬갑옷"
   },
   "helmets": {
     "Hood": "후드",
