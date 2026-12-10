@@ -1014,9 +1014,10 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		note = ""
 
 
-func _bag(parent: Control, layout: BagGrid.Layout, selection: Dictionary, handler: Callable) -> BagGrid:
+func _bag(parent: Control, layout: BagGrid.Layout, selection: Dictionary, handler: Callable, shop := "") -> BagGrid:
 	var grid := BagGrid.new()
 	grid.layout = layout
+	grid.merchant = shop
 	grid.selected = selection
 	parent.add_child(grid)
 	grid.item_selected.connect(handler, CONNECT_DEFERRED)
@@ -1047,7 +1048,6 @@ func _inventory(parent: Control) -> void:
 	_label(gear, "공격력  %d" % stats.attack)
 	_label(gear, "방어력  %d" % stats.defense)
 	if not selected_item.is_empty():
-		_item_detail(gear, selected_item.type, selected_item)
 		if selected_item.has("slot"):
 			_button(gear, "장착 해제", _inventory_action.bind("unequip", parent.get_window()))
 		elif Game.data.items[selected_item.type].get("category") in ["equipment", "ammo"]:
@@ -1077,22 +1077,6 @@ func _inventory_action(action: String, popup: PopupPanel) -> void:
 	if action == "use" and ok:
 		selected_item = {}
 	_refresh_service(popup)
-
-
-func _item_detail(parent: Node, type: String, instance := {}) -> void:
-	var item: Dictionary = Game.data.items[type]
-	var row := _row(parent)
-	var image := Game.texture(item.get("image", ""))
-	if image:
-		_texture_rect(row, image, Vector2(44, 50))
-	var column := _column(row)
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(column, "%s  ·  %s등급" % [item.name, item.get("grade", "G")], 17, GOLD, true)
-	if item.has("effect"):
-		_label(column, item.effect, 15, MUTED, true)
-	if int(item.get("maxDurability", 0)) > 0:
-		_label(column, "내구도 %d / %d" % [instance.get("durability", item.maxDurability), item.maxDurability], 14, MUTED)
-	_label(column, "기준가 %d 실링" % item.get("price", 0), 14, MUTED)
 
 
 func _inn(parent: Node) -> void:
@@ -1192,7 +1176,7 @@ func _shop(parent: Control) -> void:
 		selected_stock = item.get("type", "")
 		selected_item = {}
 		show_city("shops")
-	)
+	, merchant)
 	catalog.stock = stock
 	catalog.page = stock_page
 	if stock.has(selected_stock):
@@ -1211,7 +1195,7 @@ func _shop(parent: Control) -> void:
 		selected_stock = ""
 		selected_item = item
 		show_city("shops")
-	)
+	, merchant)
 	if not selected_item.is_empty() and not selected_item.has("slot"):
 		_button(bag, "%s ×%d 판매" % [Game.data.items[selected_item.type].name, selected_item.get("quantity", 1)], func():
 			Game.sell(merchant, selected_item)

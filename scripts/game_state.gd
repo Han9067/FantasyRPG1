@@ -494,18 +494,22 @@ func buy(merchant: String, type: String) -> bool:
 	return true
 
 
-func sell(merchant: String, item: Dictionary) -> bool:
-	if not _owns(item) or item.has("slot") or not data.merchants.has(merchant):
-		return false
+func sale_price(merchant: String, item: Dictionary) -> int:
 	var definition: Dictionary = data.items[item.type]
 	var place: String = data.merchants[merchant]
 	var preferred: String = str(definition.get("preferredLocation", definition.get("saleLocation", "0")))
 	var rate := 0.6 if preferred == "0" or preferred.contains(place) else 0.4
 	var condition := float(item.get("durability", 1)) / maxf(1.0, float(definition.get("maxDurability", 1)))
-	var price := floori(float(definition.get("price", 0)) * rate * condition * int(item.get("quantity", 1)))
+	return floori(float(definition.get("price", 0)) * rate * condition * int(item.get("quantity", 1)))
+
+
+func sell(merchant: String, item: Dictionary) -> bool:
+	if not _owns(item) or item.has("slot") or not data.merchants.has(merchant):
+		return false
+	var price := sale_price(merchant, item)
 	remove_item(item)
 	player.gold += price
-	record("%s 판매 · %d 실링" % [definition.name, price])
+	record("%s 판매 · %d 실링" % [data.items[item.type].name, price])
 	return true
 
 

@@ -144,6 +144,7 @@ func run() -> void:
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "peasant_tunic", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
+	await test_inventory_hover()
 	await test_world_menu()
 	await test_city_travel()
 	test_helmets()
@@ -218,6 +219,34 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)
+
+
+func test_inventory_hover() -> void:
+	adventure._service_popup("inventory")
+	await process_frame
+	var popup: PopupPanel = adventure.personal_popup
+	var initial := popup.size
+	var grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_selected"))
+	for grid in grids:
+		var edge := 154 if grid.layout == 1 else 414
+		check(grid.size == Vector2(edge, edge), "inventory grid has only internal two-pixel gaps")
+		check(grid._cell_at(Vector2(49, 49)) == Vector2i.ZERO and grid._cell_at(Vector2(52, 52)) == Vector2i(1, 1), "50 pixel slots start at top left")
+		check(grid._cell_at(Vector2(51, 10)).x < 0 and grid._cell_at(Vector2(10, 50)).x < 0, "horizontal and vertical gaps exclude items")
+	var bag: Control = grids.filter(func(g): return g.layout == 0)[0]
+	var motion := InputEventMouseMotion.new()
+	motion.position = Vector2(25, 25)
+	bag._gui_input(motion)
+	check(bag.card.visible and bag.card.find_children("*", "Label", true, false).any(func(l): return l.text == "HP 회복 +20"), "hover shows actual potion effects")
+	motion.position = Vector2(50, 25)
+	bag._gui_input(motion)
+	check(not bag.card.visible, "leaving a slot into the gap hides the tooltip")
+	bag.item_selected.emit(game.bag_item_at(Vector2i.ZERO))
+	await process_frame
+	await process_frame
+	check(popup.size == initial, "selecting a potion leaves inventory size unchanged")
+	popup.hide()
+	await process_frame
+	await process_frame
 
 
 func test_world_menu() -> void:

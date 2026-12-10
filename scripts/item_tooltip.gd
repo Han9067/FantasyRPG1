@@ -1,0 +1,134 @@
+extends PanelContainer
+
+const WIDTH := 340
+const GRADES := {"G": "#969696", "F": "#ffffff", "E": "#b5e870", "D": "#559bff",
+	"C": "#bc7bff", "B": "#ffa64d", "A": "#ffe45c", "S": "#ff6666"}
+const OPTION_TEXT := {
+	"attack": "공격력 +{value}",
+	"defense": "방어력 +{value}",
+	"magicAttack": "마법 공격력 +{value}",
+	"magicDefense": "마법 방어력 +{value}",
+	"criticalChance": "치명타 확률 +{value}%",
+	"criticalRate": "치명타 피해 +{value}%",
+	"attackSpeed": "공격속도 +{value}%",
+	"movementSpeed": "이동속도 +{value}",
+	"hpFlat": "추가 HP +{value}",
+	"mpFlat": "추가 MP +{value}",
+	"spFlat": "추가 SP +{value}",
+	"hpPercent": "최대 HP +{value}%",
+	"mpPercent": "최대 MP +{value}%",
+	"spPercent": "최대 SP +{value}%",
+	"hpRegen": "HP 재생 +{value}%",
+	"mpRegen": "MP 재생 +{value}%",
+	"spRegen": "SP 재생 +{value} SP/초",
+	"killHp": "처치 시 HP 회복 +{value}",
+	"killMp": "처치 시 MP 회복 +{value}",
+	"killSp": "처치 시 SP 회복 +{value}",
+	"hitHp": "공격 적중 시 HP 회복 +{value}",
+	"hitMp": "공격 적중 시 MP 회복 +{value}",
+	"hitSp": "공격 적중 시 SP 회복 +{value}",
+	"runCost": "달리기 SP 소모 감소 +{value}%",
+	"attackCost": "공격 SP 소모 감소 +{value}%",
+	"skillCost": "스킬 SP 소모 감소 +{value}%",
+	"magicCost": "마법 MP 소모 감소 +{value}%",
+	"discovery": "발견력 +{value}",
+	"experience": "경험치 획득량 +{value}%",
+	"vit": "체력 향상 +{value}",
+	"end": "지구력 향상 +{value}",
+	"str": "근력 향상 +{value}",
+	"agi": "민첩 향상 +{value}",
+	"for": "기력 향상 +{value}",
+	"int": "지성 향상 +{value}",
+	"cha": "매력 향상 +{value}",
+	"luk": "행운 향상 +{value}",
+}
+const EDGE := Color("#49321d")
+const IVORY := Color("#fff8e7")
+const PARCHMENT := Color("#e3cca6")
+
+var rows := VBoxContainer.new()
+
+
+func _ready() -> void:
+	top_level = true
+	z_index = 100
+	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	var border := StyleBoxFlat.new()
+	border.bg_color = EDGE
+	border.set_content_margin_all(2)
+	add_theme_stylebox_override("panel", border)
+	rows.add_theme_constant_override("separation", 1)
+	add_child(rows)
+	resized.connect(func():
+		if visible:
+			place(get_global_mouse_position())
+	)
+	hide()
+
+
+func describe(item: Dictionary, merchant: String, stock: bool) -> void:
+	for row in rows.get_children():
+		rows.remove_child(row)
+		row.queue_free()
+	var info: Dictionary = Game.data.items[item.type]
+	var grade: String = info.get("grade", "G")
+	_row("이름", info.name)
+	_row("등급", grade + "등급", Color(GRADES.get(grade, "#ffffff")), EDGE)
+	var effects := PackedStringArray()
+	if info.get("effect", "") not in ["", "없음"]:
+		effects.append(info.effect)
+	for option: Dictionary in item.get("options", []):
+		if OPTION_TEXT.has(option.get("id", "")) and option.has("value"):
+			effects.append(OPTION_TEXT[option.id].format(option))
+	if info.has("attackInterval"):
+		effects.append("공격 간격 %s초" % str(info.attackInterval))
+	_row("능력치", ", ".join(effects) if not effects.is_empty() else "없음")
+	_row("제작 가치", str(int(info.get("craftValue", 0))))
+	var maximum := int(info.get("maxDurability", 0))
+	_row("내구도", "%d / %d" % [item.get("durability", maximum), maximum] if maximum > 0 else "해당 없음")
+	var quantity := int(item.get("quantity", 1))
+	var price := int(info.get("price", 0)) * quantity
+	var caption := "가격"
+	if stock:
+		caption = "구매가"
+	elif not merchant.is_empty():
+		caption = "판매가"
+		price = Game.sale_price(merchant, item)
+	_row(caption, "%d 실링" % price)
+	if str(info.get("requirement", "")) not in ["", "0", "없음"]:
+		_row("착용 조건", str(info.requirement))
+	reset_size()
+	show()
+
+
+func place(pointer: Vector2) -> void:
+	var bounds := get_viewport_rect().size
+	var at := pointer + Vector2(14, 14)
+	if at.x + size.x > bounds.x - 8:
+		at.x = pointer.x - size.x - 14
+	if at.y + size.y > bounds.y - 8:
+		at.y = pointer.y - size.y - 14
+	global_position = at.clamp(Vector2(8, 8), (bounds - size - Vector2(8, 8)).max(Vector2(8, 8))).round()
+
+
+func _row(title: String, value: String, ink := EDGE, paper := IVORY) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 1)
+	rows.add_child(row)
+	_cell(row, title, 74, EDGE, PARCHMENT)
+	_cell(row, value, WIDTH - 79, ink, paper)
+
+
+func _cell(row: HBoxContainer, text: String, width: int, ink: Color, paper: Color) -> void:
+	var label := Label.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = paper
+	style.set_content_margin_all(6)
+	label.add_theme_stylebox_override("normal", style)
+	label.add_theme_color_override("font_color", ink)
+	label.add_theme_font_size_override("font_size", 15)
+	label.custom_minimum_size.x = width
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.text = text
+	row.add_child(label)

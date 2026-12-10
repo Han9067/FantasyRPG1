@@ -4,7 +4,10 @@ signal item_selected(item: Dictionary)
 signal item_moved(item: Dictionary)
 
 enum Layout { BAG, EQUIPMENT, STOCK }
-const CELL := 64
+const ItemTooltip := preload("res://scripts/item_tooltip.gd")
+const CELL := 50
+const GAP := 2
+const SHOP_CELL := 64
 const FONT := preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const PAPER := Color("#fff3d8")
 const INK := Color("#463226")
@@ -14,13 +17,37 @@ var stock: Array[String] = []
 var page := 0
 var tile := StyleBoxTexture.new()
 
+var merchant := ""
+var card := ItemTooltip.new()
+var hovered := Vector2i(-1, -1)
+
+
+func _edge() -> int:
+	return CELL if merchant.is_empty() else SHOP_CELL
+
+
+func _stride() -> int:
+	return CELL + GAP if merchant.is_empty() else SHOP_CELL
+
+
+func _cell_at(at: Vector2) -> Vector2i:
+	var stride := _stride()
+	var cell := Vector2i((at / stride).floor())
+	var local := at - Vector2(cell * stride)
+	if not Rect2i(0, 0, _columns(), _columns()).has_point(cell) or local.x >= _edge() or local.y >= _edge():
+		return Vector2i(-1, -1)
+	return cell
+
 
 func _columns() -> int:
 	return 3 if layout == Layout.EQUIPMENT else Game.BAG_SIDE
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2.ONE * CELL * _columns()
+	custom_minimum_size = Vector2.ONE * ((_columns() - 1) * _stride() + _edge())
+	add_child(card)
+	mouse_exited.connect(_clear_hover)
+	get_window().focus_exited.connect(_clear_hover)
 	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -48,7 +75,7 @@ func _draw() -> void:
 	var columns := _columns()
 	for index in range(columns * columns):
 		var cell := Vector2i(index % columns, floori(float(index) / columns))
-		var box := Rect2(Vector2(cell) * CELL, Vector2.ONE * CELL)
+		var box := Rect2(Vector2(cell) * _stride(), Vector2.ONE * _edge())
 		var item := _item_at(cell)
 		var active := not item.is_empty() and (item == selected if layout == Layout.STOCK else is_same(item, selected))
 		tile.modulate_color = Color("#e8bd73") if active else PAPER
@@ -97,20 +124,33 @@ func _draw_item(box: Rect2, item: Dictionary) -> void:
 		draw_string(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 6, 15, Color.WHITE)
 
 
-func _get_tooltip(at: Vector2) -> String:
-	var item := _item_at(Vector2i((at / CELL).floor()))
-	return "" if item.is_empty() else str(Game.data.items[item.type].name)
+func _clear_hover() -> void:
+	hovered = Vector2i(-1, -1)
+	card.hide()
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		item_selected.emit(_item_at(Vector2i((event.position / CELL).floor())))
+	if event is InputEventMouseMotion and not get_viewport().gui_is_dragging():
+		var cell := _cell_at(event.position)
+		if cell != hovered:
+			_clear_hover()
+			hovered = cell
+			var item := _item_at(cell)
+			if not item.is_empty():
+				card.describe(item, merchant, layout == Layout.STOCK)
+		if card.visible:
+			card.place(get_global_mouse_position())
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		var cell := _cell_at(event.position)
+		if cell.x >= 0:
+			item_selected.emit(_item_at(cell))
 
 
 func _get_drag_data(at: Vector2) -> Variant:
-	var item := _item_at(Vector2i((at / CELL).floor()))
+	var item := _item_at(_cell_at(at))
 	if layout != Layout.BAG or item.is_empty():
 		return null
+	_clear_hover()
 	var preview := Label.new()
 	preview.text = Game.data.items[item.type].name
 	set_drag_preview(preview)
@@ -118,9 +158,9 @@ func _get_drag_data(at: Vector2) -> Variant:
 
 
 func _can_drop_data(at: Vector2, payload: Variant) -> bool:
-	return layout == Layout.BAG and payload is Dictionary and payload.has("bag_item") and Game.can_move(payload.bag_item, Vector2i((at / CELL).floor()))
+	return layout == Layout.BAG and payload is Dictionary and payload.has("bag_item") and Game.can_move(payload.bag_item, _cell_at(at))
 
 
 func _drop_data(at: Vector2, payload: Variant) -> void:
-	if Game.move_item(payload.bag_item, Vector2i((at / CELL).floor())):
-		item_moved.emit(Game.bag_item_at(Vector2i((at / CELL).floor())))
+	if Game.move_item(payload.bag_item, _cell_at(at)):
+		item_moved.emit(Game.bag_item_at(_cell_at(at)))
