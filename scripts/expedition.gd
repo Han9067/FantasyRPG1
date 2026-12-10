@@ -92,7 +92,7 @@ var locomotion_time := 0.0
 var walk_target := Vector2(-1, -1)
 var closed := false
 var title_label: Label
-var message_label: Label
+
 var resources: Dictionary = {}
 var terrain_seed := randi()
 var grassland_tiles := PackedByteArray()
@@ -143,9 +143,6 @@ func _hud() -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", SLOT_GAP)
 	margin.add_child(column)
-	message_label = _hud_label(column, 16)
-	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message_label.hide()
 	var meters := HBoxContainer.new()
 	meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	meters.add_theme_constant_override("separation", SLOT_GAP)
@@ -314,7 +311,9 @@ func _enter_floor(index: int, right: bool) -> void:
 		loot = visited[index].loot
 	else:
 		for spawn: Dictionary in floor_data.monsters:
-			enemies.append(_spawn(spawn.kind, Vector2(spawn.x, spawn.y), "", spawn.get("boss", false)))
+			var enemy := _spawn(spawn.kind, Vector2(spawn.x, spawn.y), "", spawn.get("boss", false))
+			enemy.spawn_index = spawn.get("spawn", -1)
+			enemies.append(enemy)
 
 	field_companions.clear()
 	for record: Dictionary in Game.player.get("companions", []):
@@ -336,7 +335,7 @@ func _process(delta: float) -> void:
 		action_clock -= 24
 		Game.player.actionPoints = maxi(0, int(Game.player.actionPoints) - 1)
 		if Game.player.actionPoints in [30, 20, 10]:
-			message_label.text = "행동력이 %d 남았습니다." % Game.player.actionPoints
+			Toast.post("행동력이 %d 남았습니다." % Game.player.actionPoints)
 		if int(Game.player.actionPoints) <= 0:
 			_rescue(RescueCause.EXHAUSTION)
 			return
@@ -373,7 +372,7 @@ func _process(delta: float) -> void:
 			if region.type != "던전" or _floor_cleared():
 				_enter_floor(floor_index + 1, false)
 			else:
-				message_label.text = "다음 층으로 가려면 이 층의 적을 모두 처치하세요."
+				Toast.post("다음 층으로 가려면 이 층의 적을 모두 처치하세요.")
 	if attack_duration == 0.0:
 		_track_aim(screen_to_world(get_local_mouse_position()))
 	var moved := not position_on_map.is_equal_approx(previous)
@@ -765,7 +764,7 @@ func _take_monster_hit(definition: Dictionary) -> void:
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
 	world_view.queue_redraw()
-	message_label.text = "%s의 공격 · HP −%d" % [definition.name, taken]
+	Toast.post("%s의 공격 · HP −%d" % [definition.name, taken])
 	if int(Game.player.hp) == 0:
 		_rescue(RescueCause.DEFEAT)
 
@@ -816,12 +815,12 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	var weapon: Dictionary = Game.data.items.get(item.get("type", ""), {})
 	var cost := int(weapon.get("spCost", 0))
 	if exhausted() or Game.player.sp < cost:
-		message_label.text = "공격에 필요한 SP가 부족합니다."
+		Toast.post("공격에 필요한 SP가 부족합니다.")
 		return false
 	var kind := str(weapon.get("kind", ""))
 	var damage := float(Game.stats().attack)
 	if kind == "bow" and not Game.consume_arrow():
-		message_label.text = "화살이 없습니다. 대장간에서 구입하세요."
+		Toast.post("화살이 없습니다. 대장간에서 구입하세요.")
 		return false
 	var aim_at := screen_to_world(get_local_mouse_position())
 	if auto_target:
@@ -940,9 +939,9 @@ func _deal_damage(enemy: Dictionary, dealt: int) -> void:
 	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2")})
 	if enemy.hp <= 0:
 		enemy.respawn = clock + 20
-		for type: String in Game.defeat(enemy.kind):
+		for type: String in Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1)):
 			loot.append({"at": enemy.at, "type": type})
-		message_label.text = Game.log_entries.front()
+		Toast.post(Game.log_entries.front())
 
 
 func _release_arrow() -> void:
@@ -1038,15 +1037,14 @@ func _update_hud() -> void:
 		entry[0].max_value = maximum[key]
 		entry[0].value = Game.player[key]
 		entry[1].text = "%s %d / %d" % [entry[2], Game.player[key], maximum[key]]
-	message_label.visible = not message_label.text.is_empty()
 
 
 func _potion() -> void:
 	for item: Dictionary in Game.player.items:
 		if item.type == "health" and Game.use_item(item):
-			message_label.text = "체력 물약을 마셨습니다."
+			Toast.post("체력 물약을 마셨습니다.")
 			return
-	message_label.text = "사용할 물약이 없거나 체력이 가득 찼습니다."
+	Toast.post("사용할 물약이 없거나 체력이 가득 찼습니다.")
 
 
 func _pickup() -> void:
@@ -1058,15 +1056,16 @@ func _pickup() -> void:
 			closest = i
 			distance = delta
 	if closest < 0:
-		message_label.text = "가까운 전리품이 없습니다."
+		Toast.post("가까운 전리품이 없습니다.")
 		return
 	var type: String = loot[closest].type
 	if Game.add_item(type):
 		loot.remove_at(closest)
-		message_label.text = "%s 획득" % Game.data.items[type].name
-		Game.record(message_label.text)
+		var message := "%s 획득" % Game.data.items[type].name
+		Toast.post(message)
+		Game.record(message)
 	else:
-		message_label.text = "가방에 빈 공간이 부족합니다."
+		Toast.post("가방에 빈 공간이 부족합니다.")
 
 
 func _city_exit_area() -> Rect2:
@@ -1128,7 +1127,7 @@ func _gui_input(event: InputEvent) -> void:
 		if not skills.aiming.is_empty() and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			var selected := skills.aiming
 			skills.aiming = ""
-			message_label.text = ""
+
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				skills.cast(selected, screen_to_world(event.position))
 			accept_event()
@@ -1154,7 +1153,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_ESCAPE:
 			if not skills.aiming.is_empty():
 				skills.aiming = ""
-				message_label.text = ""
+
 				accept_event()
 			else:
 				_return_to_city()

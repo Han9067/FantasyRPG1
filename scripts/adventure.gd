@@ -35,10 +35,7 @@ var path := "menu"
 var service := "overview"
 var merchant := "smith"
 var stock_page := 0
-var selected_item: Dictionary = {}
-var selected_stock := ""
 var selected_recipe := ""
-var note := ""
 var world_menu_popup: PopupPanel
 var personal_popup: PopupPanel
 var field: Control
@@ -348,7 +345,6 @@ func new_character() -> void:
 	walking = false
 	sheet.refresh()
 	selected_city = 1
-	selected_item = {}
 	show_creator()
 
 
@@ -543,12 +539,12 @@ func show_creator(preset_message := "") -> void:
 func _preset_bar(parent: Control, name_input: LineEdit, message: String) -> void:
 	var bar := _row(parent)
 	_title_panel(bar, "외형", 22)
-	var status := _label(bar, message, 15, OCHRE)
+	Toast.post(message)
 	_spacer(bar)
 	_button(bar, "저장", func():
 		var preset := CreatorPresets.capture(identity)
 		if preset.is_empty():
-			status.text = "이름과 캐릭터 설정을 확인해 주세요."
+			Toast.post("이름과 캐릭터 설정을 확인해 주세요.")
 			name_input.grab_focus()
 			return
 		_preset_targets(preset)
@@ -580,7 +576,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if is_instance_valid(personal_popup) and personal_popup.visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		personal_popup.hide()
+		personal_popup.get_last_exclusive_window().close_requested.emit()
 		return
 	var section := _personal_shortcut(event)
 	if not section.is_empty():
@@ -622,13 +618,13 @@ func _preset_targets(preset: Dictionary) -> void:
 	var popup := _modal()
 	var body := _column(popup)
 	_title_panel(body, "프리셋 저장", 22)
-	var hint := _label(body, "저장할 번호를 선택하세요. 기존 프리셋은 덮어씁니다.", 16)
+	_label(body, "저장할 번호를 선택하세요. 기존 프리셋은 덮어씁니다.", 16)
 	var targets := _row(body)
 	for slot in range(1, CreatorPresets.SLOT_COUNT + 1):
 		var existing := CreatorPresets.read(slot)
 		var button := _button(targets, "%d번" % slot, func():
 			if CreatorPresets.write(slot, preset) != OK:
-				hint.text = "저장하지 못했습니다. 저장 공간을 확인해 주세요."
+				Toast.post("저장하지 못했습니다. 저장 공간을 확인해 주세요.")
 				return
 			popup.hide()
 			show_creator.call_deferred("%d번에 %s 프리셋을 저장했습니다." % [slot, preset.name])
@@ -752,9 +748,6 @@ func _world(in_game: bool) -> void:
 	_action_gauge(top)
 	var town := _panel(sidebar, 17)
 	town.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-	if service == "overview" and not note.is_empty():
-		_label(town, note, 15, OCHRE, true)
-		note = ""
 	_city_services(town)
 
 
@@ -803,7 +796,7 @@ func _city_select(id: int, in_game: bool) -> void:
 			if popup.visible and Game.travel(id):
 				popup.hide()
 				selected_city = int(Game.player.city)
-				note = "%s에 도착했습니다." % city_name
+				Toast.post("%s에 도착했습니다." % city_name)
 				show_city()
 		, true)
 		_button(actions, "그만두기", popup.hide)
@@ -837,6 +830,8 @@ func _city_services(parent: Node) -> void:
 	parent.add_child(grid)
 	for destination: String in ["guild", "inn", "smith", "tailor", "merchant", "bookstore", "market", "explore"]:
 		var caption: String = Game.data.merchants.get(destination, "탐험")
+		if destination == "guild" and Guild.has_notice():
+			caption += "  !"
 		var action := show_city.bind(destination) if destination in ["guild", "inn", "explore"] else _open_shop.bind(destination)
 		var button := _button(grid, caption, action)
 		button.custom_minimum_size.y = 57
@@ -845,14 +840,14 @@ func _city_services(parent: Node) -> void:
 
 func _open_shop(shop: String) -> void:
 	merchant = shop
-	selected_item = {}
-	selected_stock = ""
 	stock_page = 0
 	show_city("shops")
 
 
 func _journal(parent: Node) -> void:
 	var body := _scroll(parent)
+	for q: Dictionary in Guild.active().values():
+		_label(body, "%s  ·  %s  ·  보고처 %s" % [Guild.title(q), Guild.progress(q), Game.city(q.origin).name], 16, OCHRE, true)
 	for entry: String in Game.log_entries:
 		_label(body, entry, 16, INK, true)
 
@@ -937,7 +932,7 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 			field.refresh_slots()
 			field.process_mode = Node.PROCESS_MODE_INHERIT
 		)
-	if not owner_popup and path == "city" and personal:
+	if not owner_popup and path == "city" and (personal or section == "guild"):
 		var city_screen := screen
 		popup.popup_hide.connect(func():
 			if is_instance_valid(city_screen) and screen == city_screen and not fading:
@@ -960,7 +955,11 @@ func _modal_scrim(parent: Node, popup: PopupPanel) -> ColorRect:
 
 
 func _fit_service(popup: PopupPanel) -> void:
-	if popup.get_meta("section") == "inventory":
+	var section: String = popup.get_meta("section")
+	if popup.visible and popup.get_meta("fitted_section", "") == section:
+		return
+	popup.set_meta("fitted_section", section)
+	if section == "inventory":
 		var content: Control = popup.get_node("Contents")
 		var minimum := Vector2i(content.get_combined_minimum_size())
 		popup.wrap_controls = false
@@ -970,6 +969,7 @@ func _fit_service(popup: PopupPanel) -> void:
 		popup.min_size = Vector2i.ZERO
 		popup.wrap_controls = true
 		popup.popup_centered(Vector2i.ONE)
+		popup.wrap_controls = false
 
 
 func _refresh_service(popup: PopupPanel) -> void:
@@ -986,7 +986,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 	var root_box := _column(popup)
 	root_box.name = "Contents"
 	var stack := root_box
-	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "inn": "여관", "explore": "탐험", "craft": "제작"}
+	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "모험가 길드", "guild_board": "길드 퀘스트", "inn": "여관", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
 	if section in PERSONAL_SECTIONS:
 		popup.theme = theme.duplicate()
@@ -1004,6 +1004,9 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 			stack.add_child(info)
 			info.setup(self)
 		"inventory": _inventory(stack)
+		"guild_board":
+			stack.custom_minimum_size = Vector2(minf(1170, get_viewport_rect().size.x - 60), minf(590, get_viewport_rect().size.y - 80))
+			_guild_board(_scroll(stack), popup)
 		"shops": _shop(stack)
 		_:
 			stack.custom_minimum_size = Vector2(540, 450)
@@ -1014,54 +1017,51 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 				"inn": _inn(stack)
 				"explore": _explore(stack)
 				"craft": _craft(stack)
-	if not note.is_empty():
-		_label(stack, note, 15, INK)
-		note = ""
 
 
-func _bag(parent: Control, layout: BagGrid.Layout, selection: Dictionary, handler: Callable, shop := "") -> BagGrid:
+func _bag(parent: Control, layout: BagGrid.Layout, shop := "") -> BagGrid:
 	var grid := BagGrid.new()
 	grid.layout = layout
 	grid.merchant = shop
-	grid.selected = selection
 	parent.add_child(grid)
-	grid.item_selected.connect(handler, CONNECT_DEFERRED)
-	grid.item_moved.connect(handler, CONNECT_DEFERRED)
+	grid.item_selected.connect(_item_menu.bind(grid), CONNECT_DEFERRED)
+	grid.item_moved.connect(func(_item): grid.queue_redraw())
 	return grid
 
 
 func _inventory(parent: Control) -> void:
 	var row := _row(parent)
 	var party := _panel(row, 8)
+	var card := PanelContainer.new()
+	card.clip_contents = true
+	card.custom_minimum_size = Vector2(104, 104)
+	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	card.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 3, 2))
+	party.add_child(card)
+	var content := _column(card)
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 0)
 	var portrait := AdventurerPreview.new()
 	portrait.use_equipped_appearance()
 	portrait.fixed_zoom = 1.5
-	portrait.custom_minimum_size = Vector2(96, 104)
-	party.add_child(portrait)
-	var nameplate := _label(party, Game.player.name, 14, INK, true)
+	portrait.custom_minimum_size.y = 62
+	content.add_child(portrait)
+	var nameplate := _label(content, Game.player.name, 14)
 	nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nameplate.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nameplate.tooltip_text = Game.player.name
 	var gear := _panel(row)
 	_title_panel(gear, "착용 장비", 18)
-	var select := func(item: Dictionary):
-		selected_item = item
-		_refresh_service(parent.get_window())
-	_bag(gear, BagGrid.Layout.EQUIPMENT, selected_item, select)
+	_bag(gear, BagGrid.Layout.EQUIPMENT)
 	_separator(gear)
 	_title_panel(gear, "능력치", 18)
 	var stats := Game.stats()
 	_label(gear, "HP  %d / %d" % [Game.player.hp, stats.hp])
 	_label(gear, "공격력  %d" % stats.attack)
 	_label(gear, "방어력  %d" % stats.defense)
-	if not selected_item.is_empty():
-		if selected_item.has("slot"):
-			_button(gear, "장착 해제", _inventory_action.bind("unequip", parent.get_window()))
-		elif Game.data.items[selected_item.type].get("category") in ["equipment", "ammo"]:
-			_button(gear, "장착", _inventory_action.bind("equip", parent.get_window()))
-		elif Game.data.items[selected_item.type].has("heal") or Game.data.items[selected_item.type].has("learnSkill"):
-			_button(gear, "사용", _inventory_action.bind("use", parent.get_window()))
 	var bag := _panel(row)
 	_title_panel(bag, "소지품", 18)
-	_bag(bag, BagGrid.Layout.BAG, selected_item, select)
+	_bag(bag, BagGrid.Layout.BAG)
 	for column in [party, gear, bag]:
 		var panel: PanelContainer = column.get_parent()
 		panel.get_theme_stylebox("panel").content_margin_bottom *= 0.5
@@ -1072,15 +1072,110 @@ func _inventory(parent: Control) -> void:
 	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(28, 28))
 
 
-func _inventory_action(action: String, popup: PopupPanel) -> void:
-	var ok := false
+func _item_menu(item: Dictionary, grid: BagGrid) -> void:
+	if item.is_empty() or not is_instance_valid(grid) or not grid.is_visible_in_tree():
+		return
+	var owner_popup := grid.get_window() as PopupPanel
+	if owner_popup.get_node_or_null("ItemActions"):
+		return
+	grid._clear_hover()
+	grid.selected = item
+	grid.queue_redraw()
+	var menu := _modal("", owner_popup)
+	menu.name = "ItemActions"
+	var column := _column(menu)
+	column.custom_minimum_size.x = 150
+	var actions: Dictionary = {}
+	var definition: Dictionary = Game.data.items[item.type]
+	if not grid.merchant.is_empty():
+		var buying := grid.layout == BagGrid.Layout.STOCK
+		var price := int(definition.price) if buying else Game.sale_price(grid.merchant, item)
+		actions["buy" if buying else "sell"] = "%s %d" % ["구매" if buying else "판매", price]
+	elif item.has("slot"):
+		actions.unequip = "착용 해제"
+	else:
+		if definition.get("category") in ["equipment", "ammo"]:
+			actions.equip = "착용하기"
+		elif definition.get("category") == "consumable":
+			actions.use = "사용하기"
+		actions.discard = "버리기"
+	for action: String in actions:
+		var button := _button(column, actions[action], _choose_item_action.bind(menu, owner_popup, action, item, grid.merchant))
+		if action in ["buy", "sell"]:
+			button.icon = preload("res://resource/UI/silver_coin.png")
+			button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			button.add_theme_constant_override("icon_max_width", 24)
+	_button(column, "그만두기", menu.hide)
+	menu.popup_hide.connect(func():
+		if is_instance_valid(grid):
+			grid.selected = {}
+			grid.queue_redraw()
+		menu.queue_free()
+	)
+	var at := Vector2i(grid.get_global_mouse_position()) + owner_popup.position + Vector2i(4, 4)
+	menu.reset_size()
+	var bounds := Rect2i(owner_popup.position, owner_popup.size)
+	at = at.clamp(bounds.position, (bounds.end - menu.size).max(bounds.position))
+	menu.popup(Rect2i(at, menu.size))
+	column.get_child(0).grab_focus()
+
+
+func _choose_item_action(menu: PopupPanel, popup: PopupPanel, action: String, item: Dictionary, shop: String) -> void:
+	if not is_instance_valid(menu) or not menu.visible:
+		return
+	menu.hide()
+	if action == "discard":
+		var prompt := "%s %d개를 버릴까요?" % [Game.data.items[item.type].name, item.get("quantity", 1)]
+		_confirm(popup, prompt, _apply_item_action.bind(popup, action, item, shop))
+	else:
+		_apply_item_action(popup, action, item, shop)
+
+
+func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, shop: String) -> void:
+	if not is_instance_valid(popup) or not popup.visible:
+		return
+	var definition: Dictionary = Game.data.items[item.type]
+	var item_name := str(definition.name)
+	var message := ""
 	match action:
-		"equip": ok = Game.equip(selected_item)
-		"unequip": ok = Game.unequip(selected_item)
-		"use": ok = Game.use_item(selected_item)
-	note = "가방 공간, 장착 조건 또는 회복 수치를 확인하세요." if not ok else "인벤토리를 갱신했습니다."
-	if action == "use" and ok:
-		selected_item = {}
+		"buy":
+			if int(Game.player.gold) < int(definition.price):
+				message = "소지금이 부족합니다."
+			elif Game.buy(shop, item.type):
+				message = "%s 구매 · %d 실링" % [item_name, definition.price]
+			else:
+				message = "가방에 빈 공간이 부족합니다."
+		"sell":
+			var price := Game.sale_price(shop, item)
+			if Game.sell(shop, item):
+				message = "%s 판매 · %d 실링" % [item_name, price]
+		"equip":
+			if Game.equip(item):
+				message = "%s 착용" % item_name
+			else:
+				message = "착용 조건 또는 다른 장비를 넣을 가방 공간을 확인하세요."
+		"unequip":
+			message = "%s 착용 해제" % item_name if Game.unequip(item) else "가방에 빈 공간이 부족합니다."
+		"use":
+			if definition.get("useEffect") == "return":
+				if path == "field" and Game.discard(item, false):
+					popup.hide()
+					field._finish()
+					Toast.post("귀환의 두루마리로 도시에 돌아왔습니다.")
+					return
+				message = "탐험 지역에서 사용할 수 있습니다."
+			elif Game.use_item(item):
+				message = "%s 사용" % item_name
+			elif definition.has("learnSkill"):
+				message = "이미 배운 기술입니다."
+			elif definition.has("heal"):
+				message = "회복할 수치가 이미 가득 찼습니다."
+			else:
+				message = "지금은 사용할 수 없습니다."
+		"discard":
+			if Game.discard(item, true):
+				message = "%s 버림" % item_name
+	Toast.post(message)
 	_refresh_service(popup)
 
 
@@ -1097,55 +1192,95 @@ func _inn(parent: Node) -> void:
 		days.max_value = max_days
 		parent.add_child(days)
 		_button(parent, "휴식", func():
-			Game.rest(int(days.value))
+			if Game.rest(int(days.value)):
+				Toast.post("여관에서 %d일 쉬었습니다." % int(days.value))
 			show_city("inn")
 		, true)
 	_button(parent, "여관에서 거래", _open_shop.bind("inn"))
 
 
-func _guild(parent: Node) -> void:
-	var row := _row(parent)
-	_texture_rect(row, Game.texture("assets/npcs/guild-receptionist.png"), Vector2(70, 78))
-	var column := _column(row)
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(column, "모험가 길드", 24, OCHRE)
-	_label(column, "의뢰 게시판", 16, MUTED)
-	_button(parent, "길드에서 거래", _open_shop.bind("guild"))
-	var quest: Dictionary = Game.player.quest
-	if quest.is_empty():
-		var target := ""
-		for region: Dictionary in Game.data.regions:
-			if int(region.city) == int(Game.player.city):
-				target = _monster_id(region.monsters[0])
-				break
-		if target.is_empty():
-			_label(parent, "이 도시에 게시된 토벌 의뢰가 없습니다.", 16, MUTED, true)
-			return
-		_label(parent, "%s %d마리 토벌 · 보상 100 실링" % [Game.data.monsters[target].name, Game.QUEST_TARGET], 17, INK, true)
-		_button(parent, "의뢰 수락", func():
-			Game.player.quest = {"target": target, "kills": 0, "city": Game.player.city}
-			Game.record("길드의 토벌 의뢰를 수락했습니다.")
-			show_city("guild")
+func _guild(parent: Control) -> void:
+	var popup := parent.get_window() as PopupPanel
+	var body := _scroll(parent)
+	if Guild.rank_index() < 0:
+		_title_panel(body, "모험가 길드 가입", 20)
+		_label(body, "아직 모험가 길드에 가입하지 않았습니다. 길드에 가입하시겠습니까?", 17, INK, true)
+		var choices := _row(body)
+		_button(choices, "예", func():
+			Game.player.adventurerRank = "G"
+			Toast.post("길드에 가입했습니다. 지금부터 G등급 모험가입니다.")
+			_refresh_service(popup)
 		, true)
-	else:
-		_label(parent, "%s 토벌  %d / %d" % [Game.data.monsters[quest.target].name, quest.kills, Game.QUEST_TARGET], 18)
-		_label(parent, "보고처 · %s" % Game.city(quest.city).name, 15, MUTED)
-		var claim := _button(parent, "완료 보고", func():
-			Game.player.gold += 100
-			var id := str(int(Game.player.city))
-			Game.player.cityReputation[id] = mini(99999, int(Game.player.cityReputation.get(id, 0)) + 25)
-			Game.player.quest = {}
-			Game.record("토벌 의뢰 완료 · 100 실링")
-			show_city("guild")
-		, true)
-		claim.disabled = int(quest.kills) < Game.QUEST_TARGET or int(quest.city) != int(Game.player.city)
+		_button(choices, "아니오", popup.hide)
+		return
+	if not popup.has_meta("checked_mail"):
+		popup.set_meta("checked_mail", true)
+		if Guild.deliver_letters() > 0:
+			Game.record("목적지 길드에 편지를 전달했습니다.")
+			Toast.post("편지를 전달했습니다. 의뢰를 받은 도시로 돌아가 보고하세요.")
+	_label(body, "모험가 등급   %s등급" % Game.player.adventurerRank, 22, OCHRE)
+	var line := _row(body)
+	_label(line, "공헌도")
+	var points := int(Guild.ledger().contribution)
+	var next := Guild.rank_index() + 1
+	var maximum := next >= Guild.THRESHOLDS.size()
+	var goal := int(Guild.THRESHOLDS.back() if maximum else Guild.THRESHOLDS[next])
+	var gauge := ProgressBar.new()
+	gauge.show_percentage = false
+	gauge.max_value = goal
+	gauge.value = points
+	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(gauge)
+	var value := _label(gauge, "%d / %s" % [points, "최고 등급" if maximum else str(goal)], 16, Color.WHITE)
+	value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var promote := _button(line, "승급", func():
+		if Guild.promote():
+			Toast.post("%s등급 모험가로 승급했습니다." % Game.player.adventurerRank)
+			_refresh_service(popup)
+	)
+	promote.disabled = maximum or points < goal
+	var actions := _row(body)
+	_button(actions, "길드 퀘스트", _service_popup.bind("guild_board", popup))
+	_button(actions, "특수 퀘스트", Callable()).disabled = true
+	_button(actions, "거래 하기", func():
+		merchant = "guild"
+		stock_page = 0
+		_service_popup("shops", popup)
+	)
+	for button: Button in actions.get_children():
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 60
 
 
-func _monster_id(name: String) -> String:
-	for key: String in Game.data.monsters:
-		if Game.data.monsters[key].name == name:
-			return key
-	return ""
+func _guild_board(body: Control, popup: PopupPanel) -> void:
+	var grid := GridContainer.new()
+	grid.columns = clampi(floori((get_viewport_rect().size.x - 60) / 190), 1, 6)
+	body.add_child(grid)
+	for q: Dictionary in Guild.board():
+		var card := _panel(grid, 8)
+		card.get_parent().custom_minimum_size.x = 176
+		card.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_label(card, "★".repeat(int(q.stars)), 15, OCHRE)
+		_label(card, Guild.title(q), 17, INK, true)
+		var accepted := q.has("deadline")
+		var days := int(q.deadline) - int(Game.player.elapsedDays) if accepted else int(q.duration)
+		var limit := "기한 없음" if accepted and int(q.deadline) < 0 else "%s %d일" % ["남은 기간" if accepted else "기한", days]
+		_label(card, limit, 15)
+		_label(card, "보상  %d 실링" % q.gold, 15)
+		_label(card, "공헌도·평판·명성 +%d" % q.points, 14)
+		if q.xp:
+			_label(card, "경험치 +%d" % q.xp, 14)
+		if accepted:
+			_label(card, "진행   " + Guild.progress(q), 15)
+		var action := _button(card, "완료 보고" if accepted else "수락", func():
+			if accepted and Guild.complete(q):
+				Toast.post("%s 완료 · %d 실링" % [Guild.title(q), q.gold])
+			elif not accepted and Guild.accept(q):
+				Toast.post("%s 의뢰를 수락했습니다." % Guild.title(q))
+			_refresh_service(popup)
+		)
+		action.disabled = accepted and not Guild.can_report(q)
 
 
 func _shop(parent: Control) -> void:
@@ -1164,9 +1299,8 @@ func _shop(parent: Control) -> void:
 	_button(heading, "제작", show_city.bind("craft"))
 	choice.item_selected.connect(func(index: int):
 		merchant = choice.get_item_metadata(index)
-		selected_stock = ""
 		stock_page = 0
-		show_city("shops")
+		_refresh_service(parent.get_window())
 	, CONNECT_DEFERRED)
 	var stock := Game.stock(merchant)
 	var pages := maxi(1, ceili(stock.size() / float(Game.BAG_SIDE * Game.BAG_SIDE)))
@@ -1175,38 +1309,16 @@ func _shop(parent: Control) -> void:
 		for step: int in [-1, 1]:
 			_button(heading, "<" if step < 0 else ">", func():
 				stock_page = posmod(stock_page + step, pages)
-				show_city("shops")
+				_refresh_service(parent.get_window())
 			)
-	var catalog := _bag(stock_box, BagGrid.Layout.STOCK, {"type": selected_stock}, func(item: Dictionary):
-		selected_stock = item.get("type", "")
-		selected_item = {}
-		show_city("shops")
-	, merchant)
+	var catalog := _bag(stock_box, BagGrid.Layout.STOCK, merchant)
 	catalog.stock = stock
 	catalog.page = stock_page
-	if stock.has(selected_stock):
-		var item: Dictionary = Game.data.items[selected_stock]
-		var buy := _button(stock_box, "%s · %d 실링 구입" % [item.name, item.price], func():
-			if not Game.buy(merchant, selected_stock):
-				note = "가방 공간 또는 소지금을 확인하세요."
-			show_city("shops")
-		)
-		buy.disabled = int(Game.player.gold) < int(item.price)
 	var bag := _panel(row)
 	var bag_heading := _row(bag)
 	bag_heading.custom_minimum_size.y = 38
 	_title_panel(bag_heading, "소지품 · %d 실링" % Game.player.gold, 18)
-	_bag(bag, BagGrid.Layout.BAG, selected_item, func(item: Dictionary):
-		selected_stock = ""
-		selected_item = item
-		show_city("shops")
-	, merchant)
-	if not selected_item.is_empty() and not selected_item.has("slot"):
-		_button(bag, "%s ×%d 판매" % [Game.data.items[selected_item.type].name, selected_item.get("quantity", 1)], func():
-			Game.sell(merchant, selected_item)
-			selected_item = {}
-			show_city("shops")
-		)
+	_bag(bag, BagGrid.Layout.BAG, merchant)
 
 
 func _craft(parent: Node) -> void:
@@ -1252,10 +1364,10 @@ func _craft(parent: Node) -> void:
 		if Game.add_item(recipe.type):
 			Game.practice(recipe.skill, 10)
 			Game.record("%s 제작" % Game.data.items[recipe.type].name)
+			Toast.post("%s 제작" % Game.data.items[recipe.type].name)
 		else:
 			Game.player.items = before
-			note = "가방에 빈 공간이 부족합니다."
-		selected_item = {}
+			Toast.post("가방에 빈 공간이 부족합니다.")
 		show_city("craft")
 	, true)
 	craft.disabled = not qualified
@@ -1279,7 +1391,7 @@ func _explore(parent: Node) -> void:
 	var body := _scroll(parent)
 	_label(body, "탐험 지역", 23, OCHRE)
 	var found := false
-	for region: Dictionary in Game.data.regions:
+	for region: Dictionary in Game.data.regions + Guild.expeditions():
 		if int(region.city) != int(Game.player.city):
 			continue
 		found = true
@@ -1293,7 +1405,7 @@ func _explore(parent: Node) -> void:
 
 func start_field(region: Dictionary) -> void:
 	if int(Game.player.actionPoints) <= 0:
-		note = "행동력이 부족합니다. 여관에서 휴식하세요."
+		Toast.post("행동력이 부족합니다. 여관에서 휴식하세요.")
 		show_city("explore")
 		return
 	_transition(_enter_field.bind(region))
@@ -1326,8 +1438,6 @@ func _field_returned(rescue_message: String) -> void:
 
 func _resume_world() -> void:
 	selected_city = int(Game.player.city)
-	selected_item = {}
-	note = ""
 	show_city()
 
 
@@ -1403,13 +1513,13 @@ func _slot_cards(parent: Control, save_popup: PopupPanel = null) -> void:
 				if Game.load_slot(slot):
 					_transition(_resume_world)
 				else:
-					summary.text = "이 슬롯의 저장 데이터를 읽을 수 없습니다."
+					Toast.post("이 슬롯의 저장 데이터를 읽을 수 없습니다.")
 			, true)
 			load_button.disabled = value.is_empty()
 
 
 func _save(slot: int) -> void:
-	note = "슬롯 %d에 여정을 저장했습니다." % slot if Game.save_slot(slot) == OK else "저장하지 못했습니다."
+	Toast.post("슬롯 %d에 여정을 저장했습니다." % slot if Game.save_slot(slot) == OK else "저장하지 못했습니다.")
 	selected_city = int(Game.player.city)
 	show_city()
 

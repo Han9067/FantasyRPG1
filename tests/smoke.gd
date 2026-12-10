@@ -149,6 +149,7 @@ func run() -> void:
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
 	await test_inventory_hover()
+	await test_slot_actions_and_guild()
 	await test_world_menu()
 	await test_city_travel(starting_sidebar_width)
 	test_helmets()
@@ -251,6 +252,121 @@ func test_inventory_hover() -> void:
 	popup.hide()
 	await process_frame
 	await process_frame
+
+
+func test_slot_actions_and_guild() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var logs: Array = game.log_entries.duplicate()
+	var toast := root.get_node("Toast")
+	var guild := root.get_node("Guild")
+	adventure._service_popup("inventory")
+	await process_frame
+	var popup: PopupPanel = adventure.personal_popup
+	var inventory_size := popup.size
+	for entry: Array in [["health", ["사용하기", "버리기", "그만두기"]], ["sword", ["착용하기", "버리기", "그만두기"]], ["slime_gel", ["버리기", "그만두기"]]]:
+		game.add_item(entry[0])
+		var item: Dictionary = game.player.items.filter(func(i): return i.type == entry[0] and not i.has("slot"))[0]
+		var grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved") and c.layout == 0)
+		grids[0].item_selected.emit(item)
+		await process_frame
+		await process_frame
+		var menu := popup.get_node("ItemActions")
+		var buttons := menu.find_children("*", "Button", true, false)
+		check(buttons.map(func(b): return b.text) == entry[1], "item actions for " + str(entry[0]))
+		if entry[0] == "health":
+			buttons[0].pressed.emit()
+		elif entry[0] == "slime_gel":
+			buttons[0].pressed.emit()
+		else:
+			buttons.back().pressed.emit()
+		await process_frame
+		await process_frame
+		if entry[0] == "health":
+			check(toast.visible and "가득" in toast.caption.text and toast.layer > 1024, "recovery failure uses global top-layer toast")
+		if entry[0] == "slime_gel":
+			var confirm := popup.find_children("*", "ConfirmationDialog", true, false)[0]
+			check(game.quantity("slime_gel") == 1, "discard waits for confirmation")
+			confirm.confirmed.emit()
+			await process_frame
+			await process_frame
+			check(game.quantity("slime_gel") == 0, "confirmed discard removes the selected stack")
+		check(popup.size == inventory_size, "inventory stays fixed after action")
+	popup.hide()
+	await process_frame
+	await process_frame
+	adventure._open_shop("smith")
+	popup = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
+	var shop_size := popup.size
+	game.player.gold = 1000
+	var start_gold := int(game.player.gold)
+	var sword: Dictionary = game.data.items.sword
+	var price := int(sword.price)
+	for action in ["buy","sell","full"]:
+		var buying: bool = action != "sell"
+		var item := {"type":"sword"}
+		var expected := price
+		if not buying:
+			item = game.player.items.filter(func(i): return i.type == "sword" and not i.has("slot"))[0]
+			expected = game.sale_price("smith", item)
+		if action == "full":
+			while game.add_item("sword"):
+				pass
+		var grid := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved") and c.layout == (2 if buying else 0))[0] as Control
+		grid.item_selected.emit(item)
+		await process_frame
+		await process_frame
+		var buttons := popup.get_node("ItemActions").find_children("*", "Button", true, false)
+		check(buttons[0].text == "%s %d" % ["구매" if buying else "판매",expected] and buttons[0].icon != null and buttons[1].text == "그만두기", "trade quote with silver coin")
+		buttons[0].pressed.emit()
+		await process_frame
+		await process_frame
+		if action == "full":
+			check("빈 공간" in toast.caption.text, "full bag purchase gives specific failure")
+		else:
+			start_gold += -expected if buying else expected
+		check(game.player.gold == start_gold and popup.size == shop_size, "exact trade amount and fixed shop geometry")
+	game.player = saved.duplicate(true)
+	adventure.show_city("guild")
+	popup = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
+	var guild_size := popup.size
+	var board_size := Vector2i.ZERO
+	for caption in ["예", "길드 퀘스트", "수락"]:
+		var buttons := popup.find_children("*", "Button", true, false).filter(func(b): return b.text == caption)
+		check(not buttons.is_empty(), "guild action available: " + caption)
+		if not buttons.is_empty():
+			buttons[0].pressed.emit()
+		await process_frame
+		await process_frame
+		check(popup.size == guild_size, "guild size after " + caption)
+		if caption == "길드 퀘스트":
+			board_size = (popup.find_children("*", "PopupPanel", true, false)[0] as Window).size
+		if caption == "수락":
+			check((popup.find_children("*", "PopupPanel", true, false)[0] as Window).size == board_size, "board stays fixed after accepting")
+	var letter: Dictionary = guild.active().values()[0]
+	var origin := int(game.player.city)
+	check(game.save_slot(3) == OK and game.load_slot(3), "save and load accepted guild contract")
+	letter = guild.active()[letter.id]
+	check(game.travel(letter.target) and guild.deliver_letters() == 1 and not guild.complete(letter), "letter delivered once at destination")
+	check(game.travel(origin) and guild.complete(letter) and not guild.complete(letter), "report once at original guild")
+	game.player.quest = {"target":"slime", "city":origin, "kills":2}
+	game.defeat("slime")
+	var legacy: Dictionary = guild.active()["legacy"]
+	check(guild.can_report(legacy) and guild.complete(legacy), "legacy three-kill contract keeps progress")
+	var camp: Dictionary = guild.board().filter(func(q): return q.type == "camp")[0]
+	check(guild.accept(camp), "camp can be accepted")
+	var region: Dictionary = guild.expeditions()[0]
+	check(region.floors[0].monsters.size() == camp.count, "accepted camp opens its expedition")
+	var spawn: Dictionary = region.floors[0].monsters[0]
+	guild.on_kill(spawn.kind, region.mission, spawn.spawn)
+	guild.on_kill(spawn.kind, region.mission, spawn.spawn)
+	check(camp.progress == 1 and guild.expeditions()[0].floors[0].monsters.size() == camp.count - 1, "camp kills persist without double counting")
+	game.player.elapsedDays = int(camp.deadline) + 1
+	check(not guild.active().has(camp.id) and guild.expeditions().is_empty(), "expired contract closes the camp")
+	guild.ledger().contribution = 200
+	check(guild.promote() and game.player.adventurerRank == "F" and not guild.promote(), "rank promotion follows legacy thresholds")
+	game.player = saved
+	game.log_entries.assign(logs)
+	adventure.show_city()
 
 
 func test_world_menu() -> void:
@@ -933,7 +1049,7 @@ func test_monster_variants(field: Control) -> void:
 	field._tick_enemy(hob, 0.01)
 	check(hob.goblin.duration > 0 and game.player.hp == hp, "hobgoblin winds up its sword")
 	field._tick_enemy(hob, hob.goblin.duration * 0.7)
-	check(hob.goblin.landed and game.player.hp < hp and "홉고블린" in field.message_label.text, "hobgoblin lands its own attack")
+	check(hob.goblin.landed and game.player.hp < hp and "홉고블린" in root.get_node("Toast").caption.text, "hobgoblin lands its own attack")
 	game.player.hp = hp
 
 

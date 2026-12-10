@@ -52,7 +52,7 @@ func can_use(id: String) -> bool:
 	if field.closed or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
 	if Game.player.hp <= 0 or (id != "meditation" and field.exhausted()):
-		field.message_label.text = "휴식이 필요합니다."
+		Toast.post("휴식이 필요합니다.")
 		return false
 	var skill: Dictionary = Game.data.active[id]
 	var required: String = skill.get("requiredWeapon", "")
@@ -61,7 +61,7 @@ func can_use(id: String) -> bool:
 			var item: Dictionary = Game.data.items.get(Game.item_at_slot(slot).get("type", ""), {})
 			if item.get("kind") == required:
 				return true
-		field.message_label.text = "이 기술에 맞는 무기를 장착하세요."
+		Toast.post("이 기술에 맞는 무기를 장착하세요.")
 		return false
 	return true
 
@@ -77,7 +77,7 @@ func select(id: String, from_button: bool) -> void:
 		field.attack_held = false
 		field.attack_duration = 0
 		field.pending_offhand = {}
-		field.message_label.text = "%s · 지점을 클릭하세요" % Game.data.active[id].name
+		Toast.post("%s · 지점을 클릭하세요" % Game.data.active[id].name)
 	else:
 		cast(id, cursor())
 
@@ -91,20 +91,20 @@ func cast(id: String, point: Vector2) -> bool:
 	if skill.castType == "target":
 		selected = target_at(point, skill.castDistance)
 		if selected.is_empty():
-			field.message_label.text = "사거리 안의 대상을 클릭하세요."
+			Toast.post("사거리 안의 대상을 클릭하세요.")
 			return false
 		if id == "taming" and Game.data.monsters[selected.kind].get("taming", 1) != 0:
-			field.message_label.text = "길들일 수 없는 대상입니다."
+			Toast.post("길들일 수 없는 대상입니다.")
 			return false
 	if skill.castType == "area" and (origin.distance_to(point) > skill.castDistance or not field._clear_line(origin, point)):
-		field.message_label.text = "사거리와 시야 안의 지점을 선택하세요."
+		Toast.post("사거리와 시야 안의 지점을 선택하세요.")
 		return false
 	var learned: Dictionary = Game.player.get_or_add("activeProgress", {})
 	var progress: Dictionary = learned.get_or_add(id, {"level": 0, "xp": 0})
 	var level := int(progress.level)
 	var cost := resource_cost(skill, level)
 	if Game.player[skill.resource] < cost:
-		field.message_label.text = "%s에 필요한 %s가 부족합니다." % [skill.name, str(skill.resource).to_upper()]
+		Toast.post("%s에 필요한 %s가 부족합니다." % [skill.name, str(skill.resource).to_upper()])
 		return false
 	var stats := Game.stats()
 	var damage := floorf(stats.magicAttack * skill.multiplier + level * skill.additionalDamage)
@@ -114,7 +114,7 @@ func cast(id: String, point: Vector2) -> bool:
 	if skill.resource == "sp" and Game.player.sp <= 0:
 		Game.player.spRecovering = true
 	field.cooldowns[id] = float(skill.cooldown)
-	field.message_label.text = skill.name
+	Toast.post(skill.name)
 	if MAGIC_PRACTICE.has(skill.school):
 		Game.practice(MAGIC_PRACTICE[skill.school], 1)
 	progress.xp += 1
@@ -332,7 +332,7 @@ func tame(enemy: Dictionary, level: int) -> void:
 	var chance := clampf(30 + (maxi(1, level) * 2 + Game.player.attributes.cha / 3.0) * 3 + bonus, 0, 100)
 	if randf() * 100 >= chance:
 		enemy.tame_flash_until = field.clock + 0.15
-		field.message_label.text = "%s 길들이기에 실패했습니다." % monster.name
+		Toast.post("%s 길들이기에 실패했습니다." % monster.name)
 		return
 	var record := {"kind": enemy.kind, "name": monster.name, "hp": enemy.hp, "level": monster.level, "experience": 0}
 	if enemy.has("goblin"):
@@ -340,7 +340,7 @@ func tame(enemy: Dictionary, level: int) -> void:
 	Game.player.get_or_add("companions", []).append(record)
 	field.enemies.erase(enemy)
 	field.add_field_companion(record, enemy.at)
-	field.message_label.text = "%s 길들이기에 성공했습니다." % monster.name
+	Toast.post("%s 길들이기에 성공했습니다." % monster.name)
 
 
 # The eight animation frames share the same sprite scale as the caster.

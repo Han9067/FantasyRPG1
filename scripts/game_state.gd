@@ -147,7 +147,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 	_sync_worn_helmet()
 	player.city = city_id
 	player.start_city = city_id
-	player.quest = {}
+	player.adventurerRank = ""
 	player.visits = [city_id]
 	log_entries.clear()
 	var maximum := stats()
@@ -288,6 +288,16 @@ func _consume_one(item: Dictionary) -> void:
 		item.quantity -= 1
 	else:
 		remove_item(item)
+
+
+func discard(item: Dictionary, whole_stack: bool) -> bool:
+	if not _owns(item) or item.has("slot"):
+		return false
+	if whole_stack:
+		remove_item(item)
+	else:
+		_consume_one(item)
+	return true
 
 
 func remove_item(item: Dictionary) -> void:
@@ -597,18 +607,20 @@ func advance_attribute(key: String) -> bool:
 	return true
 
 
-func defeat(type: String) -> Array[String]:
+func kill_xp(type: String) -> int:
 	var monster: Dictionary = data.monsters[type]
 	var attributes: Dictionary = monster.attributes
 	var sum := 0
 	for value in attributes.values():
 		sum += int(value)
-	var xp := int((float(monster.max) + float(attributes.end) * 4 + float(attributes["for"]) * 4 + sum * 0.6) * 4)
+	return int((float(monster.max) + float(attributes.end) * 4 + float(attributes["for"]) * 4 + sum * 0.6) * 4)
+
+
+func defeat(type: String, mission := "", spawn := -1) -> Array[String]:
+	var xp := kill_xp(type)
 	player.experience += xp
-	var quest: Dictionary = player.get("quest", {})
-	if quest.get("target") == type:
-		quest.kills = mini(QUEST_TARGET, int(quest.kills) + 1)
-	record("%s 처치 · 경험치 +%d" % [monster.name, xp])
+	Guild.on_kill(type, mission, spawn)
+	record("%s 처치 · 경험치 +%d" % [data.monsters[type].name, xp])
 	return []
 
 

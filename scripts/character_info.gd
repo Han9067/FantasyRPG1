@@ -82,7 +82,7 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(identity, "성별", "여성" if str(p.appearance.gender) in ["1", "female"] else "남성")
 	_metric(identity, "호칭", p.get("title", "없음"))
 	_metric(identity, "신분", p.get("status", "평민"))
-	_metric(identity, "모험가 등급", str(p.adventurerRank) + "등급")
+	_metric(identity, "모험가 등급", str(p.adventurerRank) + "등급" if Guild.rank_index() >= 0 else "미가입")
 	_metric(identity, "명성", p.get("fame", 0))
 	_metric(identity, "소지금", "%d 실링" % p.gold)
 	_metric(identity, "행동력", "%d / %d" % [p.actionPoints, Game.stats().actionPoints])
