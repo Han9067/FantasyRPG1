@@ -306,6 +306,10 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float) -> void:
 	var status: String = "기절" if charged else str(skill.get("statusEffect", ""))
 	if not STATUS_SECONDS.has(status) or (not charged and randf() >= float(skill.get("statusChance", 0))):
 		return
+	apply_status(enemy, status, dealt)
+
+
+func apply_status(enemy: Dictionary, status: String, dealt: int) -> void:
 	var dot := 0
 	if status == "출혈":
 		dot = maxi(1, floori(Game.data.monsters[enemy.kind].max * 0.01))

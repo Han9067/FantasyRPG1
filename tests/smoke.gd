@@ -61,7 +61,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 17 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
+	check(sheet.weapons.size() == 23 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 9, "sheet-matched Korean body names")
 	for arrow: Button in buttons:
 		if arrow.tooltip_text == "얼굴 이전":
@@ -491,18 +491,20 @@ func test_new_weapons(sheet: Node) -> void:
 	root.add_child(field)
 	field.set_process(false)
 	for id: String in ["Bauernwehr", "BanditSword", "FootmanSword", "BanditLongsword", "FootmanLongsword",
-			"SpikedClub", "IronClub", "Mace", "ShortSpear", "Bill", "TrainingStaff", "Shortbow"]:
+			"SpikedClub", "IronClub", "Mace", "LargeWoodenMallet", "LargeClub", "ShortSpear", "WingedSpear",
+			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff", "Shortbow"]:
 		identity.weapon = sheet.weapons[id]
 		game.start(identity, 1)
 		var type: String = game.item_at_slot("left").type
 		check(type == game.weapon_types[id] and game.texture(game.data.items[type].image) != null, "starting equipment resolves " + id)
-		var grip_shift := Vector2(0, -2) if id in ["ShortSpear", "Bill"] else Vector2.ZERO
+		var thrust := id in ["ShortSpear", "WingedSpear", "BoarSpear", "Langdebeve"]
+		var grip_shift := Vector2(0, -2) if thrust or id in ["Bill", "Fauchard"] else Vector2.ZERO
 		check(field._weapon_center(identity.weapon) == field._weapon_center() + grip_shift, "field weapon grip height " + id)
 		var start: Vector2 = field.position_on_map
 		var foe: Dictionary = field._spawn("slime", start + Vector2.RIGHT * (135 if id == "Shortbow" else 50))
 		var side: Dictionary = field._spawn("slime", start + Vector2(0, -75))
 		foe.hp = 10000
-		field.enemies.assign([foe, side] if id == "ShortSpear" else [foe])
+		field.enemies.assign([foe, side] if thrust else [foe])
 		var starting_arrows: int = game.arrow_count()
 		field.attack_delay = 0
 		field._basic_attack(true)
@@ -537,9 +539,14 @@ func test_new_weapons(sheet: Node) -> void:
 			check(game.arrow_count() == starting_arrows - 2, "releasing the bow stops repeat fire")
 		else:
 			check(game.data.items[type].melee, "melee inventory art for " + id)
+		if id in ["LargeWoodenMallet", "LargeClub"]:
+			check(is_equal_approx(field.attack_stun_chance, 0.15), "sheet stun chance " + id)
+			field.attack_stun_chance = 1.0
 		field._tick_basic_attack(0.8)
+		if id in ["LargeWoodenMallet", "LargeClub"]:
+			check(foe.get("status", {}).get("type") == "기절", "melee hit applies stun " + id)
 		check(foe.hp < 10000, "basic attack hits with " + id)
-		if id == "ShortSpear":
+		if thrust:
 			check(side.hp == game.data.monsters.slime.max, "thrust misses target to the side")
 	game.player = saved
 	field.free()

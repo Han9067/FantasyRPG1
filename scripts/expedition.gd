@@ -72,6 +72,7 @@ var attack_duration := 0.0
 var attack_sprite: Dictionary
 var attack_kind := ""
 var attack_damage := 0.0
+var attack_stun_chance := 0.0
 var aim_direction := Vector2.LEFT
 var attack_direction := Vector2.LEFT
 var cut_center := Vector2.ZERO
@@ -843,6 +844,7 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	attack_sprite = Game.weapon_sprites.get(item.get("type", ""), {})
 	cut_center = _weapon_center(attack_sprite)
 	attack_damage = damage
+	attack_stun_chance = float(weapon.get("stunChance", 0))
 	if kind == "bow":
 		_release_arrow()
 	world_view.queue_redraw()
@@ -888,7 +890,9 @@ func _sweep_melee(previous: float, phase: float) -> void:
 			var bounds := _enemy_bounds(enemy).grow(width * OBJECT_SCALE)
 			if FieldWeapon.crosses_bounds(transform.origin, tip, bounds) and _clear_line(position_on_map, enemy.at):
 				hit_enemies.append(enemy)
-				_hit(enemy, attack_damage, false)
+				var dealt := _hit(enemy, attack_damage, false)
+				if enemy.hp > 0 and attack_stun_chance > 0 and randf() < attack_stun_chance:
+					skills.apply_status(enemy, "기절", dealt)
 				Game.practice(attack_kind, 1)
 
 

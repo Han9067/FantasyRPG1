@@ -65,13 +65,43 @@
       "y": 5,
       "equip_type": 0
     },
+    "LargeWoodenMallet": {
+      "label": "대형 나무망치",
+      "y": 5,
+      "equip_type": 2
+    },
+    "LargeClub": {
+      "label": "대형 곤봉",
+      "y": 5,
+      "equip_type": 2
+    },
     "ShortSpear": {
       "label": "단창",
       "y": 6,
       "equip_type": 2
     },
+    "WingedSpear": {
+      "label": "날개창",
+      "y": 6,
+      "equip_type": 2
+    },
+    "BoarSpear": {
+      "label": "멧돼지창",
+      "y": 6,
+      "equip_type": 2
+    },
+    "Langdebeve": {
+      "label": "랑데베베",
+      "y": 6,
+      "equip_type": 2
+    },
     "Bill": {
       "label": "빌",
+      "y": 6,
+      "equip_type": 2
+    },
+    "Fauchard": {
+      "label": "포차드",
       "y": 6,
       "equip_type": 2
     },
