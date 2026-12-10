@@ -404,7 +404,7 @@ func _process(delta: float) -> void:
 
 
 func exhausted() -> bool:
-	return Game.player.sp <= 0 or (Game.player.get("spRecovering", false) and Game.player.sp < Game.stats().sp * 0.5)
+	return Game.player.sp <= 0 or (Game.player.get("spRecovering", false) and Game.player.sp < Game.stats().spExhaustionThreshold)
 
 
 func _move_adventurer(movement: Vector2, sprint: bool, delta: float) -> void:
@@ -426,9 +426,10 @@ func _move_adventurer(movement: Vector2, sprint: bool, delta: float) -> void:
 		if running:
 			Game.player.sp = maxf(0, float(Game.player.sp) - stats.runSpCost * step_time)
 			Game.player.spRecovering = Game.player.sp <= 0
-	if not running and (recovering or clock - last_attack > 0.7):
-		Game.player.sp = minf(maximum, float(Game.player.sp) + maximum * stats.spRecoveryRate * delta)
-		if Game.player.sp >= maximum * 0.5:
+	if not running:
+		var recovery_time := clampf(clock - last_attack - 0.7, 0.0, delta)
+		Game.player.sp = minf(maximum, float(Game.player.sp) + stats.spRecoveryPerSecond * recovery_time)
+		if Game.player.sp >= stats.spExhaustionThreshold:
 			Game.player.spRecovering = false
 
 

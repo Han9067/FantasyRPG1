@@ -301,6 +301,7 @@ func test_field_attack() -> void:
 	field._enter_floor(0, false)
 	test_field_speeds(field)
 	test_running(field)
+	test_sp_recovery(field)
 	test_monster_behavior(field)
 	test_monster_spacing(field)
 	test_wolf_frames(field)
@@ -504,9 +505,9 @@ func test_running(field: Control) -> void:
 	check(field.exhausted() and is_zero_approx(game.player.sp), "depleting SP causes exhaustion")
 	field._move_adventurer(Vector2.RIGHT, true, 0.1)
 	check(field.exhausted() and not field.running and stopped == field.position_on_map, "exhausted runner rests")
-	game.player.sp = maximum * 0.5 - 0.01
+	game.player.sp = game.stats().spExhaustionThreshold - 0.01
 	field._move_adventurer(Vector2.ZERO, false, 0.1)
-	check(not field.exhausted(), "half stamina unlocks movement")
+	check(not field.exhausted(), "recovery threshold unlocks movement")
 	field._move_adventurer(Vector2.RIGHT, true, 0.1)
 	check(field.running, "runner can resume after recovery")
 	game.player.sp = maximum
@@ -518,6 +519,41 @@ func test_running(field: Control) -> void:
 		check(weapon.slash_frame(phase) == frame and weapon.SLASH_FRAMES[frame].resource_path.ends_with("/%d.png" % (10 + frame)), "ordered weapon VFX during the cut")
 		check(weapon.THRUST_FRAMES[frame].resource_path.ends_with("/%d.png" % (13 + frame)), "ordered spear VFX during the thrust")
 	check(weapon.slash_frame(0.0) < 0 and weapon.slash_frame(1.0) < 0, "no slash during idle or recovery")
+
+
+func test_sp_recovery(field: Control) -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var last_attack: float = field.last_attack
+	field.last_attack = field.clock - 10
+	for endurance in [5, 10, 20, 40]:
+		game.player.attributes.end = endurance
+		game.player.items = []
+		game.player.sp = 0
+		var stats: Dictionary = game.stats()
+		var rate: float = 7 + endurance * 0.2
+		check(stats.sp == endurance * 4 and is_equal_approx(stats.spRecoveryPerSecond, rate), "stamina pool and flat rate at END %d" % endurance)
+		for tick in 10:
+			field._move_adventurer(Vector2.ZERO, false, 0.1)
+		check(is_equal_approx(game.player.sp, rate), "field restores one second of SP at END %d" % endurance)
+		var threshold := minf(stats.sp / 2.0, 12)
+		game.player.spRecovering = true
+		game.player.sp = threshold - 0.01
+		check(field.exhausted(), "below exhaustion threshold")
+		game.player.sp = threshold
+		check(not field.exhausted(), "unlocks at exhaustion threshold")
+	game.player.items = [{"type": "legendary_shirt", "slot": "body"}]
+	check(game.stats().sp > 160 and game.stats().spRecoveryPerSecond == 15, "flat capacity does not multiply regeneration")
+	game.player.items.append({"type": "copper_ring", "slot": "ring1", "options": [{"id": "end", "value": 1}, {"id": "spRegen", "value": 1}]})
+	check(is_equal_approx(game.stats().spRecoveryPerSecond, 16.2), "fractional endurance scaling and flat gear bonus")
+	game.player.sp = 0
+	field.last_attack = field.clock
+	field._move_adventurer(Vector2.ZERO, false, 0.1)
+	check(game.player.sp == 0, "attack delay applies even when exhausted")
+	field.last_attack = field.clock - 0.75
+	field._move_adventurer(Vector2.ZERO, false, 0.1)
+	check(is_equal_approx(game.player.sp, 16.2 * 0.05), "only time after the attack delay counts")
+	game.player = saved
+	field.last_attack = last_attack
 
 
 func test_monster_behavior(field: Control) -> void:
@@ -931,6 +967,8 @@ func test_character_info() -> void:
 		var info = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "정보")[0].get_parent().get_parent()
 		check(info.tabs.get_child_count() == 4 and info.current_tab == 0, "character overview opens first")
 		game.player.experience = game.level_cost()
+		var regen_label := "%s SP/초" % str(snappedf(game.stats().spRecoveryPerSecond, 0.01)).trim_suffix(".0")
+		check(info.page.find_children("*", "Label", true, false).any(func(l): return l.text == regen_label), "overview shows actual SP points per second")
 		var before: int = game.player.attributes.vit
 		info._raise_attribute("vit")
 		check(game.player.attributes.vit == before + 1 and game.player.experience == 0, "exact level cost upgrades one attribute")

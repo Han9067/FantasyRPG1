@@ -165,7 +165,9 @@ func stats() -> Dictionary:
 			result[pair[0]] += int(definition.get(pair[1], 0))
 	result.walkSpeed = field_walk_speed(a.agi + bonuses.agi, bonuses.movementSpeed)
 	result.runSpCost = 12 * maxf(0, 1 - bonuses.runCost / 100)
-	result.spRecoveryRate = clampf(40 + floorf((a.end + bonuses.end) / 10) * 2 + bonuses.spRegen, 0, 80) / 100
+	result.sp += int(bonuses.end * 4)
+	result.spRecoveryPerSecond = maxf(0, 7 + 0.2 * (a.end + bonuses.end) + bonuses.spRegen)
+	result.spExhaustionThreshold = minf(result.sp * 0.5, 12)
 	return result
 
 

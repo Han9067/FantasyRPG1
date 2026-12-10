@@ -110,7 +110,7 @@ func _overview(body: VBoxContainer) -> void:
 	var reference := "v318 기준 수치 · 현재 탐험에서는 적용되지 않습니다."
 	_metric(pairs, "HP", "%d / %d" % [ceili(p.hp), stats.hp])
 	_metric(pairs, "치명타 피해", "+%d%%" % floori(p.attributes.agi / 4.0))
-	_metric(pairs, "SP", "%d / %d" % [ceili(p.sp), stats.sp])
+	_metric(pairs, "SP", "%d / %d" % [int(p.sp), stats.sp], "탈진 해제 · %s SP" % str(stats.spExhaustionThreshold).trim_suffix(".0"))
 	_metric(pairs, "치명타 확률", "%s%%" % (floori(luck / 4.0) + gear_bonuses.get("criticalChance", 0)), reference)
 	_metric(pairs, "MP", "%d / %d" % [ceili(p.mp), stats.mp])
 	_metric(pairs, "이동속도", "%s px/s" % str(stats.walkSpeed).trim_suffix(".0"))
@@ -121,7 +121,7 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(pairs, "마법 공격력", stats.magicAttack)
 	_metric(pairs, "MP 재생", "1/초")
 	_metric(pairs, "마법 방어력", magic_defense + gear_bonuses.get("magicDefense", 0), reference)
-	_metric(pairs, "SP 재생", "%d%%/초" % roundi(stats.spRecoveryRate * 100))
+	_metric(pairs, "SP 재생", "%s SP/초" % str(snappedf(stats.spRecoveryPerSecond, 0.01)).trim_suffix(".0"))
 	var growth: VBoxContainer = ui._panel(columns, 10)
 	growth.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var level_bar: HBoxContainer = ui._row(growth)
