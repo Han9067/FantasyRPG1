@@ -61,7 +61,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 9 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
+	check(sheet.weapons.size() == 17 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 4, "sheet-matched Korean body names")
 	for arrow: Button in buttons:
 		if arrow.tooltip_text == "얼굴 이전":
@@ -75,7 +75,7 @@ func run() -> void:
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
 		"HandAxe": Vector2(69, 67), "LoggingAxe": Vector2(69, 61), "WoodenClub": Vector2(69, 66)}
 	var palms := {"TrainingSword": 73, "OutdatedLongsword": 70, "HandAxe": 71, "LoggingAxe": 66, "WoodenClub": 71}
-	var support_y := {"TrainingSword": 0, "OutdatedLongsword": 3, "HandAxe": 0, "LoggingAxe": 4, "WoodenClub": 3}
+	var support_y := {"TrainingSword": 0, "OutdatedLongsword": 3, "HandAxe": 0, "LoggingAxe": 4, "WoodenClub": 0}
 	for id: String in centers:
 		check(art.preview_weapon_center(sheet.weapons[id]) == centers[id], "preview weapon placement " + id)
 		var weapon: Dictionary = sheet.weapons[id]
@@ -86,6 +86,15 @@ func run() -> void:
 		for variant: int in [skin, skin + 10]:
 			check(game.texture("resource/Sprites/Characters/hand/%d.png" % variant) != null, "restored hand " + str(variant))
 	check(art.free_palm(true, 0, false).x + art.free_palm(false, 0, false).x == 2 * art.FEET.x, "empty hands flank the torso symmetrically")
+	var book_ids := {}
+	for item: Dictionary in game.data.items.values():
+		if item.has("learnSkill"):
+			check(item.image.ends_with("/SkillBook.png") and game.texture(item.image) != null, "shared book cover " + item.name)
+			book_ids[item.inventoryId] = true
+		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
+			var icon: Texture2D = game.texture(item.image)
+			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
+	check(book_ids.size() == 18, "distinct skill books retain individual IDs")
 	test_new_weapons(sheet)
 	sheet.read_table("ID,Y,착용 타입,공격속도(초 단위)\nLoggingAxe,-2,0,0.81")
 	check(is_equal_approx(game.data.items.logging_axe.attackInterval, 0.81), "live weapon cooldown in seconds")
@@ -281,7 +290,8 @@ func test_new_weapons(sheet: Node) -> void:
 	game.start(identity, 1)
 	root.add_child(field)
 	field.set_process(false)
-	for id: String in ["ShortSpear", "Bill", "TrainingStaff", "Shortbow"]:
+	for id: String in ["Bauernwehr", "BanditSword", "FootmanSword", "BanditLongsword", "FootmanLongsword",
+			"SpikedClub", "IronClub", "Mace", "ShortSpear", "Bill", "TrainingStaff", "Shortbow"]:
 		identity.weapon = sheet.weapons[id]
 		game.start(identity, 1)
 		var type: String = game.item_at_slot("left").type
@@ -835,7 +845,7 @@ func test_monster_variants(field: Control) -> void:
 		check(field._enemy_texture(king) == frame, "slime king cycles through its own four frames")
 	field.clock = original_time
 	var hob: Dictionary = field._spawn("hobgoblin", field.position_on_map + Vector2(50, 0))
-	check(hob.goblin.weapon == "footman_longsword" and hob.goblin.sprite().path.ends_with("/OutdatedLongsword"), "hobgoblin equips the outdated longsword")
+	check(hob.goblin.weapon == "footman_longsword_new" and hob.goblin.sprite().path.ends_with("/FootmanLongsword"), "hobgoblin equips the footman longsword")
 	check(hob.goblin.hand.resource_path.ends_with("/Hobgoblin/Hand.png"), "hobgoblin uses its own hand")
 	check(hob.goblin.body_anchor() == Vector2(10, 22), "cropped goblin frames align to feet")
 	for moving: bool in [false, true]:

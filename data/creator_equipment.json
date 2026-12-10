@@ -5,8 +5,33 @@
       "y": 8,
       "equip_type": 0
     },
+    "Bauernwehr": {
+      "label": "바우언베어",
+      "y": 8,
+      "equip_type": 0
+    },
+    "BanditSword": {
+      "label": "도적의 검",
+      "y": 8,
+      "equip_type": 0
+    },
+    "FootmanSword": {
+      "label": "보병의 한손검",
+      "y": 8,
+      "equip_type": 0
+    },
     "OutdatedLongsword": {
       "label": "구식 장검",
+      "y": 10,
+      "equip_type": 1
+    },
+    "BanditLongsword": {
+      "label": "도적 장검",
+      "y": 10,
+      "equip_type": 1
+    },
+    "FootmanLongsword": {
+      "label": "보병 장검",
       "y": 10,
       "equip_type": 1
     },
@@ -23,7 +48,22 @@
     "WoodenClub": {
       "label": "나무 곤봉",
       "y": 5,
-      "equip_type": 1
+      "equip_type": 0
+    },
+    "SpikedClub": {
+      "label": "가시 곤봉",
+      "y": 5,
+      "equip_type": 0
+    },
+    "IronClub": {
+      "label": "무쇠 곤봉",
+      "y": 5,
+      "equip_type": 0
+    },
+    "Mace": {
+      "label": "메이스",
+      "y": 5,
+      "equip_type": 0
     },
     "ShortSpear": {
       "label": "단창",

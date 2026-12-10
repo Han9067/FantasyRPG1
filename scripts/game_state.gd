@@ -26,7 +26,8 @@ func _ready() -> void:
 	var item_ids: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/inventory_item_ids.json"))
 	for type: String in item_ids:
 		data.items[type].inventoryId = item_ids[type]
-		data.items[type].image = "resource/Sprites/Inventory/Item/%s.png" % item_ids[type]
+		var icon: String = "SkillBook" if data.items[type].has("learnSkill") else item_ids[type]
+		data.items[type].image = "resource/Sprites/Inventory/Item/%s.png" % icon
 	data.items.arrow.image = "resource/Sprites/Weapons/Arrow1.png"
 	assert(data.map.cities.size() == 14 and data.looks.size() == 64)
 

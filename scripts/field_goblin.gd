@@ -29,9 +29,9 @@ const STOP_DISTANCE := 24.0 * Weapon.SCALE
 const EXTRA_REACH := 9.0 # Native pixels at full extension.
 const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {
-	"footman_longsword": {"path": "Weapons/two_sword/OutdatedLongsword", "y": 10, "equip_type": 1},
+	"footman_longsword_new": {"path": "Weapons/two_sword/FootmanLongsword", "y": 10, "equip_type": 1},
 	"axe": {"path": "Weapons/one_axe/HandAxe", "y": 4, "equip_type": 0},
-	"mace": {"path": "Weapons/one_blunt/WoodenClub", "y": 5, "equip_type": 1},
+	"mace": {"path": "Weapons/one_blunt/WoodenClub", "y": 5, "equip_type": 0},
 }
 var frames: Array[Texture2D] = FRAMES
 var hand: Texture2D = HAND

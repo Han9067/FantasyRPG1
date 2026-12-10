@@ -184,7 +184,7 @@ for (const [id, skill] of Object.entries(core.ACTIVE_SKILLS)) {
 const active = Object.fromEntries(Object.entries(core.ACTIVE_SKILLS).map(([id, skill]) =>
   [id, skill.icon === "assets/items/return_scroll_v85.png" ? { ...skill, icon: "assets/skills/return_scroll.png" } : skill]));
 const monsterDefinitions = { ...field.definitions,
-  hobgoblin: { ...field.definitions.hobgoblin, defaultWeapon: "footman_longsword", features: "구식 장검 착용" },
+  hobgoblin: { ...field.definitions.hobgoblin, defaultWeapon: "footman_longsword_new", features: "보병 장검 착용" },
 };
 const dataset = {
   map, roads: roads.segments, routes: roads.paths,

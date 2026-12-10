@@ -37,5 +37,18 @@
   "roast_pork": "RoastPork",
   "roast_beef": "RoastBeef",
   "roast_chicken": "RoastChicken",
-  "fried_egg": "FriedEgg"
+  "fried_egg": "FriedEgg",
+  "slime_gel": "SlimeGel",
+  "slime_core": "SlimeCore",
+  "goblin_heart": "GoblinHeart",
+  "wolf_teeth": "WolfTeeth",
+  "boar_tusk": "BoarTusk",
+  "slime_crown": "SlimeCrown",
+  "hobgoblin_heart": "HobgoblinHeart",
+  "gray_wolf_teeth": "RedWolfTeeth",
+  "redmane_boar_tusk": "WhiteManeTusk",
+  "wolf_skin": "Wolf Skin",
+  "boar_skin": "Boar Skin",
+  "gray_wolf_skin": "Red Wolf Skin",
+  "redmane_boar_skin": "White Mane Skin"
 }

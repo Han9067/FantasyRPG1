@@ -41358,7 +41358,7 @@
       "effect": "없음",
       "saleLocation": "0",
       "saleCity": "0",
-      "description": "슬라임의 마나가 응축된 핵. 얻기 힘든 재료이기에 가치가 높은 전리품. ",
+      "description": "슬라임의 마나가 응축된 핵. 얻기 힘든 재료이기에 가치가 높은 전리품.",
       "category": "loot",
       "itemSheet": true,
       "preferredLocation": "길드"
@@ -41397,7 +41397,7 @@
       "category": "loot",
       "itemSheet": true,
       "name": "멧돼지 상아",
-      "englishName": "BoarTusk",
+      "englishName": "Boar Tusk",
       "itemClass": "전리품",
       "grade": "F",
       "price": 220,
@@ -41454,8 +41454,8 @@
       "itemSheet": true
     },
     "gray_wolf_teeth": {
-      "name": "회색 늑대 이빨",
-      "englishName": "Gray Wolf Teeth",
+      "name": "붉은 늑대 이빨",
+      "englishName": "Red Wolf Teeth",
       "itemClass": "전리품",
       "grade": "E",
       "price": 2600,
@@ -41464,13 +41464,13 @@
       "saleLocation": "0",
       "saleCity": "0",
       "preferredLocation": "길드",
-      "description": "회색 늑대 이빨",
+      "description": "붉은 늑대 이빨",
       "category": "loot",
       "itemSheet": true
     },
     "redmane_boar_tusk": {
-      "name": "붉은갈기 멧돼지 상아",
-      "englishName": "Redmane BoarTusk",
+      "name": "흰색 갈기 상아",
+      "englishName": "White Mane Tusk",
       "itemClass": "전리품",
       "grade": "E",
       "price": 4000,
@@ -41479,7 +41479,7 @@
       "saleLocation": "0",
       "saleCity": "0",
       "preferredLocation": "길드",
-      "description": "붉은갈기 멧돼지 상아",
+      "description": "흰색 갈기 상아",
       "category": "loot",
       "itemSheet": true
     },
@@ -41544,23 +41544,23 @@
       "description": "멧돼지 가죽"
     },
     "gray_wolf_skin": {
-      "name": "회색 늑대 가죽",
-      "englishName": "Gray Wolf",
+      "name": "붉은 늑대 가죽",
+      "englishName": "Red Wolf Skin",
       "itemClass": "가죽",
-      "grade": "E",
+      "grade": "D",
       "price": 4500,
       "craftValue": 140,
       "effect": "없음",
       "saleLocation": "0",
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "description": "회색 늑대 가죽",
+      "description": "붉은 늑대 가죽",
       "category": "loot",
       "itemSheet": true
     },
     "redmane_boar_skin": {
-      "name": "붉은갈기 멧돼지 가죽",
-      "englishName": "Redmane Boar",
+      "name": "흰색 갈기 가죽",
+      "englishName": "White Mane Skin",
       "itemClass": "가죽",
       "grade": "D",
       "price": 7200,
@@ -41569,7 +41569,7 @@
       "saleLocation": "0",
       "saleCity": "0",
       "preferredLocation": "재단소",
-      "description": "붉은갈기 멧돼지 가죽",
+      "description": "흰색 갈기 가죽",
       "category": "loot",
       "itemSheet": true
     },
@@ -42838,10 +42838,10 @@
       "bossAppearance": true,
       "englishName": "Hobgoblin",
       "monsterCode": "Hobgoblin",
-      "features": "구식 장검 착용",
+      "features": "보병 장검 착용",
       "sheetOrder": 3,
       "skills": [],
-      "defaultWeapon": "footman_longsword"
+      "defaultWeapon": "footman_longsword_new"
     },
     "gray_wolf": {
       "name": "대장 늑대",
