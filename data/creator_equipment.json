@@ -52,5 +52,16 @@
     "CarpenterTunic": "목수의 튜닉",
     "MerchantTunic": "상인의 튜닉",
     "BlackLeatherVest": "검정 가죽조끼"
+  },
+  "helmets": {
+    "Hood": "후드",
+    "FarmerHat": "농부의 모자",
+    "GambesonCoif": "갬비슨 코이프",
+    "ChainmailCoif": "사슬 코이프",
+    "Spangenhelm": "스팡켄헬름",
+    "NasalHelmet": "나살 헬멧",
+    "KettleHat": "케틀햇",
+    "Bascinet": "바시넷",
+    "BlueMageHat": "청색 마법사 모자"
   }
 }

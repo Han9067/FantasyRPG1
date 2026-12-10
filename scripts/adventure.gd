@@ -54,7 +54,7 @@ func _ready() -> void:
 
 
 func _sync_catalog() -> void:
-	Game.sync_equipment(sheet.weapons, sheet.armor)
+	Game.sync_equipment(sheet.weapons, sheet.armor, sheet.helmets)
 
 
 func _style(fill: Color, edge: Color, margin := 12, border := 1) -> StyleBoxFlat:

@@ -12,6 +12,7 @@ const ARMOR_ICONS := "resource/Sprites/Inventory/Armor/"
 var save_path := "user://sylvaren-slots.cfg"
 var weapon_types: Dictionary = {}
 var armor_types: Dictionary = {}
+var helmet_ids: Dictionary = {}
 var weapon_sprites: Dictionary = {}
 
 var data: Dictionary
@@ -60,7 +61,7 @@ func city(id: int) -> Dictionary:
 	return {}
 
 
-func sync_equipment(weapons: Dictionary, armors: Dictionary) -> void:
+func sync_equipment(weapons: Dictionary, armors: Dictionary, helmets: Dictionary) -> void:
 	var types_by_id := {}
 	for type: String in data.items:
 		var definition: Dictionary = data.items[type]
@@ -82,11 +83,21 @@ func sync_equipment(weapons: Dictionary, armors: Dictionary) -> void:
 		weapon_types[id] = type
 		weapon_sprites[type] = row
 	armor_types.clear()
+	helmet_ids.clear()
 	for type: String in data.items:
 		var definition: Dictionary = data.items[type]
 		if not definition.get("equipmentSheet", false):
 			continue
 		var id := str(definition.englishName).replace(" ", "")
+		if definition.get("equipmentClass") == "투구":
+			if helmets.has(id):
+				helmet_ids[type] = id
+				definition.image = "resource/Sprites/Helmet/%s.png" % id
+				if helmets[id] != "":
+					definition.name = helmets[id]
+			else:
+				definition.erase("image")
+			continue
 		if ResourceLoader.exists("res://" + ARMOR_ICONS + id + ".png"):
 			definition.image = ARMOR_ICONS + id + ".png"
 		if armors.has(id):
@@ -95,6 +106,12 @@ func sync_equipment(weapons: Dictionary, armors: Dictionary) -> void:
 			for sprite: String in armors:
 				if armors[sprite] == definition.name:
 					armor_types[sprite] = type
+	_sync_worn_helmet()
+
+
+func _sync_worn_helmet() -> void:
+	if player.has("appearance"):
+		player.appearance.helmet = helmet_ids.get(item_at_slot("head").get("type", ""), "")
 
 
 func start(identity: Dictionary, city_id: int) -> void:
@@ -126,6 +143,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 			player.items.append(equipped)
 		else:
 			add_item(type)
+	_sync_worn_helmet()
 	player.city = city_id
 	player.start_city = city_id
 	player.quest = {}
@@ -320,6 +338,8 @@ func equip(item: Dictionary) -> bool:
 		return false
 	var definition: Dictionary = data.items[item.type]
 	var allowed: Array = definition.get("slots", [])
+	if definition.get("equipmentClass") == "투구" and not helmet_ids.has(item.type):
+		return false
 	if allowed.is_empty() or item.has("slot"):
 		return false
 	var requirement: String = str(definition.get("requirement", "없음"))
@@ -415,6 +435,7 @@ func unequip(item: Dictionary) -> bool:
 
 
 func clamp_resources() -> void:
+	_sync_worn_helmet()
 	if player.has("appearance"):
 		player.appearance.weapon = weapon_sprites.get(item_at_slot("left").get("type", ""), {})
 		var worn: Variant = armor_types.find_key(item_at_slot("body").get("type", ""))
@@ -435,6 +456,8 @@ func stock(merchant: String) -> Array[String]:
 	var result: Array[String] = []
 	for id: String in data.items:
 		var definition: Dictionary = data.items[id]
+		if definition.get("equipmentClass") == "투구" and not helmet_ids.has(id):
+			continue
 		if definition.get("weaponSheet", false) and not weapon_types.values().has(id):
 			continue
 		if not definition.has("price") or str(definition.get("saleLocation", "")) != place or not grades.has(definition.get("grade")):
@@ -661,6 +684,7 @@ func load_slot(slot: int) -> bool:
 	if legacy_appearance:
 		clamp_resources()
 	else:
+		_sync_worn_helmet()
 		player.appearance.weapon = weapon_sprites.get(item_at_slot("left").get("type", ""), {})
 	log_entries.assign(journal)
 	record("저장된 여정을 불러왔습니다.")

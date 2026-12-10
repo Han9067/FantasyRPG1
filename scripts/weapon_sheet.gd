@@ -7,6 +7,7 @@ const ROOT := "res://resource/Sprites/"
 var _packaged_weapons: Dictionary
 var weapons: Dictionary = {}
 var armor: Dictionary = {}
+var helmets: Dictionary = {}
 var _images: Dictionary = {}
 var _request := HTTPRequest.new()
 var _armor_request := HTTPRequest.new()
@@ -24,6 +25,7 @@ func _ready() -> void:
 					"path": "Weapons/" + group + id, "family": family}
 	var packaged: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/creator_equipment.json"))
 	_apply_armor(packaged.armor)
+	_apply_helmets(packaged.helmets)
 	_packaged_weapons = packaged.weapons
 	_apply_weapons(_packaged_weapons)
 	for request: HTTPRequest in [_request, _armor_request]:
@@ -50,9 +52,14 @@ func _armor_completed(result: int, status: int, _headers: PackedStringArray, bod
 		var table := _parse_table(body.get_string_from_utf8())
 		if table.has("items"):
 			var names := {}
+			var helmet_names := {}
 			for id: String in table.items:
 				names[id] = table.items[id].label
+				if table.items[id].get("kind", "") == "투구":
+					helmet_names[id] = names[id]
 			_apply_armor(names)
+			if table.has_kind:
+				_apply_helmets(helmet_names)
 			updated.emit()
 
 
@@ -61,6 +68,13 @@ func _apply_armor(names: Dictionary) -> void:
 	for id: String in names:
 		if names[id] != "" and not "/" in id and ResourceLoader.exists(ROOT + "Armor/%s/1.png" % id):
 			armor[id] = names[id]
+
+
+func _apply_helmets(names: Dictionary) -> void:
+	helmets.clear()
+	for id: String in names:
+		if id.is_valid_filename() and ResourceLoader.exists(ROOT + "Helmet/%s.png" % id):
+			helmets[id] = names[id]
 
 
 func _apply_weapons(rows: Dictionary) -> void:
@@ -105,6 +119,7 @@ func _parse_table(table: String) -> Dictionary:
 	var label_col := -1
 	var y_col := -1
 	var type_col := -1
+	var kind_col := -1
 	var interval_col := -1
 	var trade_columns := {}
 	var trade_fields := {"가격": "price", "등급": "grade", "판매 장소": "saleLocation", "판매 도시": "saleCity", "선호 장소": "preferredLocation", "내구도": "maxDurability"}
@@ -126,6 +141,7 @@ func _parse_table(table: String) -> Dictionary:
 					"이름", "이름(한글)", "이름(한국어)", "한글 이름", "무기명", "무기 이름", "name": label_col = i
 					"y": y_col = i
 					"착용 타입": type_col = i
+					"종류": kind_col = i
 			continue
 		if row.size() <= id_col:
 			continue
@@ -133,6 +149,8 @@ func _parse_table(table: String) -> Dictionary:
 		if id.is_empty():
 			continue
 		var item := {"label": row[label_col].strip_edges() if label_col >= 0 and label_col < row.size() else ""}
+		if kind_col >= 0 and kind_col < row.size():
+			item.kind = row[kind_col].strip_edges()
 		if y_col >= 0 and y_col < row.size() and row[y_col].strip_edges().is_valid_int():
 			item.y = int(row[y_col])
 		if type_col >= 0 and type_col < row.size() and row[type_col].strip_edges() in ["0", "1", "2", "3"]:
@@ -155,4 +173,4 @@ func _parse_table(table: String) -> Dictionary:
 				trade.attackInterval = seconds.to_float()
 		item.trade = trade
 		items[id] = item
-	return {"items": items} if id_col >= 0 else {}
+	return {"items": items, "has_kind": kind_col >= 0} if id_col >= 0 else {}

@@ -137,7 +137,10 @@ static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: b
 	_layer(canvas, "Armor/%s/%d" % [look.armor, armor_frame], BODY, false, tint)
 	_layer(canvas, "Characters/head/%s%d" % [prefix, look.skin], head, false, tint)
 	_layer(canvas, "Characters/eye/%d" % look.eye, head, false, tint)
-	if look.hair > 0:
+	var helmet: String = look.get("helmet", "")
+	if not helmet.is_empty():
+		_layer(canvas, "Helmet/" + helmet, head, false, tint)
+	elif look.hair > 0:
 		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head, false, tint)
 
 

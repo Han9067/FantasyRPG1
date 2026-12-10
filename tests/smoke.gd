@@ -135,6 +135,7 @@ func run() -> void:
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "peasant_tunic", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
+	test_helmets()
 	test_field_attack()
 	test_active_skills()
 	await test_rescue()
@@ -206,6 +207,31 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)
+
+
+func test_helmets() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var log_copy: Array = game.log_entries.duplicate()
+	var expected := ["Hood", "FarmerHat", "GambesonCoif", "ChainmailCoif", "Spangenhelm",
+		"NasalHelmet", "KettleHat", "Bascinet", "BlueMageHat"]
+	check(game.helmet_ids.size() == expected.size(), "sheet and sprite helmet count")
+	for id: String in expected:
+		var type: Variant = game.helmet_ids.find_key(id)
+		check(type != null and game.texture(game.data.items[type].image) != null, "helmet icon " + id)
+	check(game.stock("tailor").has("farmer_hat") and game.buy("tailor", "hood"), "city 2 tailor helmet stock")
+	var hood: Dictionary = game.player.items.filter(func(i): return i.type == "hood")[0]
+	var defense: int = game.stats().defense
+	check(game.equip(hood) and game.item_at_slot("head") == hood, "equip hood in head slot")
+	check(game.player.appearance.helmet == "Hood" and game.stats().defense == defense + 1, "hood appearance and defense")
+	game.player.appearance.erase("helmet")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.appearance.helmet == "Hood", "restore worn helmet from older save")
+	check(game.unequip(game.item_at_slot("head")) and game.player.appearance.helmet == "", "remove hood and restore hairstyle")
+	game.player.city = 1
+	game.player.cityReputation["1"] = 600
+	check("farmer_hat" not in game.stock("tailor") and "spangenhelm" in game.stock("smith"), "helmet sale cities")
+	check("great_helm" not in game.stock("smith"), "no new stock for helmets without sheet IDs")
+	game.player = saved
+	game.log_entries.assign(log_copy)
 
 
 func test_new_weapons(sheet: Node) -> void:
