@@ -17,6 +17,7 @@ const OUTER := Color("#101d18")
 const DARK_BROWN := Color("#4b3022")
 const STAT_VALUE := Color("#c59a64")
 const IVORY := Color("#fff3d8")
+const EXPLORATION_CARD_HEIGHT := 290
 const STAT_SIZE := Vector2(52, 40)
 const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
 const MODAL_SCRIM := Color(0, 0, 0, 0.25) # 75% transparent.
@@ -1041,13 +1042,13 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		"guild_board":
 			stack.custom_minimum_size = Vector2(minf(1170, get_viewport_rect().size.x - 60), minf(590, get_viewport_rect().size.y - 80))
 			_guild_board(_scroll(stack), popup)
+		"explore": _explore(stack)
 		"shops": _shop(stack)
 		_:
 			stack.custom_minimum_size = Vector2(540, 450)
 			match section:
 				"journal": _journal(stack)
 				"companions": _companions(stack)
-				"explore": _explore(stack)
 				"craft": _craft(stack)
 
 
@@ -1432,19 +1433,61 @@ func _square(parent: Node) -> void:
 		_label(body, "광장에 알려진 인물이 없습니다.", 16, MUTED)
 
 
-func _explore(parent: Node) -> void:
-	var body := _scroll(parent)
-	var found := false
-	for region: Dictionary in Game.data.regions + Guild.expeditions():
-		if int(region.city) != int(Game.player.city):
-			continue
-		found = true
-		var card := _panel(body, 10)
-		_label(card, "%s  ·  %s  %s" % [region.name, region.type, "난이도 %d" % int(region.stars)], 17, OCHRE)
-		_label(card, " / ".join(region.monsters), 14, MUTED, true)
-		_button(card, "입장", start_field.bind(region), true)
-	if not found:
-		_label(body, "이 도시에서 출발하는 탐험 지역이 없습니다.", 16, MUTED, true)
+func _explore(parent: Control) -> void:
+	var regions: Array = (Game.data.regions + Guild.expeditions()).filter(
+		func(r: Dictionary): return int(r.city) == int(Game.player.city))
+	var order := {"필드": 0, "던전": 1, "특수": 2}
+	regions.sort_custom(func(a: Dictionary, b: Dictionary):
+		var first: int = order.get(a.type, 3)
+		var second: int = order.get(b.type, 3)
+		return a.stars < b.stars if first == second else first < second)
+
+	var viewport_size := get_viewport_rect().size
+	var width := minf(1180, viewport_size.x - 32) - 28
+	parent.custom_minimum_size.x = width
+	if regions.is_empty():
+		_label(parent, "이 도시에는 등록된 탐험지역이 없습니다.", 17, MUTED)
+		return
+	var gap := 8 if viewport_size.x <= 700 else 14
+	var rows := ceili(regions.size() / 5.0)
+	var scroll := ScrollContainer.new()
+	parent.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", gap)
+	grid.add_theme_constant_override("v_separation", gap)
+	scroll.add_child(grid)
+	var max_height := viewport_size.y - 136
+	var content_height := rows * EXPLORATION_CARD_HEIGHT + (rows - 1) * gap
+	var reserve := scroll.get_v_scroll_bar().get_combined_minimum_size().x if content_height > max_height else 0.0
+	var card_width := maxf(190, floorf((width - reserve - 4 * gap) / 5))
+	for region: Dictionary in regions:
+		_exploration_card(grid, region, card_width)
+	var grid_width := mini(regions.size(), 5) * (card_width + gap) - gap
+	var horizontal_bar := scroll.get_h_scroll_bar().get_combined_minimum_size().y if grid_width > width - reserve else 0.0
+	scroll.custom_minimum_size.y = minf(content_height + horizontal_bar, max_height)
+
+
+func _exploration_card(grid: GridContainer, region: Dictionary, width: float) -> void:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(width, EXPLORATION_CARD_HEIGHT)
+	panel.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 12, 2))
+	grid.add_child(panel)
+	var card := _column(panel)
+	var ink := Color("#b52926") if region.type == "특수" else INK
+	var title_width := maxf(1.0, FONT.get_string_size(region.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x)
+	var title_size := mini(22, floori(22 * (width - 24) / title_width))
+	_label(card, region.name, title_size, ink).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(card, "유형 : " + region.type, 15, ink).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var stars := clampi(int(region.stars), 1, Game.GRADES.length())
+	_label(card, "★".repeat(stars), 23, OCHRE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(card, "추천 등급 : %s등급" % Game.GRADES[stars - 1], 15).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var monsters := _panel(card, 8)
+	_label(monsters, "등장 몬스터", 15).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_separator(monsters)
+	_label(monsters, ", ".join(region.monsters), 15, INK, true)
+	_spacer(card, false)
+	_button(card, "이동", start_field.bind(region), true).custom_minimum_size.y = 40
 
 
 func start_field(region: Dictionary) -> void:

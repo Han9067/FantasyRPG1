@@ -157,6 +157,7 @@ func run() -> void:
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
 	await test_inventory_hover()
 	await test_slot_actions_and_guild()
+	await test_exploration_cards()
 	await test_inn()
 	await test_world_menu()
 	await test_city_travel(starting_sidebar_width)
@@ -403,6 +404,36 @@ func test_slot_actions_and_guild() -> void:
 	check(not guild.active().has(camp.id) and guild.expeditions().is_empty(), "expired contract closes the camp")
 	guild.ledger().contribution = 200
 	check(guild.promote() and game.player.adventurerRank == "F" and not guild.promote(), "rank promotion follows legacy thresholds")
+	game.player = saved
+	game.log_entries.assign(logs)
+	adventure.show_city()
+
+
+func test_exploration_cards() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var logs: Array = game.log_entries.duplicate()
+	var guild := root.get_node("Guild")
+	game.player.city = 1
+	game.player.adventurerRank = "G"
+	for offer: Dictionary in guild.board():
+		if offer.type == "camp":
+			check(guild.accept(offer), "accept expedition contract")
+	adventure.show_city("explore")
+	await process_frame
+	await process_frame
+	var popup: PopupPanel = adventure._top_modal()
+	var grid := popup.find_children("*", "GridContainer", true, false)[0] as GridContainer
+	check(grid.columns == 5 and grid.get_child_count() == 6, "four capital regions and two guild expeditions")
+	if grid.get_child_count() == 6:
+		check(grid.get_child(0).position.y == grid.get_child(4).position.y and grid.get_child(5).position.y > grid.get_child(4).position.y, "sixth expedition wraps below the first five")
+		var captions := grid.get_child(0).find_children("*", "Label", true, false).map(func(label): return label.text)
+		check(captions.has("카엘그라드 초원") and captions.has("추천 등급 : G등급"), "easiest field comes first with its rank")
+		check(grid.find_children("*", "Button", true, false).size() == 6, "each expedition can be entered")
+	game.player.city = 8
+	adventure.show_city("explore")
+	popup = adventure._top_modal()
+	var empty := popup.find_children("*", "Label", true, false).any(func(label): return label.text == "이 도시에는 등록된 탐험지역이 없습니다.")
+	check(empty, "cities without expeditions have an empty state")
 	game.player = saved
 	game.log_entries.assign(logs)
 	adventure.show_city()
