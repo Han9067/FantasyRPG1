@@ -335,11 +335,38 @@ func test_slot_actions_and_guild() -> void:
 			start_gold += -expected if buying else expected
 		check(game.player.gold == start_gold and popup.size == shop_size, "exact trade amount and fixed shop geometry")
 	game.player = saved.duplicate(true)
+	for choice: String in ["아니오", "Esc", "예"]:
+		adventure.show_city("guild")
+		var windows: Array[Node] = adventure.screen.find_children("*", "PopupPanel", true, false)
+		var registration := windows[0] as PopupPanel
+		check(windows.size() == 1 and registration.get_meta("section") == "guild_registration", "nonmember sees only registration")
+		var size_before := registration.size
+		var choices := registration.find_children("*", "Button", true, false)
+		check(choices.map(func(b): return b.text) == ["예", "아니오"], "registration choices")
+		if choice == "Esc":
+			var cancel := InputEventKey.new()
+			cancel.keycode = KEY_ESCAPE
+			cancel.pressed = true
+			registration.window_input.emit(cancel)
+		else:
+			choices[0 if choice == "예" else 1].pressed.emit()
+		await process_frame
+		await process_frame
+		if choice == "예":
+			choices = registration.find_children("*", "Button", true, false)
+			check(game.player.adventurerRank == "G" and registration.size == size_before and choices.map(func(b): return b.text) == ["확인"], "joining shows confirmation in the same registration window")
+			choices[0].pressed.emit()
+			await process_frame
+			await process_frame
+		else:
+			check(guild.rank_index() < 0, "canceling registration leaves membership unchanged")
+		check(adventure.screen.find_children("*", "PopupPanel", true, false).is_empty(), "registration closes to city")
 	adventure.show_city("guild")
 	popup = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
 	var guild_size := popup.size
 	var board_size := Vector2i.ZERO
-	for caption in ["예", "길드 퀘스트", "수락"]:
+	check(popup.get_meta("section") == "guild", "member opens guild directly")
+	for caption in ["길드 퀘스트", "수락"]:
 		var buttons := popup.find_children("*", "Button", true, false).filter(func(b): return b.text == caption)
 		check(not buttons.is_empty(), "guild action available: " + caption)
 		if not buttons.is_empty():

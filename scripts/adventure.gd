@@ -901,6 +901,8 @@ func _adventurer_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: S
 
 
 func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
+	if section == "guild" and Guild.rank_index() < 0:
+		section = "guild_registration"
 	var personal := section in PERSONAL_SECTIONS
 	if personal and is_instance_valid(personal_popup) and personal_popup.visible:
 		if personal_popup.get_meta("section") == section:
@@ -932,7 +934,9 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 			field.refresh_slots()
 			field.process_mode = Node.PROCESS_MODE_INHERIT
 		)
-	if not owner_popup and path == "city" and (personal or section == "guild"):
+	if section == "guild_registration":
+		_modal_scrim(screen, popup)
+	if not owner_popup and path == "city" and (personal or section in ["guild", "guild_registration"]):
 		var city_screen := screen
 		popup.popup_hide.connect(func():
 			if is_instance_valid(city_screen) and screen == city_screen and not fading:
@@ -990,6 +994,9 @@ func _refresh_service(popup: PopupPanel) -> void:
 func _fill_service(popup: PopupPanel, section: String) -> void:
 	var root_box := _column(popup)
 	root_box.name = "Contents"
+	if section == "guild_registration":
+		_guild_registration(root_box, popup)
+		return
 	var stack := root_box
 	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "모험가 길드", "guild_board": "길드 퀘스트", "inn": "여관", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
@@ -1204,20 +1211,33 @@ func _inn(parent: Node) -> void:
 	_button(parent, "여관에서 거래", _open_shop.bind("inn"))
 
 
+func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
+	body.custom_minimum_size = Vector2(minf(512, get_viewport_rect().size.x - 52), 180)
+	_title_panel(body, "모험가 길드 가입", 22)
+	var joined := Guild.rank_index() >= 0
+	var message := "축하합니다! 지금부터 G등급 모험가입니다. 다양한 활약을 통해 더 높은 등급으로 승급하세요." if joined else "아직 모험가 길드에 가입하지 않았습니다. 길드에 가입하시겠습니까?"
+	var prompt := _label(body, message, 17, INK, true)
+	prompt.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var choices := _row(body)
+	choices.alignment = BoxContainer.ALIGNMENT_CENTER
+	var primary: Button
+	if joined:
+		primary = _button(choices, "확인", popup.hide, true)
+	else:
+		primary = _button(choices, "예", func():
+			if popup.visible and Guild.rank_index() < 0:
+				Game.player.adventurerRank = "G"
+				_refresh_service(popup)
+		, true)
+		_button(choices, "아니오", popup.hide)
+	for button: Button in choices.get_children():
+		button.custom_minimum_size.x = 90
+	primary.grab_focus.call_deferred()
+
+
 func _guild(parent: Control) -> void:
 	var popup := parent.get_window() as PopupPanel
 	var body := _scroll(parent)
-	if Guild.rank_index() < 0:
-		_title_panel(body, "모험가 길드 가입", 20)
-		_label(body, "아직 모험가 길드에 가입하지 않았습니다. 길드에 가입하시겠습니까?", 17, INK, true)
-		var choices := _row(body)
-		_button(choices, "예", func():
-			Game.player.adventurerRank = "G"
-			Toast.post("길드에 가입했습니다. 지금부터 G등급 모험가입니다.")
-			_refresh_service(popup)
-		, true)
-		_button(choices, "아니오", popup.hide)
-		return
 	if not popup.has_meta("checked_mail"):
 		popup.set_meta("checked_mail", true)
 		if Guild.deliver_letters() > 0:
