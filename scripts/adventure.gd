@@ -699,14 +699,14 @@ func show_city(section := "overview") -> void:
 
 func _world(in_game: bool) -> void:
 	var shell := _frame()
-	var header := MarginContainer.new()
-	shell.add_child(header)
 	if in_game:
+		var header := MarginContainer.new()
+		shell.add_child(header)
 		var calendar := _panel(header, 7)
 		calendar.get_parent().size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_label(calendar, Game.date_label(), 18)
-	var action := _button(header, "메뉴", _world_menu) if in_game else _button(header, "캐릭터 편집", show_creator)
-	action.size_flags_horizontal = Control.SIZE_SHRINK_END
+		var menu := _button(header, "메뉴", _world_menu)
+		menu.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var body := _row(shell)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := _panel(body, 4)
@@ -804,8 +804,9 @@ func _starting_city_detail(parent: Node) -> void:
 	_label(heading, city.name, 28)
 	_separator(parent)
 	var description := PanelContainer.new()
-	description.custom_minimum_size = Vector2(284, 184)
-	description.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	description.custom_minimum_size.y = 184
+	description.custom_maximum_size.x = 324
+	description.size_flags_horizontal = Control.SIZE_FILL | Control.SIZE_SHRINK_CENTER
 	description.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 12, 2))
 	parent.add_child(description)
 	var text := _scroll(description)
@@ -814,6 +815,10 @@ func _starting_city_detail(parent: Node) -> void:
 	var traveler: String = identity.name.strip_edges()
 	_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 17, MUTED, true)
 	_button(parent, "이 도시에서 시작", _transition.bind(_start_journey), true)
+	var back := _button(parent, "이전으로 돌아가기", show_creator)
+	back.theme_type_variation = &"CreatorChoice"
+	back.add_theme_stylebox_override("pressed", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.DOWN, 8))
+	back.add_theme_stylebox_override("hover_pressed", back.get_theme_stylebox("pressed"))
 
 
 func _start_journey() -> void:
