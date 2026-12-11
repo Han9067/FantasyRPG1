@@ -2,6 +2,8 @@ extends VBoxContainer
 
 const Preview := preload("res://scripts/adventurer_preview.gd")
 const FieldSkills := preload("res://scripts/field_skills.gd")
+const SKILL_COLUMNS := 4
+const SKILL_CARD_SIZE := Vector2(142, 106)
 const TABS := ["정보", "패시브 스킬", "액티브 스킬", "특성"]
 const PASSIVE_FILTERS := ["전체", "전투", "생활", "마법"]
 const ACTIVE_FILTERS := ["전체", "일반", "무기", "마법"]
@@ -15,7 +17,7 @@ var filters := ["전체", "전체"]
 
 func setup(adventure: Control) -> void:
 	ui = adventure
-	custom_minimum_size = Vector2(864, 424)
+	custom_minimum_size.x = 864
 	tabs = ui._row(self)
 	for index in TABS.size():
 		var tab: Button = ui._button(tabs, TABS[index], show_tab.bind(index))
@@ -43,8 +45,12 @@ func show_tab(index: int) -> void:
 		page.queue_free()
 	page = ui._column(self)
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# Reserve the unfiltered skill grid so changing tabs or filters keeps the window steady.
+	var skill_count := maxi(Game.data.skills.size(), Game.player.activeSkills.size())
+	var rows := ceili(float(skill_count) / SKILL_COLUMNS)
+	page.custom_minimum_size.y = rows * SKILL_CARD_SIZE.y + maxi(0, rows - 1) * get_theme_constant("v_separation", "GridContainer")
 	match index:
-		0: _overview(ui._scroll(page))
+		0: _overview(page)
 		1, 2: _skills(index == 2)
 		3:
 			var traits: Variant = Game.player.get("traits", [])
@@ -205,8 +211,10 @@ func _skills(active: bool) -> void:
 		ui._spacer(sidebar, false)
 		ui._button(sidebar, "슬롯 비우기", _pick_slot.bind(""))
 	var cards := GridContainer.new()
-	cards.columns = 4
-	ui._scroll(layout).add_child(cards)
+	cards.columns = SKILL_COLUMNS
+	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cards.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	layout.add_child(cards)
 	var progress: Dictionary = Game.player.get("activeProgress" if active else "skills", {})
 	var definitions: Array = Game.data.active.values() if active else Game.data.skills
 	for skill: Dictionary in definitions:
@@ -227,7 +235,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	var goal := FieldSkills.xp_needed(level) if active else Game.passive_xp_needed(level)
 	var card := Button.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(142, 106)
+	card.custom_minimum_size = SKILL_CARD_SIZE
 	var paper: StyleBox = ui._skin("paper_frame", 6, 6)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		card.add_theme_stylebox_override(state, paper)

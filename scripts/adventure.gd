@@ -829,6 +829,11 @@ func _start_journey() -> void:
 
 func _city_services(parent: Node) -> void:
 	_label(parent, Game.city(Game.player.city).name, 29)
+	var rule := ColorRect.new()
+	rule.color = DARK_BROWN
+	rule.custom_minimum_size.y = 4
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(rule)
 	var grid := GridContainer.new()
 	grid.columns = 3
 	parent.add_child(grid)

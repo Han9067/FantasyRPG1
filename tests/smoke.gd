@@ -1332,6 +1332,7 @@ func test_rescue() -> void:
 
 func test_character_info() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
+	game.player.activeSkills.assign(game.data.active.keys())
 	for in_field in [false, true]:
 		if in_field:
 			adventure._enter_field(game.data.regions[0])
@@ -1339,6 +1340,18 @@ func test_character_info() -> void:
 		await process_frame
 		var popup: PopupPanel = adventure.personal_popup
 		var info = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "정보")[0].get_parent().get_parent()
+		var initial_size := popup.size
+		check(Rect2i(adventure.get_viewport_rect()).encloses(Rect2i(popup.position, popup.size)), "character popup fits the viewport")
+		for tab in 4:
+			info.show_tab(tab)
+			await process_frame
+			await process_frame
+			check(info.page.find_children("*", "ScrollContainer", true, false).is_empty(), "character tab fits without scrolling")
+			var bounds := Rect2(Vector2.ZERO, Vector2(initial_size))
+			for widget: Control in info.page.find_children("*", "Control", true, false):
+				check(bounds.encloses(widget.get_global_rect()), "character tab content fits: " + str(widget.get_path()))
+			check(popup.size == initial_size, "character popup size stays steady across tabs")
+		info.show_tab(0)
 		check(info.tabs.get_child_count() == 4 and info.current_tab == 0, "character overview opens first")
 		game.player.experience = game.level_cost()
 		var regen_label := "%s SP/초" % str(snappedf(game.stats().spRecoveryPerSecond, 0.01)).trim_suffix(".0")
