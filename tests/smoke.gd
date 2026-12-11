@@ -157,6 +157,7 @@ func run() -> void:
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
 	await test_inventory_hover()
 	await test_slot_actions_and_guild()
+	await test_inn()
 	await test_world_menu()
 	await test_city_travel(starting_sidebar_width)
 	test_helmets()
@@ -407,6 +408,30 @@ func test_slot_actions_and_guild() -> void:
 	adventure.show_city()
 
 
+func test_inn() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var logs: Array = game.log_entries.duplicate()
+	game.player.actionPoints = 0
+	game.player.gold = 120
+	adventure.show_city("inn")
+	var inn: PopupPanel = adventure._top_modal()
+	var actions := inn.find_children("*", "Button", true, false)
+	check(actions.map(func(b): return b.text) == ["닫기", "휴식", "거래"] and inn.size.x < 350, "compact inn always offers rest and trade")
+	actions[1].pressed.emit()
+	await process_frame
+	await process_frame
+	var rest: PopupPanel = adventure._top_modal()
+	var days := rest.find_children("*", "SpinBox", true, false)[0] as SpinBox
+	days.value = 2
+	rest.find_children("*", "Button", true, false).filter(func(b): return b.text == "휴식")[0].pressed.emit()
+	await process_frame
+	await process_frame
+	check(game.player.gold == 40 and game.player.actionPoints == 40 and game.player.elapsedDays == saved.elapsedDays + 2, "two inn nights charge, recover, and advance the calendar")
+	game.player = saved
+	game.log_entries.assign(logs)
+	adventure.show_city()
+
+
 func test_world_menu() -> void:
 	var current_screen: Control = adventure.screen
 	var nav_buttons := current_screen.find_children("*", "Button", true, false)
@@ -425,16 +450,16 @@ func test_world_menu() -> void:
 	var cancel := InputEventKey.new()
 	cancel.keycode = KEY_ESCAPE
 	cancel.pressed = true
-	adventure._unhandled_key_input(cancel)
+	adventure._input(cancel)
 	await process_frame
 	await process_frame
 	check(menu.visible and menu.find_children("*", "PopupPanel", true, false).is_empty(), "map Escape dismisses only the save window")
-	adventure._unhandled_key_input(cancel)
+	adventure._input(cancel)
 	await process_frame
 	await process_frame
 	check(current_screen.find_children("*", "PopupPanel", true, false).is_empty() and adventure.screen == current_screen, "map Escape dismisses the menu and restores the same world")
 	nav_buttons.filter(func(b): return b.text == "메뉴")[0].pressed.emit()
-	menu = adventure.world_menu_popup
+	menu = adventure._top_modal()
 	menu.find_children("*", "Button", true, false)[0].pressed.emit()
 	await process_frame
 	await process_frame

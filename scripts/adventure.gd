@@ -35,7 +35,6 @@ var service := "overview"
 var merchant := "smith"
 var stock_page := 0
 var selected_recipe := ""
-var world_menu_popup: PopupPanel
 var personal_popup: PopupPanel
 var field: Control
 var fading := false
@@ -565,16 +564,28 @@ func _personal_shortcut(event: InputEvent) -> String:
 	return ""
 
 
+func _top_modal() -> Window:
+	for i in range(screen.get_child_count() - 1, -1, -1):
+		var popup := screen.get_child(i) as PopupPanel
+		if popup and popup.visible and not popup.is_queued_for_deletion():
+			return popup.get_last_exclusive_window()
+	return null
+
+
+func _close_modal_on_escape(event: InputEvent, viewport: Viewport) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	var top := _top_modal()
+	if top:
+		viewport.set_input_as_handled()
+		top.emit_signal.call_deferred("close_requested")
+
+
+func _input(event: InputEvent) -> void:
+	_close_modal_on_escape(event, get_viewport())
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and is_instance_valid(world_menu_popup) and world_menu_popup.visible:
-		var top := world_menu_popup.get_last_exclusive_window()
-		get_viewport().set_input_as_handled()
-		top.close_requested.emit()
-		return
-	if is_instance_valid(personal_popup) and personal_popup.visible and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		personal_popup.get_last_exclusive_window().close_requested.emit()
-		return
 	var section := _personal_shortcut(event)
 	if not section.is_empty():
 		get_viewport().set_input_as_handled()
@@ -590,10 +601,10 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 	popup.exclusive = true
 	popup.set_meta("section", section)
 	popup.close_requested.connect(popup.hide)
+	popup.focus_exited.connect(_restore_modal_focus, CONNECT_DEFERRED)
 	popup.window_input.connect(func(event: InputEvent):
 		if event.is_action_pressed("ui_cancel"):
-			popup.set_input_as_handled()
-			popup.hide.call_deferred()
+			_close_modal_on_escape(event, popup)
 			return
 		var shortcut := _personal_shortcut(event)
 		if shortcut.is_empty() or section.is_empty():
@@ -990,7 +1001,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		_guild_registration(root_box, popup)
 		return
 	var stack := root_box
-	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_board": "길드 퀘스트", "inn": "여관", "explore": "탐험", "craft": "제작"}
+	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
 	if section in PERSONAL_SECTIONS:
 		popup.theme = theme.duplicate()
@@ -1008,6 +1019,17 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 			stack.add_child(info)
 			info.setup(self)
 		"inventory": _inventory(stack)
+		"inn":
+			stack.custom_minimum_size.x = 256
+			_button(stack, "휴식", _service_popup.bind("inn_rest", popup))
+			_button(stack, "거래", func():
+				merchant = "inn"
+				stock_page = 0
+				_service_popup("shops", popup)
+			)
+		"inn_rest":
+			stack.custom_minimum_size.x = 256
+			_inn_rest(stack)
 		"guild":
 			stack.custom_minimum_size.x = 370
 			_guild(stack)
@@ -1020,7 +1042,6 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 			match section:
 				"journal": _journal(stack)
 				"companions": _companions(stack)
-				"inn": _inn(stack)
 				"explore": _explore(stack)
 				"craft": _craft(stack)
 
@@ -1182,7 +1203,7 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 	_refresh_service(popup)
 
 
-func _inn(parent: Node) -> void:
+func _inn_rest(parent: Node) -> void:
 	_label(parent, "1일 40실링 · 행동력 20 회복", 17, MUTED)
 	var missing := int(Game.stats().actionPoints) - int(Game.player.actionPoints)
 	var max_days := mini(ceili(missing / 20.0), floori(float(Game.player.gold) / 40))
@@ -1198,7 +1219,6 @@ func _inn(parent: Node) -> void:
 				Toast.post("여관에서 %d일 쉬었습니다." % int(days.value))
 			show_city("inn")
 		, true)
-	_button(parent, "여관에서 거래", _open_shop.bind("inn"))
 
 
 func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
@@ -1462,8 +1482,6 @@ func _resume_world() -> void:
 
 func _world_menu() -> void:
 	var popup := _modal()
-	world_menu_popup = popup
-	popup.focus_exited.connect(_restore_menu_focus, CONNECT_DEFERRED)
 	var shade := _modal_scrim(screen, popup)
 	shade.color = Color(0, 0, 0, 0.75)
 	var body := _panel(popup)
@@ -1478,17 +1496,16 @@ func _world_menu() -> void:
 	save.grab_focus()
 
 
-func _restore_menu_focus() -> void:
-	# Clicking the scrim can unfocus an embedded window. A nested dialog gets first claim.
-	if is_instance_valid(world_menu_popup) and world_menu_popup.visible and world_menu_popup.is_embedded():
-		var top := world_menu_popup.get_last_exclusive_window()
-		if not top.has_focus():
+func _restore_modal_focus() -> void:
+	var top := _top_modal()
+	if top and top.is_embedded() and not top.has_focus():
+		var focused := Window.get_focused_window()
+		if not focused or not top.is_ancestor_of(focused):
 			top.grab_focus()
 
 
 func _show_save(menu: PopupPanel) -> void:
 	var popup := _modal("", menu)
-	popup.focus_exited.connect(_restore_menu_focus, CONNECT_DEFERRED)
 	var body := _panel(popup)
 	var header := _row(body)
 	_title_panel(header, "저장하기", 22)
