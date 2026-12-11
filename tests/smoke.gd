@@ -34,7 +34,7 @@ func run() -> void:
 	var buttons := adventure.find_children("*", "Button", true, false)
 	for button: Button in buttons:
 		check(button.text != "공격", "attack remains inaccessible")
-		check(button.text not in ["한글 입력", "시트 새로고침", "시트 붙여넣기"], "creator has no auxiliary actions")
+		check(button.text not in ["한글 입력", "시트 새로고침", "시트 붙여넣기", "대기", "걷기", "저장된 게임 불러오기", "메인 메뉴"], "creator has no auxiliary actions")
 		if button.tooltip_text == "의상 다음" or button.tooltip_text == "무기 이전":
 			button.pressed.emit()
 	check(adventure.identity.armor == "PeasantTunic" and adventure.identity.weapon.label == "단궁", "equipment arrows cycle and wrap")
@@ -125,11 +125,9 @@ func run() -> void:
 		for color: String in preview.COLORS:
 			for style in range(1, 8 if prefix == "m" else 9):
 				check(game.texture("resource/Sprites/Characters/hair/%s/%s%d.png" % [color, prefix, style]) != null, "hair variant")
-	preview.set_walking(true)
-	preview._process(0.1)
-	check(preview.frame == 1, "walking animation advances")
-	preview.set_walking(false)
-	check(preview.frame == 0, "idle restarts at frame one")
+	var idle_frame: int = preview.frame
+	preview._process(1.0 / 6.0)
+	check(not preview.walking and preview.frame == (idle_frame + 1) % 4, "creator cycles idle frames")
 	sheet.read_table("name\nWoodenClub")
 	check(sheet.weapons.keys() == ["TrainingSword"], "invalid response preserves verified options")
 	for button: Button in buttons:

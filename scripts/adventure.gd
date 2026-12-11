@@ -27,7 +27,6 @@ enum ButtonTone { BROWN, GOLDEN, MUTED_GRAY, IVORY_FACE, AMBER, ROSE, SAGE }
 enum ButtonFace { RAISED, HOVER, DOWN }
 
 var sheet := WeaponSheet.new()
-var walking := false
 var screen: Control
 var selected_city := 1
 var identity: Dictionary = {}
@@ -307,10 +306,7 @@ func _nav(parent: Node, name: String, subtitle: String) -> HBoxContainer:
 	var bar := _row(parent)
 	var titles := _column(bar)
 	_label(titles, subtitle, 16, GOLD)
-	if path == "creator":
-		_title_panel(titles, name, 32)
-	else:
-		_label(titles, name, 32, CREAM)
+	_label(titles, name, 32, CREAM)
 	_spacer(bar)
 	return bar
 
@@ -342,7 +338,6 @@ func new_character() -> void:
 	for attr: Array in Game.data.attributes:
 		attributes[attr[0]] = 5
 	identity = {"name": "", "age": 20, "gender": 0, "skin": 1, "eye": 1, "hair": 1, "color": 0, "armor": "Shirt", "weapon": {}, "attributes": attributes}
-	walking = false
 	sheet.refresh()
 	selected_city = 1
 	show_creator()
@@ -351,9 +346,6 @@ func new_character() -> void:
 func show_creator(preset_message := "") -> void:
 	_clear("creator")
 	var shell := _frame()
-	var nav := _nav(shell, "모험가 만들기", Game.TITLE)
-	_button(nav, "저장된 게임 불러오기", show_load)
-	_button(nav, "메인 메뉴", show_menu)
 	var body := _row(shell)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var profile := _panel(body)
@@ -361,9 +353,7 @@ func show_creator(preset_message := "") -> void:
 	profile.add_theme_constant_override("separation", 6)
 	var profile_panel := profile.get_parent() as PanelContainer
 	profile_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	profile_panel.custom_minimum_size.y = 586
 	var detail := _scroll(body)
-	_title_panel(profile, "모험가 외형", 23)
 	var stage := PanelContainer.new()
 	stage.add_theme_stylebox_override("panel", _skin("portrait_frame", 12, 0))
 	stage.custom_minimum_size.y = 338
@@ -372,23 +362,7 @@ func show_creator(preset_message := "") -> void:
 	preview.custom_minimum_size = Vector2(300, 200)
 	preview.appearance = identity
 	stage.add_child(preview)
-	preview.set_walking(walking)
-	var motion := _row(profile)
-	var motions := ButtonGroup.new()
-	for title: String in ["대기", "걷기"]:
-		var moving := title == "걷기"
-		var button := _button(motion, title, func():
-			walking = moving
-			preview.set_walking(moving)
-		)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.toggle_mode = true
-		button.theme_type_variation = &"CreatorChoice"
-		button.button_group = motions
-		button.button_pressed = moving == walking
-	_separator(profile)
 	var naming := _row(profile)
-	_title_panel(naming, "이름", 16)
 	var name_input := LineEdit.new()
 	name_input.add_theme_stylebox_override("normal", _skin("inset", 5, 9, IVORY))
 	name_input.add_theme_color_override("font_color", Color.BLACK)
@@ -402,8 +376,8 @@ func show_creator(preset_message := "") -> void:
 	name_input.text_changed.connect(func(value: String): identity.name = value)
 
 	var age_row := _row(profile)
-	_title_panel(age_row, "나이", 16)
 	var age := HSlider.new()
+	age.tooltip_text = "나이"
 	age.min_value = 14
 	age.max_value = 40
 	age.step = 1
@@ -418,7 +392,6 @@ func show_creator(preset_message := "") -> void:
 	)
 
 	var genders := _row(profile)
-	_title_panel(genders, "성별", 16)
 	var gender_group := ButtonGroup.new()
 	for index in range(2):
 		var gender := _button(genders, ["남", "여"][index], func():
@@ -449,7 +422,6 @@ func show_creator(preset_message := "") -> void:
 	_appearance_arrows(selectors, preview, "머리 모양", "hair", hair, 0)
 	_appearance_arrows(selectors, preview, "머리 색", "color", AdventurerPreview.COLOR_NAMES, 0)
 	var equipment := _panel(detail)
-	_title_panel(equipment, "착용 장비", 22)
 	var equipment_row := _row(equipment)
 	var armor_text := _choice_arrows(equipment_row, "의상", func(step: int, value: Label):
 		var ids := sheet.armor.keys()
@@ -485,7 +457,6 @@ func show_creator(preset_message := "") -> void:
 	equipment_row.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
 	var attributes := _panel(detail)
 	var heading := _row(attributes)
-	_title_panel(heading, "능력치", 22)
 	_spacer(heading)
 	var remaining := _label(heading, "", 17, OCHRE)
 	var stats_row := GridContainer.new()
@@ -503,7 +474,7 @@ func show_creator(preset_message := "") -> void:
 		var key: String = entry[0]
 		var cell := _column(stats_row)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_title_panel(cell, entry[1], 15)
+		_label(cell, entry[1], 15)
 		var controls := _row(cell)
 		controls.add_theme_constant_override("separation", 4)
 		var decrease := _stat_button(controls, "-", ButtonTone.ROSE, func():
@@ -538,7 +509,6 @@ func show_creator(preset_message := "") -> void:
 
 func _preset_bar(parent: Control, name_input: LineEdit, message: String) -> void:
 	var bar := _row(parent)
-	_title_panel(bar, "외형", 22)
 	Toast.post(message)
 	_spacer(bar)
 	_button(bar, "저장", func():
@@ -662,7 +632,6 @@ func _appearance_arrows(parent: Control, preview: Control, title: String, key: S
 func _choice_arrows(parent: Control, title: String, change: Callable) -> Label:
 	var cell := _column(parent)
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_panel(cell, title, 15)
 	var row := _row(cell)
 	row.add_theme_constant_override("separation", 4)
 	var value := _label(row, "")
