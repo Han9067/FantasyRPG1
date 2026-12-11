@@ -7,7 +7,7 @@ enum Layout { BAG, EQUIPMENT, STOCK }
 const ItemTooltip := preload("res://scripts/item_tooltip.gd")
 const CELL := 50
 const GAP := 2
-const SHOP_CELL := 64
+const STRIDE := CELL + GAP
 const FONT := preload("res://assets/fonts/PFStardust3-Bold.ttf")
 const PAPER := Color("#fff3d8")
 const INK := Color("#463226")
@@ -22,19 +22,10 @@ var card := ItemTooltip.new()
 var hovered := Vector2i(-1, -1)
 
 
-func _edge() -> int:
-	return CELL if merchant.is_empty() else SHOP_CELL
-
-
-func _stride() -> int:
-	return CELL + GAP if merchant.is_empty() else SHOP_CELL
-
-
 func _cell_at(at: Vector2) -> Vector2i:
-	var stride := _stride()
-	var cell := Vector2i((at / stride).floor())
-	var local := at - Vector2(cell * stride)
-	if not Rect2i(0, 0, _columns(), _columns()).has_point(cell) or local.x >= _edge() or local.y >= _edge():
+	var cell := Vector2i((at / STRIDE).floor())
+	var local := at - Vector2(cell * STRIDE)
+	if not Rect2i(0, 0, _columns(), _columns()).has_point(cell) or local.x >= CELL or local.y >= CELL:
 		return Vector2i(-1, -1)
 	return cell
 
@@ -44,7 +35,7 @@ func _columns() -> int:
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2.ONE * ((_columns() - 1) * _stride() + _edge())
+	custom_minimum_size = Vector2.ONE * ((_columns() - 1) * STRIDE + CELL)
 	add_child(card)
 	mouse_exited.connect(_clear_hover)
 	get_window().focus_exited.connect(_clear_hover)
@@ -75,7 +66,7 @@ func _draw() -> void:
 	var columns := _columns()
 	for index in range(columns * columns):
 		var cell := Vector2i(index % columns, floori(float(index) / columns))
-		var box := Rect2(Vector2(cell) * _stride(), Vector2.ONE * _edge())
+		var box := Rect2(Vector2(cell) * STRIDE, Vector2.ONE * CELL)
 		var item := _item_at(cell)
 		var active := not item.is_empty() and (item == selected if layout == Layout.STOCK else is_same(item, selected))
 		tile.modulate_color = Color("#e8bd73") if active else PAPER

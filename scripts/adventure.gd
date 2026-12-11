@@ -692,20 +692,18 @@ func show_city(section := "overview") -> void:
 
 func _world(in_game: bool) -> void:
 	var shell := _frame()
-	var nav := _nav(shell, "실바렌 왕국", Game.TITLE)
+	var header := MarginContainer.new()
+	shell.add_child(header)
 	if in_game:
-		_label(nav, Game.date_label(), 16, CREAM)
-		_button(nav, "메뉴", _world_menu)
-	else:
-		_button(nav, "캐릭터 편집", show_creator)
+		var calendar := _panel(header, 7)
+		calendar.get_parent().size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_label(calendar, Game.date_label(), 18)
+	var action := _button(header, "메뉴", _world_menu) if in_game else _button(header, "캐릭터 편집", show_creator)
+	action.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var body := _row(shell)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var left := _panel(body, 12)
+	var left := _panel(body, 4)
 	(left.get_parent() as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var map_header := _row(left)
-	_label(map_header, "왕국 지도", 19, OCHRE)
-	_spacer(map_header)
-	_label(map_header, "14개 도시", 14, MUTED)
 	var map := KingdomMap.new()
 	map.custom_minimum_size = Vector2(580, 490)
 	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -713,21 +711,6 @@ func _world(in_game: bool) -> void:
 	map.selected = selected_city
 	map.current = int(Game.player.city) if in_game else 0
 	map.city_selected.connect(_city_select.bind(in_game))
-	var chooser := _row(left)
-	_label(chooser, "도시", 15, MUTED)
-	var option := OptionButton.new()
-	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	chooser.add_child(option)
-	for city: Dictionary in Game.data.map.cities:
-		option.add_item(city.name, int(city.id))
-		if int(city.id) == selected_city:
-			option.select(option.item_count - 1)
-	option.item_selected.connect(func(index: int):
-		var destination := option.get_item_id(index)
-		if in_game:
-			option.select(option.get_item_index(int(Game.player.city)))
-		_city_select(destination, in_game)
-	)
 	var sidebar := _column(body)
 	sidebar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var resize_panels := _size_world_panels.bind(left.get_parent(), sidebar)
@@ -830,12 +813,17 @@ func _city_services(parent: Node) -> void:
 	parent.add_child(grid)
 	for destination: String in ["guild", "inn", "smith", "tailor", "merchant", "bookstore", "market", "explore"]:
 		var caption: String = Game.data.merchants.get(destination, "탐험")
-		if destination == "guild" and Guild.has_notice():
-			caption += "  !"
 		var action := show_city.bind(destination) if destination in ["guild", "inn", "explore"] else _open_shop.bind(destination)
 		var button := _button(grid, caption, action)
+		if destination == "guild" and Guild.has_notice():
+			_place_notice(button)
 		button.custom_minimum_size.y = 57
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _place_notice(button: Button) -> void:
+	button.icon = preload("res://resource/UI/place_notice.png")
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
 func _open_shop(shop: String) -> void:
@@ -916,7 +904,7 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 		personal_popup = popup
 		var city_menu_available := path == "city" and not owner_popup
 		popup.exclusive = not city_menu_available
-		var shade := _modal_scrim(screen, popup)
+		var shade := _modal_scrim(owner_popup if owner_popup else screen, popup)
 		if city_menu_available:
 			shade.gui_input.connect(func(event: InputEvent):
 				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -926,16 +914,14 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 							return
 					popup.grab_focus.call_deferred()
 			)
-		if owner_popup:
-			_modal_scrim(owner_popup, popup)
+	elif path == "city":
+		_modal_scrim(owner_popup if owner_popup else screen, popup, Color(0, 0, 0, 0.75))
 	if path == "field" and not owner_popup:
 		field.process_mode = Node.PROCESS_MODE_DISABLED
 		popup.popup_hide.connect(func():
 			field.refresh_slots()
 			field.process_mode = Node.PROCESS_MODE_INHERIT
 		)
-	if section == "guild_registration":
-		_modal_scrim(screen, popup)
 	if not owner_popup and path == "city" and (personal or section in ["guild", "guild_registration"]):
 		var city_screen := screen
 		popup.popup_hide.connect(func():
@@ -949,9 +935,9 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 	_fit_service(popup)
 
 
-func _modal_scrim(parent: Node, popup: PopupPanel) -> ColorRect:
+func _modal_scrim(parent: Node, popup: PopupPanel, color := MODAL_SCRIM) -> ColorRect:
 	var shade := ColorRect.new()
-	shade.color = MODAL_SCRIM
+	shade.color = color
 	parent.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	popup.popup_hide.connect(shade.queue_free)
@@ -1002,7 +988,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		_guild_registration(root_box, popup)
 		return
 	var stack := root_box
-	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "모험가 길드", "guild_board": "길드 퀘스트", "inn": "여관", "explore": "탐험", "craft": "제작"}
+	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_board": "길드 퀘스트", "inn": "여관", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
 	if section in PERSONAL_SECTIONS:
 		popup.theme = theme.duplicate()
@@ -1020,6 +1006,9 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 			stack.add_child(info)
 			info.setup(self)
 		"inventory": _inventory(stack)
+		"guild":
+			stack.custom_minimum_size.x = 370
+			_guild(stack)
 		"guild_board":
 			stack.custom_minimum_size = Vector2(minf(1170, get_viewport_rect().size.x - 60), minf(590, get_viewport_rect().size.y - 80))
 			_guild_board(_scroll(stack), popup)
@@ -1029,7 +1018,6 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 			match section:
 				"journal": _journal(stack)
 				"companions": _companions(stack)
-				"guild": _guild(stack)
 				"inn": _inn(stack)
 				"explore": _explore(stack)
 				"craft": _craft(stack)
@@ -1242,15 +1230,14 @@ func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 	primary.grab_focus.call_deferred()
 
 
-func _guild(parent: Control) -> void:
-	var popup := parent.get_window() as PopupPanel
-	var body := _scroll(parent)
+func _guild(body: Control) -> void:
+	var popup := body.get_window() as PopupPanel
 	if not popup.has_meta("checked_mail"):
 		popup.set_meta("checked_mail", true)
 		if Guild.deliver_letters() > 0:
 			Game.record("목적지 길드에 편지를 전달했습니다.")
 			Toast.post("편지를 전달했습니다. 의뢰를 받은 도시로 돌아가 보고하세요.")
-	_label(body, "모험가 등급   %s등급" % Game.player.adventurerRank, 22, OCHRE)
+	_label(body, "현재 등급   %s등급" % Game.player.adventurerRank, 22, OCHRE)
 	var line := _row(body)
 	_label(line, "공헌도")
 	var points := int(Guild.ledger().contribution)
@@ -1276,17 +1263,19 @@ func _guild(parent: Control) -> void:
 			_refresh_service(popup)
 	)
 	promote.disabled = maximum or points < goal
-	var actions := _row(body)
-	_button(actions, "길드 퀘스트", _service_popup.bind("guild_board", popup))
-	_button(actions, "특수 퀘스트", Callable()).disabled = true
-	_button(actions, "거래 하기", func():
+	var actions := _column(body)
+	_button(actions, "거래", func():
 		merchant = "guild"
 		stock_page = 0
 		_service_popup("shops", popup)
 	)
+	var quests := _button(actions, "길드 퀘스트", _service_popup.bind("guild_board", popup))
+	if Guild.has_notice():
+		_place_notice(quests)
+	_button(actions, "특수 퀘스트", Callable()).disabled = true
 	for button: Button in actions.get_children():
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 60
+		button.custom_minimum_size.y = 46
 
 
 func _guild_board(body: Control, popup: PopupPanel) -> void:

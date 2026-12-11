@@ -43,7 +43,7 @@ func _tile(id: int) -> Texture2D:
 func board() -> Rect2:
 	var terrain: Dictionary = Game.data.map.terrain
 	var grid := Vector2(terrain.columns, terrain.rows)
-	var edge := floorf(minf(size.x / grid.x, size.y / grid.y))
+	var edge := minf(size.x / grid.x, size.y / grid.y)
 	var dimensions := grid * edge
 	return Rect2((size - dimensions) / 2.0, dimensions)
 
@@ -69,7 +69,7 @@ func _draw() -> void:
 		var at := area.position + Vector2(i % columns, floori(float(i) / columns)) * edge
 		var id := int(terrain.tiles[i])
 		if id >= 0:
-			draw_texture_rect(_tiles[id], Rect2(at, Vector2.ONE * edge), false)
+			draw_texture_rect(_tiles[id], Rect2(at.round(), (at + Vector2.ONE * edge).round() - at.round()), false)
 	for segment: Dictionary in Game.data.roads:
 		var first := area.position + (Vector2(segment.a.x, segment.a.y) + Vector2.ONE / 2) * edge
 		var last := area.position + (Vector2(segment.b.x, segment.b.y) + Vector2.ONE / 2) * edge

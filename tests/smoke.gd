@@ -138,8 +138,8 @@ func run() -> void:
 			button.pressed.emit()
 			break
 	check(adventure.path == "world", "creation opens starting city selection")
-	var chooser: OptionButton = adventure.screen.find_children("*", "OptionButton", true, false)[0]
-	chooser.item_selected.emit(1)
+	var city_map: Control = adventure.screen.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("city_selected"))[0]
+	city_map.city_selected.emit(2)
 	check(adventure.selected_city == 2 and adventure.path == "world", "city choice updates the preview")
 	var starts: Array = adventure.screen.find_children("*", "Button", true, false).filter(func(b: Button): return b.text == "이 도시에서 시작")
 	check(starts.size() == 1 and not starts[0].disabled, "starting city is enabled")
@@ -306,6 +306,9 @@ func test_slot_actions_and_guild() -> void:
 	adventure._open_shop("smith")
 	popup = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
 	var shop_size := popup.size
+	var trade_grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved"))
+	check(trade_grids.size() == 2 and trade_grids.all(func(g): return g.custom_minimum_size == Vector2(414,414) and g._cell_at(Vector2(50,0)).x < 0 and g._cell_at(Vector2(52,0)).x == 1), "both trade grids share inventory slot size and gaps")
+	check(adventure.screen.get_children().any(func(c): return c is ColorRect and c.color == Color(0,0,0,0.75)), "city trade dims the world by 75%")
 	game.player.gold = 1000
 	var start_gold := int(game.player.gold)
 	var sword: Dictionary = game.data.items.sword
@@ -468,11 +471,15 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	await process_frame
 	await process_frame
 	check(game.player == saved and adventure.selected_city == origin and map.current == origin, "cancel leaves player and map at origin")
-	var chooser: OptionButton = adventure.screen.find_children("*", "OptionButton", true, false)[0]
-	var index := chooser.get_item_index(destination)
-	chooser.select(index)
-	chooser.item_selected.emit(index)
-	check(chooser.get_selected_id() == origin, "destination chooser preserves current city pending confirmation")
+	check(adventure.screen.find_children("*", "OptionButton", true, false).is_empty(), "cities selected directly on the map")
+	var board: Rect2 = map.board()
+	var terrain: Dictionary = game.data.map.terrain
+	check(is_equal_approx(board.size.aspect(), float(terrain.columns) / terrain.rows) and (is_equal_approx(board.size.x, map.size.x) or is_equal_approx(board.size.y, map.size.y)), "map fills an axis and preserves its aspect ratio")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = map._center(game.city(destination), board)
+	map._gui_input(click)
 	popup = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
 	popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "이동하기")[0].pressed.emit()
 	await process_frame
