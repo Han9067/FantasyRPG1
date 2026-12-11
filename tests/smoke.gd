@@ -351,20 +351,20 @@ func test_slot_actions_and_guild() -> void:
 		var size_before := registration.size
 		check(size_before == Vector2i(540, 208) and registration.get_node("Contents").get_combined_minimum_size().y <= size_before.y, "registration choices fit inside the compact window")
 		var choices := registration.find_children("*", "Button", true, false)
-		check(choices.map(func(b): return b.text) == ["예", "아니오"], "registration choices")
+		check(choices.map(func(b): return b.text) == ["X", "예", "아니오"], "registration choices")
 		if choice == "Esc":
 			var cancel := InputEventKey.new()
 			cancel.keycode = KEY_ESCAPE
 			cancel.pressed = true
 			registration.window_input.emit(cancel)
 		else:
-			choices[0 if choice == "예" else 1].pressed.emit()
+			choices[1 if choice == "예" else 2].pressed.emit()
 		await process_frame
 		await process_frame
 		if choice == "예":
 			choices = registration.find_children("*", "Button", true, false)
-			check(game.player.adventurerRank == "G" and registration.size == size_before and choices.map(func(b): return b.text) == ["확인"], "joining shows confirmation in the same registration window")
-			choices[0].pressed.emit()
+			check(game.player.adventurerRank == "G" and registration.size == size_before and choices.map(func(b): return b.text) == ["X", "확인"], "joining shows confirmation in the same registration window")
+			choices[1].pressed.emit()
 			await process_frame
 			await process_frame
 		else:
@@ -452,7 +452,7 @@ func test_inn() -> void:
 	adventure.show_city("inn")
 	var inn: PopupPanel = adventure._top_modal()
 	var actions := inn.find_children("*", "Button", true, false)
-	check(actions.map(func(b): return b.text) == ["닫기", "휴식", "거래"] and inn.size.x < 350, "compact inn always offers rest and trade")
+	check(actions.map(func(b): return b.text) == ["X", "휴식", "거래"] and inn.size.x < 350, "compact inn always offers rest and trade")
 	actions[1].pressed.emit()
 	await process_frame
 	await process_frame
@@ -1346,6 +1346,7 @@ func test_character_info() -> void:
 		var popup: PopupPanel = adventure.personal_popup
 		var info = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "정보")[0].get_parent().get_parent()
 		var initial_size := popup.size
+		check(initial_size.y == 504, "compact character window height")
 		check(Rect2i(adventure.get_viewport_rect()).encloses(Rect2i(popup.position, popup.size)), "character popup fits the viewport")
 		for tab in 4:
 			info.show_tab(tab)

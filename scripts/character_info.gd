@@ -3,7 +3,7 @@ extends VBoxContainer
 const Preview := preload("res://scripts/adventurer_preview.gd")
 const FieldSkills := preload("res://scripts/field_skills.gd")
 const SKILL_COLUMNS := 4
-const SKILL_CARD_SIZE := Vector2(142, 106)
+const SKILL_CARD_SIZE := Vector2(142, 66)
 const TABS := ["정보", "패시브 스킬", "액티브 스킬", "특성"]
 const PASSIVE_FILTERS := ["전체", "전투", "생활", "마법"]
 const ACTIVE_FILTERS := ["전체", "일반", "무기", "마법"]
@@ -17,7 +17,6 @@ var filters := ["전체", "전체"]
 
 func setup(adventure: Control) -> void:
 	ui = adventure
-	custom_minimum_size.x = 864
 	tabs = ui._row(self)
 	for index in TABS.size():
 		var tab: Button = ui._button(tabs, TABS[index], show_tab.bind(index))
@@ -91,7 +90,7 @@ func _overview(body: VBoxContainer) -> void:
 	var portrait := Preview.new()
 	portrait.use_equipped_appearance()
 	portrait.fixed_zoom = 2
-	portrait.custom_minimum_size = Vector2(112, 106)
+	portrait.custom_minimum_size = Vector2(112, 82)
 	hero.add_child(portrait)
 	var identity := GridContainer.new()
 	identity.columns = 3
@@ -110,10 +109,11 @@ func _overview(body: VBoxContainer) -> void:
 
 	var columns: HBoxContainer = ui._row(body)
 	var detail: VBoxContainer = ui._panel(columns, 10)
-	detail.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.get_parent().size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	detail.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var pairs := GridContainer.new()
 	pairs.columns = 2
+	pairs.custom_minimum_size.x = 2 * 221 + 18
 	pairs.add_theme_constant_override("h_separation", 18)
 	pairs.add_theme_constant_override("v_separation", 7)
 	detail.add_child(pairs)
@@ -259,22 +259,25 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content.offset_left = 9
 	content.offset_right = -9
-	content.offset_top = 7
-	content.offset_bottom = -7
-	content.add_theme_constant_override("separation", 3)
+	content.offset_top = 4
+	content.offset_bottom = -4
+	content.add_theme_constant_override("separation", 2)
 	var head: HBoxContainer = ui._row(content)
 	ui._label(head, skill.name, 15)
 	if active:
 		ui._spacer(head)
-		ui._texture_rect(head, Game.texture(skill.icon), Vector2(24, 24))
+		ui._texture_rect(head, Game.texture(skill.icon), Vector2(20, 20))
 	ui._label(content, category + "  ·  Lv. %d" % level, 14, ui.MUTED)
+	var experience: HBoxContainer = ui._row(content)
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.max_value = goal
 	bar.value = xp
 	bar.custom_minimum_size.y = 8
-	content.add_child(bar)
-	ui._label(content, "%d / %d" % [xp, goal], 13, ui.MUTED)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	experience.add_child(bar)
+	ui._label(experience, "%d / %d" % [xp, goal], 13, ui.MUTED)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child: Control in content.find_children("*", "Control", true, false):
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE

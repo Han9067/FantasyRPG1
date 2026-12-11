@@ -886,7 +886,7 @@ func _companions(parent: Control) -> void:
 		_label(row, str(monster.get("name", Game.data.monsters.get(kind, {}).get("name", kind))))
 
 
-func _adventurer_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: String) -> VBoxContainer:
+func _service_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: String) -> VBoxContainer:
 	var inventory: bool = popup.get_meta("section") == "inventory"
 	var band := PanelContainer.new()
 	band.custom_minimum_size.y = 50
@@ -907,6 +907,7 @@ func _adventurer_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: S
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 5 if inventory and side == "bottom" else 10)
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_box.add_child(margin)
 	return _column(margin)
 
@@ -1007,22 +1008,12 @@ func _refresh_service(popup: PopupPanel) -> void:
 func _fill_service(popup: PopupPanel, section: String) -> void:
 	var root_box := _column(popup)
 	root_box.name = "Contents"
-	if section == "guild_registration":
-		_guild_registration(root_box, popup)
-		return
-	var stack := root_box
-	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
+	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "모험가 길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
-	if section in PERSONAL_SECTIONS:
-		popup.theme = theme.duplicate()
-		popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 4))
-		root_box.add_theme_constant_override("separation", 0)
-		stack = _adventurer_popup_body(popup, root_box, title)
-	else:
-		var header := _row(stack)
-		_title_panel(header, title, 24)
-		_spacer(header)
-		_button(header, "닫기", popup.hide)
+	popup.theme = theme.duplicate()
+	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 4))
+	root_box.add_theme_constant_override("separation", 0)
+	var stack := _service_popup_body(popup, root_box, title)
 	match section:
 		"character":
 			var info := CharacterInfo.new()
@@ -1040,6 +1031,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		"inn_rest":
 			stack.custom_minimum_size.x = 256
 			_inn_rest(stack)
+		"guild_registration": _guild_registration(stack, popup)
 		"guild":
 			stack.custom_minimum_size.x = 370
 			_guild(stack)
@@ -1232,7 +1224,6 @@ func _inn_rest(parent: Node) -> void:
 
 
 func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
-	_title_panel(body, "모험가 길드 가입", 22)
 	var joined := Guild.rank_index() >= 0
 	var message := "축하합니다! 지금부터 G등급 모험가입니다. 다양한 활약을 통해 더 높은 등급으로 승급하세요." if joined else "아직 모험가 길드에 가입하지 않았습니다. 길드에 가입하시겠습니까?"
 	var message_area := Control.new()
