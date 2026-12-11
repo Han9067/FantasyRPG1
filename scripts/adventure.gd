@@ -887,18 +887,34 @@ func _companions(parent: Control) -> void:
 
 
 func _adventurer_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: String) -> VBoxContainer:
-	var inventory: bool = popup.get_meta("section") == "inventory"
+	var section: String = popup.get_meta("section")
+	var inventory := section == "inventory"
+	var height := 80
+	var inset := 12
+	var title_size := 26
+	var close_size := 44
+	match section:
+		"character":
+			height = 50
+			inset = 6
+			title_size = 22
+			close_size = 38
+		"inventory":
+			height = 60
+			inset = 8
+			title_size = 24
+			close_size = 40
 	var band := PanelContainer.new()
-	band.custom_minimum_size.y = 60 if inventory else 80
-	band.add_theme_stylebox_override("panel", _skin("title_plate", 4, 8 if inventory else 12))
+	band.custom_minimum_size.y = height
+	band.add_theme_stylebox_override("panel", _skin("title_plate", 4, inset))
 	root_box.add_child(band)
-	var heading := _label(band, title, 24 if inventory else 26, Color.WHITE)
+	var heading := _label(band, title, title_size, Color.WHITE)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var close := _button(band, "X", popup.hide)
 	close.tooltip_text = "닫기"
-	close.custom_minimum_size = Vector2(40, 40) if inventory else Vector2(44, 44)
-	if inventory:
+	close.custom_minimum_size = Vector2(close_size, close_size)
+	if section in ["character", "inventory"]:
 		close.add_theme_font_size_override("font_size", 16)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
