@@ -267,6 +267,18 @@ func _stat_button(parent: Control, symbol: String, tone: ButtonTone, action: Cal
 	return button
 
 
+func _creator_stat_button(parent: Control, icon: Texture2D, caption: String, action: Callable) -> Button:
+	var button := _stat_button(parent, "", ButtonTone.IVORY_FACE, action)
+	button.icon = icon
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width", 32)
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	button.tooltip_text = caption
+	button.accessibility_name = caption
+	return button
+
+
 func _texture_rect(parent: Node, art: Texture2D, minimum: Vector2, stretch := TextureRect.STRETCH_KEEP_ASPECT_CENTERED) -> TextureRect:
 	var image := TextureRect.new()
 	image.texture = art
@@ -477,14 +489,13 @@ func show_creator(preset_message := "") -> void:
 		_label(cell, entry[1], 15)
 		var controls := _row(cell)
 		controls.add_theme_constant_override("separation", 4)
-		var decrease := _stat_button(controls, "-", ButtonTone.ROSE, func():
+		_creator_stat_button(controls, preload("res://resource/UI/stat_minus.png"), entry[1] + " 감소", func():
 			if int(identity.attributes[key]) > 5:
 				identity.attributes[key] -= 1
 				points_refresh.call()
 		)
-		decrease.tooltip_text = entry[1] + " 감소"
 		var box := PanelContainer.new()
-		box.add_theme_stylebox_override("panel", _skin("inset", 5, 3, STAT_VALUE))
+		box.add_theme_stylebox_override("panel", _style(STAT_VALUE, DARK_BROWN, 3, 2))
 		box.custom_minimum_size = STAT_SIZE
 		controls.add_child(box)
 		var number := _label(box, "", 22, Color.WHITE)
@@ -492,7 +503,7 @@ func show_creator(preset_message := "") -> void:
 		number.add_theme_constant_override("outline_size", 3)
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		numbers[key] = number
-		var increase := _stat_button(controls, "+", ButtonTone.SAGE, func():
+		_creator_stat_button(controls, preload("res://resource/UI/stat_plus.png"), entry[1] + " 증가", func():
 			var used := 0
 			for value in identity.attributes.values():
 				used += int(value) - 5
@@ -500,7 +511,6 @@ func show_creator(preset_message := "") -> void:
 				identity.attributes[key] += 1
 				points_refresh.call()
 		)
-		increase.tooltip_text = entry[1] + " 증가"
 	points_refresh.call()
 	var create := _button(detail, "캐릭터 생성", show_world, true)
 	create.custom_minimum_size = Vector2(200, 50)
