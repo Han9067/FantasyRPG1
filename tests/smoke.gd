@@ -341,6 +341,7 @@ func test_slot_actions_and_guild() -> void:
 		var registration := windows[0] as PopupPanel
 		check(windows.size() == 1 and registration.get_meta("section") == "guild_registration", "nonmember sees only registration")
 		var size_before := registration.size
+		check(size_before == Vector2i(540, 208) and registration.get_node("Contents").get_combined_minimum_size().y <= size_before.y, "registration choices fit inside the compact window")
 		var choices := registration.find_children("*", "Button", true, false)
 		check(choices.map(func(b): return b.text) == ["예", "아니오"], "registration choices")
 		if choice == "Esc":

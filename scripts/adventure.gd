@@ -963,7 +963,11 @@ func _fit_service(popup: PopupPanel) -> void:
 	if popup.visible and popup.get_meta("fitted_section", "") == section:
 		return
 	popup.set_meta("fitted_section", section)
-	if section == "inventory":
+	if section == "guild_registration":
+		popup.wrap_controls = false
+		popup.min_size = Vector2i(mini(540, int(get_viewport_rect().size.x) - 24), 208)
+		popup.popup_centered(popup.min_size)
+	elif section == "inventory":
 		var content: Control = popup.get_node("Contents")
 		var minimum := Vector2i(content.get_combined_minimum_size())
 		popup.wrap_controls = false
@@ -1212,12 +1216,15 @@ func _inn(parent: Node) -> void:
 
 
 func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
-	body.custom_minimum_size = Vector2(minf(512, get_viewport_rect().size.x - 52), 180)
 	_title_panel(body, "모험가 길드 가입", 22)
 	var joined := Guild.rank_index() >= 0
 	var message := "축하합니다! 지금부터 G등급 모험가입니다. 다양한 활약을 통해 더 높은 등급으로 승급하세요." if joined else "아직 모험가 길드에 가입하지 않았습니다. 길드에 가입하시겠습니까?"
-	var prompt := _label(body, message, 17, INK, true)
-	prompt.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var message_area := Control.new()
+	message_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(message_area)
+	var prompt := _label(message_area, message, 17, INK, true)
+	prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var choices := _row(body)
 	choices.alignment = BoxContainer.ALIGNMENT_CENTER
 	var primary: Button
