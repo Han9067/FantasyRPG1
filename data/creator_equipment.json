@@ -35,6 +35,21 @@
       "y": 10,
       "equip_type": 1
     },
+    "Claymore": {
+      "label": "클레이모어",
+      "y": 10,
+      "equip_type": 1
+    },
+    "Flamberge": {
+      "label": "플랑베르주",
+      "y": 10,
+      "equip_type": 1
+    },
+    "Kriegsmesser": {
+      "label": "크리그메서",
+      "y": 10,
+      "equip_type": 1
+    },
     "HandAxe": {
       "label": "손도끼",
       "y": 4,

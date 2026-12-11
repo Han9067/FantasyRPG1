@@ -61,7 +61,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 23 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
+	check(sheet.weapons.size() == 26 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 9, "sheet-matched Korean body names")
 	for arrow: Button in buttons:
 		if arrow.tooltip_text == "얼굴 이전":
@@ -491,7 +491,8 @@ func test_new_weapons(sheet: Node) -> void:
 	root.add_child(field)
 	field.set_process(false)
 	for id: String in ["Bauernwehr", "BanditSword", "FootmanSword", "BanditLongsword", "FootmanLongsword",
-			"SpikedClub", "IronClub", "Mace", "LargeWoodenMallet", "LargeClub", "ShortSpear", "WingedSpear",
+			"Claymore", "Flamberge", "Kriegsmesser", "SpikedClub", "IronClub", "Mace",
+			"LargeWoodenMallet", "LargeClub", "ShortSpear", "WingedSpear",
 			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff", "Shortbow"]:
 		identity.weapon = sheet.weapons[id]
 		game.start(identity, 1)
