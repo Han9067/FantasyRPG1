@@ -1297,7 +1297,7 @@ func _draw_field_weapons(foreground: bool, tint: Color) -> void:
 						FieldWeapon.draw_slash(world_view, center, aim, facing, offhand, phase, length)
 				world_view.draw_set_transform_matrix(pose)
 				var origin := FieldWeapon.image_origin(image, sprite)
-				world_view.draw_texture(image, origin, tint)
+				world_view.draw_texture(image, origin + AdventurerPreview.weapon_art_offset(sprite), tint)
 				var palm := origin + (image.get_size() / 2).floor() + AdventurerPreview.palm_offset(sprite)
 				AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, sprite, palm, offhand, tint)
 				if two_handed:

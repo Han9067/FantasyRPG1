@@ -86,7 +86,12 @@ static func draw_centered(canvas: CanvasItem, image: Texture2D, at: Vector2, mir
 	canvas.draw_texture_rect(image, Rect2(top_left, dimensions), false, tint)
 
 
-# Native pixels from the unrotated image center to the palm.
+# Applied only when drawing the texture, in the weapon's local pixel coordinates.
+static func weapon_art_offset(weapon: Dictionary) -> Vector2:
+	return Vector2.UP if weapon.get("family") == "two_bow" else Vector2.ZERO
+
+
+# Native pixels from the unadjusted weapon center to the palm.
 static func palm_offset(weapon: Dictionary) -> Vector2:
 	var y := float(weapon.get("y", 0))
 	match weapon.get("family", ""):
@@ -116,6 +121,7 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 			continue
 		var at := preview_weapon_center(weapon, offhand) + Vector2(0, body_bob(step, moving) + int(moving and step in [1, 2]))
 		var palm := at + palm_offset(weapon)
+		at += weapon_art_offset(weapon)
 		if offhand:
 			at.x = 2 * FEET.x - at.x
 			palm.x = 2 * FEET.x - palm.x
