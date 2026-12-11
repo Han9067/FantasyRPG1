@@ -198,6 +198,11 @@ func run() -> void:
 		await process_frame
 		var personal: PopupPanel = adventure.personal_popup
 		check(personal.visible and personal.get_meta("section") == section, "switch to " + section)
+		var header := personal.get_node("Contents").get_child(0) as PanelContainer
+		var title := header.get_child(0) as Label
+		var close := header.get_child(1) as Button
+		check(header.size.y == 50 and title.get_theme_font_size("font_size") == 22, "shared title dimensions for " + section)
+		check(close.size == Vector2(38, 38) and close.position == Vector2(header.size.x - 44, 6), "shared close button geometry for " + section)
 		check(personal.size.x >= 540 and personal.size.y >= 450, "visible popup content for " + section)
 		check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "one personal popup")
 		var shades: Array = adventure.screen.get_children().filter(func(child: Node):
@@ -475,7 +480,7 @@ func test_world_menu() -> void:
 	await process_frame
 	await process_frame
 	var save: PopupPanel = menu.find_children("*", "PopupPanel", true, false)[0]
-	check(save.visible and save.size.x == 600 and current_screen == adventure.screen, "600 pixel save dialog over active map")
+	check(save.visible and save.size.x == 500 and current_screen == adventure.screen, "500 pixel save dialog over active map")
 	var scrims := current_screen.find_children("*", "ColorRect", true, false).filter(func(shade): return shade.color == Color(0, 0, 0, 0.75))
 	check(scrims.size() == 1, "single 75 percent dim behind world menu and save")
 	var cancel := InputEventKey.new()
