@@ -181,7 +181,7 @@ func _clear(next: String) -> void:
 	add_child(screen)
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var fill := ColorRect.new()
-	fill.color = OUTER
+	fill.color = Color("#bb9a72") if next == "creator" else OUTER
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(fill)
 	fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -276,6 +276,20 @@ func _creator_stat_button(parent: Control, icon: Texture2D, caption: String, act
 	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	button.tooltip_text = caption
 	button.accessibility_name = caption
+	var overlay := Panel.new()
+	var tint := _style(Color(1, 0.83, 0.12, 0.5), Color.TRANSPARENT, 0, 0)
+	tint.set_corner_radius_all(3)
+	overlay.add_theme_stylebox_override("panel", tint)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.offset_left = 2
+	overlay.offset_top = 2
+	overlay.offset_right = -2
+	overlay.offset_bottom = -2
+	overlay.hide()
+	button.button_down.connect(overlay.show)
+	button.button_up.connect(overlay.hide)
 	return button
 
 
@@ -358,14 +372,17 @@ func new_character() -> void:
 func show_creator(preset_message := "") -> void:
 	_clear("creator")
 	var shell := _frame()
-	var body := _row(shell)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var centered := _scroll(shell)
+	centered.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	centered.alignment = BoxContainer.ALIGNMENT_CENTER
+	var body := _row(centered)
 	var profile := _panel(body)
 	profile.custom_minimum_size.x = 320
 	profile.add_theme_constant_override("separation", 6)
 	var profile_panel := profile.get_parent() as PanelContainer
 	profile_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var detail := _scroll(body)
+	var detail := _column(body)
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var stage := PanelContainer.new()
 	stage.add_theme_stylebox_override("panel", _skin("portrait_frame", 12, 0))
 	stage.custom_minimum_size.y = 338
@@ -771,9 +788,17 @@ func _city_select(id: int, in_game: bool) -> void:
 
 func _starting_city_detail(parent: Node) -> void:
 	var city := Game.city(selected_city)
-	_label(parent, city.englishName.to_upper(), 14, OCHRE)
-	_label(parent, city.name, 38)
-	_label(parent, city.description, 19, MUTED, true)
+	var heading := _row(parent)
+	_label(heading, "도시 이름", 16, MUTED)
+	_label(heading, city.name, 28)
+	_separator(parent)
+	var description := PanelContainer.new()
+	description.custom_minimum_size = Vector2(284, 184)
+	description.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	description.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 12, 2))
+	parent.add_child(description)
+	var text := _scroll(description)
+	_label(text, city.description, 19, INK, true)
 	_spacer(parent, false)
 	var traveler: String = identity.name.strip_edges()
 	_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 17, MUTED, true)
