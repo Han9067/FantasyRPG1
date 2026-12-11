@@ -842,14 +842,12 @@ func _journal(parent: Node) -> void:
 
 func _companions(parent: Control) -> void:
 	var body := _scroll(parent)
-	_title_panel(body, "파티", 18)
 	var party: Dictionary = Game.player.get("party", {}) if Game.player.get("party") is Dictionary else {}
 	var members: Array = party.get("members", [])
 	if members.is_empty():
 		_label(body, "함께하는 파티원이 없습니다.", 16, MUTED)
 	for member in members:
 		_label(body, str(member.get("name", "") if member is Dictionary else member))
-	_title_panel(body, "몬스터", 18)
 	var monsters: Array = Game.player.get("companions", [])
 	if monsters.is_empty():
 		_label(body, "길들인 몬스터가 없습니다.", 16, MUTED)
@@ -1055,16 +1053,13 @@ func _inventory(parent: Control) -> void:
 	nameplate.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nameplate.tooltip_text = Game.player.name
 	var gear := _panel(row)
-	_title_panel(gear, "착용 장비", 18)
 	_bag(gear, BagGrid.Layout.EQUIPMENT)
 	_separator(gear)
-	_title_panel(gear, "능력치", 18)
 	var stats := Game.stats()
 	_label(gear, "HP  %d / %d" % [Game.player.hp, stats.hp])
 	_label(gear, "공격력  %d" % stats.attack)
 	_label(gear, "방어력  %d" % stats.defense)
 	var bag := _panel(row)
-	_title_panel(bag, "소지품", 18)
 	_bag(bag, BagGrid.Layout.BAG)
 	for column in [party, gear, bag]:
 		var panel: PanelContainer = column.get_parent()
@@ -1184,7 +1179,6 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 
 
 func _inn(parent: Node) -> void:
-	_label(parent, "여관", 24, OCHRE)
 	_label(parent, "1일 40실링 · 행동력 20 회복", 17, MUTED)
 	var missing := int(Game.stats().actionPoints) - int(Game.player.actionPoints)
 	var max_days := mini(ceili(missing / 20.0), floori(float(Game.player.gold) / 40))
@@ -1313,7 +1307,6 @@ func _shop(parent: Control) -> void:
 	var stock_box := _panel(row)
 	var heading := _row(stock_box)
 	heading.custom_minimum_size.y = 38
-	_title_panel(heading, "상점 재고", 18)
 	var choice := OptionButton.new()
 	for key: String in Game.data.merchants:
 		choice.add_item(Game.data.merchants[key])
@@ -1342,13 +1335,12 @@ func _shop(parent: Control) -> void:
 	var bag := _panel(row)
 	var bag_heading := _row(bag)
 	bag_heading.custom_minimum_size.y = 38
-	_title_panel(bag_heading, "소지품 · %d 실링" % Game.player.gold, 18)
+	_label(bag_heading, "소지금  %d 실링" % Game.player.gold, 17)
 	_bag(bag, BagGrid.Layout.BAG, merchant)
 
 
 func _craft(parent: Node) -> void:
 	var body := _scroll(parent)
-	_label(body, "제작", 23, OCHRE)
 	var choice := OptionButton.new()
 	choice.add_item("제작법 선택")
 	var recipes: Array[Dictionary] = []
@@ -1400,7 +1392,6 @@ func _craft(parent: Node) -> void:
 
 func _square(parent: Node) -> void:
 	var body := _scroll(parent)
-	_label(body, "광장", 23, OCHRE)
 	var found := false
 	for npc: Dictionary in Game.data.npcs:
 		if int(npc.city) != int(Game.player.city):
@@ -1414,7 +1405,6 @@ func _square(parent: Node) -> void:
 
 func _explore(parent: Node) -> void:
 	var body := _scroll(parent)
-	_label(body, "탐험 지역", 23, OCHRE)
 	var found := false
 	for region: Dictionary in Game.data.regions + Guild.expeditions():
 		if int(region.city) != int(Game.player.city):

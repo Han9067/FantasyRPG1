@@ -15,7 +15,7 @@ var filters := ["전체", "전체"]
 
 func setup(adventure: Control) -> void:
 	ui = adventure
-	custom_minimum_size = Vector2(864, 604)
+	custom_minimum_size = Vector2(864, 424)
 	tabs = ui._row(self)
 	for index in TABS.size():
 		var tab: Button = ui._button(tabs, TABS[index], show_tab.bind(index))
@@ -52,12 +52,27 @@ func show_tab(index: int) -> void:
 			ui._label(ui._panel(page), "보유한 특성이 없습니다." if names in ["", "0"] else names, 17, ui.INK, true)
 
 
+func _lined_row(parent: Control) -> HBoxContainer:
+	var cell := VBoxContainer.new()
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cell.add_theme_constant_override("separation", 2)
+	parent.add_child(cell)
+	var row: HBoxContainer = ui._row(cell)
+	row.add_theme_constant_override("separation", 6)
+	var rule := ColorRect.new()
+	rule.color = Color("#b99e76")
+	rule.custom_minimum_size.y = 1
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(rule)
+	return row
+
+
 func _metric(parent: Control, title: String, value: Variant, hint := "") -> void:
-	var row: HBoxContainer = ui._row(parent)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := _lined_row(parent)
 	ui._label(row, title, 15, ui.MUTED)
-	ui._spacer(row)
 	var number: Label = ui._label(row, str(value).trim_suffix(".0"), 16)
+	number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if not hint.is_empty():
 		number.mouse_filter = Control.MOUSE_FILTER_STOP
 		number.tooltip_text = hint
@@ -90,11 +105,11 @@ func _overview(body: VBoxContainer) -> void:
 	var columns: HBoxContainer = ui._row(body)
 	var detail: VBoxContainer = ui._panel(columns, 10)
 	detail.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ui._title_panel(detail, "상세 정보", 18)
+	detail.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var pairs := GridContainer.new()
 	pairs.columns = 2
 	pairs.add_theme_constant_override("h_separation", 18)
-	pairs.add_theme_constant_override("v_separation", 12)
+	pairs.add_theme_constant_override("v_separation", 7)
 	detail.add_child(pairs)
 	var stats := Game.stats()
 	var gear_bonuses := {}
@@ -123,27 +138,30 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(pairs, "마법 방어력", magic_defense + gear_bonuses.get("magicDefense", 0), reference)
 	_metric(pairs, "SP 재생", "%s SP/초" % str(snappedf(stats.spRecoveryPerSecond, 0.01)).trim_suffix(".0"))
 	var growth: VBoxContainer = ui._panel(columns, 10)
-	growth.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var level_bar: HBoxContainer = ui._row(growth)
-	for entry in [["레벨", Game.level()], ["현재 경험치", p.experience], ["다음 경험치", Game.level_cost()]]:
-		var cell: VBoxContainer = ui._column(level_bar)
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ui._label(cell, entry[0], 15, ui.MUTED)
-		ui._label(cell, str(entry[1]).trim_suffix(".0"), 17)
-	ui._separator(growth)
-	ui._title_panel(growth, "능력치", 18)
-	var attributes: VBoxContainer = ui._column(growth)
+	growth.custom_minimum_size.x = 136
+	growth.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_metric(growth, "레벨", Game.level())
+	_metric(growth, "현재 경험치", p.experience)
+	_metric(growth, "다음 경험치", Game.level_cost())
+	var attributes: VBoxContainer = ui._panel(columns, 8)
 	attributes.add_theme_constant_override("separation", 2)
 	for entry: Array in Game.data.attributes:
 		var key: String = entry[0]
-		var row: HBoxContainer = ui._row(attributes)
+		var row := _lined_row(attributes)
 		var extra: float = gear_bonuses.get(key, 0)
 		var value := str(p.attributes[key])
 		if extra != 0:
 			value += " (%s%s)" % ["+" if extra > 0 else "", str(extra)]
-		_metric(row, entry[1], value)
+		var title: Label = ui._label(row, entry[1], 15, ui.MUTED)
+		title.custom_minimum_size.x = 46
+		var number: Label = ui._label(row, value, 16)
+		number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		number.custom_minimum_size.x = 24
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var plus: Button = ui._stat_button(row, "+", ui.ButtonTone.SAGE, _raise_attribute.bind(key))
-		plus.custom_minimum_size = Vector2(42, 25)
+		plus.custom_minimum_size = Vector2(32, 25)
+		plus.add_theme_font_size_override("font_size", 16)
+		plus.add_theme_stylebox_override("disabled", ui._button_skin(ui.ButtonTone.MUTED_GRAY, ui.ButtonFace.DOWN, 4))
 		plus.disabled = int(p.experience) < Game.level_cost()
 		plus.tooltip_text = entry[1] + " +1 · Ctrl 클릭으로 최대 +10"
 
