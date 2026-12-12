@@ -880,16 +880,23 @@ func _city_services(parent: Node) -> void:
 		var caption: String = Game.data.merchants.get(destination, "탐험")
 		var action := show_city.bind(destination) if destination in ["guild", "inn", "explore"] else _open_shop.bind(destination)
 		var button := _button(grid, caption, action)
-		if destination == "guild" and Guild.has_notice():
-			_place_notice(button)
 		button.add_theme_font_size_override("font_size", 24)
 		button.custom_minimum_size.y = 61
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if destination == "guild" and Guild.has_notice():
+			_place_notice(button)
 
 
 func _place_notice(button: Button) -> void:
-	button.icon = preload("res://resource/UI/place_notice.png")
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	const GAP := 6
+	var art := preload("res://resource/UI/place_notice.png")
+	var notice := _texture_rect(button, art, art.get_size())
+	var font := button.get_theme_font("font")
+	var text_width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_CENTER, -1, button.get_theme_font_size("font_size")).x
+	# Anchor to the centered caption so a wider button doesn't increase the gap.
+	notice.set_anchors_preset(Control.PRESET_CENTER)
+	notice.size = art.get_size()
+	notice.position = button.size / 2.0 + Vector2(ceilf(text_width / 2.0) + GAP, -art.get_height() / 2.0)
 
 
 func _open_shop(shop: String) -> void:

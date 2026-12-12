@@ -174,6 +174,13 @@ func run() -> void:
 		if button.get_parent() is GridContainer:
 			city_actions.append(button.text)
 			check(button.get_theme_font_size("font_size") == 24 and button.size.y == 61, "city action dimensions: " + button.text)
+			if button.text == "길드":
+				var notice := button.get_child(0) as TextureRect
+				var font := button.get_theme_font("font")
+				var width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+				check(notice.mouse_filter == Control.MOUSE_FILTER_IGNORE, "guild notice passes clicks through")
+				check(absf(notice.position.x - (button.size.x + width) / 2.0 - 6) <= 1, "guild notice follows the caption")
+				check(absf(notice.get_rect().get_center().y - button.size.y / 2.0) <= 1, "guild notice centered vertically")
 	check(city_actions == ["길드", "여관", "대장간", "재단소", "약재상", "서점", "시장", "탐험"], "city action captions")
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "peasant_tunic", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
