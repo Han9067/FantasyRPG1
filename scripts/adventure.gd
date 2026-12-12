@@ -50,6 +50,7 @@ var fading := false
 
 
 func _ready() -> void:
+	get_window().window_input.connect(_on_scrim_click)
 	add_child(sheet)
 	sheet.updated.connect(_sync_catalog)
 	_sync_catalog()
@@ -590,6 +591,31 @@ func _top_modal() -> Window:
 	return null
 
 
+# Exclusive embedded windows block gui_input on the scrim. Inspect the original
+# window event before Godot forwards it, keeping the underlying scene blocked.
+func _on_scrim_click(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var top := _top_modal()
+	if not top or not top.is_embedded():
+		return
+	var point: Vector2 = get_window().get_final_transform().affine_inverse() * event.position
+	var window := top
+	while window:
+		var bounds := Rect2(window.get_position_with_decorations(), window.get_size_with_decorations())
+		if bounds.has_point(point):
+			return
+		# A child can have a dim over its parent or share the screen dim (e.g. save).
+		var owner_window := window.get_parent() as Window
+		if window.has_meta("scrim"):
+			var shade := window.get_meta("scrim") as ColorRect
+			var origin := Vector2(owner_window.position) if owner_window else Vector2.ZERO
+			if shade.is_visible_in_tree() and shade.get_global_rect().has_point(point - origin):
+				top.emit_signal.call_deferred("close_requested")
+				return
+		window = owner_window
+
+
 func _close_modal_on_escape(event: InputEvent, viewport: Viewport) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
@@ -773,7 +799,6 @@ func _world(in_game: bool) -> void:
 		var button := _button(buttons, entry[1], _service_popup.bind(entry[0]))
 		button.custom_minimum_size.y = 45
 		button.add_to_group("personal_menu_buttons")
-		button.set_meta("section", entry[0])
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_action_gauge(top)
 	var town := _panel(sidebar, 17)
@@ -986,18 +1011,7 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 	var popup := _modal(section, owner_popup)
 	if personal:
 		personal_popup = popup
-		var city_menu_available := path == "city" and not owner_popup
-		popup.exclusive = not city_menu_available
-		var shade := _modal_scrim(owner_popup if owner_popup else screen, popup)
-		if city_menu_available:
-			shade.gui_input.connect(func(event: InputEvent):
-				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-					for button: Button in get_tree().get_nodes_in_group("personal_menu_buttons"):
-						if button.get_global_rect().has_point(shade.get_global_mouse_position()):
-							_service_popup.call_deferred(button.get_meta("section"))
-							return
-					popup.grab_focus.call_deferred()
-			)
+		_modal_scrim(owner_popup if owner_popup else screen, popup)
 	elif path == "city":
 		_modal_scrim(owner_popup if owner_popup else screen, popup, Color(0, 0, 0, 0.75))
 	if path == "field" and not owner_popup:
@@ -1024,6 +1038,7 @@ func _modal_scrim(parent: Node, popup: PopupPanel, color := MODAL_SCRIM) -> Colo
 	shade.color = color
 	parent.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	popup.set_meta("scrim", shade)
 	popup.popup_hide.connect(shade.queue_free)
 	return shade
 

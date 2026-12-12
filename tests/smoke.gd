@@ -201,6 +201,7 @@ func run() -> void:
 	await test_journal()
 	await test_exploration_cards()
 	await test_inn()
+	await test_scrim_clicks()
 	await test_world_menu()
 	await test_city_travel(starting_sidebar_width)
 	test_helmets()
@@ -673,6 +674,54 @@ func test_inn() -> void:
 	check(game.player.gold == 40 and game.player.actionPoints == 40 and game.player.elapsedDays == saved.elapsedDays + 2, "two inn nights charge, recover, and advance the calendar")
 	game.player = saved
 	game.log_entries.assign(logs)
+	adventure.show_city()
+
+
+func click_window(at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = root.get_final_transform() * at
+		event.global_position = event.position
+		event.button_index = button
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		await process_frame
+	await process_frame
+	await process_frame
+
+
+func test_scrim_clicks() -> void:
+	var outside := Vector2(150, 150)
+	for section in ["inventory", "character", "journal", "companions", "inn", "guild", "shops", "explore"]:
+		adventure.show_city(section)
+		await process_frame
+		var popup: Window = adventure._top_modal()
+		await click_window(Vector2(popup.position) + Vector2(1, 1))
+		await click_window(Vector2(popup.position) + Vector2(20, 20))
+		await click_window(outside, MOUSE_BUTTON_RIGHT)
+		check(adventure._top_modal() == popup, "frame, title and right clicks keep " + section)
+		await click_window(outside)
+		check(adventure._top_modal() == null, "backdrop closes " + section)
+	adventure._world_menu()
+	var menu: PopupPanel = adventure._top_modal()
+	adventure._show_save(menu)
+	await process_frame
+	await click_window(outside)
+	check(adventure._top_modal() == menu, "shared backdrop closes only save")
+	await click_window(outside)
+	check(adventure._top_modal() == null, "second click dismisses the menu")
+	adventure.show_city("inventory")
+	var parent: PopupPanel = adventure._top_modal()
+	var child: PopupPanel = adventure._modal("", parent)
+	adventure._modal_scrim(parent, child)
+	child.popup_hide.connect(child.queue_free)
+	child.popup_centered(Vector2i(200, 100))
+	await process_frame
+	await click_window(Vector2(parent.position) + Vector2(60, 60))
+	check(adventure._top_modal() == parent, "dim over parent closes only its child")
+	await click_window(outside)
+	check(adventure._top_modal() == null, "parent remains dismissible")
 	adventure.show_city()
 
 
