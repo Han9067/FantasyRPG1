@@ -178,6 +178,8 @@ func run() -> void:
 	var city_actions := []
 	for button: BaseButton in adventure.screen.find_children("*", "BaseButton", true, false):
 		check(not button.disabled, "world map control enabled: " + button.text)
+		if button.is_in_group("personal_menu_buttons"):
+			check(button.get_theme_font_size("font_size") == 22 and button.size.y == 45, "personal action dimensions: " + button.text)
 		if button.get_parent() is GridContainer:
 			city_actions.append(button.text)
 			check(button.get_theme_font_size("font_size") == 24 and button.size.y == 61, "city action dimensions: " + button.text)
@@ -723,7 +725,14 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	var sidebar: Control = map.get_parent().get_parent().get_parent().get_child(1)
 	var map_panel: Control = map.get_parent().get_parent()
 	check(sidebar.size.x == starting_sidebar_width, "starting city and world use equal sidebar widths")
-	check(absf(map_panel.size.x / sidebar.size.x - 2.2) < 0.02, "original world map to sidebar ratio")
+	check(map.size.distance_to(map.board().size) < 1, "world map frame hugs the terrain")
+	var panels := map_panel.get_global_rect().merge(sidebar.get_global_rect())
+	check(absf(panels.get_center().x - adventure.screen.size.x / 2) <= 1, "map and sidebar centered together")
+	check(sidebar.get_child(0).size.y == 114 and sidebar.get_child(1).size.y == 865, "personal panel grows at city panel's expense")
+	var calendar: Label = adventure.screen.find_children("*", "Label", true, false).filter(func(l): return l.text == game.date_label())[0]
+	var header := calendar.get_parent() as PanelContainer
+	check(header.get_global_rect() == Rect2(0, 0, adventure.screen.size.x, 50), "full-width calendar at top edge")
+	check(calendar.get_theme_font_size("font_size") == 28 and calendar.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER and calendar.get_global_rect().get_center().distance_to(header.get_global_rect().get_center()) <= 1, "date centered in title band")
 	map.city_selected.emit(origin)
 	check(adventure.screen.find_children("*", "PopupPanel", true, false).is_empty(), "current city has no travel prompt")
 	map.city_selected.emit(destination)

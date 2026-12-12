@@ -19,6 +19,7 @@ const DARK_BROWN := Color("#4b3022")
 const STAT_VALUE := Color("#c59a64")
 const IVORY := Color("#fff3d8")
 const POPUP_TITLE_SIZE := 28
+const WORLD_HEADER_HEIGHT := 50
 const QUEST_CARD_SIZE := Vector2(308, 190)
 const EXPLORATION_CARD_HEIGHT := 290
 const CHOICE_ARROW_WIDTH := 36
@@ -740,17 +741,18 @@ func show_city(section := "overview") -> void:
 func _world(in_game: bool) -> void:
 	var shell := _frame()
 	if in_game:
-		var header := MarginContainer.new()
-		shell.add_child(header)
-		var calendar := _panel(header, 7)
-		calendar.get_parent().size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_label(calendar, Game.date_label(), 22)
+		var frame := shell.get_parent() as MarginContainer
+		frame.add_theme_constant_override("margin_top", WORLD_HEADER_HEIGHT + 20)
+		var header := _title_band(screen, Game.date_label(), WORLD_HEADER_HEIGHT, POPUP_TITLE_SIZE)
+		header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 		var menu := _button(header, "메뉴", _world_menu)
+		menu.add_theme_font_size_override("font_size", 20)
 		menu.size_flags_horizontal = Control.SIZE_SHRINK_END
+		menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var body := _row(shell)
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := _panel(body, 4)
-	(left.get_parent() as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var map := KingdomMap.new()
 	map.custom_minimum_size = Vector2(580, 490)
 	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -759,10 +761,7 @@ func _world(in_game: bool) -> void:
 	map.current = int(Game.player.city) if in_game else 0
 	map.city_selected.connect(_city_select.bind(in_game))
 	var sidebar := _column(body)
-	sidebar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var resize_panels := _size_world_panels.bind(left.get_parent(), sidebar)
-	screen.resized.connect(resize_panels)
-	resize_panels.call()
+	body.resized.connect(_size_world_panels.bind(body, left.get_parent(), sidebar))
 	if not in_game:
 		var starting_city := _panel(sidebar, 17)
 		starting_city.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -772,6 +771,7 @@ func _world(in_game: bool) -> void:
 	var buttons := _row(top)
 	for entry: Array in [["character", "캐릭터"], ["inventory", "인벤토리"], ["journal", "일지"], ["companions", "동료"]]:
 		var button := _button(buttons, entry[1], _service_popup.bind(entry[0]))
+		button.custom_minimum_size.y = 45
 		button.add_to_group("personal_menu_buttons")
 		button.set_meta("section", entry[0])
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -781,10 +781,16 @@ func _world(in_game: bool) -> void:
 	_city_services(town)
 
 
-func _size_world_panels(map_panel: Control, sidebar: Control) -> void:
+func _size_world_panels(body: HBoxContainer, map_panel: PanelContainer, sidebar: Control) -> void:
+	# Keep the sidebar width shared by city selection and the in-game map.
+	var available := body.size.x - body.get_theme_constant("separation")
 	var compact := get_viewport_rect().size.x <= 1050
-	map_panel.size_flags_stretch_ratio = 1.7 if compact else 2.2
-	sidebar.custom_minimum_size.x = 320 if compact else 340
+	var sidebar_width := maxf(320 if compact else 340, ceilf(available / (2.7 if compact else 3.2)))
+	sidebar.custom_minimum_size.x = sidebar_width
+	var border := map_panel.get_theme_stylebox("panel").get_minimum_size()
+	var terrain: Dictionary = Game.data.map.terrain
+	var map_width := roundf((body.size.y - border.y) * terrain.columns / terrain.rows)
+	map_panel.custom_minimum_size.x = minf(available - sidebar_width, map_width + border.x)
 
 
 func _action_gauge(parent: Control) -> void:
