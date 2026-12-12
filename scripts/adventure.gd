@@ -1048,6 +1048,7 @@ func _fit_service(popup: PopupPanel) -> void:
 	if popup.visible and popup.get_meta("fitted_section", "") == section:
 		return
 	popup.set_meta("fitted_section", section)
+	popup.content_scale_factor = 1.5 if section == "character" else 1.0
 	if section == "guild_registration":
 		popup.wrap_controls = false
 		popup.min_size = Vector2i(mini(540, int(get_viewport_rect().size.x) - 24), 208)

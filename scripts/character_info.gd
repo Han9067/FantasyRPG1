@@ -109,13 +109,12 @@ func _overview(body: VBoxContainer) -> void:
 
 	var columns: HBoxContainer = ui._row(body)
 	var detail: VBoxContainer = ui._panel(columns, 10)
-	detail.get_parent().size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	detail.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	detail.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var pairs := GridContainer.new()
 	pairs.columns = 2
 	pairs.custom_minimum_size.x = 2 * 221 + 18
 	pairs.add_theme_constant_override("h_separation", 18)
-	pairs.add_theme_constant_override("v_separation", 7)
+	pairs.add_theme_constant_override("v_separation", 13)
 	detail.add_child(pairs)
 	var stats := Game.stats()
 	var gear_bonuses := {}

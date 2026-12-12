@@ -244,6 +244,8 @@ func run() -> void:
 		var header := personal.get_node("Contents").get_child(0) as PanelContainer
 		var title := header.get_child(0) as Label
 		var close := header.get_child(1) as Button
+		var scale_factor := 1.5 if section == "character" else 1.0
+		check(personal.content_scale_factor == scale_factor, "switching restores the correct popup scale for " + section)
 		check(header.size.y == 50 and title.get_theme_font_size("font_size") == 28, "shared title dimensions for " + section)
 		check(close.size == Vector2(38, 38) and close.position == Vector2(header.size.x - 44, 6), "shared close button geometry for " + section)
 		check(personal.size.x >= 540 and personal.size.y >= 450, "visible popup content for " + section)
@@ -1640,14 +1642,24 @@ func test_character_info() -> void:
 		var popup: PopupPanel = adventure.personal_popup
 		var info = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "정보")[0].get_parent().get_parent()
 		var initial_size := popup.size
-		check(initial_size.y == 529, "compact character window height with larger attribute text")
+		check(initial_size == Vector2i(Vector2(833, 529) * 1.5), "character window scales with its contents")
+		var header: Control = popup.get_node("Contents").get_child(0)
+		var close: Button = header.get_child(1)
+		var transform := popup.get_final_transform()
+		check((transform * header.get_global_rect()).size.y == 75, "scaled character header")
+		check((transform * close.get_global_rect()).size == Vector2(57, 57), "scaled character close button")
+		var summary: Control = info.page.get_child(0)
+		var columns: Control = info.page.get_child(1)
+		var attributes: Control = columns.get_child(2)
+		check(summary.get_global_rect().end.x == attributes.get_global_rect().end.x, "attribute panel aligns with summary")
+		check(columns.get_child(0).size.y == attributes.size.y, "stats and attributes share a baseline")
 		check(Rect2i(adventure.get_viewport_rect()).encloses(Rect2i(popup.position, popup.size)), "character popup fits the viewport")
 		for tab in 4:
 			info.show_tab(tab)
 			await process_frame
 			await process_frame
 			check(info.page.find_children("*", "ScrollContainer", true, false).is_empty(), "character tab fits without scrolling")
-			var bounds := Rect2(Vector2.ZERO, Vector2(initial_size))
+			var bounds := popup.get_visible_rect()
 			for widget: Control in info.page.find_children("*", "Control", true, false):
 				check(bounds.encloses(widget.get_global_rect()), "character tab content fits: " + str(widget.get_path()))
 			check(popup.size == initial_size, "character popup size stays steady across tabs")
