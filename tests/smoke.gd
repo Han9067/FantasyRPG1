@@ -170,6 +170,8 @@ func run() -> void:
 	await process_frame
 	var starting_panel: Control = starts[0].get_parent().get_parent()
 	var starting_sidebar_width := starting_panel.size.x
+	var starting_map: Control = adventure.screen.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("city_selected"))[0]
+	check(starting_map.position.y == 0 and starting_map.size.distance_to(starting_map.board().size) < 1, "starting map fits without a calendar")
 	starts[0].pressed.emit()
 	check(adventure.fading and adventure.path == "world", "city start fades out first")
 	while adventure.fading:
@@ -728,10 +730,12 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	check(map.size.distance_to(map.board().size) < 1, "world map frame hugs the terrain")
 	var panels := map_panel.get_global_rect().merge(sidebar.get_global_rect())
 	check(absf(panels.get_center().x - adventure.screen.size.x / 2) <= 1, "map and sidebar centered together")
-	check(sidebar.get_child(0).size.y == 114 and sidebar.get_child(1).size.y == 865, "personal panel grows at city panel's expense")
+	check(sidebar.get_child(0).size.y == 114 and sidebar.get_child(1).get_global_rect().end.y == map_panel.get_global_rect().end.y, "city panel fills the remaining height")
 	var calendar: Label = adventure.screen.find_children("*", "Label", true, false).filter(func(l): return l.text == game.date_label())[0]
 	var header := calendar.get_parent() as PanelContainer
-	check(header.get_global_rect() == Rect2(0, 0, adventure.screen.size.x, 50), "full-width calendar at top edge")
+	check(header.get_parent() == map.get_parent() and header.position == Vector2.ZERO, "calendar starts inside the left map panel")
+	check(header.size == Vector2(map.size.x, 50) and header.get_rect().end.y == map.position.y, "50px calendar fits exactly above the map")
+	check(sidebar.global_position.y == map_panel.global_position.y, "sidebar starts alongside the calendar")
 	check(calendar.get_theme_font_size("font_size") == 28 and calendar.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER and calendar.get_global_rect().get_center().distance_to(header.get_global_rect().get_center()) <= 1, "date centered in title band")
 	map.city_selected.emit(origin)
 	check(adventure.screen.find_children("*", "PopupPanel", true, false).is_empty(), "current city has no travel prompt")
