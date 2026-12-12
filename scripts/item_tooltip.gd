@@ -115,8 +115,8 @@ func _row(title: String, value: String, ink := EDGE, paper := IVORY) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 1)
 	rows.add_child(row)
-	_cell(row, title, 74, EDGE, PARCHMENT)
-	_cell(row, value, WIDTH - 79, ink, paper)
+	_cell(row, title, 80, EDGE, PARCHMENT)
+	_cell(row, value, WIDTH - 85, ink, paper)
 
 
 func _cell(row: HBoxContainer, text: String, width: int, ink: Color, paper: Color) -> void:
@@ -126,7 +126,7 @@ func _cell(row: HBoxContainer, text: String, width: int, ink: Color, paper: Colo
 	style.set_content_margin_all(6)
 	label.add_theme_stylebox_override("normal", style)
 	label.add_theme_color_override("font_color", ink)
-	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_font_size_override("font_size", 18)
 	label.custom_minimum_size.x = width
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

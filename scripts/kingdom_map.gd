@@ -2,6 +2,8 @@ extends Control
 
 signal city_selected(id: int)
 
+const CITY_FONT_SIZE := 18
+
 var selected := 0
 var current := 0
 var _font: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
@@ -53,9 +55,9 @@ func _center(city: Dictionary, area: Rect2) -> Vector2:
 
 
 func _city_label(city: Dictionary, at: Vector2, area: Rect2) -> Rect2:
-	var width := _font.get_string_size(city.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var width := _font.get_string_size(city.name, HORIZONTAL_ALIGNMENT_LEFT, -1, CITY_FONT_SIZE).x
 	var x := clampf(at.x - width / 2, area.position.x + 5, area.end.x - width - 5)
-	return Rect2(x - 4, at.y + 10, width + 8, 18)
+	return Rect2(x - 4, at.y + 10, width + 8, _font.get_height(CITY_FONT_SIZE) + 4)
 
 
 func _draw() -> void:
@@ -84,7 +86,7 @@ func _draw() -> void:
 			draw_arc(at, 13.0, 0, TAU, 32, Color("#ffe9a1"), 2, true)
 		var label := _city_label(city, at, area)
 		draw_rect(label, Color("#1c241de8"))
-		draw_string(_font, label.position + Vector2(4, 14), city.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, accent)
+		draw_string(_font, label.position + Vector2(4, 2 + _font.get_ascent(CITY_FONT_SIZE)), city.name, HORIZONTAL_ALIGNMENT_LEFT, -1, CITY_FONT_SIZE, accent)
 	draw_rect(area, Color("#79744f"), false, 2)
 
 

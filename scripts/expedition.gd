@@ -122,7 +122,7 @@ func _ready() -> void:
 
 
 func _hud() -> void:
-	title_label = _hud_label(self, 23)
+	title_label = _hud_label(self, 28)
 	title_label.position = Vector2(16, 10)
 	exits = _button(self, "도시 귀환", _return_to_city)
 	var exit_size := exits.get_combined_minimum_size() + Vector2(12, 12)
@@ -195,7 +195,8 @@ func _add_meter(parent: Control, key: String, caption: String, tint: Color) -> v
 	fill.border_color = tint.lightened(0.30)
 	meter.add_theme_stylebox_override("fill", fill)
 	frame.add_child(meter)
-	var label := _hud_label(meter, 14)
+	var label := _hud_label(meter, 17)
+	meter.custom_minimum_size.y = label.get_theme_font("font").get_height(label.get_theme_font_size("font_size"))
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -208,10 +209,10 @@ func _add_slot(parent: Control, index: int) -> void:
 	quick_buttons.append(button)
 	button.expand_icon = true
 	button.add_theme_constant_override("icon_max_width", 28)
-	var number := _hud_label(button, 12)
+	var number := _hud_label(button, 14)
 	number.text = str((index + 1) % 10)
 	number.position = Vector2(4, 1)
-	var cover := _hud_label(button, 17)
+	var cover := _hud_label(button, 19)
 	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cover.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cover.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1256,7 +1257,7 @@ func _draw_world() -> void:
 			effects.remove_at(index)
 		else:
 			world_view.draw_set_transform(effect.at, 0, Vector2.ONE / CAMERA_ZOOM)
-			world_view.draw_string(FONT, -Vector2(4, 62 + (0.6 - (effect.until - clock)) * 28), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, effect.color)
+			world_view.draw_string(FONT, -Vector2(4, 62 + (0.6 - (effect.until - clock)) * 28), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, effect.color)
 			world_view.draw_set_transform(Vector2.ZERO)
 
 
@@ -1359,8 +1360,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		name = "동료 · " + name
 	elif enemy.has("status"):
 		name += " · " + str(enemy.status.type)
-	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	world_view.draw_string(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f9e8bb"))
+	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	world_view.draw_string(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f9e8bb"))
 
 	world_view.draw_set_transform(Vector2.ZERO)
 	if clock < enemy.notice_until:

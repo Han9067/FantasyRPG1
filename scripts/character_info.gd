@@ -54,7 +54,7 @@ func show_tab(index: int) -> void:
 		3:
 			var traits: Variant = Game.player.get("traits", [])
 			var names := ", ".join(traits) if traits is Array else str(traits)
-			ui._label(ui._panel(page), "보유한 특성이 없습니다." if names in ["", "0"] else names, 17, ui.INK, true)
+			ui._label(ui._panel(page), "보유한 특성이 없습니다." if names in ["", "0"] else names, 21, ui.INK, true)
 
 
 func _lined_row(parent: Control) -> HBoxContainer:
@@ -74,8 +74,8 @@ func _lined_row(parent: Control) -> HBoxContainer:
 
 func _metric(parent: Control, title: String, value: Variant, hint := "") -> void:
 	var row := _lined_row(parent)
-	ui._label(row, title, 15, ui.MUTED)
-	var number: Label = ui._label(row, str(value).trim_suffix(".0"), 16)
+	ui._label(row, title, 18, ui.MUTED)
+	var number: Label = ui._label(row, str(value).trim_suffix(".0"), 20)
 	number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if not hint.is_empty():
@@ -158,15 +158,15 @@ func _overview(body: VBoxContainer) -> void:
 		var value := str(p.attributes[key])
 		if extra != 0:
 			value += " (%s%s)" % ["+" if extra > 0 else "", str(extra)]
-		var title: Label = ui._label(row, entry[1], 15, ui.MUTED)
+		var title: Label = ui._label(row, entry[1], 18, ui.MUTED)
 		title.custom_minimum_size.x = 46
-		var number: Label = ui._label(row, value, 16)
+		var number: Label = ui._label(row, value, 20)
 		number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		number.custom_minimum_size.x = 24
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var plus: Button = ui._stat_button(row, "+", ui.ButtonTone.SAGE, _raise_attribute.bind(key))
 		plus.custom_minimum_size = Vector2(32, 25)
-		plus.add_theme_font_size_override("font_size", 16)
+		plus.add_theme_font_size_override("font_size", 18)
 		plus.add_theme_stylebox_override("disabled", ui._button_skin(ui.ButtonTone.MUTED_GRAY, ui.ButtonFace.DOWN, 4))
 		plus.disabled = int(p.experience) < Game.level_cost()
 		plus.tooltip_text = entry[1] + " +1 · Ctrl 클릭으로 최대 +10"
@@ -226,7 +226,7 @@ func _skills(active: bool) -> void:
 			continue
 		_skill_card(cards, skill, category, progress.get(id, {}), active)
 	if cards.get_child_count() == 0:
-		ui._label(cards, "보유한 스킬이 없습니다.", 16, ui.MUTED)
+		ui._label(cards, "보유한 스킬이 없습니다.", 20, ui.MUTED)
 
 
 func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progress: Dictionary, active: bool) -> void:
@@ -263,11 +263,11 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	content.offset_bottom = -4
 	content.add_theme_constant_override("separation", 2)
 	var head: HBoxContainer = ui._row(content)
-	ui._label(head, skill.name, 15)
+	ui._label(head, skill.name, 18)
 	if active:
 		ui._spacer(head)
 		ui._texture_rect(head, Game.texture(skill.icon), Vector2(20, 20))
-	ui._label(content, category + "  ·  Lv. %d" % level, 14, ui.MUTED)
+	ui._label(content, category + "  ·  Lv. %d" % level, 16, ui.MUTED)
 	var experience: HBoxContainer = ui._row(content)
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
@@ -277,7 +277,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	experience.add_child(bar)
-	ui._label(experience, "%d / %d" % [xp, goal], 13, ui.MUTED)
+	ui._label(experience, "%d / %d" % [xp, goal], 15, ui.MUTED)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child: Control in content.find_children("*", "Control", true, false):
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -287,7 +287,7 @@ func _pick_slot(id: String) -> void:
 	var popup: PopupPanel = ui._modal("", get_window())
 	var body: VBoxContainer = ui._panel(popup, 12)
 	var caption: String = "슬롯 비우기" if id.is_empty() else Game.data.active[id].name + " · 슬롯 선택"
-	ui._title_panel(body, caption, 18)
+	ui._title_panel(body, caption)
 	var slots := GridContainer.new()
 	slots.columns = 5
 	body.add_child(slots)

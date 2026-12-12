@@ -78,7 +78,9 @@ func _draw() -> void:
 
 
 func _text(box: Rect2, caption: String) -> void:
-	draw_string(FONT, box.position + Vector2(0, box.size.y / 2 + 5), caption, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 14, INK)
+	var font_size := 16 if layout == Layout.EQUIPMENT else 14
+	var baseline := roundf((box.size.y - FONT.get_height(font_size)) / 2 + FONT.get_ascent(font_size))
+	draw_string(FONT, box.position + Vector2(0, baseline), caption, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, font_size, INK)
 
 
 func _draw_item(box: Rect2, item: Dictionary) -> void:
@@ -116,8 +118,8 @@ func _draw_item(box: Rect2, item: Dictionary) -> void:
 	if int(item.get("quantity", 1)) > 1:
 		var count := str(int(item.quantity))
 		var baseline := box.position + Vector2(1, box.size.y - 5)
-		draw_string_outline(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 6, 15, 3, INK)
-		draw_string(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 6, 15, Color.WHITE)
+		draw_string_outline(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 6, 16, 3, INK)
+		draw_string(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 6, 16, Color.WHITE)
 
 
 func _clear_hover() -> void:

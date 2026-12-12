@@ -28,7 +28,7 @@ func _ready() -> void:
 	panel.add_child(caption)
 	caption.add_theme_font_override("font", preload("res://assets/fonts/PFStardust3-Bold.ttf"))
 	caption.add_theme_color_override("font_color", Color.WHITE)
-	caption.add_theme_font_size_override("font_size", 18)
+	caption.add_theme_font_size_override("font_size", 22)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(timer)
@@ -42,6 +42,6 @@ func post(message: String) -> void:
 		return
 	caption.text = message
 	var font := caption.get_theme_font("font")
-	caption.custom_minimum_size.x = minf(font.get_multiline_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 1, minf(600, get_viewport().get_visible_rect().size.x - 76))
+	caption.custom_minimum_size.x = minf(font.get_multiline_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.get_theme_font_size("font_size")).x + 1, minf(600, get_viewport().get_visible_rect().size.x - 76))
 	show()
 	timer.start(3.3)

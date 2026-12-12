@@ -55,7 +55,7 @@ func _card(parent: Control, title: String) -> VBoxContainer:
 	parent.add_child(panel)
 	var body: VBoxContainer = ui._column(panel)
 	body.add_theme_constant_override("separation", 6)
-	var heading: Label = ui._label(body, title, 18)
+	var heading: Label = ui._label(body, title, 22)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return body
 
@@ -63,9 +63,9 @@ func _card(parent: Control, title: String) -> VBoxContainer:
 func _row(parent: Control, key: String, value: Variant, width := 90, wrap := false) -> void:
 	var line: HBoxContainer = ui._row(parent)
 	line.add_theme_constant_override("separation", 0)
-	var caption: Label = ui._label(line, key, 15)
+	var caption: Label = ui._label(line, key, 18)
 	caption.custom_minimum_size.x = width
-	var detail: Label = ui._label(line, str(value).trim_suffix(".0"), 15, ui.INK, wrap)
+	var detail: Label = ui._label(line, str(value).trim_suffix(".0"), 18, ui.INK, wrap)
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for cell: Label in [caption, detail]:
 		var style: StyleBoxFlat = ui._style(PAPER if cell == caption else ui.IVORY, ui.OCHRE, 7)
@@ -80,7 +80,7 @@ func _row(parent: Control, key: String, value: Variant, width := 90, wrap := fal
 
 func _quests(active: Dictionary) -> void:
 	if active.is_empty():
-		var empty: Label = ui._label(content, "진행 중인 퀘스트가 없습니다.", 17, ui.MUTED)
+		var empty: Label = ui._label(content, "진행 중인 퀘스트가 없습니다.", 21, ui.MUTED)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.custom_minimum_size.y = 80
 		return
@@ -95,9 +95,9 @@ func _quests(active: Dictionary) -> void:
 			"camp":
 				description = "도적 요새의 도적과 도적 두목 전원 처치" if q.fort else title.trim_suffix(" 토벌") + "의 도적 전원 처치"
 		var body := _card(grid, title)
-		var stars: Label = ui._label(body, "★".repeat(int(q.stars)), 18, ui.OCHRE)
+		var stars: Label = ui._label(body, "★".repeat(int(q.stars)), 22, ui.OCHRE)
 		stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var summary: Label = ui._label(body, description, 16, ui.INK, true)
+		var summary: Label = ui._label(body, description, 20, ui.INK, true)
 		summary.custom_minimum_size.y = 44
 		summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var reward := "%d 실링, 공헌도 %d, 평판 %d, 명성 %d" % [q.gold, q.points, q.points, q.points]
@@ -146,7 +146,7 @@ func _bestiary(kills: Dictionary) -> void:
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if unlocked else Control.CURSOR_ARROW
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.custom_minimum_size.y = 64
-		card.add_theme_font_size_override("font_size", 16)
+		card.add_theme_font_size_override("font_size", 20)
 		card.add_theme_color_override("font_color", ui.INK)
 		card.add_theme_color_override("font_hover_color", ui.INK)
 		card.add_theme_color_override("font_disabled_color", Color("#343331"))
@@ -165,7 +165,7 @@ func _bestiary(kills: Dictionary) -> void:
 			if not unlocked:
 				portrait.modulate = Color(0.45, 0.45, 0.45)
 			column.add_child(portrait)
-			var label: Label = ui._label(column, monsters[kind].name, 16)
+			var label: Label = ui._label(column, monsters[kind].name, 20)
 			label.custom_minimum_size.y = 32
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

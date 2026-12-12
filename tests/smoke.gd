@@ -25,6 +25,7 @@ func run() -> void:
 	var menu_buttons := adventure.find_children("*", "Button", true, false)
 	check(menu_buttons.size() == 3, "main menu has three actions")
 	for button: Button in menu_buttons:
+		check(button.get_theme_font_size("font_size") == 34, "main menu font size")
 		check(button.size == Vector2(180, 100), "menu button dimensions " + button.text)
 		check(button.disabled == (button.text != "새게임"), "only new game responds")
 	menu_buttons[0].pressed.emit()
@@ -202,7 +203,7 @@ func run() -> void:
 		var header := personal.get_node("Contents").get_child(0) as PanelContainer
 		var title := header.get_child(0) as Label
 		var close := header.get_child(1) as Button
-		check(header.size.y == 50 and title.get_theme_font_size("font_size") == 22, "shared title dimensions for " + section)
+		check(header.size.y == 50 and title.get_theme_font_size("font_size") == 28, "shared title dimensions for " + section)
 		check(close.size == Vector2(38, 38) and close.position == Vector2(header.size.x - 44, 6), "shared close button geometry for " + section)
 		check(personal.size.x >= 540 and personal.size.y >= 450, "visible popup content for " + section)
 		check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "one personal popup")
@@ -388,7 +389,7 @@ func test_slot_actions_and_guild() -> void:
 		var grid := board.find_children("*", "GridContainer", true, false)[0] as GridContainer
 		for card: Control in grid.get_children():
 			var action := card.find_children("*", "Button", true, false)[0] as Button
-			check(card.size == Vector2(282, 190) and card.get_child(0).get_child(0).size.y == 40, "fixed quest card and header")
+			check(card.size == Vector2(308, 190) and card.get_child(0).get_child(0).size.y == 40, "fixed quest card and header")
 			check(card.get_global_rect().end.y - action.get_global_rect().end.y == 8, "quest action pinned to bottom")
 			for label: Label in card.find_children("*", "Label", true, false):
 				var font := label.get_theme_font("font")
@@ -454,6 +455,14 @@ func test_journal() -> void:
 	journal.show_tab(2)
 	var cards: GridContainer = journal.content.get_child(0)
 	check(cards.get_child_count() == game.data.monsters.size() and cards.columns == 5, "full bestiary grid")
+	await process_frame
+	await process_frame
+	for entry: Button in cards.get_children():
+		var caption: Control = entry if not entry.text.is_empty() else entry.get_child(0).get_child(1)
+		var font := caption.get_theme_font("font")
+		var px := caption.get_theme_font_size("font_size")
+		var available := entry.size.x - entry.get_theme_stylebox("disabled").get_minimum_size().x
+		check(px == 20 and font.get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= available, "bestiary text fits " + caption.text)
 	check(cards.get_children().all(func(b): return b.disabled), "unseen monsters locked")
 	var kinds: Array = game.data.monsters.keys()
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
@@ -642,6 +651,9 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	var board: Rect2 = map.board()
 	var terrain: Dictionary = game.data.map.terrain
 	check(is_equal_approx(board.size.aspect(), float(terrain.columns) / terrain.rows) and (is_equal_approx(board.size.x, map.size.x) or is_equal_approx(board.size.y, map.size.y)), "map fills an axis and preserves its aspect ratio")
+	for city: Dictionary in game.data.map.cities:
+		var label: Rect2 = map._city_label(city, map._center(city, board), board)
+		check(board.encloses(label), "city caption fits map: " + city.name)
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
@@ -1462,7 +1474,7 @@ func test_character_info() -> void:
 		var popup: PopupPanel = adventure.personal_popup
 		var info = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "정보")[0].get_parent().get_parent()
 		var initial_size := popup.size
-		check(initial_size.y == 504, "compact character window height")
+		check(initial_size.y == 529, "compact character window height with larger attribute text")
 		check(Rect2i(adventure.get_viewport_rect()).encloses(Rect2i(popup.position, popup.size)), "character popup fits the viewport")
 		for tab in 4:
 			info.show_tab(tab)

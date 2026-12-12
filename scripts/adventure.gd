@@ -18,7 +18,8 @@ const OUTER := Color("#101d18")
 const DARK_BROWN := Color("#4b3022")
 const STAT_VALUE := Color("#c59a64")
 const IVORY := Color("#fff3d8")
-const QUEST_CARD_SIZE := Vector2(282, 190)
+const POPUP_TITLE_SIZE := 28
+const QUEST_CARD_SIZE := Vector2(308, 190)
 const EXPLORATION_CARD_HEIGHT := 290
 const STAT_SIZE := Vector2(52, 40)
 const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
@@ -89,7 +90,7 @@ func _button_skin(tone: ButtonTone, face: ButtonFace, padding: int) -> StyleBoxT
 func _theme() -> Theme:
 	var value := Theme.new()
 	value.default_font = FONT
-	value.default_font_size = 18
+	value.default_font_size = 20
 	value.set_color("font_color", "Label", INK)
 	var paper := _skin("paper_frame", 10, 14)
 	value.set_stylebox("panel", "PanelContainer", paper)
@@ -107,6 +108,7 @@ func _theme() -> Theme:
 	var hover := _button_skin(ButtonTone.BROWN, ButtonFace.HOVER, 8)
 	var pressed := _button_skin(ButtonTone.BROWN, ButtonFace.DOWN, 8)
 	for kind: String in ["Button", "OptionButton", "CheckButton"]:
+		value.set_font_size("font_size", kind, 22)
 		value.set_color("font_color", kind, CREAM)
 		value.set_color("font_hover_color", kind, Color.WHITE)
 		value.set_color("font_pressed_color", kind, Color.WHITE)
@@ -220,7 +222,7 @@ func _panel(parent: Node, inset := 16) -> VBoxContainer:
 	return _column(panel)
 
 
-func _label(parent: Node, value: String, font_size := 17, color := INK, wrap := false) -> Label:
+func _label(parent: Node, value: String, font_size := 20, color := INK, wrap := false) -> Label:
 	var label := Label.new()
 	label.text = value
 	label.add_theme_font_size_override("font_size", font_size)
@@ -231,7 +233,7 @@ func _label(parent: Node, value: String, font_size := 17, color := INK, wrap := 
 	return label
 
 
-func _title_panel(parent: Control, text: String, font_size: int) -> void:
+func _title_panel(parent: Control, text: String) -> void:
 	var panel := PanelContainer.new()
 	var skin := _skin("title_plate", 4, 3)
 	skin.content_margin_left = 9
@@ -239,7 +241,7 @@ func _title_panel(parent: Control, text: String, font_size: int) -> void:
 	panel.add_theme_stylebox_override("panel", skin)
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(panel)
-	_label(panel, text, font_size, Color.WHITE)
+	_label(panel, text, POPUP_TITLE_SIZE, Color.WHITE)
 
 
 func _button(parent: Node, value: String, action: Callable, primary := false) -> Button:
@@ -334,7 +336,7 @@ func _scroll(parent: Node) -> VBoxContainer:
 func _nav(parent: Node, name: String, subtitle: String) -> HBoxContainer:
 	var bar := _row(parent)
 	var titles := _column(bar)
-	_label(titles, subtitle, 16, GOLD)
+	_label(titles, subtitle, 20, GOLD)
 	_label(titles, name, 32, CREAM)
 	_spacer(bar)
 	return bar
@@ -342,7 +344,7 @@ func _nav(parent: Node, name: String, subtitle: String) -> HBoxContainer:
 
 func show_menu() -> void:
 	_clear("menu")
-	var title := _label(screen, Game.TITLE, 64, CREAM)
+	var title := _label(screen, Game.TITLE, 80, CREAM)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	title.position.y -= 100
@@ -352,12 +354,12 @@ func show_menu() -> void:
 		var active := caption == "새게임"
 		var button := _button(choices, caption, new_character if active else Callable(), active)
 		button.custom_minimum_size = Vector2(180, 100)
-		button.add_theme_font_size_override("font_size", 28)
+		button.add_theme_font_size_override("font_size", 34)
 		button.disabled = not active
 	choices.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	choices.offset_top = title.offset_bottom + 24
 	choices.offset_bottom = choices.offset_top + 100
-	var version := _label(screen, ProjectSettings.get_setting("application/config/version"), 16, CREAM)
+	var version := _label(screen, ProjectSettings.get_setting("application/config/version"), 20, CREAM)
 	version.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	version.position.y -= 12
 
@@ -417,7 +419,7 @@ func show_creator(preset_message := "") -> void:
 	age.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	age.custom_minimum_size.y = 32
 	age_row.add_child(age)
-	var years := _label(age_row, "%d세" % int(age.value), 16)
+	var years := _label(age_row, "%d세" % int(age.value), 20)
 	age.value_changed.connect(func(value: float):
 		identity.age = int(value)
 		years.text = "%d세" % int(value)
@@ -490,7 +492,7 @@ func show_creator(preset_message := "") -> void:
 	var attributes := _panel(detail)
 	var heading := _row(attributes)
 	_spacer(heading)
-	var remaining := _label(heading, "", 17, OCHRE)
+	var remaining := _label(heading, "", 21, OCHRE)
 	var stats_row := GridContainer.new()
 	stats_row.columns = 4
 	attributes.add_child(stats_row)
@@ -506,7 +508,7 @@ func show_creator(preset_message := "") -> void:
 		var key: String = entry[0]
 		var cell := _column(stats_row)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_label(cell, entry[1], 15)
+		_label(cell, entry[1], 18)
 		var controls := _row(cell)
 		controls.add_theme_constant_override("separation", 4)
 		_creator_stat_button(controls, preload("res://resource/UI/stat_minus.png"), entry[1] + " 감소", func():
@@ -518,7 +520,7 @@ func show_creator(preset_message := "") -> void:
 		box.add_theme_stylebox_override("panel", _style(STAT_VALUE, DARK_BROWN, 3, 2))
 		box.custom_minimum_size = STAT_SIZE
 		controls.add_child(box)
-		var number := _label(box, "", 22, Color.WHITE)
+		var number := _label(box, "", 26, Color.WHITE)
 		number.add_theme_color_override("font_outline_color", DARK_BROWN)
 		number.add_theme_constant_override("outline_size", 3)
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -630,8 +632,8 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 func _preset_targets(preset: Dictionary) -> void:
 	var popup := _modal()
 	var body := _column(popup)
-	_title_panel(body, "프리셋 저장", 22)
-	_label(body, "저장할 번호를 선택하세요. 기존 프리셋은 덮어씁니다.", 16)
+	_title_panel(body, "프리셋 저장")
+	_label(body, "저장할 번호를 선택하세요. 기존 프리셋은 덮어씁니다.", 20)
 	var targets := _row(body)
 	for slot in range(1, CreatorPresets.SLOT_COUNT + 1):
 		var existing := CreatorPresets.read(slot)
@@ -709,7 +711,7 @@ func _world(in_game: bool) -> void:
 		shell.add_child(header)
 		var calendar := _panel(header, 7)
 		calendar.get_parent().size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_label(calendar, Game.date_label(), 18)
+		_label(calendar, Game.date_label(), 22)
 		var menu := _button(header, "메뉴", _world_menu)
 		menu.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var body := _row(shell)
@@ -754,7 +756,7 @@ func _size_world_panels(map_panel: Control, sidebar: Control) -> void:
 
 func _action_gauge(parent: Control) -> void:
 	var row := _row(parent)
-	_label(row, "행동력", 17)
+	_label(row, "행동력", 21)
 	var gauge := ProgressBar.new()
 	gauge.show_percentage = false
 	gauge.max_value = Game.stats().actionPoints
@@ -762,7 +764,7 @@ func _action_gauge(parent: Control) -> void:
 	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gauge.custom_minimum_size.y = 26
 	row.add_child(gauge)
-	var number := _label(gauge, "%d/%d" % [gauge.value, gauge.max_value], 16, Color.WHITE)
+	var number := _label(gauge, "%d/%d" % [gauge.value, gauge.max_value], 20, Color.WHITE)
 	number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -783,7 +785,7 @@ func _city_select(id: int, in_game: bool) -> void:
 	var popup := _modal()
 	_modal_scrim(screen, popup)
 	var body := _panel(popup)
-	_title_panel(body, "도시 이동", 22)
+	_title_panel(body, "도시 이동")
 	if days > 0:
 		_label(body, "%s까지 %d일이 걸립니다." % [city_name, days])
 		var actions := _row(body)
@@ -805,8 +807,8 @@ func _city_select(id: int, in_game: bool) -> void:
 func _starting_city_detail(parent: Node) -> void:
 	var city := Game.city(selected_city)
 	var heading := _row(parent)
-	_label(heading, "도시 이름", 16, MUTED)
-	_label(heading, city.name, 28)
+	_label(heading, "도시 이름", 20, MUTED)
+	_label(heading, city.name, 36)
 	_separator(parent)
 	var description := PanelContainer.new()
 	description.custom_minimum_size.y = 184
@@ -815,10 +817,10 @@ func _starting_city_detail(parent: Node) -> void:
 	description.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 12, 2))
 	parent.add_child(description)
 	var text := _scroll(description)
-	_label(text, city.description, 19, INK, true)
+	_label(text, city.description, 21, INK, true)
 	_spacer(parent, false)
 	var traveler: String = identity.name.strip_edges()
-	_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 17, MUTED, true)
+	_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 21, MUTED, true)
 	_button(parent, "이 도시에서 시작", _transition.bind(_start_journey), true)
 	var back := _button(parent, "이전으로 돌아가기", show_creator)
 	back.theme_type_variation = &"CreatorChoice"
@@ -833,7 +835,7 @@ func _start_journey() -> void:
 
 
 func _city_services(parent: Node) -> void:
-	_label(parent, Game.city(Game.player.city).name, 29)
+	_label(parent, Game.city(Game.player.city).name, 36)
 	var rule := ColorRect.new()
 	rule.color = DARK_BROWN
 	rule.custom_minimum_size.y = 4
@@ -868,12 +870,12 @@ func _companions(parent: Control) -> void:
 	var party: Dictionary = Game.player.get("party", {}) if Game.player.get("party") is Dictionary else {}
 	var members: Array = party.get("members", [])
 	if members.is_empty():
-		_label(body, "함께하는 파티원이 없습니다.", 16, MUTED)
+		_label(body, "함께하는 파티원이 없습니다.", 20, MUTED)
 	for member in members:
 		_label(body, str(member.get("name", "") if member is Dictionary else member))
 	var monsters: Array = Game.player.get("companions", [])
 	if monsters.is_empty():
-		_label(body, "길들인 몬스터가 없습니다.", 16, MUTED)
+		_label(body, "길들인 몬스터가 없습니다.", 20, MUTED)
 	for monster: Dictionary in monsters:
 		var row := _row(body)
 		var kind: String = monster.get("kind", "")
@@ -891,7 +893,6 @@ func _title_band(parent: Control, title: String, height: int, font_size: int) ->
 	var heading := _label(band, title, font_size, Color.WHITE)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	heading.clip_text = true
 	return band
 
 
@@ -902,12 +903,12 @@ func _service_popup_body(popup: PopupPanel, title: String) -> VBoxContainer:
 	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 4))
 	root_box.add_theme_constant_override("separation", 0)
 	var inventory: bool = popup.get_meta("section") == "inventory"
-	var band := _title_band(root_box, title, 50, 22)
+	var band := _title_band(root_box, title, 50, POPUP_TITLE_SIZE)
 	if popup.get_meta("section") != "inn":
 		var close := _button(band, "X", popup.hide)
 		close.tooltip_text = "닫기"
 		close.custom_minimum_size = Vector2(38, 38)
-		close.add_theme_font_size_override("font_size", 16)
+		close.add_theme_font_size_override("font_size", 20)
 		close.size_flags_horizontal = Control.SIZE_SHRINK_END
 		close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		close.theme_type_variation = "CreatorChoice"
@@ -1051,9 +1052,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		"guild":
 			stack.custom_minimum_size.x = 370
 			_guild(stack)
-		"guild_board":
-			stack.custom_minimum_size = Vector2(minf(1170, get_viewport_rect().size.x - 60), minf(590, get_viewport_rect().size.y - 80))
-			_guild_board(stack, popup)
+		"guild_board": _guild_board(stack, popup)
 		"explore": _explore(stack)
 		"shops": _shop(stack)
 		_:
@@ -1090,9 +1089,9 @@ func _inventory(parent: Control) -> void:
 	portrait.fixed_zoom = 1.5
 	portrait.custom_minimum_size.y = 62
 	content.add_child(portrait)
-	var nameplate := _label(content, Game.player.name, 14)
+	var nameplate := _label(content, Game.player.name, 16, INK, true)
 	nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nameplate.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nameplate.custom_minimum_size.x = 98
 	nameplate.tooltip_text = Game.player.name
 	var gear := _panel(row)
 	_bag(gear, BagGrid.Layout.EQUIPMENT)
@@ -1107,9 +1106,9 @@ func _inventory(parent: Control) -> void:
 		var panel: PanelContainer = column.get_parent()
 		panel.get_theme_stylebox("panel").content_margin_bottom *= 0.5
 	var footer := _row(bag)
-	_label(footer, "무게 : 0/100kg", 16)
+	_label(footer, "무게 : 0/100kg", 20)
 	_spacer(footer)
-	_label(footer, "소지금 : %d" % Game.player.gold, 16)
+	_label(footer, "소지금 : %d" % Game.player.gold, 20)
 	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(28, 28))
 
 
@@ -1221,11 +1220,11 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 
 
 func _inn_rest(parent: Node) -> void:
-	_label(parent, "1일 40실링 · 행동력 20 회복", 17, MUTED)
+	_label(parent, "1일 40실링 · 행동력 20 회복", 21, MUTED)
 	var missing := int(Game.stats().actionPoints) - int(Game.player.actionPoints)
 	var max_days := mini(ceili(missing / 20.0), floori(float(Game.player.gold) / 40))
 	if max_days < 1:
-		_label(parent, "숙박비가 부족합니다.", 16, MUTED)
+		_label(parent, "숙박비가 부족합니다.", 20, MUTED)
 	else:
 		var days := SpinBox.new()
 		days.min_value = 1
@@ -1244,7 +1243,7 @@ func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 	var message_area := Control.new()
 	message_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(message_area)
-	var prompt := _label(message_area, message, 17, INK, true)
+	var prompt := _label(message_area, message, 21, INK, true)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var choices := _row(body)
@@ -1271,7 +1270,7 @@ func _guild(body: Control) -> void:
 		if Guild.deliver_letters() > 0:
 			Game.record("목적지 길드에 편지를 전달했습니다.")
 			Toast.post("편지를 전달했습니다. 의뢰를 받은 도시로 돌아가 보고하세요.")
-	_label(body, "현재 등급   %s등급" % Game.player.adventurerRank, 22, OCHRE)
+	_label(body, "현재 등급   %s등급" % Game.player.adventurerRank, 26, OCHRE)
 	var line := _row(body)
 	_label(line, "공헌도")
 	var points := int(Guild.ledger().contribution)
@@ -1287,7 +1286,7 @@ func _guild(body: Control) -> void:
 	gauge.add_theme_stylebox_override("fill", _style(OCHRE, INK, 0, 1))
 	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(gauge)
-	var value := _label(gauge, "%d / %s" % [points, "최고 등급" if maximum else str(goal)], 16, Color.WHITE)
+	var value := _label(gauge, "%d / %s" % [points, "최고 등급" if maximum else str(goal)], 20, Color.WHITE)
 	value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1317,7 +1316,9 @@ func _guild_board(stack: Control, popup: PopupPanel) -> void:
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_scroll(stack).add_child(grid)
 	var gap := grid.get_theme_constant("h_separation")
-	var width := stack.custom_minimum_size.x
+	var available := get_viewport_rect().size - Vector2(60, 80)
+	var width := minf(4 * QUEST_CARD_SIZE.x + 3 * gap, available.x)
+	stack.custom_minimum_size = Vector2(width, minf(590, available.y))
 	grid.columns = maxi(1, floori((width + gap) / (QUEST_CARD_SIZE.x + gap)))
 	for quest: Dictionary in Guild.board():
 		_quest_card(grid, popup, quest)
@@ -1330,7 +1331,7 @@ func _quest_card(grid: GridContainer, popup: PopupPanel, q: Dictionary) -> void:
 	grid.add_child(panel)
 	var card := _column(panel)
 	card.add_theme_constant_override("separation", 0)
-	_title_band(card, Guild.title(q), 40, 17)
+	_title_band(card, Guild.title(q), 40, 21)
 
 	var margin := MarginContainer.new()
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1359,7 +1360,7 @@ func _quest_card(grid: GridContainer, popup: PopupPanel, q: Dictionary) -> void:
 	var days := int(q.deadline) - int(Game.player.elapsedDays) if accepted else int(q.duration)
 	var limit := "없음" if accepted and int(q.deadline) < 0 else "%d일" % days
 	_quest_row(table, "난이도", "★".repeat(int(q.stars)))
-	_quest_row(table, "보상", reward, 13)
+	_quest_row(table, "보상", reward, 15)
 	_quest_row(table, "남은 기간" if accepted else "기한", limit)
 
 	var action := _button(content, "완료 보고" if accepted else "수락", func():
@@ -1373,9 +1374,9 @@ func _quest_card(grid: GridContainer, popup: PopupPanel, q: Dictionary) -> void:
 	action.disabled = accepted and not Guild.can_report(q)
 
 
-func _quest_row(table: GridContainer, caption: String, value: String, value_size := 14) -> void:
-	var key := _label(table, caption, 14)
-	key.custom_minimum_size.x = 59
+func _quest_row(table: GridContainer, caption: String, value: String, value_size := 16) -> void:
+	var key := _label(table, caption, 16)
+	key.custom_minimum_size.x = 60
 	var detail := _label(table, value, value_size)
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for cell: Label in [key, detail]:
@@ -1385,7 +1386,6 @@ func _quest_row(table: GridContainer, caption: String, value: String, value_size
 		cell.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cell.clip_text = true
 
 
 func _shop(parent: Control) -> void:
@@ -1421,7 +1421,7 @@ func _shop(parent: Control) -> void:
 	var bag := _panel(row)
 	var bag_heading := _row(bag)
 	bag_heading.custom_minimum_size.y = 38
-	_label(bag_heading, "소지금  %d 실링" % Game.player.gold, 17)
+	_label(bag_heading, "소지금  %d 실링" % Game.player.gold, 21)
 	_bag(bag, BagGrid.Layout.BAG, merchant)
 
 
@@ -1448,7 +1448,7 @@ func _craft(parent: Node) -> void:
 	var skill: Dictionary = Game.player.skills.get(recipe.skill, {"level": 0})
 	var qualified := int(skill.level) + 1 >= int(recipe.requiredLevel)
 	var material_ids: Dictionary = {}
-	_label(body, "%s  Lv. %d / %d" % [recipe.skillName, int(skill.level) + 1, recipe.requiredLevel], 16, OCHRE)
+	_label(body, "%s  Lv. %d / %d" % [recipe.skillName, int(skill.level) + 1, recipe.requiredLevel], 20, OCHRE)
 	for material: Dictionary in recipe.materials:
 		var found := ""
 		for type: String in Game.data.items:
@@ -1458,7 +1458,7 @@ func _craft(parent: Node) -> void:
 		var owned := Game.quantity(found)
 		qualified = qualified and owned >= int(material.count)
 		material_ids[found] = int(material.count)
-		_label(body, "%s  %d / %d" % [material.name, owned, material.count], 16)
+		_label(body, "%s  %d / %d" % [material.name, owned, material.count], 20)
 	var craft := _button(body, "제작하기", func():
 		var before: Array = Game.player.items.duplicate(true)
 		for type: String in material_ids:
@@ -1483,10 +1483,10 @@ func _square(parent: Node) -> void:
 		if int(npc.city) != int(Game.player.city):
 			continue
 		found = true
-		_label(body, "%s  ·  %s" % [npc.name, npc.status], 18)
-		_label(body, "%d세 / %s / 모험가 %s등급" % [npc.age, npc.personality, npc.adventurerRank], 14, MUTED)
+		_label(body, "%s  ·  %s" % [npc.name, npc.status], 22)
+		_label(body, "%d세 / %s / 모험가 %s등급" % [npc.age, npc.personality, npc.adventurerRank], 16, MUTED)
 	if not found:
-		_label(body, "광장에 알려진 인물이 없습니다.", 16, MUTED)
+		_label(body, "광장에 알려진 인물이 없습니다.", 20, MUTED)
 
 
 func _explore(parent: Control) -> void:
@@ -1502,7 +1502,7 @@ func _explore(parent: Control) -> void:
 	var width := minf(1180, viewport_size.x - 32) - 28
 	parent.custom_minimum_size.x = width
 	if regions.is_empty():
-		_label(parent, "이 도시에는 등록된 탐험지역이 없습니다.", 17, MUTED)
+		_label(parent, "이 도시에는 등록된 탐험지역이 없습니다.", 21, MUTED)
 		return
 	var gap := 8 if viewport_size.x <= 700 else 14
 	var rows := ceili(regions.size() / 5.0)
@@ -1531,17 +1531,17 @@ func _exploration_card(grid: GridContainer, region: Dictionary, width: float) ->
 	grid.add_child(panel)
 	var card := _column(panel)
 	var ink := Color("#b52926") if region.type == "특수" else INK
-	var title_width := maxf(1.0, FONT.get_string_size(region.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x)
-	var title_size := mini(22, floori(22 * (width - 24) / title_width))
+	var title_width := maxf(1.0, FONT.get_string_size(region.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x)
+	var title_size := mini(26, floori(26 * (width - 24) / title_width))
 	_label(card, region.name, title_size, ink).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(card, "유형 : " + region.type, 15, ink).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(card, "유형 : " + region.type, 18, ink).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var stars := clampi(int(region.stars), 1, Game.GRADES.length())
 	_label(card, "★".repeat(stars), 23, OCHRE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(card, "추천 등급 : %s등급" % Game.GRADES[stars - 1], 15).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(card, "추천 등급 : %s등급" % Game.GRADES[stars - 1], 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var monsters := _panel(card, 8)
-	_label(monsters, "등장 몬스터", 15).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(monsters, "등장 몬스터", 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_separator(monsters)
-	_label(monsters, ", ".join(region.monsters), 15, INK, true)
+	_label(monsters, ", ".join(region.monsters), 18, INK, true)
 	_spacer(card, false)
 	_button(card, "이동", start_field.bind(region), true).custom_minimum_size.y = 40
 
@@ -1570,8 +1570,8 @@ func _field_returned(rescue_message: String) -> void:
 	var popup := _modal()
 	_modal_scrim(screen, popup)
 	var body := _panel(popup)
-	_title_panel(body, "탐험 실패", 22)
-	_label(body, rescue_message, 17)
+	_title_panel(body, "탐험 실패")
+	_label(body, rescue_message, 21)
 	var confirm := _button(body, "확인", popup.hide)
 	confirm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	popup.popup_hide.connect(popup.queue_free)
@@ -1589,7 +1589,7 @@ func _world_menu() -> void:
 	var shade := _modal_scrim(screen, popup)
 	shade.color = Color(0, 0, 0, 0.75)
 	var body := _panel(popup)
-	_title_panel(body, "메뉴", 22)
+	_title_panel(body, "메뉴")
 	var save := _button(body, "저장하기", _show_save.bind(popup))
 	_button(body, "불러오기", Callable()).disabled = true
 	_button(body, "설정", Callable()).disabled = true
@@ -1612,7 +1612,7 @@ func _show_save(menu: PopupPanel) -> void:
 	var popup := _modal("", menu)
 	var body := _panel(popup)
 	var header := _row(body)
-	_title_panel(header, "저장하기", 22)
+	_title_panel(header, "저장하기")
 	_spacer(header)
 	_button(header, "닫기", popup.hide)
 	_slot_cards(body, popup)
@@ -1636,11 +1636,11 @@ func _slot_cards(parent: Control, save_popup: PopupPanel = null) -> void:
 		var saved: Variant = file.get_value("slot_%d" % slot, "player", {})
 		var value: Dictionary = saved if saved is Dictionary else {}
 		var details: Control = _row(card) if save_popup else card
-		_label(details, "슬롯 %d" % slot, 22, OCHRE)
-		var summary := _label(details, "빈 슬롯" if value.is_empty() else "%s · %s" % [value.get("name", "모험가"), Game.city(int(value.get("city", 0))).get("name", "알 수 없는 도시")], 17, MUTED)
+		_label(details, "슬롯 %d" % slot, 26, OCHRE)
+		var summary := _label(details, "빈 슬롯" if value.is_empty() else "%s · %s" % [value.get("name", "모험가"), Game.city(int(value.get("city", 0))).get("name", "알 수 없는 도시")], 21, MUTED)
 		if save_popup:
 			summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			summary.tooltip_text = summary.text
 			_button(details, "저장", func():
 				if value.is_empty():
