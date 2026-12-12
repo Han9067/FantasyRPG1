@@ -750,6 +750,7 @@ func _world(in_game: bool) -> void:
 		var header := _title_band(left, Game.date_label(), header_height, POPUP_TITLE_SIZE)
 		var menu := _button(header, "메뉴", _world_menu)
 		menu.add_theme_font_size_override("font_size", 20)
+		menu.custom_minimum_size.x = 91
 		menu.size_flags_horizontal = Control.SIZE_SHRINK_END
 		menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var map := KingdomMap.new()

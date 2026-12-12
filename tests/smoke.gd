@@ -733,6 +733,8 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	check(sidebar.get_child(0).size.y == 114 and sidebar.get_child(1).get_global_rect().end.y == map_panel.get_global_rect().end.y, "city panel fills the remaining height")
 	var calendar: Label = adventure.screen.find_children("*", "Label", true, false).filter(func(l): return l.text == game.date_label())[0]
 	var header := calendar.get_parent() as PanelContainer
+	var menu_button := header.find_children("*", "Button", false, false)[0] as Button
+	check(menu_button.text == "메뉴" and menu_button.size == Vector2(91, 37), "world menu button dimensions")
 	check(header.get_parent() == map.get_parent() and header.position == Vector2.ZERO, "calendar starts inside the left map panel")
 	check(header.size == Vector2(map.size.x, 50) and header.get_rect().end.y == map.position.y, "50px calendar fits exactly above the map")
 	check(sidebar.global_position.y == map_panel.global_position.y, "sidebar starts alongside the calendar")
