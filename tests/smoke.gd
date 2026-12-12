@@ -157,6 +157,7 @@ func run() -> void:
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
 	await test_inventory_hover()
 	await test_slot_actions_and_guild()
+	await test_journal()
 	await test_exploration_cards()
 	await test_inn()
 	await test_world_menu()
@@ -424,6 +425,83 @@ func test_slot_actions_and_guild() -> void:
 	check(guild.promote() and game.player.adventurerRank == "F" and not guild.promote(), "rank promotion follows legacy thresholds")
 	game.player = saved
 	game.log_entries.assign(logs)
+	adventure.show_city()
+
+
+func test_journal() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var logs: Array = game.log_entries.duplicate()
+	var guild := root.get_node("Guild")
+	var shortcut := InputEventKey.new()
+	shortcut.physical_keycode = KEY_J
+	shortcut.pressed = true
+	adventure._unhandled_key_input(shortcut)
+	await process_frame
+	var popup: PopupPanel = adventure.personal_popup
+	var journal = popup.find_children("*", "VBoxContainer", true, false).filter(func(box): return box.get_script() == adventure.Journal)[0]
+	var size_before := popup.size
+	check(journal.tabs.get_child_count() == 4 and journal.content.get_child(0).text == "진행 중인 퀘스트가 없습니다.", "J opens the empty quest tab")
+	game.player.adventurerRank = "G"
+	var offer: Dictionary = guild.board()[0]
+	check(guild.accept(offer), "journal contract accepted")
+	journal.show_tab(0)
+	var texts: Array = journal.content.find_children("*", "Label", true, false).map(func(l): return l.text)
+	check(texts.has("미전달") and texts.has(game.city(offer.origin).name + " 길드"), "journal shows progress and report city")
+	game.player.cityReputation["1"] = 201
+	journal.show_tab(1)
+	var cities: GridContainer = journal.content.get_child(0)
+	check(cities.columns == 5 and cities.get_child_count() == 14 and game.city_reputation(1).stage == 2, "city reputation cards use shop thresholds")
+	journal.show_tab(2)
+	var cards: GridContainer = journal.content.get_child(0)
+	check(cards.get_child_count() == game.data.monsters.size() and cards.columns == 5, "full bestiary grid")
+	check(cards.get_children().all(func(b): return b.disabled), "unseen monsters locked")
+	var kinds: Array = game.data.monsters.keys()
+	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
+	for i in kinds.size():
+		var card := cards.get_child(i) as Button
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf"]:
+			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
+		else:
+			check(card.get_child_count() == 0 and card.text == game.data.monsters[kinds[i]].name, "text only for " + kinds[i])
+	game.defeat("slime")
+	game.defeat("boar")
+	guild.ledger().erase("kills")
+	check(game.save_slot(2) == OK and game.load_slot(2), "restore old journal")
+	check(guild.ledger().kills == {"slime": 1, "boar": 1}, "recover confirmed kills from previous saves")
+	game.defeat("slime")
+	check(game.save_slot(2) == OK and game.load_slot(2) and guild.ledger().kills.slime == 2, "saved kills never count twice")
+	journal.show_tab(2)
+	cards = journal.content.get_child(0)
+	for index in [kinds.find("slime"), kinds.find("boar")]:
+		var entry := cards.get_child(index) as Button
+		check(not entry.disabled, "defeat unlocks bestiary entry")
+		entry.pressed.emit()
+		await process_frame
+		await process_frame
+		var detail: PopupPanel = adventure._top_modal()
+		check(detail != popup and detail.find_children("*", "Label", true, false).any(func(l): return l.text == "드랍 아이템"), "monster details for portrait and text cards")
+		detail.hide()
+		await process_frame
+		await process_frame
+	journal.show_tab(3)
+	await process_frame
+	check(journal.content.get_child_count() == 5 and journal.content.get_child(0).get_child(1).text == "3마리", "statistics count all kills")
+	check(popup.size == size_before, "stable journal window size")
+	popup.window_input.emit(shortcut)
+	await process_frame
+	await process_frame
+	check(adventure._top_modal() == null, "J closes the journal")
+	adventure._enter_field(game.data.regions[0])
+	adventure._unhandled_key_input(shortcut)
+	await process_frame
+	check(adventure.personal_popup.visible and not adventure.field.can_process(), "J pauses exploration")
+	adventure.personal_popup.window_input.emit(shortcut)
+	await process_frame
+	await process_frame
+	check(adventure._top_modal() == null and adventure.field.can_process(), "J resumes exploration")
+	game.player = saved
+	game.log_entries.assign(logs)
+	adventure.journal_tab = 0
 	adventure.show_city()
 
 

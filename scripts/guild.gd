@@ -148,7 +148,25 @@ func deliver_letters() -> int:
 	return delivered
 
 
+func restore_kills(entries: Array[String]) -> void:
+	# Older Godot saves kept only the most recent 40 events.
+	var state := ledger()
+	if state.has("kills"):
+		return
+	state.kills = {}
+	var by_name := {}
+	for kind: String in Game.data.monsters:
+		by_name[Game.data.monsters[kind].name] = kind
+	for entry: String in entries:
+		var parts := entry.split(" 처치 · 경험치 +", true, 1)
+		if parts.size() == 2 and parts[1].is_valid_int() and by_name.has(parts[0]):
+			var kind: String = by_name[parts[0]]
+			state.kills[kind] = state.kills.get(kind, 0) + 1
+
+
 func on_kill(kind: String, mission := "", spawn := -1) -> void:
+	var kills: Dictionary = ledger().get_or_add("kills", {})
+	kills[kind] = kills.get(kind, 0) + 1
 	for q: Dictionary in active().values():
 		if q.type == "hunt" and q.kind == kind:
 			q.progress = mini(q.count, q.progress + 1)

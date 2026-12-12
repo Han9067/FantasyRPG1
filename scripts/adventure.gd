@@ -1,6 +1,7 @@
 extends Control
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
+const Journal := preload("res://scripts/journal.gd")
 const CharacterInfo := preload("res://scripts/character_info.gd")
 const CreatorPresets := preload("res://scripts/creator_presets.gd")
 const WeaponSheet := preload("res://scripts/weapon_sheet.gd")
@@ -38,6 +39,7 @@ var merchant := "smith"
 var stock_page := 0
 var selected_recipe := ""
 var personal_popup: PopupPanel
+var journal_tab := 0
 var field: Control
 var fading := false
 
@@ -563,6 +565,7 @@ func _personal_shortcut(event: InputEvent) -> String:
 	match event.physical_keycode:
 		KEY_I: return "inventory"
 		KEY_C: return "character"
+		KEY_J: return "journal"
 	return ""
 
 
@@ -824,6 +827,7 @@ func _starting_city_detail(parent: Node) -> void:
 
 
 func _start_journey() -> void:
+	journal_tab = 0
 	Game.start(identity, selected_city)
 	show_city()
 
@@ -859,14 +863,6 @@ func _open_shop(shop: String) -> void:
 	show_city("shops")
 
 
-func _journal(parent: Node) -> void:
-	var body := _scroll(parent)
-	for q: Dictionary in Guild.active().values():
-		_label(body, "%s  ·  %s  ·  보고처 %s" % [Guild.title(q), Guild.progress(q), Game.city(q.origin).name], 16, OCHRE, true)
-	for entry: String in Game.log_entries:
-		_label(body, entry, 16, INK, true)
-
-
 func _companions(parent: Control) -> void:
 	var body := _scroll(parent)
 	var party: Dictionary = Game.player.get("party", {}) if Game.player.get("party") is Dictionary else {}
@@ -899,7 +895,12 @@ func _title_band(parent: Control, title: String, height: int, font_size: int) ->
 	return band
 
 
-func _service_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: String) -> VBoxContainer:
+func _service_popup_body(popup: PopupPanel, title: String) -> VBoxContainer:
+	var root_box := _column(popup)
+	root_box.name = "Contents"
+	popup.theme = theme.duplicate()
+	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 4))
+	root_box.add_theme_constant_override("separation", 0)
 	var inventory: bool = popup.get_meta("section") == "inventory"
 	var band := _title_band(root_box, title, 50, 22)
 	if popup.get_meta("section") != "inn":
@@ -1017,19 +1018,18 @@ func _refresh_service(popup: PopupPanel) -> void:
 
 
 func _fill_service(popup: PopupPanel, section: String) -> void:
-	var root_box := _column(popup)
-	root_box.name = "Contents"
 	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "모험가 길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
-	popup.theme = theme.duplicate()
-	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 4))
-	root_box.add_theme_constant_override("separation", 0)
-	var stack := _service_popup_body(popup, root_box, title)
+	var stack := _service_popup_body(popup, title)
 	match section:
 		"character":
 			var info := CharacterInfo.new()
 			stack.add_child(info)
 			info.setup(self)
+		"journal":
+			var journal := Journal.new()
+			stack.add_child(journal)
+			journal.setup(self)
 		"inventory": _inventory(stack)
 		"inn":
 			stack.custom_minimum_size.x = 256
@@ -1059,7 +1059,6 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		_:
 			stack.custom_minimum_size = Vector2(540, 450)
 			match section:
-				"journal": _journal(stack)
 				"companions": _companions(stack)
 				"craft": _craft(stack)
 

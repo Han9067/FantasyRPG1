@@ -468,13 +468,17 @@ func clamp_resources() -> void:
 			player[resource] = clampi(int(player[resource]), 0, maximum[resource])
 
 
+func city_reputation(city_id: int) -> Dictionary:
+	var value := clampi(int(player.cityReputation.get(str(city_id), 0)), 0, 99999)
+	for tier: Dictionary in data.reputation:
+		if value >= int(tier.min) and value <= int(tier.max):
+			return {"value": value, "stage": int(tier.stage), "grades": tier.grades}
+	return {"value": value, "stage": 1, "grades": data.reputation[0].grades}
+
+
 func stock(merchant: String) -> Array[String]:
 	var place: String = data.merchants[merchant]
-	var reputation: int = player.cityReputation.get(str(int(player.city)), 0)
-	var grades: Array = data.reputation[0].grades
-	for tier: Dictionary in data.reputation:
-		if reputation >= int(tier.min) and reputation <= int(tier.max):
-			grades = tier.grades
+	var grades: Array = city_reputation(int(player.city)).grades
 	var result: Array[String] = []
 	for id: String in data.items:
 		var definition: Dictionary = data.items[id]
@@ -716,6 +720,7 @@ func load_slot(slot: int) -> bool:
 		_sync_worn_armor()
 		player.appearance.weapon = weapon_sprites.get(item_at_slot("left").get("type", ""), {})
 	log_entries.assign(journal)
+	Guild.restore_kills(log_entries)
 	record("저장된 여정을 불러왔습니다.")
 	return true
 
