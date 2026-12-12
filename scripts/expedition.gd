@@ -1171,7 +1171,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _update_camera() -> void:
 	var visible_size := size / CAMERA_ZOOM
-	camera = (position_on_map - visible_size / 2).clamp(Vector2.ZERO, (world_size - visible_size).max(Vector2.ZERO))
+	# Center each axis that fits entirely on screen, and follow the player on larger axes.
+	var travel := world_size - visible_size
+	var origin := travel.min(Vector2.ZERO) / 2
+	camera = (position_on_map - visible_size / 2).clamp(origin, travel.max(origin))
 	camera = (camera * CAMERA_ZOOM).round() / CAMERA_ZOOM
 	world_view.transform = Transform2D(0, Vector2.ONE * CAMERA_ZOOM, 0, -camera * CAMERA_ZOOM)
 	world_view.queue_redraw()
@@ -1185,7 +1188,7 @@ func _draw_world() -> void:
 	if meadow == null:
 		return
 	var visible_area := Rect2(camera, size / CAMERA_ZOOM)
-	var first := Vector2i((camera / ground_tile_size).floor())
+	var first := Vector2i((visible_area.position.max(Vector2.ZERO) / ground_tile_size).floor())
 	var last := Vector2i((visible_area.end.min(world_size) / ground_tile_size).ceil())
 	var tint := Color.WHITE
 	if region.id.contains("ash_forest"):

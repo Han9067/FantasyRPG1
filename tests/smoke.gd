@@ -818,11 +818,19 @@ func test_field_attack() -> void:
 	var target: Vector2 = field.position_on_map + Vector2(43, -27)
 	check(field.screen_to_world(view * target).is_equal_approx(target), "cursor matches world target at camera zoom")
 	var saved_feet: Vector2 = field.position_on_map
+	var grassland_size: Vector2 = field.world_size
+	check(field.size == Vector2(1920, 1080), "field uses the FHD design resolution")
+	for feet: Vector2 in [Vector2.ZERO, field.world_size / 2, field.world_size]:
+		field.position_on_map = feet
+		field._update_camera()
+		check(field.screen_to_world(field.size / 2) == field.world_size / 2, "smaller grassland stays centered")
+	field.world_size = Vector2(2400, 1800)
 	for feet: Vector2 in [Vector2.ZERO, field.world_size / 2, field.world_size]:
 		field.position_on_map = feet
 		field._update_camera()
 		var screen_world := Rect2(field.screen_to_world(Vector2.ZERO), field.size / field.CAMERA_ZOOM)
-		check(Rect2(Vector2.ZERO, field.world_size).encloses(screen_world), "zoomed camera stays within map")
+		check(Rect2(Vector2.ZERO, field.world_size).encloses(screen_world), "scrolling camera stays within map")
+	field.world_size = grassland_size
 	field.position_on_map = saved_feet
 	field._update_camera()
 	for degrees in range(360):
