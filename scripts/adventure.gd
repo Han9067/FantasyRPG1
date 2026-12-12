@@ -21,6 +21,7 @@ const IVORY := Color("#fff3d8")
 const POPUP_TITLE_SIZE := 28
 const QUEST_CARD_SIZE := Vector2(308, 190)
 const EXPLORATION_CARD_HEIGHT := 290
+const CREATOR_DETAIL_WIDTH := 1103
 const STAT_SIZE := Vector2(52, 40)
 const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
 const MODAL_SCRIM := Color(0, 0, 0, 0.25) # 75% transparent.
@@ -381,13 +382,15 @@ func show_creator(preset_message := "") -> void:
 	centered.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	centered.alignment = BoxContainer.ALIGNMENT_CENTER
 	var body := _row(centered)
+	body.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var profile := _panel(body)
 	profile.custom_minimum_size.x = 320
 	profile.add_theme_constant_override("separation", 6)
 	var profile_panel := profile.get_parent() as PanelContainer
 	profile_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var detail := _column(body)
-	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.custom_minimum_size.x = CREATOR_DETAIL_WIDTH
+	detail.add_theme_constant_override("separation", 15)
 	var stage := PanelContainer.new()
 	stage.add_theme_stylebox_override("panel", _skin("portrait_frame", 12, 0))
 	stage.custom_minimum_size.y = 338
@@ -439,8 +442,8 @@ func show_creator(preset_message := "") -> void:
 		gender.theme_type_variation = &"CreatorChoice"
 		gender.button_group = gender_group
 		gender.button_pressed = identity.gender == index
+	_preset_bar(detail, name_input, preset_message)
 	var appearance := _panel(detail)
-	_preset_bar(appearance, name_input, preset_message)
 	var selectors := _row(appearance)
 	var faces: Array[String] = []
 	var eyes: Array[String] = []
@@ -451,12 +454,17 @@ func show_creator(preset_message := "") -> void:
 		eyes.append("눈 %d" % i)
 	for i in range(1, 8 if identity.gender == 0 else 9):
 		hair.append("머리 %d" % i)
-	_appearance_arrows(selectors, preview, "얼굴", "skin", faces, 1)
-	_appearance_arrows(selectors, preview, "눈", "eye", eyes, 1)
-	_appearance_arrows(selectors, preview, "머리 모양", "hair", hair, 0)
-	_appearance_arrows(selectors, preview, "머리 색", "color", AdventurerPreview.COLOR_NAMES, 0)
+	var choices: Array[Label] = [
+		_appearance_arrows(selectors, preview, "얼굴", "skin", faces, 1),
+		_appearance_arrows(selectors, preview, "눈", "eye", eyes, 1),
+		_appearance_arrows(selectors, preview, "머리 모양", "hair", hair, 0),
+		_appearance_arrows(selectors, preview, "머리 색", "color", AdventurerPreview.COLOR_NAMES, 0),
+	]
+	_creator_attributes(detail)
 	var equipment := _panel(detail)
 	var equipment_row := _row(equipment)
+	# Align equipment with the two middle columns of the appearance row.
+	_spacer(equipment_row)
 	var armor_text := _choice_arrows(equipment_row, "의상", func(step: int, value: Label):
 		var ids := sheet.armor.keys()
 		if ids.is_empty():
@@ -476,6 +484,9 @@ func show_creator(preset_message := "") -> void:
 		value.text = identity.weapon.label
 		preview.queue_redraw()
 	)
+	_spacer(equipment_row)
+	choices.append(armor_text)
+	choices.append(weapon_text)
 	var populate := func():
 		if not sheet.armor.is_empty() and not sheet.armor.has(identity.armor):
 			identity.armor = sheet.armor.keys()[0]
@@ -485,16 +496,38 @@ func show_creator(preset_message := "") -> void:
 			id = "TrainingSword" if sheet.weapons.has("TrainingSword") else sheet.weapons.keys()[0]
 		identity.weapon = sheet.weapons.get(id, {})
 		weapon_text.text = identity.weapon.get("label", "—")
+		var names := sheet.armor.values()
+		for weapon: Dictionary in sheet.weapons.values():
+			names.append(weapon.label)
+		_fit_creator_choices(choices, names + faces + eyes + hair + AdventurerPreview.COLOR_NAMES)
 		preview.queue_redraw()
 	populate.call()
 	sheet.updated.connect(populate)
 	equipment_row.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
+	var create := _button(detail, "캐릭터 생성", show_world, true)
+	create.custom_minimum_size = Vector2(200, 50)
+	create.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+func _fit_creator_choices(choices: Array[Label], names: Array) -> void:
+	# Recalculate after a sheet refresh, never when cycling an individual choice.
+	var font := choices[0].get_theme_font("font")
+	var font_size := choices[0].get_theme_font_size("font_size")
+	var widest := 0.0
+	for caption: String in names:
+		widest = maxf(widest, font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	for value in choices:
+		value.custom_minimum_size.x = ceilf(widest) + 8
+
+
+func _creator_attributes(detail: Control) -> void:
 	var attributes := _panel(detail)
 	var heading := _row(attributes)
 	_spacer(heading)
 	var remaining := _label(heading, "", 21, OCHRE)
 	var stats_row := GridContainer.new()
 	stats_row.columns = 4
+	stats_row.add_theme_constant_override("h_separation", detail.get_theme_constant("separation", "HBoxContainer"))
 	attributes.add_child(stats_row)
 	var numbers: Dictionary = {}
 	var points_refresh := func():
@@ -508,8 +541,9 @@ func show_creator(preset_message := "") -> void:
 		var key: String = entry[0]
 		var cell := _column(stats_row)
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_label(cell, entry[1], 18)
+		_label(cell, entry[1], 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var controls := _row(cell)
+		controls.alignment = BoxContainer.ALIGNMENT_CENTER
 		controls.add_theme_constant_override("separation", 4)
 		_creator_stat_button(controls, preload("res://resource/UI/stat_minus.png"), entry[1] + " 감소", func():
 			if int(identity.attributes[key]) > 5:
@@ -534,15 +568,11 @@ func show_creator(preset_message := "") -> void:
 				points_refresh.call()
 		)
 	points_refresh.call()
-	var create := _button(detail, "캐릭터 생성", show_world, true)
-	create.custom_minimum_size = Vector2(200, 50)
-	create.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 func _preset_bar(parent: Control, name_input: LineEdit, message: String) -> void:
 	var bar := _row(parent)
 	Toast.post(message)
-	_spacer(bar)
 	_button(bar, "저장", func():
 		var preset := CreatorPresets.capture(identity)
 		if preset.is_empty():
@@ -664,7 +694,7 @@ func _load_preset(slot: int) -> void:
 	show_creator(message)
 
 
-func _appearance_arrows(parent: Control, preview: Control, title: String, key: String, labels: Array, first: int) -> void:
+func _appearance_arrows(parent: Control, preview: Control, title: String, key: String, labels: Array, first: int) -> Label:
 	var value := _choice_arrows(parent, title, func(step: int, label: Label):
 		var index := posmod(int(identity[key]) - first + step, labels.size())
 		identity[key] = index + first
@@ -672,12 +702,14 @@ func _appearance_arrows(parent: Control, preview: Control, title: String, key: S
 		preview.queue_redraw()
 	)
 	value.text = labels[int(identity[key]) - first]
+	return value
 
 
 func _choice_arrows(parent: Control, title: String, change: Callable) -> Label:
 	var cell := _column(parent)
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var row := _row(cell)
+	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	row.add_theme_constant_override("separation", 4)
 	var value := _label(row, "")
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL

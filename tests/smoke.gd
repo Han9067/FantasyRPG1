@@ -56,6 +56,7 @@ func run() -> void:
 		var controls := inc.get_parent()
 		check(controls.get_child(0).size == inc.size and controls.get_child(1).size == inc.size, "equal stat control dimensions")
 		check(inc.position.y == 0 and controls.get_parent().get_parent().columns == 4, "four attributes per row")
+	test_creator_layout(buttons, stat_buttons[0])
 	var first: Button = stat_buttons[0]
 	for i in range(5):
 		first.pressed.emit()
@@ -240,6 +241,31 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)
+
+
+func test_creator_layout(buttons: Array, stat: Button) -> void:
+	var save: Button = buttons.filter(func(b): return b.text == "저장")[0]
+	var create: Button = buttons.filter(func(b): return b.text == "캐릭터 생성")[0]
+	var detail := create.get_parent() as VBoxContainer
+	var profile := detail.get_parent().get_child(0) as PanelContainer
+	var layout := profile.get_global_rect().merge(detail.get_global_rect())
+	check(layout.get_center() == adventure.get_viewport_rect().get_center(), "creator is centered")
+	check(profile.size == Vector2(352, 498) and detail.size.x == 1103, "original profile and compact creator panels")
+	check(save.global_position == detail.global_position and save.global_position.y == profile.global_position.y, "preset bar beside the frame")
+	var selectors := buttons.filter(func(b): return b.tooltip_text.ends_with(" 다음"))
+	check(selectors.size() == 6, "four appearance and two equipment selectors")
+	var gap := -1.0
+	for arrow: Button in selectors:
+		var row := arrow.get_parent()
+		var interval: float = arrow.position.x - row.get_child(0).get_rect().end.x
+		if gap < 0:
+			gap = interval
+		check(interval == gap, "shared selector spacing: " + arrow.tooltip_text)
+		var label := row.get_child(1) as Label
+		var font := label.get_theme_font("font")
+		check(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= label.size.x, "selector text fits")
+	check(save.global_position.y < selectors[0].global_position.y and selectors[0].global_position.y < stat.global_position.y, "presets above appearance and stats")
+	check(stat.global_position.y < selectors[4].global_position.y and selectors[4].global_position.y < create.global_position.y, "equipment below stats and above create")
 
 
 func test_inventory_hover() -> void:
