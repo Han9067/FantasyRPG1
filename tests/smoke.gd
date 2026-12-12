@@ -111,6 +111,15 @@ func run() -> void:
 	sheet.read_table("이름(한글),ID,Y\n나무 몽둥이,WoodenClub,4\n틀린 대소문자,woodenclub,2\n없음,unknown,0")
 	check(sheet.weapons.keys() == ["WoodenClub"], "only exact sheet and image IDs are selectable")
 	check(sheet.weapons.WoodenClub.label == "나무 몽둥이" and sheet.weapons.WoodenClub.y == 4, "weapon label and offset")
+	var weapon_next: Button = buttons.filter(func(b): return b.tooltip_text == "무기 다음")[0]
+	var weapon_label: Label = weapon_next.get_parent().get_child(1)
+	var original_position := weapon_next.global_position
+	sheet.read_table("이름(한글),ID\n폭이 넓은 이름의 테스트 훈련용 검,TrainingSword")
+	await process_frame
+	await process_frame
+	check(weapon_next.global_position == original_position and weapon_label.size.x == 134, "long sheet labels do not move creator controls")
+	weapon_label.mouse_entered.emit()
+	check(weapon_label.tooltip_text == "폭이 넓은 이름의 테스트 훈련용 검", "full name of truncated equipment")
 	sheet.read_table("ID\t이름\nTrainingSword\t훈련용 검")
 	check(sheet.weapons.keys() == ["TrainingSword"], "pasted rows replace previous weapons")
 	var preview: Control = adventure.find_children("*", "Control", true, false).filter(
@@ -141,6 +150,11 @@ func run() -> void:
 			break
 	check(adventure.path == "world", "creation opens starting city selection")
 	var city_map: Control = adventure.screen.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("city_selected"))[0]
+	# At 1920x1080 the central boundary previously rounded to both 633 and 634.
+	var edges: PackedInt32Array = city_map._grid_edges(62.38892, 1028.0 / 18.0, 20)
+	check(edges.size() == 21 and edges[10] == 634 and edges[20] == 1205, "shared world map boundaries")
+	for col in range(20):
+		check(edges[col + 1] - edges[col] in [57, 58], "even tile spacing")
 	city_map.city_selected.emit(2)
 	check(adventure.selected_city == 2 and adventure.path == "world", "city choice updates the preview")
 	var starts: Array = adventure.screen.find_children("*", "Button", true, false).filter(func(b: Button): return b.text == "이 도시에서 시작")
@@ -253,7 +267,8 @@ func test_creator_layout(buttons: Array) -> void:
 	var profile := body.get_child(0) as PanelContainer
 	var detail := body.get_child(1) as HBoxContainer
 	check(layout.get_global_rect().get_center().distance_to(adventure.get_viewport_rect().get_center()) <= 1, "creator is centered")
-	check(profile.size == Vector2(352, 498) and detail.size.x == 1103, "original profile and compact creator panels")
+	check(profile.size == Vector2(352, 498), "original profile dimensions")
+	check(detail.get_children().map(func(panel): return panel.size.x) == [184.0, 262.0, 246.0], "individual creator panel widths")
 	check(detail.get_child_count() == 3, "three side-by-side panels")
 	for panel: Control in detail.get_children():
 		check(panel.global_position.y == profile.global_position.y and panel.size.y == profile.size.y, "panels align with frame")

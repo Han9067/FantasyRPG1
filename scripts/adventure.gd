@@ -21,9 +21,9 @@ const IVORY := Color("#fff3d8")
 const POPUP_TITLE_SIZE := 28
 const QUEST_CARD_SIZE := Vector2(308, 190)
 const EXPLORATION_CARD_HEIGHT := 290
-const CREATOR_DETAIL_WIDTH := 1103
 const CHOICE_ARROW_WIDTH := 36
 const APPEARANCE_GAP := 80
+const EQUIPMENT_GAP := 142
 const STAT_SIZE := Vector2(52, 40)
 const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
 const MODAL_SCRIM := Color(0, 0, 0, 0.25) # 75% transparent.
@@ -392,7 +392,6 @@ func show_creator(preset_message := "") -> void:
 	profile.custom_minimum_size.x = 320
 	profile.add_theme_constant_override("separation", 6)
 	var detail := _row(body)
-	detail.custom_minimum_size.x = CREATOR_DETAIL_WIDTH
 	var stage := PanelContainer.new()
 	stage.add_theme_stylebox_override("panel", _skin("portrait_frame", 12, 0))
 	stage.custom_minimum_size.y = 338
@@ -465,8 +464,6 @@ func show_creator(preset_message := "") -> void:
 	var equipment := _panel(detail)
 	equipment.alignment = BoxContainer.ALIGNMENT_CENTER
 	equipment.add_theme_constant_override("separation", 64)
-	for panel: Control in detail.get_children():
-		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var armor_text := _choice_arrows(equipment, "의상", func(step: int, value: Label):
 		var ids := sheet.armor.keys()
 		if ids.is_empty():
@@ -495,25 +492,10 @@ func show_creator(preset_message := "") -> void:
 			id = "TrainingSword" if sheet.weapons.has("TrainingSword") else sheet.weapons.keys()[0]
 		identity.weapon = sheet.weapons.get(id, {})
 		weapon_text.text = identity.weapon.get("label", "—")
-		var names := sheet.armor.values()
-		for weapon: Dictionary in sheet.weapons.values():
-			names.append(weapon.label)
-		_fit_creator_choices([armor_text, weapon_text], names)
 		preview.queue_redraw()
 	populate.call()
 	sheet.updated.connect(populate)
 	equipment.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
-
-
-func _fit_creator_choices(choices: Array[Label], names: Array) -> void:
-	# Recalculate after a sheet refresh, never when cycling an individual choice.
-	var font := choices[0].get_theme_font("font")
-	var font_size := choices[0].get_theme_font_size("font_size")
-	var widest := 0.0
-	for caption: String in names:
-		widest = maxf(widest, font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
-	for value in choices:
-		value.custom_minimum_size.x = ceilf(widest) + 8
 
 
 func _creator_attributes(detail: Control) -> void:
@@ -720,9 +702,17 @@ func _choice_arrows(parent: Control, title: String, change: Callable, show_title
 	const GAP := 4
 	row.add_theme_constant_override("separation", GAP)
 	var value := _label(row, "")
-	if show_title:
-		value.custom_minimum_size.x = APPEARANCE_GAP - 2 * GAP
-	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Fixed arrow spacing keeps the panel width independent of live sheet labels.
+	value.custom_minimum_size.x = (APPEARANCE_GAP if show_title else EQUIPMENT_GAP) - 2 * GAP
+	if not show_title:
+		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		value.clip_text = true
+		value.mouse_filter = Control.MOUSE_FILTER_PASS
+		value.mouse_entered.connect(func():
+			var font := value.get_theme_font("font")
+			var width := font.get_string_size(value.text, HORIZONTAL_ALIGNMENT_LEFT, -1, value.get_theme_font_size("font_size")).x
+			value.tooltip_text = value.text if width > value.size.x else ""
+		)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for step: int in [-1, 1]:
 		var arrow := _button(row, "<" if step < 0 else ">", change.bind(step, value))

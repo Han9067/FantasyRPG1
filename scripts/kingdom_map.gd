@@ -60,6 +60,14 @@ func _city_label(city: Dictionary, at: Vector2, area: Rect2) -> Rect2:
 	return Rect2(x - 4, at.y + 10, width + 8, _font.get_height(CITY_FONT_SIZE) + 4)
 
 
+# Neighbours must share a rounded boundary, even at half-pixel map centers.
+func _grid_edges(origin: float, step: float, count: int) -> PackedInt32Array:
+	var edges := PackedInt32Array()
+	for i in range(count + 1):
+		edges.append(roundi(origin + i * step))
+	return edges
+
+
 func _draw() -> void:
 	if _tiles.is_empty():
 		return
@@ -67,11 +75,15 @@ func _draw() -> void:
 	var terrain: Dictionary = Game.data.map.terrain
 	var columns := int(terrain.columns)
 	var edge := area.size.x / columns
+	var xs := _grid_edges(area.position.x, edge, columns)
+	var ys := _grid_edges(area.position.y, edge, int(terrain.rows))
 	for i in range(terrain.tiles.size()):
-		var at := area.position + Vector2(i % columns, floori(float(i) / columns)) * edge
 		var id := int(terrain.tiles[i])
 		if id >= 0:
-			draw_texture_rect(_tiles[id], Rect2(at.round(), (at + Vector2.ONE * edge).round() - at.round()), false)
+			var x := i % columns
+			var y := floori(float(i) / columns)
+			var tile := Rect2(xs[x], ys[y], xs[x + 1] - xs[x], ys[y + 1] - ys[y])
+			draw_texture_rect(_tiles[id], tile, false)
 	for segment: Dictionary in Game.data.roads:
 		var first := area.position + (Vector2(segment.a.x, segment.a.y) + Vector2.ONE / 2) * edge
 		var last := area.position + (Vector2(segment.b.x, segment.b.y) + Vector2.ONE / 2) * edge
