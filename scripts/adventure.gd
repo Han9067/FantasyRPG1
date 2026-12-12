@@ -390,7 +390,6 @@ func show_creator(preset_message := "") -> void:
 	profile_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var detail := _column(body)
 	detail.custom_minimum_size.x = CREATOR_DETAIL_WIDTH
-	detail.add_theme_constant_override("separation", 15)
 	var stage := PanelContainer.new()
 	stage.add_theme_stylebox_override("panel", _skin("portrait_frame", 12, 0))
 	stage.custom_minimum_size.y = 338
@@ -445,20 +444,14 @@ func show_creator(preset_message := "") -> void:
 	_preset_bar(detail, name_input, preset_message)
 	var appearance := _panel(detail)
 	var selectors := _row(appearance)
-	var faces: Array[String] = []
-	var eyes: Array[String] = []
-	var hair: Array[String] = ["머리카락 없음"]
-	for i in range(1, 8):
-		faces.append("얼굴 %d" % i)
-	for i in range(1, 9):
-		eyes.append("눈 %d" % i)
-	for i in range(1, 8 if identity.gender == 0 else 9):
-		hair.append("머리 %d" % i)
+	# Keep the existing hair IDs and put the bald option (ID 0) after the numbered styles.
+	var hair_ids := range(1, 8 if identity.gender == 0 else 9)
+	hair_ids.append(0)
 	var choices: Array[Label] = [
-		_appearance_arrows(selectors, preview, "얼굴", "skin", faces, 1),
-		_appearance_arrows(selectors, preview, "눈", "eye", eyes, 1),
-		_appearance_arrows(selectors, preview, "머리 모양", "hair", hair, 0),
-		_appearance_arrows(selectors, preview, "머리 색", "color", AdventurerPreview.COLOR_NAMES, 0),
+		_appearance_arrows(selectors, preview, "피부", "skin", range(1, 8)),
+		_appearance_arrows(selectors, preview, "눈", "eye", range(1, 9)),
+		_appearance_arrows(selectors, preview, "머리", "hair", hair_ids),
+		_appearance_arrows(selectors, preview, "머리 색상", "color", range(AdventurerPreview.COLORS.size())),
 	]
 	_creator_attributes(detail)
 	var equipment := _panel(detail)
@@ -499,7 +492,7 @@ func show_creator(preset_message := "") -> void:
 		var names := sheet.armor.values()
 		for weapon: Dictionary in sheet.weapons.values():
 			names.append(weapon.label)
-		_fit_creator_choices(choices, names + faces + eyes + hair + AdventurerPreview.COLOR_NAMES)
+		_fit_creator_choices(choices, names)
 		preview.queue_redraw()
 	populate.call()
 	sheet.updated.connect(populate)
@@ -694,20 +687,26 @@ func _load_preset(slot: int) -> void:
 	show_creator(message)
 
 
-func _appearance_arrows(parent: Control, preview: Control, title: String, key: String, labels: Array, first: int) -> Label:
+func _appearance_arrows(parent: Control, preview: Control, title: String, key: String, ids: Array) -> Label:
 	var value := _choice_arrows(parent, title, func(step: int, label: Label):
-		var index := posmod(int(identity[key]) - first + step, labels.size())
-		identity[key] = index + first
-		label.text = labels[index]
+		var index := posmod(ids.find(identity[key]) + step, ids.size())
+		identity[key] = ids[index]
+		label.text = str(index + 1)
 		preview.queue_redraw()
-	)
-	value.text = labels[int(identity[key]) - first]
+	, true)
+	value.text = str(ids.find(identity[key]) + 1)
 	return value
 
 
-func _choice_arrows(parent: Control, title: String, change: Callable) -> Label:
+func _choice_arrows(parent: Control, title: String, change: Callable, show_title := false) -> Label:
 	var cell := _column(parent)
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if show_title:
+		cell.add_theme_constant_override("separation", 1)
+		var heading := MarginContainer.new()
+		heading.add_theme_constant_override("margin_right", 24)
+		cell.add_child(heading)
+		_label(heading, title, 22).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := _row(cell)
 	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	row.add_theme_constant_override("separation", 4)

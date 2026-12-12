@@ -65,14 +65,6 @@ func run() -> void:
 	var sheet: Node = adventure.sheet
 	check(sheet.weapons.size() == 26 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 9, "sheet-matched Korean body names")
-	for arrow: Button in buttons:
-		if arrow.tooltip_text == "얼굴 이전":
-			arrow.pressed.emit()
-			check(adventure.identity.skin == 7, "face wraps back from the first to last sprite")
-	for arrow: Button in buttons:
-		if arrow.tooltip_text == "얼굴 다음":
-			arrow.pressed.emit()
-			check(adventure.identity.skin == 1, "face wraps forward to the first sprite")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
 		"HandAxe": Vector2(69, 67), "LoggingAxe": Vector2(69, 61), "WoodenClub": Vector2(69, 66)}
@@ -264,6 +256,24 @@ func test_creator_layout(buttons: Array, stat: Button) -> void:
 		var label := row.get_child(1) as Label
 		var font := label.get_theme_font("font")
 		check(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= label.size.x, "selector text fits")
+	var titles := ["피부", "눈", "머리", "머리 색상"]
+	var keys := ["skin", "eye", "hair", "color"]
+	var last_ids := [7, 8, 0, 5]
+	var last_numbers := ["7", "8", "9", "6"] # The female character has eight styles plus no hair.
+	for i in titles.size():
+		var next := selectors[i] as Button
+		var row := next.get_parent()
+		var number := row.get_child(1) as Label
+		var heading := row.get_parent().get_child(0).get_child(0) as Label
+		check(heading.text == titles[i] and heading.get_theme_font_size("font_size") == 22, "appearance subtitle " + titles[i])
+		var offset := number.get_global_rect().get_center() - heading.get_global_rect().get_center()
+		check(absf(offset.x - 12) <= 0.5 and offset.y > 0 and number.get_theme_font_size("font_size") == 20, "subtitle above and left of number")
+		var original: int = adventure.identity[keys[i]]
+		check(number.text == "1", "default appearance starts at one")
+		row.get_child(0).pressed.emit()
+		check(number.text == last_numbers[i] and adventure.identity[keys[i]] == last_ids[i], "wrap to last " + titles[i])
+		next.pressed.emit()
+		check(number.text == "1" and adventure.identity[keys[i]] == original, "restore first " + titles[i])
 	check(save.global_position.y < selectors[0].global_position.y and selectors[0].global_position.y < stat.global_position.y, "presets above appearance and stats")
 	check(stat.global_position.y < selectors[4].global_position.y and selectors[4].global_position.y < create.global_position.y, "equipment below stats and above create")
 
