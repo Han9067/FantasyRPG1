@@ -10,12 +10,12 @@ var content: VBoxContainer
 
 func setup(adventure: Control) -> void:
 	ui = adventure
-	var viewport_size := ui.get_viewport_rect().size
-	custom_minimum_size = Vector2(minf(1120, viewport_size.x * 0.96) - 28, minf(780, viewport_size.y * 0.92) - 78)
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tabs = ui._row(self)
 	for index in TABS.size():
 		var tab: Button = ui._button(tabs, TABS[index], show_tab.bind(index))
 		tab.theme_type_variation = "CreatorChoice"
+		tab.custom_minimum_size.y = 59
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content = ui._scroll(self)
@@ -55,21 +55,23 @@ func _card(parent: Control, title: String) -> VBoxContainer:
 	parent.add_child(panel)
 	var body: VBoxContainer = ui._column(panel)
 	body.add_theme_constant_override("separation", 6)
-	var heading: Label = ui._label(body, title, 22)
+	var heading: Label = ui._label(body, title, 33, ui.INK, true)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return body
 
 
-func _row(parent: Control, key: String, value: Variant, width := 90, wrap := false) -> void:
+func _row(parent: Control, key: String, value: Variant, width := 135, wrap := false) -> void:
 	var line: HBoxContainer = ui._row(parent)
 	line.add_theme_constant_override("separation", 0)
-	var caption: Label = ui._label(line, key, 18)
+	var caption: Label = ui._label(line, key, 27)
 	caption.custom_minimum_size.x = width
-	var detail: Label = ui._label(line, str(value).trim_suffix(".0"), 18, ui.INK, wrap)
+	var detail: Label = ui._label(line, str(value).trim_suffix(".0"), 27, ui.INK, wrap)
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for cell: Label in [caption, detail]:
 		var style: StyleBoxFlat = ui._style(PAPER if cell == caption else ui.IVORY, ui.OCHRE, 7)
 		style.set_corner_radius_all(0)
+		style.content_margin_top = 5
+		style.content_margin_bottom = 5
 		if cell == detail:
 			style.border_width_left = 0
 		cell.add_theme_stylebox_override("normal", style)
@@ -80,9 +82,9 @@ func _row(parent: Control, key: String, value: Variant, width := 90, wrap := fal
 
 func _quests(active: Dictionary) -> void:
 	if active.is_empty():
-		var empty: Label = ui._label(content, "진행 중인 퀘스트가 없습니다.", 21, ui.MUTED)
+		var empty: Label = ui._label(content, "진행 중인 퀘스트가 없습니다.", 32, ui.MUTED)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		empty.custom_minimum_size.y = 80
+		empty.custom_minimum_size.y = 120
 		return
 	var grid := _grid(3)
 	for q: Dictionary in active.values():
@@ -95,22 +97,22 @@ func _quests(active: Dictionary) -> void:
 			"camp":
 				description = "도적 요새의 도적과 도적 두목 전원 처치" if q.fort else title.trim_suffix(" 토벌") + "의 도적 전원 처치"
 		var body := _card(grid, title)
-		var stars: Label = ui._label(body, "★".repeat(int(q.stars)), 22, ui.OCHRE)
+		var stars: Label = ui._label(body, "★".repeat(int(q.stars)), 33, ui.OCHRE)
 		stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var summary: Label = ui._label(body, description, 20, ui.INK, true)
-		summary.custom_minimum_size.y = 44
+		var summary: Label = ui._label(body, description, 30, ui.INK, true)
+		summary.custom_minimum_size.y = 66
 		summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var reward := "%d 실링, 공헌도 %d, 평판 %d, 명성 %d" % [q.gold, q.points, q.points, q.points]
 		if q.xp > 0:
 			reward += ", 경험치 %d" % q.xp
-		_row(body, "보상", reward, 64, true)
+		_row(body, "보상", reward, 96, true)
 		var days := int(q.deadline) - int(Game.player.elapsedDays)
-		_row(body, "기한", "없음" if q.deadline < 0 else "남은 %d일" % days, 64)
+		_row(body, "기한", "없음" if q.deadline < 0 else "남은 %d일" % days, 96)
 		var progress := Guild.progress(q)
 		if q.type != "letter":
 			progress += "개" if q.type == "loot" else "마리"
-		_row(body, "진행", progress, 64)
-		_row(body, "보고", Game.city(q.origin).name + " 길드", 64)
+		_row(body, "진행", progress, 96)
+		_row(body, "보고", Game.city(q.origin).name + " 길드", 96)
 
 
 func _reputation() -> void:
@@ -118,19 +120,19 @@ func _reputation() -> void:
 	for city: Dictionary in Game.data.map.cities:
 		var rep := Game.city_reputation(int(city.id))
 		var card := _card(grid, city.name)
-		_row(card, "평판", rep.value, 64)
-		_row(card, "단계", "%d단계" % rep.stage, 64)
+		_row(card, "평판", rep.value, 76)
+		_row(card, "단계", "%d단계" % rep.stage, 76)
 
 
 func _statistics(state: Dictionary) -> void:
 	var count := 0
 	for amount in state.get("kills", {}).values():
 		count += int(amount)
-	_row(content, "몬스터 처치", "%d마리" % count, 160)
-	_row(content, "완료 퀘스트", state.completed, 160)
-	_row(content, "실패 퀘스트", state.failed, 160)
-	_row(content, "누적 공헌도", state.contribution, 160)
-	_row(content, "경과 일수", "%d일" % Game.player.elapsedDays, 160)
+	_row(content, "몬스터 처치", "%d마리" % count, 240)
+	_row(content, "완료 퀘스트", state.completed, 240)
+	_row(content, "실패 퀘스트", state.failed, 240)
+	_row(content, "누적 공헌도", state.contribution, 240)
+	_row(content, "경과 일수", "%d일" % Game.player.elapsedDays, 240)
 
 
 func _bestiary(kills: Dictionary) -> void:
@@ -145,8 +147,9 @@ func _bestiary(kills: Dictionary) -> void:
 		card.tooltip_text = monsters[kind].name if unlocked else "처치 후 해금"
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if unlocked else Control.CURSOR_ARROW
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.custom_minimum_size.y = 64
-		card.add_theme_font_size_override("font_size", 20)
+		card.custom_minimum_size.y = 96
+		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_theme_font_size_override("font_size", 30)
 		card.add_theme_color_override("font_color", ui.INK)
 		card.add_theme_color_override("font_hover_color", ui.INK)
 		card.add_theme_color_override("font_disabled_color", Color("#343331"))
@@ -154,7 +157,7 @@ func _bestiary(kills: Dictionary) -> void:
 		card.add_theme_stylebox_override("hover", ui._style(ui.GOLD, ui.DARK_BROWN, 8, 2))
 		card.add_theme_stylebox_override("disabled", ui._style(Color("#b6b2aa"), Color("#68635d"), 8, 2))
 		if kind in PORTRAITS:
-			card.custom_minimum_size.y = 144
+			card.custom_minimum_size.y = 168
 			card.text = ""
 			var column: VBoxContainer = ui._column(card)
 			column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -165,8 +168,8 @@ func _bestiary(kills: Dictionary) -> void:
 			if not unlocked:
 				portrait.modulate = Color(0.45, 0.45, 0.45)
 			column.add_child(portrait)
-			var label: Label = ui._label(column, monsters[kind].name, 20)
-			label.custom_minimum_size.y = 32
+			var label: Label = ui._label(column, monsters[kind].name, 30)
+			label.custom_minimum_size.y = 48
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
@@ -178,8 +181,8 @@ func _monster_detail(kind: String) -> void:
 	var a: Dictionary = monster.attributes
 	var popup: PopupPanel = ui._modal("", get_window())
 	ui._modal_scrim(get_window(), popup)
-	var body: VBoxContainer = ui._service_popup_body(popup, "몬스터 정보")
-	body.custom_minimum_size.x = 820
+	var body: VBoxContainer = ui._service_popup_body(popup, "몬스터 정보", true)
+	body.add_theme_constant_override("separation", 6)
 	var header: HBoxContainer = ui._row(body)
 	if kind in PORTRAITS:
 		var portrait := Portrait.new(kind)
@@ -223,10 +226,12 @@ func _monster_detail(kind: String) -> void:
 	for stat: Array in Game.data.attributes:
 		_row(attributes, stat[1], a[stat[0]])
 	if not monster.trait.is_empty():
-		_row(body, "특성", monster.trait, 100, true)
-	_row(body, "드랍 아이템", "없음", 100)
+		_row(body, "특성", monster.trait, 150, true)
+	_row(body, "드랍 아이템", "없음", 150)
 	popup.popup_hide.connect(popup.queue_free)
-	popup.popup_centered()
+	popup.wrap_controls = false
+	popup.min_size = Vector2i(1078, 760)
+	popup.popup_centered(popup.min_size)
 
 
 class Portrait extends Control:

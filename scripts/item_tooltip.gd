@@ -1,6 +1,5 @@
 extends PanelContainer
 
-const WIDTH := 340
 const GRADES := {"G": "#969696", "F": "#ffffff", "E": "#b5e870", "D": "#559bff",
 	"C": "#bc7bff", "B": "#ffa64d", "A": "#ffe45c", "S": "#ff6666"}
 const OPTION_TEXT := {
@@ -46,6 +45,7 @@ const EDGE := Color("#49321d")
 const IVORY := Color("#fff8e7")
 const PARCHMENT := Color("#e3cca6")
 
+var large := false
 var rows := VBoxContainer.new()
 
 
@@ -115,20 +115,21 @@ func _row(title: String, value: String, ink := EDGE, paper := IVORY) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 1)
 	rows.add_child(row)
-	_cell(row, title, 80, EDGE, PARCHMENT)
-	_cell(row, value, WIDTH - 85, ink, paper)
+	_cell(row, title, 144 if large else 80, EDGE, PARCHMENT)
+	_cell(row, value, 361 if large else 255, ink, paper)
 
 
 func _cell(row: HBoxContainer, text: String, width: int, ink: Color, paper: Color) -> void:
 	var label := Label.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = paper
-	style.set_content_margin_all(6)
+	style.set_content_margin_all(9 if large else 6)
 	label.add_theme_stylebox_override("normal", style)
 	label.add_theme_color_override("font_color", ink)
-	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_font_size_override("font_size", 27 if large else 18)
 	label.custom_minimum_size.x = width
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.size_flags_vertical = Control.SIZE_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.text = text
 	row.add_child(label)

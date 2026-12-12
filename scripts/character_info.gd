@@ -21,13 +21,6 @@ var filters := ["전체", "전체"]
 
 func setup(adventure: Control) -> void:
 	ui = adventure
-	# Use native pixel sizes throughout the character panel, including rebuilt tabs.
-	theme = Theme.new()
-	theme.set_constant("separation", "VBoxContainer", 14)
-	theme.set_constant("separation", "HBoxContainer", 14)
-	theme.set_constant("h_separation", "GridContainer", 12)
-	theme.set_constant("v_separation", "GridContainer", 12)
-	theme.set_font_size("font_size", "Button", 33)
 	tabs = ui._row(self)
 	for index in TABS.size():
 		var tab: Button = ui._button(tabs, TABS[index], show_tab.bind(index))

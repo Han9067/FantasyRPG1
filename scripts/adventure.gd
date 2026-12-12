@@ -26,7 +26,12 @@ const CHOICE_ARROW_WIDTH := 36
 const APPEARANCE_GAP := 80
 const EQUIPMENT_GAP := 142
 const STAT_SIZE := Vector2(52, 40)
-const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
+const PERSONAL_SIZES := {
+	"character": CharacterInfo.WINDOW_SIZE,
+	"inventory": Vector2i(1227, 834),
+	"journal": Vector2i(1140, 800),
+	"companions": Vector2i(882, 822),
+}
 const MODAL_SCRIM := Color(0, 0, 0, 0.25) # 75% transparent.
 const FIELD := Color("#21342a")
 
@@ -942,19 +947,19 @@ func _companions(parent: Control) -> void:
 	var party: Dictionary = Game.player.get("party", {}) if Game.player.get("party") is Dictionary else {}
 	var members: Array = party.get("members", [])
 	if members.is_empty():
-		_label(body, "함께하는 파티원이 없습니다.", 20, MUTED)
+		_label(body, "함께하는 파티원이 없습니다.", 30, MUTED)
 	for member in members:
-		_label(body, str(member.get("name", "") if member is Dictionary else member))
+		_label(body, str(member.get("name", "") if member is Dictionary else member), 30, INK, true)
 	var monsters: Array = Game.player.get("companions", [])
 	if monsters.is_empty():
-		_label(body, "길들인 몬스터가 없습니다.", 20, MUTED)
+		_label(body, "길들인 몬스터가 없습니다.", 30, MUTED)
 	for monster: Dictionary in monsters:
 		var row := _row(body)
 		var kind: String = monster.get("kind", "")
 		var art := Game.texture(Game.data.monster_art.get(kind, ""))
 		if art:
-			_texture_rect(row, art, Vector2(56, 56))
-		_label(row, str(monster.get("name", Game.data.monsters.get(kind, {}).get("name", kind))))
+			_texture_rect(row, art, Vector2(84, 84))
+		_label(row, str(monster.get("name", Game.data.monsters.get(kind, {}).get("name", kind))), 30, INK, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func _title_band(parent: Control, title: String, height: int, font_size: int, inset := 6) -> PanelContainer:
@@ -968,29 +973,35 @@ func _title_band(parent: Control, title: String, height: int, font_size: int, in
 	return band
 
 
-func _service_popup_body(popup: PopupPanel, title: String) -> VBoxContainer:
+func _service_popup_body(popup: PopupPanel, title: String, large_header := false) -> VBoxContainer:
 	var root_box := _column(popup)
 	root_box.name = "Contents"
 	popup.theme = theme.duplicate()
 	var section: String = popup.get_meta("section")
-	var character := section == "character"
-	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 6 if character else 4))
+	var large := section in PERSONAL_SIZES or large_header
+	if section in PERSONAL_SIZES:
+		popup.theme.set_constant("separation", "VBoxContainer", 14)
+		popup.theme.set_constant("separation", "HBoxContainer", 14)
+		popup.theme.set_constant("h_separation", "GridContainer", 12)
+		popup.theme.set_constant("v_separation", "GridContainer", 12)
+		popup.theme.set_font_size("font_size", "Button", 33)
+	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 6 if large else 4))
 	root_box.add_theme_constant_override("separation", 0)
-	var band := _title_band(root_box, title, 75, 42, 9) if character else _title_band(root_box, title, 50, POPUP_TITLE_SIZE)
+	var band := _title_band(root_box, title, 75, 42, 9) if large else _title_band(root_box, title, 50, POPUP_TITLE_SIZE)
 	if section != "inn":
 		var close := _button(band, "X", popup.hide)
 		close.tooltip_text = "닫기"
-		close.custom_minimum_size = Vector2(57, 57) if character else Vector2(38, 38)
-		close.add_theme_font_size_override("font_size", 30 if character else 20)
+		close.custom_minimum_size = Vector2(57, 57) if large else Vector2(38, 38)
+		close.add_theme_font_size_override("font_size", 30 if large else 20)
 		close.size_flags_horizontal = Control.SIZE_SHRINK_END
 		close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		close.theme_type_variation = "CreatorChoice"
 		close.add_theme_stylebox_override("pressed", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.DOWN, 8))
 
 	var margin := MarginContainer.new()
-	var padding := 15 if character else 10
+	var padding := 15 if large else 10
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 5 if section == "inventory" and side == "bottom" else padding)
+		margin.add_theme_constant_override("margin_" + side, 8 if section == "inventory" and side == "bottom" else padding)
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_box.add_child(margin)
 	return _column(margin)
@@ -1002,7 +1013,7 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 		return
 	if section == "guild" and Guild.rank_index() < 0:
 		section = "guild_registration"
-	var personal := section in PERSONAL_SECTIONS
+	var personal := section in PERSONAL_SIZES
 	if personal and is_instance_valid(personal_popup) and personal_popup.visible:
 		if personal_popup.get_meta("section") == section:
 			personal_popup.hide()
@@ -1050,19 +1061,13 @@ func _fit_service(popup: PopupPanel) -> void:
 	if popup.visible and popup.get_meta("fitted_section", "") == section:
 		return
 	popup.set_meta("fitted_section", section)
-	if section == "character":
+	if section in PERSONAL_SIZES:
 		popup.wrap_controls = false
-		popup.min_size = CharacterInfo.WINDOW_SIZE
+		popup.min_size = PERSONAL_SIZES[section]
 		popup.popup_centered(popup.min_size)
 	elif section == "guild_registration":
 		popup.wrap_controls = false
 		popup.min_size = Vector2i(mini(540, int(get_viewport_rect().size.x) - 24), 208)
-		popup.popup_centered(popup.min_size)
-	elif section == "inventory":
-		var content: Control = popup.get_node("Contents")
-		var minimum := Vector2i(content.get_combined_minimum_size())
-		popup.wrap_controls = false
-		popup.min_size = minimum + Vector2i(28, 16)
 		popup.popup_centered(popup.min_size)
 	else:
 		popup.min_size = Vector2i.ZERO
@@ -1123,11 +1128,10 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		"guild_board": _guild_board(stack, popup)
 		"explore": _explore(stack)
 		"shops": _shop(stack)
-		_:
+		"companions": _companions(stack)
+		"craft":
 			stack.custom_minimum_size = Vector2(540, 450)
-			match section:
-				"companions": _companions(stack)
-				"craft": _craft(stack)
+			_craft(stack)
 
 
 func _bag(parent: Control, layout: BagGrid.Layout, shop := "") -> BagGrid:
@@ -1142,42 +1146,43 @@ func _bag(parent: Control, layout: BagGrid.Layout, shop := "") -> BagGrid:
 
 func _inventory(parent: Control) -> void:
 	var row := _row(parent)
-	var party := _panel(row, 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var party := _panel(row, 12)
 	var card := PanelContainer.new()
 	card.clip_contents = true
-	card.custom_minimum_size = Vector2(104, 104)
+	card.custom_minimum_size = Vector2(156, 156)
 	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	card.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 3, 2))
+	card.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 5, 3))
 	party.add_child(card)
 	var content := _column(card)
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_theme_constant_override("separation", 0)
 	var portrait := AdventurerPreview.new()
 	portrait.use_equipped_appearance()
-	portrait.fixed_zoom = 1.5
-	portrait.custom_minimum_size.y = 62
+	portrait.fixed_zoom = 2.25
+	portrait.custom_minimum_size.y = 93
 	content.add_child(portrait)
-	var nameplate := _label(content, Game.player.name, 16, INK, true)
+	var nameplate := _label(content, Game.player.name, 24, INK, true)
 	nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nameplate.custom_minimum_size.x = 98
+	nameplate.custom_minimum_size.x = 146
 	nameplate.tooltip_text = Game.player.name
-	var gear := _panel(row)
+	var gear := _panel(row, 24)
 	_bag(gear, BagGrid.Layout.EQUIPMENT)
 	_separator(gear)
 	var stats := Game.stats()
-	_label(gear, "HP  %d / %d" % [Game.player.hp, stats.hp])
-	_label(gear, "공격력  %d" % stats.attack)
-	_label(gear, "방어력  %d" % stats.defense)
-	var bag := _panel(row)
+	_label(gear, "HP  %d / %d" % [Game.player.hp, stats.hp], 30)
+	_label(gear, "공격력  %d" % stats.attack, 30)
+	_label(gear, "방어력  %d" % stats.defense, 30)
+	var bag := _panel(row, 24)
 	_bag(bag, BagGrid.Layout.BAG)
 	for column in [party, gear, bag]:
 		var panel: PanelContainer = column.get_parent()
 		panel.get_theme_stylebox("panel").content_margin_bottom *= 0.5
 	var footer := _row(bag)
-	_label(footer, "무게 : 0/100kg", 20)
+	_label(footer, "무게 : 0/100kg", 30)
 	_spacer(footer)
-	_label(footer, "소지금 : %d" % Game.player.gold, 20)
-	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(28, 28))
+	_label(footer, "소지금 : %d" % Game.player.gold, 30)
+	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(42, 42))
 
 
 func _item_menu(item: Dictionary, grid: BagGrid) -> void:
@@ -1192,7 +1197,10 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	var menu := _modal("", owner_popup)
 	menu.name = "ItemActions"
 	var column := _column(menu)
-	column.custom_minimum_size.x = 150
+	var inventory := grid.merchant.is_empty()
+	column.custom_minimum_size.x = 225 if inventory else 150
+	if inventory:
+		column.add_theme_constant_override("separation", 14)
 	var actions: Dictionary = {}
 	var definition: Dictionary = Game.data.items[item.type]
 	if not grid.merchant.is_empty():
@@ -1214,6 +1222,10 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			button.add_theme_constant_override("icon_max_width", 24)
 	_button(column, "그만두기", menu.hide)
+	if inventory:
+		for button: Button in column.get_children():
+			button.custom_minimum_size.y = 59
+			button.add_theme_font_size_override("font_size", 33)
 	menu.popup_hide.connect(func():
 		if is_instance_valid(grid):
 			grid.selected = {}

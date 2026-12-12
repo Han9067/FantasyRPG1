@@ -245,13 +245,12 @@ func run() -> void:
 		var title := header.get_child(0) as Label
 		var close := header.get_child(1) as Button
 		check(personal.content_scale_factor == 1.0, "native popup scale for " + section)
-		if section == "character":
-			check(header.size.y == 75 and title.get_theme_font_size("font_size") == 42, "character title dimensions")
-			check(close.size == Vector2(57, 57) and close.position == Vector2(header.size.x - 66, 9), "character close button geometry")
-		else:
-			check(header.size.y == 50 and title.get_theme_font_size("font_size") == 28, "shared title dimensions for " + section)
-			check(close.size == Vector2(38, 38) and close.position == Vector2(header.size.x - 44, 6), "shared close button geometry for " + section)
-		check(personal.size.x >= 540 and personal.size.y >= 450, "visible popup content for " + section)
+		check(header.size.y == 75 and title.get_theme_font_size("font_size") == 42, "personal title dimensions: " + section)
+		check(close.size == Vector2(57, 57) and close.position == Vector2(header.size.x - 66, 9), "personal close button geometry: " + section)
+		check(personal.size == adventure.PERSONAL_SIZES[section], "fixed size after switching to " + section)
+		if section == "companions":
+			check(personal.size == Vector2i(882, 822), "companion window dimensions")
+			check(personal.find_children("*", "Label", true, false).any(func(l): return l.text.contains("파티원") and l.get_theme_font_size("font_size") == 30), "companion text size")
 		check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "one personal popup")
 		var shades: Array = adventure.screen.get_children().filter(func(child: Node):
 			return child is ColorRect and child.color == Color(0, 0, 0, 0.25))
@@ -343,18 +342,19 @@ func test_inventory_hover() -> void:
 	await process_frame
 	var popup: PopupPanel = adventure.personal_popup
 	var initial := popup.size
+	check(initial == Vector2i(1227, 834), "inventory uses native 1.5x dimensions")
 	var grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_selected"))
 	for grid in grids:
-		var edge := 154 if grid.layout == 1 else 414
-		check(grid.size == Vector2(edge, edge), "inventory grid has only internal two-pixel gaps")
-		check(grid._cell_at(Vector2(49, 49)) == Vector2i.ZERO and grid._cell_at(Vector2(52, 52)) == Vector2i(1, 1), "50 pixel slots start at top left")
-		check(grid._cell_at(Vector2(51, 10)).x < 0 and grid._cell_at(Vector2(10, 50)).x < 0, "horizontal and vertical gaps exclude items")
+		var edge := 231 if grid.layout == 1 else 621
+		check(grid.size == Vector2(edge, edge), "inventory grid has only internal three-pixel gaps")
+		check(grid._cell_at(Vector2(74, 74)) == Vector2i.ZERO and grid._cell_at(Vector2(78, 78)) == Vector2i(1, 1), "75 pixel slots start at top left")
+		check(grid._cell_at(Vector2(77, 10)).x < 0 and grid._cell_at(Vector2(10, 75)).x < 0, "horizontal and vertical gaps exclude items")
 	var bag: Control = grids.filter(func(g): return g.layout == 0)[0]
 	var motion := InputEventMouseMotion.new()
 	motion.position = Vector2(25, 25)
 	bag._gui_input(motion)
 	check(bag.card.visible and bag.card.find_children("*", "Label", true, false).any(func(l): return l.text == "HP 회복 +20"), "hover shows actual potion effects")
-	motion.position = Vector2(50, 25)
+	motion.position = Vector2(75, 25)
 	bag._gui_input(motion)
 	check(not bag.card.visible, "leaving a slot into the gap hides the tooltip")
 	bag.item_selected.emit(game.bag_item_at(Vector2i.ZERO))
@@ -410,7 +410,7 @@ func test_slot_actions_and_guild() -> void:
 	popup = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
 	var shop_size := popup.size
 	var trade_grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved"))
-	check(trade_grids.size() == 2 and trade_grids.all(func(g): return g.custom_minimum_size == Vector2(414,414) and g._cell_at(Vector2(50,0)).x < 0 and g._cell_at(Vector2(52,0)).x == 1), "both trade grids share inventory slot size and gaps")
+	check(trade_grids.size() == 2 and trade_grids.all(func(g): return g.custom_minimum_size == Vector2(414,414) and g._cell_at(Vector2(50,0)).x < 0 and g._cell_at(Vector2(52,0)).x == 1), "both trade grids retain compact slots and gaps")
 	check(adventure.screen.get_children().any(func(c): return c is ColorRect and c.color == Color(0,0,0,0.75)), "city trade dims the world by 75%")
 	game.player.gold = 1000
 	var start_gold := int(game.player.gold)
@@ -537,15 +537,23 @@ func test_journal() -> void:
 	var popup: PopupPanel = adventure.personal_popup
 	var journal = popup.find_children("*", "VBoxContainer", true, false).filter(func(box): return box.get_script() == adventure.Journal)[0]
 	var size_before := popup.size
+	check(size_before == Vector2i(1140, 800), "journal keeps its original size")
+	check(journal.tabs.size.y == 59 and journal.tabs.get_child(0).get_theme_font_size("font_size") == 33, "journal matches character tabs")
 	check(journal.tabs.get_child_count() == 4 and journal.content.get_child(0).text == "진행 중인 퀘스트가 없습니다.", "J opens the empty quest tab")
 	game.player.adventurerRank = "G"
 	var offer: Dictionary = guild.board()[0]
 	check(guild.accept(offer), "journal contract accepted")
 	journal.show_tab(0)
+	await process_frame
+	await process_frame
+	check(journal.content.size.x <= journal.content.get_parent().size.x, "journal quests fit horizontally")
 	var texts: Array = journal.content.find_children("*", "Label", true, false).map(func(l): return l.text)
 	check(texts.has("미전달") and texts.has(game.city(offer.origin).name + " 길드"), "journal shows progress and report city")
 	game.player.cityReputation["1"] = 201
 	journal.show_tab(1)
+	await process_frame
+	await process_frame
+	check(journal.content.size.x <= journal.content.get_parent().size.x, "reputation fits horizontally")
 	var cities: GridContainer = journal.content.get_child(0)
 	check(cities.columns == 5 and cities.get_child_count() == 14 and game.city_reputation(1).stage == 2, "city reputation cards use shop thresholds")
 	journal.show_tab(2)
@@ -553,12 +561,14 @@ func test_journal() -> void:
 	check(cards.get_child_count() == game.data.monsters.size() and cards.columns == 5, "full bestiary grid")
 	await process_frame
 	await process_frame
+	check(cards.size.x <= journal.content.get_parent().size.x, "bestiary fits horizontally")
 	for entry: Button in cards.get_children():
 		var caption: Control = entry if not entry.text.is_empty() else entry.get_child(0).get_child(1)
 		var font := caption.get_theme_font("font")
 		var px := caption.get_theme_font_size("font_size")
 		var available := entry.size.x - entry.get_theme_stylebox("disabled").get_minimum_size().x
-		check(px == 20 and font.get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= available, "bestiary text fits " + caption.text)
+		var text_size := font.get_multiline_string_size(caption.text, HORIZONTAL_ALIGNMENT_CENTER, available, px)
+		check(px == 30 and text_size.y <= entry.size.y - 16, "bestiary text fits " + caption.text)
 	check(cards.get_children().all(func(b): return b.disabled), "unseen monsters locked")
 	var kinds: Array = game.data.monsters.keys()
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
@@ -584,6 +594,8 @@ func test_journal() -> void:
 		await process_frame
 		await process_frame
 		var detail: PopupPanel = adventure._top_modal()
+		check(Rect2i(popup.position, popup.size).encloses(Rect2i(detail.position, detail.size)), "monster detail fits within journal")
+		check(detail.size == Vector2i(1078, 760) and detail.get_contents_minimum_size().y <= detail.size.y, "monster detail has enough room for stats and traits")
 		check(detail != popup and detail.find_children("*", "Label", true, false).any(func(l): return l.text == "드랍 아이템"), "monster details for portrait and text cards")
 		detail.hide()
 		await process_frame
