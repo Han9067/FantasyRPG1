@@ -882,7 +882,8 @@ func _city_services(parent: Node) -> void:
 		var button := _button(grid, caption, action)
 		if destination == "guild" and Guild.has_notice():
 			_place_notice(button)
-		button.custom_minimum_size.y = 57
+		button.add_theme_font_size_override("font_size", 24)
+		button.custom_minimum_size.y = 61
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 

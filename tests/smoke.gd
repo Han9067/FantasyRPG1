@@ -168,8 +168,13 @@ func run() -> void:
 	while adventure.fading:
 		await process_frame
 	check(adventure.path == "city" and game.player.city == 2, "enter selected city")
+	var city_actions := []
 	for button: BaseButton in adventure.screen.find_children("*", "BaseButton", true, false):
 		check(not button.disabled, "world map control enabled: " + button.text)
+		if button.get_parent() is GridContainer:
+			city_actions.append(button.text)
+			check(button.get_theme_font_size("font_size") == 24 and button.size.y == 61, "city action dimensions: " + button.text)
+	check(city_actions == ["길드", "여관", "대장간", "재단소", "약재상", "서점", "시장", "탐험"], "city action captions")
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "peasant_tunic", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
