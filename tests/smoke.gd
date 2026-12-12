@@ -383,10 +383,23 @@ func test_slot_actions_and_guild() -> void:
 		await process_frame
 		await process_frame
 		check(popup.size == guild_size, "guild size after " + caption)
+		var board := popup.find_children("*", "PopupPanel", true, false)[0] as PopupPanel
+		var grid := board.find_children("*", "GridContainer", true, false)[0] as GridContainer
+		for card: Control in grid.get_children():
+			var action := card.find_children("*", "Button", true, false)[0] as Button
+			check(card.size == Vector2(282, 190) and card.get_child(0).get_child(0).size.y == 40, "fixed quest card and header")
+			check(card.get_global_rect().end.y - action.get_global_rect().end.y == 8, "quest action pinned to bottom")
+			for label: Label in card.find_children("*", "Label", true, false):
+				var font := label.get_theme_font("font")
+				var size := label.get_theme_font_size("font_size")
+				check(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= label.size.x, "quest text fits: " + label.text)
+		var letter_labels := grid.get_child(0).find_children("*", "Label", true, false).map(func(l): return l.text)
+		check(letter_labels.has("기한" if caption == "길드 퀘스트" else "남은 기간"), "quest duration follows acceptance")
+		check(not letter_labels.any(func(t): return "경험치" in t or "미전달" in t), "letter card omits progress and zero XP")
 		if caption == "길드 퀘스트":
-			board_size = (popup.find_children("*", "PopupPanel", true, false)[0] as Window).size
+			board_size = board.size
 		if caption == "수락":
-			check((popup.find_children("*", "PopupPanel", true, false)[0] as Window).size == board_size, "board stays fixed after accepting")
+			check(board.size == board_size, "board stays fixed after accepting")
 	var letter: Dictionary = guild.active().values()[0]
 	var origin := int(game.player.city)
 	check(game.save_slot(3) == OK and game.load_slot(3), "save and load accepted guild contract")
