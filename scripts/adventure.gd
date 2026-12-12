@@ -957,10 +957,10 @@ func _companions(parent: Control) -> void:
 		_label(row, str(monster.get("name", Game.data.monsters.get(kind, {}).get("name", kind))))
 
 
-func _title_band(parent: Control, title: String, height: int, font_size: int) -> PanelContainer:
+func _title_band(parent: Control, title: String, height: int, font_size: int, inset := 6) -> PanelContainer:
 	var band := PanelContainer.new()
 	band.custom_minimum_size.y = height
-	band.add_theme_stylebox_override("panel", _skin("title_plate", 4, 6))
+	band.add_theme_stylebox_override("panel", _skin("title_plate", 4, inset))
 	parent.add_child(band)
 	var heading := _label(band, title, font_size, Color.WHITE)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -972,23 +972,25 @@ func _service_popup_body(popup: PopupPanel, title: String) -> VBoxContainer:
 	var root_box := _column(popup)
 	root_box.name = "Contents"
 	popup.theme = theme.duplicate()
-	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 4))
+	var section: String = popup.get_meta("section")
+	var character := section == "character"
+	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, 6 if character else 4))
 	root_box.add_theme_constant_override("separation", 0)
-	var inventory: bool = popup.get_meta("section") == "inventory"
-	var band := _title_band(root_box, title, 50, POPUP_TITLE_SIZE)
-	if popup.get_meta("section") != "inn":
+	var band := _title_band(root_box, title, 75, 42, 9) if character else _title_band(root_box, title, 50, POPUP_TITLE_SIZE)
+	if section != "inn":
 		var close := _button(band, "X", popup.hide)
 		close.tooltip_text = "닫기"
-		close.custom_minimum_size = Vector2(38, 38)
-		close.add_theme_font_size_override("font_size", 20)
+		close.custom_minimum_size = Vector2(57, 57) if character else Vector2(38, 38)
+		close.add_theme_font_size_override("font_size", 30 if character else 20)
 		close.size_flags_horizontal = Control.SIZE_SHRINK_END
 		close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		close.theme_type_variation = "CreatorChoice"
 		close.add_theme_stylebox_override("pressed", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.DOWN, 8))
 
 	var margin := MarginContainer.new()
+	var padding := 15 if character else 10
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 5 if inventory and side == "bottom" else 10)
+		margin.add_theme_constant_override("margin_" + side, 5 if section == "inventory" and side == "bottom" else padding)
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_box.add_child(margin)
 	return _column(margin)
@@ -1048,8 +1050,11 @@ func _fit_service(popup: PopupPanel) -> void:
 	if popup.visible and popup.get_meta("fitted_section", "") == section:
 		return
 	popup.set_meta("fitted_section", section)
-	popup.content_scale_factor = 1.5 if section == "character" else 1.0
-	if section == "guild_registration":
+	if section == "character":
+		popup.wrap_controls = false
+		popup.min_size = CharacterInfo.WINDOW_SIZE
+		popup.popup_centered(popup.min_size)
+	elif section == "guild_registration":
 		popup.wrap_controls = false
 		popup.min_size = Vector2i(mini(540, int(get_viewport_rect().size.x) - 24), 208)
 		popup.popup_centered(popup.min_size)

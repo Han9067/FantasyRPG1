@@ -2,8 +2,12 @@ extends VBoxContainer
 
 const Preview := preload("res://scripts/adventurer_preview.gd")
 const FieldSkills := preload("res://scripts/field_skills.gd")
+const WINDOW_SIZE := Vector2i(1250, 794)
+const CAPTION_SIZE := 27
+const VALUE_SIZE := 30
+const BUTTON_HEIGHT := 59
 const SKILL_COLUMNS := 4
-const SKILL_CARD_SIZE := Vector2(142, 66)
+const SKILL_CARD_SIZE := Vector2(213, 103)
 const TABS := ["정보", "패시브 스킬", "액티브 스킬", "특성"]
 const PASSIVE_FILTERS := ["전체", "전투", "생활", "마법"]
 const ACTIVE_FILTERS := ["전체", "일반", "무기", "마법"]
@@ -17,10 +21,18 @@ var filters := ["전체", "전체"]
 
 func setup(adventure: Control) -> void:
 	ui = adventure
+	# Use native pixel sizes throughout the character panel, including rebuilt tabs.
+	theme = Theme.new()
+	theme.set_constant("separation", "VBoxContainer", 14)
+	theme.set_constant("separation", "HBoxContainer", 14)
+	theme.set_constant("h_separation", "GridContainer", 12)
+	theme.set_constant("v_separation", "GridContainer", 12)
+	theme.set_font_size("font_size", "Button", 33)
 	tabs = ui._row(self)
 	for index in TABS.size():
 		var tab: Button = ui._button(tabs, TABS[index], show_tab.bind(index))
 		tab.theme_type_variation = "CreatorChoice"
+		tab.custom_minimum_size.y = BUTTON_HEIGHT
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.gui_input.connect(_tab_key.bind(index))
@@ -54,19 +66,19 @@ func show_tab(index: int) -> void:
 		3:
 			var traits: Variant = Game.player.get("traits", [])
 			var names := ", ".join(traits) if traits is Array else str(traits)
-			ui._label(ui._panel(page), "보유한 특성이 없습니다." if names in ["", "0"] else names, 21, ui.INK, true)
+			ui._label(ui._panel(page, 24), "보유한 특성이 없습니다." if names in ["", "0"] else names, 32, ui.INK, true)
 
 
 func _lined_row(parent: Control) -> HBoxContainer:
 	var cell := VBoxContainer.new()
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cell.add_theme_constant_override("separation", 2)
+	cell.add_theme_constant_override("separation", 3)
 	parent.add_child(cell)
 	var row: HBoxContainer = ui._row(cell)
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 9)
 	var rule := ColorRect.new()
 	rule.color = Color("#b99e76")
-	rule.custom_minimum_size.y = 1
+	rule.custom_minimum_size.y = 2
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cell.add_child(rule)
 	return row
@@ -74,8 +86,8 @@ func _lined_row(parent: Control) -> HBoxContainer:
 
 func _metric(parent: Control, title: String, value: Variant, hint := "") -> void:
 	var row := _lined_row(parent)
-	ui._label(row, title, 18, ui.MUTED)
-	var number: Label = ui._label(row, str(value).trim_suffix(".0"), 20)
+	ui._label(row, title, CAPTION_SIZE, ui.MUTED)
+	var number: Label = ui._label(row, str(value).trim_suffix(".0"), VALUE_SIZE)
 	number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if not hint.is_empty():
@@ -85,17 +97,17 @@ func _metric(parent: Control, title: String, value: Variant, hint := "") -> void
 
 func _overview(body: VBoxContainer) -> void:
 	var p := Game.player
-	var summary: VBoxContainer = ui._panel(body, 8)
+	var summary: VBoxContainer = ui._panel(body, 12)
 	var hero: HBoxContainer = ui._row(summary)
 	var portrait := Preview.new()
 	portrait.use_equipped_appearance()
-	portrait.fixed_zoom = 2
-	portrait.custom_minimum_size = Vector2(112, 82)
+	portrait.fixed_zoom = 3
+	portrait.custom_minimum_size = Vector2(168, 123)
 	hero.add_child(portrait)
 	var identity := GridContainer.new()
 	identity.columns = 3
 	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	identity.add_theme_constant_override("h_separation", 22)
+	identity.add_theme_constant_override("h_separation", 33)
 	hero.add_child(identity)
 	_metric(identity, "이름", p.name)
 	_metric(identity, "나이", "%d세" % p.age)
@@ -108,13 +120,12 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(identity, "행동력", "%d / %d" % [p.actionPoints, Game.stats().actionPoints])
 
 	var columns: HBoxContainer = ui._row(body)
-	var detail: VBoxContainer = ui._panel(columns, 10)
+	var detail: VBoxContainer = ui._panel(columns, 15)
 	detail.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var pairs := GridContainer.new()
 	pairs.columns = 2
-	pairs.custom_minimum_size.x = 2 * 221 + 18
-	pairs.add_theme_constant_override("h_separation", 18)
-	pairs.add_theme_constant_override("v_separation", 13)
+	pairs.add_theme_constant_override("h_separation", 27)
+	pairs.add_theme_constant_override("v_separation", 20)
 	detail.add_child(pairs)
 	var stats := Game.stats()
 	var gear_bonuses := {}
@@ -142,14 +153,14 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(pairs, "MP 재생", "1/초")
 	_metric(pairs, "마법 방어력", magic_defense + gear_bonuses.get("magicDefense", 0), reference)
 	_metric(pairs, "SP 재생", "%s SP/초" % str(snappedf(stats.spRecoveryPerSecond, 0.01)).trim_suffix(".0"))
-	var growth: VBoxContainer = ui._panel(columns, 10)
-	growth.custom_minimum_size.x = 136
+	var growth: VBoxContainer = ui._panel(columns, 15)
+	growth.custom_minimum_size.x = 205
 	growth.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_metric(growth, "레벨", Game.level())
 	_metric(growth, "현재 경험치", p.experience)
 	_metric(growth, "다음 경험치", Game.level_cost())
-	var attributes: VBoxContainer = ui._panel(columns, 8)
-	attributes.add_theme_constant_override("separation", 2)
+	var attributes: VBoxContainer = ui._panel(columns, 12)
+	attributes.add_theme_constant_override("separation", 3)
 	for entry: Array in Game.data.attributes:
 		var key: String = entry[0]
 		var row := _lined_row(attributes)
@@ -157,15 +168,15 @@ func _overview(body: VBoxContainer) -> void:
 		var value := str(p.attributes[key])
 		if extra != 0:
 			value += " (%s%s)" % ["+" if extra > 0 else "", str(extra)]
-		var title: Label = ui._label(row, entry[1], 18, ui.MUTED)
-		title.custom_minimum_size.x = 46
-		var number: Label = ui._label(row, value, 20)
+		var title: Label = ui._label(row, entry[1], CAPTION_SIZE, ui.MUTED)
+		title.custom_minimum_size.x = 69
+		var number: Label = ui._label(row, value, VALUE_SIZE)
 		number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		number.custom_minimum_size.x = 24
+		number.custom_minimum_size.x = 36
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var plus: Button = ui._stat_button(row, "+", ui.ButtonTone.SAGE, _raise_attribute.bind(key))
-		plus.custom_minimum_size = Vector2(32, 25)
-		plus.add_theme_font_size_override("font_size", 18)
+		plus.custom_minimum_size = Vector2(48, 40)
+		plus.add_theme_font_size_override("font_size", CAPTION_SIZE)
 		plus.add_theme_stylebox_override("disabled", ui._button_skin(ui.ButtonTone.MUTED_GRAY, ui.ButtonFace.DOWN, 4))
 		plus.disabled = int(p.experience) < Game.level_cost()
 		plus.tooltip_text = entry[1] + " +1 · Ctrl 클릭으로 최대 +10"
@@ -204,11 +215,12 @@ func _skills(active: bool) -> void:
 	for category: String in (ACTIVE_FILTERS if active else PASSIVE_FILTERS):
 		var button: Button = ui._button(sidebar, category, _filter.bind(category))
 		button.theme_type_variation = "CreatorChoice"
+		button.custom_minimum_size.y = BUTTON_HEIGHT
 		button.toggle_mode = true
 		button.button_pressed = category == filters[current_tab - 1]
 	if active:
 		ui._spacer(sidebar, false)
-		ui._button(sidebar, "슬롯 비우기", _pick_slot.bind(""))
+		ui._button(sidebar, "슬롯 비우기", _pick_slot.bind("")).custom_minimum_size = Vector2(180, BUTTON_HEIGHT)
 	var cards := GridContainer.new()
 	cards.columns = SKILL_COLUMNS
 	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -225,7 +237,7 @@ func _skills(active: bool) -> void:
 			continue
 		_skill_card(cards, skill, category, progress.get(id, {}), active)
 	if cards.get_child_count() == 0:
-		ui._label(cards, "보유한 스킬이 없습니다.", 20, ui.MUTED)
+		ui._label(cards, "보유한 스킬이 없습니다.", VALUE_SIZE, ui.MUTED)
 
 
 func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progress: Dictionary, active: bool) -> void:
@@ -256,27 +268,26 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	grid.add_child(card)
 	var content: VBoxContainer = ui._column(card)
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	content.offset_left = 9
-	content.offset_right = -9
-	content.offset_top = 4
-	content.offset_bottom = -4
-	content.add_theme_constant_override("separation", 2)
+	content.offset_left = 14
+	content.offset_right = -14
+	content.offset_top = 8
+	content.offset_bottom = -8
+	content.add_theme_constant_override("separation", 3)
 	var head: HBoxContainer = ui._row(content)
-	ui._label(head, skill.name, 18)
+	ui._label(head, skill.name, CAPTION_SIZE).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if active:
-		ui._spacer(head)
-		ui._texture_rect(head, Game.texture(skill.icon), Vector2(20, 20))
-	ui._label(content, category + "  ·  Lv. %d" % level, 16, ui.MUTED)
+		ui._texture_rect(head, Game.texture(skill.icon), Vector2(30, 30))
+	ui._label(content, category + "  ·  Lv. %d" % level, 24, ui.MUTED)
 	var experience: HBoxContainer = ui._row(content)
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.max_value = goal
 	bar.value = xp
-	bar.custom_minimum_size.y = 8
+	bar.custom_minimum_size.y = 12
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	experience.add_child(bar)
-	ui._label(experience, "%d / %d" % [xp, goal], 15, ui.MUTED)
+	ui._label(experience, "%d / %d" % [xp, goal], 23, ui.MUTED)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child: Control in content.find_children("*", "Control", true, false):
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE

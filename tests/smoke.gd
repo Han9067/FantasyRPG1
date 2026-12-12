@@ -244,10 +244,13 @@ func run() -> void:
 		var header := personal.get_node("Contents").get_child(0) as PanelContainer
 		var title := header.get_child(0) as Label
 		var close := header.get_child(1) as Button
-		var scale_factor := 1.5 if section == "character" else 1.0
-		check(personal.content_scale_factor == scale_factor, "switching restores the correct popup scale for " + section)
-		check(header.size.y == 50 and title.get_theme_font_size("font_size") == 28, "shared title dimensions for " + section)
-		check(close.size == Vector2(38, 38) and close.position == Vector2(header.size.x - 44, 6), "shared close button geometry for " + section)
+		check(personal.content_scale_factor == 1.0, "native popup scale for " + section)
+		if section == "character":
+			check(header.size.y == 75 and title.get_theme_font_size("font_size") == 42, "character title dimensions")
+			check(close.size == Vector2(57, 57) and close.position == Vector2(header.size.x - 66, 9), "character close button geometry")
+		else:
+			check(header.size.y == 50 and title.get_theme_font_size("font_size") == 28, "shared title dimensions for " + section)
+			check(close.size == Vector2(38, 38) and close.position == Vector2(header.size.x - 44, 6), "shared close button geometry for " + section)
 		check(personal.size.x >= 540 and personal.size.y >= 450, "visible popup content for " + section)
 		check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "one personal popup")
 		var shades: Array = adventure.screen.get_children().filter(func(child: Node):
@@ -1642,15 +1645,15 @@ func test_character_info() -> void:
 		var popup: PopupPanel = adventure.personal_popup
 		var info = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "정보")[0].get_parent().get_parent()
 		var initial_size := popup.size
-		check(initial_size == Vector2i(Vector2(833, 529) * 1.5), "character window scales with its contents")
-		var header: Control = popup.get_node("Contents").get_child(0)
-		var close: Button = header.get_child(1)
-		var transform := popup.get_final_transform()
-		check((transform * header.get_global_rect()).size.y == 75, "scaled character header")
-		check((transform * close.get_global_rect()).size == Vector2(57, 57), "scaled character close button")
+		check(initial_size == Vector2i(1250, 794) and popup.content_scale_factor == 1.0, "native character popup dimensions")
+		check(info.tabs.global_position == Vector2(21, 96) and info.tabs.size.y == 59, "character tab insets and height")
+		check(info.tabs.get_child(0).get_theme_font_size("font_size") == 33, "native tab text size")
 		var summary: Control = info.page.get_child(0)
 		var columns: Control = info.page.get_child(1)
 		var attributes: Control = columns.get_child(2)
+		var stat: Control = attributes.get_child(0).get_child(0).get_child(0)
+		check(stat.get_child(0).get_theme_font_size("font_size") == 27 and stat.get_child(1).get_theme_font_size("font_size") == 30, "native stat label and value sizes")
+		check(stat.get_child(2).size == Vector2(48, 40), "attribute button dimensions")
 		check(summary.get_global_rect().end.x == attributes.get_global_rect().end.x, "attribute panel aligns with summary")
 		check(columns.get_child(0).size.y == attributes.size.y, "stats and attributes share a baseline")
 		check(Rect2i(adventure.get_viewport_rect()).encloses(Rect2i(popup.position, popup.size)), "character popup fits the viewport")
@@ -1662,6 +1665,11 @@ func test_character_info() -> void:
 			var bounds := popup.get_visible_rect()
 			for widget: Control in info.page.find_children("*", "Control", true, false):
 				check(bounds.encloses(widget.get_global_rect()), "character tab content fits: " + str(widget.get_path()))
+			if tab in [1, 2]:
+				for skill_card: Button in info.page.find_children("*", "Button", true, false):
+					if skill_card.text.is_empty():
+						for child: Control in skill_card.find_children("*", "Control", true, false):
+							check(skill_card.get_global_rect().encloses(child.get_global_rect()), "skill content fits its card: " + str(child.get_path()))
 			check(popup.size == initial_size, "character popup size stays steady across tabs")
 		info.show_tab(0)
 		check(info.tabs.get_child_count() == 4 and info.current_tab == 0, "character overview opens first")

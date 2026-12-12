@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="실바렌 모험기"
-config/version="0.0.37"
+config/version="0.0.38"
 run/main_scene="res://scenes/adventure.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
