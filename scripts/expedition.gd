@@ -4,7 +4,7 @@ signal returned(rescue_message: String)
 
 enum RescueCause { DEFEAT, EXHAUSTION }
 
-const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
+const FONT: Font = preload("res://assets/fonts/game_font.tres")
 const ARROW_ART := preload("res://resource/Sprites/Weapons/Arrow1.png")
 const TILE := 64
 const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
@@ -766,7 +766,7 @@ func _take_monster_hit(definition: Dictionary) -> void:
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
 	world_view.queue_redraw()
-	Toast.post("%s의 공격 · HP −%d" % [definition.name, taken])
+	Toast.post("%s의 공격 · HP -%d" % [definition.name, taken])
 	if int(Game.player.hp) == 0:
 		_rescue(RescueCause.DEFEAT)
 

@@ -8,7 +8,7 @@ const WeaponSheet := preload("res://scripts/weapon_sheet.gd")
 const KingdomMap := preload("res://scripts/kingdom_map.gd")
 const Expedition := preload("res://scripts/expedition.gd")
 const BagGrid := preload("res://scripts/bag_grid.gd")
-const FONT: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
+const FONT: Font = preload("res://assets/fonts/game_font.tres")
 const CREAM := Color("#f6ebce")
 const INK := Color("#3b2b1d")
 const MUTED := Color("#63503a")
@@ -519,6 +519,7 @@ func _creator_attributes(detail: Control) -> void:
 		var line := _row(stats)
 		line.add_theme_constant_override("separation", 20)
 		var caption := _label(line, entry[1], 18)
+		caption.custom_minimum_size.x = 46
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var controls := _row(line)
 		controls.add_theme_constant_override("separation", 4)
@@ -699,7 +700,7 @@ func _choice_arrows(parent: Control, title: String, change: Callable, show_title
 		caption.add_theme_constant_override("outline_size", 2)
 	var row := _row(cell)
 	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	const GAP := 4
+	const GAP := 3
 	row.add_theme_constant_override("separation", GAP)
 	var value := _label(row, "")
 	# Fixed arrow spacing keeps the panel width independent of live sheet labels.
@@ -1570,6 +1571,7 @@ func _exploration_card(grid: GridContainer, region: Dictionary, width: float) ->
 	panel.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 12, 2))
 	grid.add_child(panel)
 	var card := _column(panel)
+	card.add_theme_constant_override("separation", 6)
 	var ink := Color("#b52926") if region.type == "특수" else INK
 	var title_width := maxf(1.0, FONT.get_string_size(region.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x)
 	var title_size := mini(26, floori(26 * (width - 24) / title_width))
@@ -1579,6 +1581,7 @@ func _exploration_card(grid: GridContainer, region: Dictionary, width: float) ->
 	_label(card, "★".repeat(stars), 23, OCHRE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label(card, "추천 등급 : %s등급" % Game.GRADES[stars - 1], 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var monsters := _panel(card, 8)
+	monsters.add_theme_constant_override("separation", 4)
 	_label(monsters, "등장 몬스터", 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_separator(monsters)
 	_label(monsters, ", ".join(region.monsters), 18, INK, true)

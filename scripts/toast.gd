@@ -26,7 +26,7 @@ func _ready() -> void:
 	panel.add_theme_stylebox_override("panel", skin)
 	margin.add_child(panel)
 	panel.add_child(caption)
-	caption.add_theme_font_override("font", preload("res://assets/fonts/PFStardust3-Bold.ttf"))
+	caption.add_theme_font_override("font", preload("res://assets/fonts/game_font.tres"))
 	caption.add_theme_color_override("font_color", Color.WHITE)
 	caption.add_theme_font_size_override("font_size", 22)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

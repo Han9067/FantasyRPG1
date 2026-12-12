@@ -1,0 +1,8 @@
+[gd_resource type="FontVariation" format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/Ramche.ttf" id="1_ramche"]
+[ext_resource type="FontFile" path="res://assets/fonts/PFStardust3-Bold.ttf" id="2_symbols"]
+
+[resource]
+base_font = ExtResource("1_ramche")
+fallbacks = Array[Font]([ExtResource("2_symbols")])

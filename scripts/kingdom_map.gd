@@ -6,7 +6,7 @@ const CITY_FONT_SIZE := 18
 
 var selected := 0
 var current := 0
-var _font: Font = preload("res://assets/fonts/PFStardust3-Bold.ttf")
+var _font: Font = preload("res://assets/fonts/game_font.tres")
 var _tiles: Array[Texture2D] = []
 
 

@@ -22,6 +22,11 @@ func run() -> void:
 	root.add_child(adventure)
 	await process_frame
 	check(adventure.path == "menu", "main scene starts on menu")
+	var ui_font := adventure.get_theme_font("font", "Label") as FontVariation
+	check(ui_font != null and ui_font.base_font.resource_path == "res://assets/fonts/Ramche.ttf", "Ramche is the UI font")
+	check(root.get_node("Toast").caption.get_theme_font("font") == ui_font, "toast uses the shared game font")
+	for glyph in "약재상 HP 0123456789 · × ★ —":
+		check(ui_font.has_char(glyph.unicode_at(0)), "game glyph available: " + glyph)
 	var menu_buttons := adventure.find_children("*", "Button", true, false)
 	check(menu_buttons.size() == 3, "main menu has three actions")
 	for button: Button in menu_buttons:
@@ -114,10 +119,12 @@ func run() -> void:
 	var weapon_next: Button = buttons.filter(func(b): return b.tooltip_text == "무기 다음")[0]
 	var weapon_label: Label = weapon_next.get_parent().get_child(1)
 	var original_position := weapon_next.global_position
+	for caption: String in sheet.armor.values():
+		check(ui_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x <= weapon_label.size.x, "armor name fits: " + caption)
 	sheet.read_table("이름(한글),ID\n폭이 넓은 이름의 테스트 훈련용 검,TrainingSword")
 	await process_frame
 	await process_frame
-	check(weapon_next.global_position == original_position and weapon_label.size.x == 134, "long sheet labels do not move creator controls")
+	check(weapon_next.global_position == original_position and weapon_label.size.x == 136, "long sheet labels do not move creator controls")
 	weapon_label.mouse_entered.emit()
 	check(weapon_label.tooltip_text == "폭이 넓은 이름의 테스트 훈련용 검", "full name of truncated equipment")
 	sheet.read_table("ID\t이름\nTrainingSword\t훈련용 검")
@@ -609,6 +616,7 @@ func test_exploration_cards() -> void:
 	var grid := popup.find_children("*", "GridContainer", true, false)[0] as GridContainer
 	check(grid.columns == 5 and grid.get_child_count() == 6, "four capital regions and two guild expeditions")
 	if grid.get_child_count() == 6:
+		check(grid.size.y <= grid.get_parent().size.y, "both exploration rows fit without clipping")
 		check(grid.get_child(0).position.y == grid.get_child(4).position.y and grid.get_child(5).position.y > grid.get_child(4).position.y, "sixth expedition wraps below the first five")
 		var captions := grid.get_child(0).find_children("*", "Label", true, false).map(func(label): return label.text)
 		check(captions.has("카엘그라드 초원") and captions.has("추천 등급 : G등급"), "easiest field comes first with its rank")
