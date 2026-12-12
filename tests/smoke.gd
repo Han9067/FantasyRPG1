@@ -55,11 +55,21 @@ func run() -> void:
 		var inc: Button = stat_buttons[i]
 		var controls := inc.get_parent()
 		check(controls.get_child(0).size == inc.size and controls.get_child(1).size == inc.size, "equal stat control dimensions")
-		check(inc.position.y == 0 and controls.get_parent().get_parent().columns == 4, "four attributes per row")
-	test_creator_layout(buttons, stat_buttons[0])
+		var caption := controls.get_parent().get_child(0) as Label
+		check(caption.text == game.data.attributes[i][1], "attributes retain sheet order")
+		if i > 0:
+			var previous: Button = stat_buttons[i - 1]
+			check(inc.global_position.x == previous.global_position.x and inc.global_position.y > previous.get_global_rect().end.y, "one attribute per row")
+	test_creator_layout(buttons)
 	var first: Button = stat_buttons[0]
-	for i in range(5):
+	var remaining: Label = adventure.screen.find_children("*", "Label", true, false).filter(func(l): return l.text.begins_with("남은 능력치 점수"))[0]
+	check(remaining.text == "남은 능력치 점수 10" and remaining.get_global_rect().end.y < first.global_position.y, "remaining points above attributes")
+	for i in range(11):
 		first.pressed.emit()
+	check(remaining.text == "남은 능력치 점수 0" and adventure.identity.attributes.vit == 15, "stop allocating at zero")
+	for i in range(5):
+		first.get_parent().get_child(0).pressed.emit()
+	check(remaining.text == "남은 능력치 점수 5", "refund updates remaining points")
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
@@ -235,24 +245,31 @@ func run() -> void:
 	quit(1 if failures else 0)
 
 
-func test_creator_layout(buttons: Array, stat: Button) -> void:
+func test_creator_layout(buttons: Array) -> void:
 	var save: Button = buttons.filter(func(b): return b.text == "저장")[0]
 	var create: Button = buttons.filter(func(b): return b.text == "캐릭터 생성")[0]
-	var detail := create.get_parent() as VBoxContainer
-	var profile := detail.get_parent().get_child(0) as PanelContainer
-	var layout := profile.get_global_rect().merge(detail.get_global_rect())
-	check(layout.get_center() == adventure.get_viewport_rect().get_center(), "creator is centered")
+	var layout := create.get_parent().get_parent() as VBoxContainer
+	var body := layout.get_child(1) as HBoxContainer
+	var profile := body.get_child(0) as PanelContainer
+	var detail := body.get_child(1) as HBoxContainer
+	check(layout.get_global_rect().get_center().distance_to(adventure.get_viewport_rect().get_center()) <= 1, "creator is centered")
 	check(profile.size == Vector2(352, 498) and detail.size.x == 1103, "original profile and compact creator panels")
-	check(save.global_position == detail.global_position and save.global_position.y == profile.global_position.y, "preset bar beside the frame")
+	check(detail.get_child_count() == 3, "three side-by-side panels")
+	for panel: Control in detail.get_children():
+		check(panel.global_position.y == profile.global_position.y and panel.size.y == profile.size.y, "panels align with frame")
+	var presets := save.get_parent() as HBoxContainer
+	check(presets.get_global_rect().end.y < profile.global_position.y and create.global_position.y > profile.get_global_rect().end.y, "preset and create actions surround portrait")
+	for button: Button in presets.get_children():
+		var expected := Vector2(65, 47) if button == save else Vector2(46, 47)
+		check(button.size == expected and button.get_theme_font_size("font_size") == 26, "larger preset controls")
 	var selectors := buttons.filter(func(b): return b.tooltip_text.ends_with(" 다음"))
 	check(selectors.size() == 6, "four appearance and two equipment selectors")
-	var gap := -1.0
-	for arrow: Button in selectors:
+	for i in selectors.size():
+		var arrow := selectors[i] as Button
 		var row := arrow.get_parent()
 		var interval: float = arrow.position.x - row.get_child(0).get_rect().end.x
-		if gap < 0:
-			gap = interval
-		check(interval == gap, "shared selector spacing: " + arrow.tooltip_text)
+		check(interval == (80 if i < 4 else 142), "compact appearance and unchanged equipment spacing: " + arrow.tooltip_text)
+		check(detail.get_child(0 if i < 4 else 2).is_ancestor_of(arrow), "selector in correct panel")
 		var label := row.get_child(1) as Label
 		var font := label.get_theme_font("font")
 		check(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= label.size.x, "selector text fits")
@@ -265,17 +282,16 @@ func test_creator_layout(buttons: Array, stat: Button) -> void:
 		var row := next.get_parent()
 		var number := row.get_child(1) as Label
 		var heading := row.get_parent().get_child(0).get_child(0) as Label
-		check(heading.text == titles[i] and heading.get_theme_font_size("font_size") == 22, "appearance subtitle " + titles[i])
-		var offset := number.get_global_rect().get_center() - heading.get_global_rect().get_center()
-		check(absf(offset.x - 12) <= 0.5 and offset.y > 0 and number.get_theme_font_size("font_size") == 20, "subtitle above and left of number")
+		check(heading.text == titles[i] and heading.get_theme_font_size("font_size") == 23, "appearance subtitle " + titles[i])
+		var arrow := row.get_child(0) as Button
+		var midpoint := (arrow.get_global_rect().get_center().x + number.get_global_rect().get_center().x) / 2
+		check(absf(heading.get_global_rect().get_center().x - midpoint) <= 0.5 and heading.get_global_rect().end.y < number.global_position.y, "subtitle above midpoint of arrow and value")
 		var original: int = adventure.identity[keys[i]]
 		check(number.text == "1", "default appearance starts at one")
 		row.get_child(0).pressed.emit()
 		check(number.text == last_numbers[i] and adventure.identity[keys[i]] == last_ids[i], "wrap to last " + titles[i])
 		next.pressed.emit()
 		check(number.text == "1" and adventure.identity[keys[i]] == original, "restore first " + titles[i])
-	check(save.global_position.y < selectors[0].global_position.y and selectors[0].global_position.y < stat.global_position.y, "presets above appearance and stats")
-	check(stat.global_position.y < selectors[4].global_position.y and selectors[4].global_position.y < create.global_position.y, "equipment below stats and above create")
 
 
 func test_inventory_hover() -> void:

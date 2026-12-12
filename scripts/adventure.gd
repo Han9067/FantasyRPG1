@@ -22,6 +22,8 @@ const POPUP_TITLE_SIZE := 28
 const QUEST_CARD_SIZE := Vector2(308, 190)
 const EXPLORATION_CARD_HEIGHT := 290
 const CREATOR_DETAIL_WIDTH := 1103
+const CHOICE_ARROW_WIDTH := 36
+const APPEARANCE_GAP := 80
 const STAT_SIZE := Vector2(52, 40)
 const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
 const MODAL_SCRIM := Color(0, 0, 0, 0.25) # 75% transparent.
@@ -381,14 +383,15 @@ func show_creator(preset_message := "") -> void:
 	var centered := _scroll(shell)
 	centered.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	centered.alignment = BoxContainer.ALIGNMENT_CENTER
-	var body := _row(centered)
-	body.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var layout := _column(centered)
+	layout.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var presets := _row(layout)
+	var body := _row(layout)
+	var footer := _row(layout)
 	var profile := _panel(body)
 	profile.custom_minimum_size.x = 320
 	profile.add_theme_constant_override("separation", 6)
-	var profile_panel := profile.get_parent() as PanelContainer
-	profile_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var detail := _column(body)
+	var detail := _row(body)
 	detail.custom_minimum_size.x = CREATOR_DETAIL_WIDTH
 	var stage := PanelContainer.new()
 	stage.add_theme_stylebox_override("panel", _skin("portrait_frame", 12, 0))
@@ -441,24 +444,30 @@ func show_creator(preset_message := "") -> void:
 		gender.theme_type_variation = &"CreatorChoice"
 		gender.button_group = gender_group
 		gender.button_pressed = identity.gender == index
-	_preset_bar(detail, name_input, preset_message)
+	# Keep both action rows centered on the portrait as the other panels resize.
+	for actions: HBoxContainer in [presets, footer]:
+		actions.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		actions.custom_minimum_size.x = (profile.get_parent() as PanelContainer).get_combined_minimum_size().x
+		actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	_preset_bar(presets, name_input, preset_message)
+	var create := _button(footer, "캐릭터 생성", show_world, true)
+	create.custom_minimum_size = Vector2(200, 50)
+
 	var appearance := _panel(detail)
-	var selectors := _row(appearance)
 	# Keep the existing hair IDs and put the bald option (ID 0) after the numbered styles.
 	var hair_ids := range(1, 8 if identity.gender == 0 else 9)
 	hair_ids.append(0)
-	var choices: Array[Label] = [
-		_appearance_arrows(selectors, preview, "피부", "skin", range(1, 8)),
-		_appearance_arrows(selectors, preview, "눈", "eye", range(1, 9)),
-		_appearance_arrows(selectors, preview, "머리", "hair", hair_ids),
-		_appearance_arrows(selectors, preview, "머리 색상", "color", range(AdventurerPreview.COLORS.size())),
-	]
+	_appearance_arrows(appearance, preview, "피부", "skin", range(1, 8))
+	_appearance_arrows(appearance, preview, "눈", "eye", range(1, 9))
+	_appearance_arrows(appearance, preview, "머리", "hair", hair_ids)
+	_appearance_arrows(appearance, preview, "머리 색상", "color", range(AdventurerPreview.COLORS.size()))
 	_creator_attributes(detail)
 	var equipment := _panel(detail)
-	var equipment_row := _row(equipment)
-	# Align equipment with the two middle columns of the appearance row.
-	_spacer(equipment_row)
-	var armor_text := _choice_arrows(equipment_row, "의상", func(step: int, value: Label):
+	equipment.alignment = BoxContainer.ALIGNMENT_CENTER
+	equipment.add_theme_constant_override("separation", 64)
+	for panel: Control in detail.get_children():
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var armor_text := _choice_arrows(equipment, "의상", func(step: int, value: Label):
 		var ids := sheet.armor.keys()
 		if ids.is_empty():
 			return
@@ -467,7 +476,7 @@ func show_creator(preset_message := "") -> void:
 		value.text = sheet.armor[id]
 		preview.queue_redraw()
 	)
-	var weapon_text := _choice_arrows(equipment_row, "무기", func(step: int, value: Label):
+	var weapon_text := _choice_arrows(equipment, "무기", func(step: int, value: Label):
 		var ids := sheet.weapons.keys()
 		if ids.is_empty():
 			return
@@ -477,9 +486,6 @@ func show_creator(preset_message := "") -> void:
 		value.text = identity.weapon.label
 		preview.queue_redraw()
 	)
-	_spacer(equipment_row)
-	choices.append(armor_text)
-	choices.append(weapon_text)
 	var populate := func():
 		if not sheet.armor.is_empty() and not sheet.armor.has(identity.armor):
 			identity.armor = sheet.armor.keys()[0]
@@ -492,14 +498,11 @@ func show_creator(preset_message := "") -> void:
 		var names := sheet.armor.values()
 		for weapon: Dictionary in sheet.weapons.values():
 			names.append(weapon.label)
-		_fit_creator_choices(choices, names)
+		_fit_creator_choices([armor_text, weapon_text], names)
 		preview.queue_redraw()
 	populate.call()
 	sheet.updated.connect(populate)
-	equipment_row.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
-	var create := _button(detail, "캐릭터 생성", show_world, true)
-	create.custom_minimum_size = Vector2(200, 50)
-	create.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	equipment.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
 
 
 func _fit_creator_choices(choices: Array[Label], names: Array) -> void:
@@ -515,13 +518,12 @@ func _fit_creator_choices(choices: Array[Label], names: Array) -> void:
 
 func _creator_attributes(detail: Control) -> void:
 	var attributes := _panel(detail)
-	var heading := _row(attributes)
-	_spacer(heading)
-	var remaining := _label(heading, "", 21, OCHRE)
-	var stats_row := GridContainer.new()
-	stats_row.columns = 4
-	stats_row.add_theme_constant_override("h_separation", detail.get_theme_constant("separation", "HBoxContainer"))
-	attributes.add_child(stats_row)
+	attributes.add_theme_constant_override("separation", 12)
+	var remaining := _label(attributes, "", 21, OCHRE)
+	remaining.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var stats := _column(attributes)
+	stats.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stats.add_theme_constant_override("separation", 16)
 	var numbers: Dictionary = {}
 	var points_refresh := func():
 		var points := 10
@@ -529,14 +531,14 @@ func _creator_attributes(detail: Control) -> void:
 			points -= int(identity.attributes[key]) - 5
 			if numbers.has(key):
 				numbers[key].text = str(identity.attributes[key])
-		remaining.text = "남은 능력치 점수  %d / 10" % points
+		remaining.text = "남은 능력치 점수 %d" % points
 	for entry: Array in Game.data.attributes:
 		var key: String = entry[0]
-		var cell := _column(stats_row)
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_label(cell, entry[1], 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var controls := _row(cell)
-		controls.alignment = BoxContainer.ALIGNMENT_CENTER
+		var line := _row(stats)
+		line.add_theme_constant_override("separation", 20)
+		var caption := _label(line, entry[1], 18)
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var controls := _row(line)
 		controls.add_theme_constant_override("separation", 4)
 		_creator_stat_button(controls, preload("res://resource/UI/stat_minus.png"), entry[1] + " 감소", func():
 			if int(identity.attributes[key]) > 5:
@@ -563,10 +565,9 @@ func _creator_attributes(detail: Control) -> void:
 	points_refresh.call()
 
 
-func _preset_bar(parent: Control, name_input: LineEdit, message: String) -> void:
-	var bar := _row(parent)
+func _preset_bar(bar: HBoxContainer, name_input: LineEdit, message: String) -> void:
 	Toast.post(message)
-	_button(bar, "저장", func():
+	var save := _button(bar, "저장", func():
 		var preset := CreatorPresets.capture(identity)
 		if preset.is_empty():
 			Toast.post("이름과 캐릭터 설정을 확인해 주세요.")
@@ -574,10 +575,13 @@ func _preset_bar(parent: Control, name_input: LineEdit, message: String) -> void
 			return
 		_preset_targets(preset)
 	)
+	save.custom_minimum_size = Vector2(65, 47)
+	save.add_theme_font_size_override("font_size", 26)
 	for slot in range(1, CreatorPresets.SLOT_COUNT + 1):
 		var preset := CreatorPresets.read(slot)
 		var button := _button(bar, str(slot), _load_preset.bind(slot))
-		button.custom_minimum_size.x = 38
+		button.custom_minimum_size = Vector2(46, 47)
+		button.add_theme_font_size_override("font_size", 26)
 		button.disabled = preset.is_empty()
 		button.tooltip_text = "빈 프리셋" if preset.is_empty() else "%s 불러오기" % preset.name
 
@@ -687,7 +691,7 @@ func _load_preset(slot: int) -> void:
 	show_creator(message)
 
 
-func _appearance_arrows(parent: Control, preview: Control, title: String, key: String, ids: Array) -> Label:
+func _appearance_arrows(parent: Control, preview: Control, title: String, key: String, ids: Array) -> void:
 	var value := _choice_arrows(parent, title, func(step: int, label: Label):
 		var index := posmod(ids.find(identity[key]) + step, ids.size())
 		identity[key] = ids[index]
@@ -695,27 +699,34 @@ func _appearance_arrows(parent: Control, preview: Control, title: String, key: S
 		preview.queue_redraw()
 	, true)
 	value.text = str(ids.find(identity[key]) + 1)
-	return value
 
 
 func _choice_arrows(parent: Control, title: String, change: Callable, show_title := false) -> Label:
 	var cell := _column(parent)
-	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if show_title:
-		cell.add_theme_constant_override("separation", 1)
+		cell.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		cell.alignment = BoxContainer.ALIGNMENT_CENTER
+		cell.add_theme_constant_override("separation", 6)
 		var heading := MarginContainer.new()
-		heading.add_theme_constant_override("margin_right", 24)
+		# Halfway between the center of the left arrow and the center of the number.
+		heading.add_theme_constant_override("margin_right", (CHOICE_ARROW_WIDTH + APPEARANCE_GAP) / 2)
 		cell.add_child(heading)
-		_label(heading, title, 22).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var caption := _label(heading, title, 23)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.add_theme_color_override("font_outline_color", INK)
+		caption.add_theme_constant_override("outline_size", 2)
 	var row := _row(cell)
 	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	row.add_theme_constant_override("separation", 4)
+	const GAP := 4
+	row.add_theme_constant_override("separation", GAP)
 	var value := _label(row, "")
+	if show_title:
+		value.custom_minimum_size.x = APPEARANCE_GAP - 2 * GAP
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for step: int in [-1, 1]:
 		var arrow := _button(row, "<" if step < 0 else ">", change.bind(step, value))
-		arrow.custom_minimum_size = Vector2(36, 36)
+		arrow.custom_minimum_size = Vector2(CHOICE_ARROW_WIDTH, 36)
 		arrow.tooltip_text = title + (" 이전" if step < 0 else " 다음")
 		if step < 0:
 			row.move_child(arrow, 0)
