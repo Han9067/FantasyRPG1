@@ -90,9 +90,10 @@ func _draw_item(box: Rect2, item: Dictionary) -> void:
 		draw_texture_rect_region(art, Rect2((box.get_center() - size_on_slot / 2).round(), size_on_slot), region)
 	elif art:
 		var dimensions := art.get_size()
-		var melee: bool = def.get("melee", false)
-		var zoom := 1.5 if melee else minf(1.0, (box.size.x - 8) / maxf(dimensions.x, dimensions.y))
-		draw_set_transform(box.get_center(), PI / 4 if melee else 0.0, Vector2.ONE * zoom)
+		var diagonal: bool = def.get("melee", false) or Game.weapon_sprites.get(item.type, {}).get("family") == "two_bow"
+		var enlarged: bool = diagonal or def.get("equipmentClass") == "투구"
+		var zoom := 1.5 if enlarged else minf(1.0, (box.size.x - 8) / maxf(dimensions.x, dimensions.y))
+		draw_set_transform(box.get_center(), PI / 4 if diagonal else 0.0, Vector2.ONE * zoom)
 		draw_texture(art, -dimensions / 2)
 		draw_set_transform(Vector2.ZERO)
 	elif def.has("heal"):
