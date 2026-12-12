@@ -447,13 +447,30 @@ func test_exploration_cards() -> void:
 func test_inn() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var logs: Array = game.log_entries.duplicate()
-	game.player.actionPoints = 0
+	var maximum: int = game.stats().actionPoints
+	game.player.actionPoints = maximum
 	game.player.gold = 120
 	adventure.show_city("inn")
+	await process_frame
 	var inn: PopupPanel = adventure._top_modal()
 	var actions := inn.find_children("*", "Button", true, false)
-	check(actions.map(func(b): return b.text) == ["X", "휴식", "거래"] and inn.size.x < 350, "compact inn always offers rest and trade")
-	actions[1].pressed.emit()
+	check(actions.map(func(b): return b.text) == ["휴식", "거래", "나가기"] and inn.size.x < 350, "compact inn actions")
+	for button: Button in actions:
+		check(button.get_global_rect().get_center().x == inn.size.x / 2.0, "centered inn action " + button.text)
+	actions[0].pressed.emit()
+	await process_frame
+	await process_frame
+	var toast := root.get_node("Toast")
+	check(adventure._top_modal() == inn and toast.visible and toast.caption.text == "행동력이 최대치입니다.", "full action points only show a toast")
+	check(game.player.gold == 120 and game.player.elapsedDays == saved.elapsedDays and game.player.actionPoints == maximum, "blocked rest costs nothing")
+	actions[2].pressed.emit()
+	await process_frame
+	await process_frame
+	check(adventure._top_modal() == null and adventure.path == "city", "leaving the inn returns to the city")
+	game.player.actionPoints = 0
+	adventure.show_city("inn")
+	inn = adventure._top_modal()
+	inn.find_children("*", "Button", true, false)[0].pressed.emit()
 	await process_frame
 	await process_frame
 	var rest: PopupPanel = adventure._top_modal()

@@ -895,14 +895,15 @@ func _service_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: Stri
 	var heading := _label(band, title, 22, Color.WHITE)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var close := _button(band, "X", popup.hide)
-	close.tooltip_text = "닫기"
-	close.custom_minimum_size = Vector2(38, 38)
-	close.add_theme_font_size_override("font_size", 16)
-	close.size_flags_horizontal = Control.SIZE_SHRINK_END
-	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close.theme_type_variation = "CreatorChoice"
-	close.add_theme_stylebox_override("pressed", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.DOWN, 8))
+	if popup.get_meta("section") != "inn":
+		var close := _button(band, "X", popup.hide)
+		close.tooltip_text = "닫기"
+		close.custom_minimum_size = Vector2(38, 38)
+		close.add_theme_font_size_override("font_size", 16)
+		close.size_flags_horizontal = Control.SIZE_SHRINK_END
+		close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		close.theme_type_variation = "CreatorChoice"
+		close.add_theme_stylebox_override("pressed", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.DOWN, 8))
 
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -913,6 +914,9 @@ func _service_popup_body(popup: PopupPanel, root_box: VBoxContainer, title: Stri
 
 
 func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
+	if section == "inn_rest" and Game.player.actionPoints >= Game.stats().actionPoints:
+		Toast.post("행동력이 최대치입니다.")
+		return
 	if section == "guild" and Guild.rank_index() < 0:
 		section = "guild_registration"
 	var personal := section in PERSONAL_SECTIONS
@@ -1022,12 +1026,17 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		"inventory": _inventory(stack)
 		"inn":
 			stack.custom_minimum_size.x = 256
-			_button(stack, "휴식", _service_popup.bind("inn_rest", popup))
-			_button(stack, "거래", func():
+			stack.alignment = BoxContainer.ALIGNMENT_CENTER
+			var actions := _column(stack)
+			actions.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			actions.custom_minimum_size.x = 200
+			_button(actions, "휴식", _service_popup.bind("inn_rest", popup))
+			_button(actions, "거래", func():
 				merchant = "inn"
 				stock_page = 0
 				_service_popup("shops", popup)
 			)
+			_button(actions, "나가기", popup.hide)
 		"inn_rest":
 			stack.custom_minimum_size.x = 256
 			_inn_rest(stack)
@@ -1210,7 +1219,7 @@ func _inn_rest(parent: Node) -> void:
 	var missing := int(Game.stats().actionPoints) - int(Game.player.actionPoints)
 	var max_days := mini(ceili(missing / 20.0), floori(float(Game.player.gold) / 40))
 	if max_days < 1:
-		_label(parent, "이미 행동력이 가득 찼습니다." if missing == 0 else "숙박비가 부족합니다.", 16, MUTED)
+		_label(parent, "숙박비가 부족합니다.", 16, MUTED)
 	else:
 		var days := SpinBox.new()
 		days.min_value = 1
