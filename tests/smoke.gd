@@ -1022,8 +1022,12 @@ func test_grassland_spawns() -> void:
 		for index in region.floors.size():
 			field._enter_floor(index, false)
 			var playable := Rect2(Vector2.ZERO, field.world_size)
-			check(playable.size == Vector2(1440, 1080), "grassland floor dimensions")
+			check(playable.size == Vector2(2400, 1800), "grassland floor dimensions")
+			var left_entry: Vector2 = field.position_on_map
+			var right_entry := Vector2(playable.size.x - left_entry.x, left_entry.y)
 			for enemy: Dictionary in field.enemies:
+				var radius: float = field.BOSS_DETECTION_DISTANCE if enemy.boss else field.DETECTION_DISTANCE
+				check(enemy.home.distance_to(left_entry) > radius and enemy.home.distance_to(right_entry) > radius, "safe grassland entrances in " + region.id)
 				check(playable.has_point(enemy.home) and playable.encloses(field._enemy_bounds(enemy)), "spawn and respawn inside " + region.id)
 		field.free()
 
@@ -1034,8 +1038,8 @@ func test_field_attack() -> void:
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field
 	var first_layout: PackedByteArray = field.grassland_tiles.duplicate()
-	check(field.world_size == Vector2(1440, 1080) and field.ground_tile_size == 32, "grassland size and native tiles")
-	check(first_layout.size() == 45 * 34 and field.meadow.get_size() == Vector2(128, 32), "four native variants cover the last partial row")
+	check(field.world_size == Vector2(2400, 1800) and field.ground_tile_size == 32, "grassland size and native tiles")
+	check(first_layout.size() == 75 * 57 and field.meadow.get_size() == Vector2(128, 32), "four native variants cover the last partial row")
 	for variant in 4:
 		check(first_layout.has(variant), "grassland includes tile variant %d" % variant)
 	field._enter_floor(1, false)
@@ -1077,17 +1081,18 @@ func test_field_attack() -> void:
 	var saved_feet: Vector2 = field.position_on_map
 	var grassland_size: Vector2 = field.world_size
 	check(field.size == Vector2(1920, 1080), "field uses the FHD design resolution")
+	field.world_size = Vector2(1440, 1080)
 	for feet: Vector2 in [Vector2.ZERO, field.world_size / 2, field.world_size]:
 		field.position_on_map = feet
 		field._update_camera()
-		check(field.screen_to_world(field.size / 2) == field.world_size / 2, "smaller grassland stays centered")
-	field.world_size = Vector2(2400, 1800)
+		check(field.screen_to_world(field.size / 2) == field.world_size / 2, "smaller maps stay centered")
+	field.world_size = grassland_size
 	for feet: Vector2 in [Vector2.ZERO, field.world_size / 2, field.world_size]:
 		field.position_on_map = feet
 		field._update_camera()
 		var screen_world := Rect2(field.screen_to_world(Vector2.ZERO), field.size / field.CAMERA_ZOOM)
 		check(Rect2(Vector2.ZERO, field.world_size).encloses(screen_world), "scrolling camera stays within map")
-	field.world_size = grassland_size
+		check(screen_world.position == (feet - field.size / 2).clamp(Vector2.ZERO, grassland_size - field.size), "camera follows across the restored grassland")
 	field.position_on_map = saved_feet
 	field._update_camera()
 	for degrees in range(360):
