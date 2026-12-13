@@ -2053,27 +2053,54 @@ func test_active_skills() -> void:
 	var point: Vector2 = field._enemy_bounds(enemy).get_center()
 	var cost_before: int = game.player.sp
 	field._use_slot(2)
-	check(skills.aiming == "double_slash" and game.player.sp == cost_before, "selecting a target skill costs nothing")
-	check(not skills.cast("double_slash", origin + Vector2(0, 200)) and not field.cooldowns.get("double_slash", 0), "missed target cancels without cooldown")
+	check(skills.aiming == "double_slash" and game.player.sp == cost_before and field.attack_duration == 0, "aiming the circle costs nothing and does not raise the sword")
 	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
+	click.button_index = MOUSE_BUTTON_RIGHT
 	click.pressed = true
-	click.position = field.world_view.transform * point
 	field._gui_input(click)
+	check(skills.aiming == "" and not field.cooldowns.get("double_slash", 0) and game.player.sp == cost_before, "cancel circle without cooldown or SP cost")
+	var second: Dictionary = field._spawn("slime", origin + Vector2(120, 20))
+	var outside: Dictionary = field._spawn("slime", origin + Vector2(20, 0))
+	second.hp = 10000
+	outside.hp = 10000
+	field.enemies.append_array([second, outside])
+	field._use_slot(2)
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = field.world_view.transform * (origin + Vector2(310, 0))
+	field._gui_input(click)
+	check(skills.aiming == "" and not field.attack_held and field.skill_swing and field.swing != null, "confirm circle with one cosmetic sword swing")
+	check(skills.visuals.back().at.is_equal_approx(origin + Vector2(96, 0)) and skills.scheduled.size() == 2, "distant cursor clamps to 96 pixels, cuts scheduled")
+	check(not skills.cast("double_slash", point) and game.player.sp == cost_before - 8, "one SP payment and shared cooldown")
+	field.clock += 0.06
+	field._tick_basic_attack(0.06)
+	skills.advance(0.06)
+	check(enemy.hp == 10000 and second.hp == 10000 and outside.hp == 10000, "no extra basic hit during sword motion")
+	field.clock += 0.02
+	field._tick_basic_attack(0.02)
+	skills.advance(0.02)
 	var first_hp: float = enemy.hp
-	check(skills.aiming == "" and first_hp < 10000 and not field.attack_held, "mouse confirms target instead of basic attack")
+	var other_hp: float = second.hp
+	check(first_hp < 10000 and other_hp < 10000 and outside.hp == 10000, "first cut hits only the captured group")
+	second.at += Vector2.RIGHT * 160
+	outside.at = enemy.at
+	field.clock += 0.08
+	skills.advance(0.08)
+	check(enemy.hp == first_hp and second.hp == other_hp and enemy.hit_until <= field.clock, "first flash clears before second cut")
+	field.clock += 0.02
+	skills.advance(0.02)
+	check(enemy.hp < first_hp and second.hp < other_hp and outside.hp == 10000, "second cut preserves targets despite movement")
+	check(field.effects[0].at.x < field.effects[2].at.x, "both damage numbers have space")
 	var frost := Color("#8bcfff")
 	check(field._hit_tint(enemy.hit_until, frost).is_equal_approx(field.HIT_FLASH_COLOR), "damage flash overrides status tint")
-	check(not skills.cast("double_slash", point) and game.player.sp == cost_before - 8, "shared skill cooldown rejects extra casts")
 	field.clock += 0.15
 	var fading: Color = field._hit_tint(enemy.hit_until, frost)
 	check(fading != frost and fading != field.HIT_FLASH_COLOR, "damage tint fades before it expires")
 	check(field._hit_tint(field.clock, frost) == frost, "expired flash restores status tint")
-	skills.advance(0.15)
-	check(enemy.hp == first_hp, "second slash waits 160 ms")
-	field.clock += 0.02
-	skills.advance(0.02)
-	check(enemy.hp < first_hp, "second slash hits the selected target")
+	field.clock += 0.03
+	field._tick_basic_attack(0.28)
+	skills.advance(0.18)
+	check(field.attack_duration == 0 and field.effects.size() == 4 and skills.visuals.is_empty(), "one motion, two hits per enemy and no blade contact damage")
+	field.enemies.assign([enemy])
 	field._update_hud()
 	check(field.cooldown_labels[2].visible and field.cooldown_labels[2].text == "4.0", "cooldown displayed in slot")
 	var before: float = enemy.hp
@@ -2125,6 +2152,12 @@ func test_active_skills() -> void:
 	game.player.sp = 1
 	game.player.mp = 1
 	check(skills.cast("meditation", point) and game.player.sp > 1 and game.player.mp > 1, "meditation restores both pools")
+	check(field.attack_duration == 0 and skills.visuals.back().duration == 0.8, "meditation only plays the recovery effect")
+	var recovery: Dictionary = game.data.active.meditation
+	for strip: String in [recovery.sheet, recovery.groundSheet]:
+		var texture: Texture2D = game.texture(strip)
+		check(texture != null and texture.get_width() == texture.get_height() * recovery.frames, "meditation strip " + strip)
+	check(game.texture(game.data.active.double_slash.sheet).get_width() == 80 * 21, "crossed cuts animation strip")
 	game.player.mp = 2000
 	game.player.sp = 2000
 	for id: String in ["magic_arrow", "fireball", "iceball", "mana_scatter", "mana_barrage", "magic_blade"]:

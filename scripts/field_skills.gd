@@ -52,6 +52,14 @@ func target_at(point: Vector2, reach: float) -> Dictionary:
 	return selected
 
 
+func equipped_slot(kind: String) -> String:
+	for slot: String in ["left", "right"]:
+		var item: Dictionary = Game.data.items.get(Game.item_at_slot(slot).get("type", ""), {})
+		if item.get("kind") == kind:
+			return slot
+	return ""
+
+
 func can_use(id: String) -> bool:
 	if field.closed or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
@@ -60,11 +68,7 @@ func can_use(id: String) -> bool:
 		return false
 	var skill: Dictionary = Game.data.active[id]
 	var required: String = skill.get("requiredWeapon", "")
-	if required != "":
-		for slot in ["left", "right"]:
-			var item: Dictionary = Game.data.items.get(Game.item_at_slot(slot).get("type", ""), {})
-			if item.get("kind") == required:
-				return true
+	if required != "" and equipped_slot(required).is_empty():
 		Toast.post("이 기술에 맞는 무기를 장착하세요.")
 		return false
 	return true
@@ -103,7 +107,9 @@ func cast(id: String, point: Vector2) -> bool:
 		if id == "taming" and Game.data.monsters[selected.kind].get("taming", 1) != 0:
 			Toast.post("길들일 수 없는 대상입니다.")
 			return false
-	if skill.castType == "area" and (origin.distance_to(point) > skill.castDistance or not field._clear_line(origin, point)):
+	if id == "double_slash":
+		point = slash_center(point, skill.castDistance)
+	if skill.castType == "area" and (origin.distance_to(point) > skill.castDistance + 0.001 or not field._clear_line(origin, point)):
 		Toast.post("사거리와 시야 안의 지점을 선택하세요.")
 		return false
 	var learned: Dictionary = Game.player.get_or_add("activeProgress", {})
@@ -136,7 +142,7 @@ func cast(id: String, point: Vector2) -> bool:
 			var fraction := minf(1, (skill.baseRecovery + level * skill.additionalDamage) / 100.0)
 			for meter in ["mp", "sp"]:
 				Game.player[meter] = mini(stats[meter], Game.player[meter] + ceili(stats[meter] * fraction))
-			effect(id, origin, 0.64)
+			effect(id, origin, skill.effectDuration / 1000.0)
 		"dash":
 			dash_left = skill.distance
 			dash_direction = field.dash_input()
@@ -152,11 +158,25 @@ func cast(id: String, point: Vector2) -> bool:
 			field.pending_offhand = {}
 		"taming":
 			tame(selected, level)
-		"double_slash", "head_splitter":
+		"double_slash":
+			var duration: float = skill.effectDuration / 1000.0
+			field.play_sword_skill(equipped_slot(skill.requiredWeapon), point, duration)
+			effect(id, point, duration)
+			# Both cuts use the same targets, even if they move between impacts.
+			var targets: Array[Dictionary] = []
+			for enemy: Dictionary in field.enemies:
+				if enemy.hp <= 0:
+					continue
+				var box: Rect2 = field._enemy_bounds(enemy)
+				var closest := point.clamp(box.position, box.end)
+				if point.distance_to(closest) <= skill.radius and field._clear_line(point, enemy.at):
+					targets.append(enemy)
+			for cut in 2:
+				scheduled.append({"id": id, "targets": targets, "damage": damage,
+					"cut": cut, "due": field.clock + 0.07 + cut * 0.10})
+		"head_splitter":
 			effect(id, selected.at, 0.32).target = selected
 			hit(selected, skill, damage)
-			if id == "double_slash":
-				scheduled.append({"id": id, "target": selected, "damage": damage, "due": field.clock + 0.16})
 		"chain_lightning":
 			var struck: Array[Dictionary] = []
 			var enemy := selected
@@ -203,6 +223,11 @@ func effect(id: String, at: Vector2, duration: float) -> Dictionary:
 	var fx := {"id": id, "at": at, "start": field.clock, "duration": duration}
 	visuals.append(fx)
 	return fx
+
+
+func slash_center(point: Vector2, reach: float) -> Vector2:
+	var origin: Vector2 = field.position_on_map
+	return (origin + (point - origin).limit_length(reach)).clamp(Vector2.ZERO, field.world_size)
 
 
 func melee_shape(point: Vector2) -> Transform2D:
@@ -262,9 +287,10 @@ func advance(delta: float) -> void:
 			continue
 		scheduled.erase(event)
 		var skill: Dictionary = Game.data.active[event.id]
-		if event.has("target"):
-			if event.target in field.enemies and event.target.hp > 0:
-				hit(event.target, skill, event.damage)
+		if event.has("targets"):
+			for target: Dictionary in event.targets:
+				if target.hp > 0 and target in field.enemies:
+					hit(target, skill, event.damage, event.cut)
 		elif event.has("point"):
 			area_hit(skill, event.point, event.damage)
 		else:
@@ -310,11 +336,18 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 	return shot.remaining <= 0 or not field._clear_line(previous, shot.at)
 
 
-func hit(enemy: Dictionary, skill: Dictionary, damage: float) -> void:
+func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1) -> void:
 	var charged: bool = skill.get("school") == "전기 마법" and enemy.get("status", {}).get("type") == "감전"
 	var critical_multiplier := 1.0 + floorf(Game.player.attributes.agi / 4.0) / 100.0 if charged else 1.0
 	var dealt: int = field._hit(enemy, damage, skill.category == "마법", critical_multiplier)
-	if dealt == 0 or enemy.hp <= 0:
+	if dealt == 0:
+		return
+	if cut >= 0:
+		# Leave room for both numbers and let the tint clear before the return cut.
+		field.effects.back().at += Vector2(-16 if cut == 0 else 16, 0)
+		if cut == 0 and enemy.hp > 0:
+			enemy.hit_until = field.clock + 0.08
+	if enemy.hp <= 0:
 		return
 	var status: String = "기절" if charged else str(skill.get("statusEffect", ""))
 	if not STATUS_SECONDS.has(status) or (not charged and randf() >= float(skill.get("statusChance", 0))):
@@ -360,12 +393,12 @@ func tame(enemy: Dictionary, level: int) -> void:
 	Toast.post("%s 길들이기에 성공했습니다." % monster.name)
 
 
-# The eight animation frames share the same sprite scale as the caster.
-func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := Vector2(0.5, 0.5), beam_length := 0.0) -> void:
+# Horizontal sprite strips share the native scale of the caster.
+func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := Vector2(0.5, 0.5), beam_length := 0.0, frames := 8) -> void:
 	var art := Game.texture(path)
 	if not art:
 		return
-	var cell := Vector2(art.get_width() / 8.0, art.get_height())
+	var cell := Vector2(float(art.get_width()) / frames, art.get_height())
 	var source := Rect2(Vector2(cell.x * frame, 0), cell)
 	var dest := Rect2(-cell * anchor, cell)
 	field.world_view.draw_set_transform(at, angle, Vector2.ONE * field.OBJECT_SCALE)
@@ -382,6 +415,17 @@ func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := V
 	field.world_view.draw_set_transform(Vector2.ZERO)
 
 
+func draw_ground() -> void:
+	for fx: Dictionary in visuals:
+		if fx.id == "meditation":
+			var skill: Dictionary = Game.data.active[fx.id]
+			draw_sheet(skill.groundSheet, effect_frame(fx, skill.frames), field.position_on_map.round(), 0, Vector2(0.5, 0.5), 0, skill.frames)
+
+
+func effect_frame(fx: Dictionary, count: int) -> int:
+	return clampi(floori((field.clock - fx.start) / fx.duration * count), 0, count - 1)
+
+
 func draw() -> void:
 	for shot: Dictionary in missiles:
 		var skill: Dictionary = Game.data.active[shot.id]
@@ -395,15 +439,15 @@ func draw() -> void:
 func draw_effect(fx: Dictionary) -> void:
 	var skill: Dictionary = Game.data.active[fx.id]
 	var age: float = field.clock - fx.start
-	var phase := clampf(age / fx.duration, 0, 1)
-	var frame := mini(7, floori(phase * 8))
+	var frames := int(skill.get("frames", 8))
+	var frame := effect_frame(fx, frames)
 	var at: Vector2 = fx.at
 	var angle: float = fx.get("angle", 0)
 	var anchor := Vector2(0.5, 0.5)
 	match fx.id:
 		"meditation":
-			at = field._player_body_bounds().get_center()
-		"double_slash", "head_splitter":
+			at = field.position_on_map.round() + Vector2.UP * 9 * field.OBJECT_SCALE
+		"head_splitter":
 			at = field._enemy_bounds(fx.target).get_center()
 		"wide_slash", "flamethrowing":
 			anchor.x = 40.0 / skill.width if fx.id == "wide_slash" else 0.0
@@ -423,11 +467,20 @@ func draw_effect(fx: Dictionary) -> void:
 				draw_sheet(skill.flightSheet, floori(age * 24) % 8, point, tangent.angle())
 				return
 			frame = clampi(floori(8 * (age - flight_time) / (fx.duration - flight_time)), 0, 7)
-	draw_sheet(skill.sheet, frame, at, angle, anchor)
+	draw_sheet(skill.sheet, frame, at, angle, anchor, 0, frames)
 
 
 func draw_aim(skill: Dictionary) -> void:
 	var point := cursor()
+	if skill.id == "double_slash":
+		var center := slash_center(point, skill.castDistance)
+		var valid: bool = field._clear_line(field.position_on_map, center)
+		var edge := Color("#fff5c3") if valid else Color("#ff6753")
+		field.world_view.draw_circle(center, skill.radius, Color("#ffd43e35") if valid else Color("#ff473535"))
+		field.world_view.draw_arc(center, skill.radius, 0, TAU, 64, edge, 2)
+		for axis in [Vector2.RIGHT, Vector2.DOWN]:
+			field.world_view.draw_line(center - axis * 7, center + axis * 7, edge, 2)
+		return
 	if skill.castType == "meleeArea":
 		var shape := melee_shape(point)
 		field.world_view.draw_set_transform(shape.origin, shape.get_rotation())

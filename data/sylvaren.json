@@ -45476,7 +45476,9 @@
       "multiplier": 0,
       "description": "푸른 기운을 모아 최대 SP와 MP의 20%를 회복합니다. 레벨마다 회복량이 2% 증가합니다.",
       "icon": "assets/skills/meditation.png",
-      "frames": 8,
+      "frames": 32,
+      "effectDuration": 800,
+      "groundSheet": "assets/skills/meditation-ground.png",
       "sheet": "assets/skills/meditation-sheet.png"
     },
     "dash": {
@@ -45506,8 +45508,9 @@
       "category": "무기",
       "school": "검",
       "grade": "F",
-      "castType": "target",
-      "castDistance": 128,
+      "castType": "area",
+      "castDistance": 96,
+      "radius": 48,
       "requiredWeapon": "sword",
       "resource": "sp",
       "cost": 8,
@@ -45515,9 +45518,10 @@
       "cooldown": 4,
       "multiplier": 1,
       "additionalDamage": 0.01,
-      "description": "검 장착 시 2타일 안의 지정 대상에게 두 번의 물리 피해를 줍니다.",
+      "description": "검을 한 번 휘둘러 지정한 원 안의 모든 적에게 두 번의 물리 피해를 줍니다.",
       "icon": "assets/skills/double_slash.png",
-      "frames": 8,
+      "frames": 21,
+      "effectDuration": 350,
       "sheet": "assets/skills/double_slash-sheet.png"
     },
     "wide_slash": {

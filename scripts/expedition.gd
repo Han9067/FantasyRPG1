@@ -86,6 +86,7 @@ var attack_duration := 0.0
 var attack_sprite: Dictionary
 var swing: FieldWeapon.Swing
 var attack_kind := ""
+var skill_swing := false
 var attack_damage := 0.0
 var attack_stun_chance := 0.0
 var aim_direction := Vector2.LEFT
@@ -962,32 +963,43 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 		var target := _nearest(position_on_map, 600.0 if kind == "bow" else 125.0)
 		if not target.is_empty():
 			aim_at = _enemy_bounds(target).get_center()
-	_track_aim(aim_at)
-	attack_direction = aim_direction
-	hit_enemies.clear()
 	Game.player.sp -= cost
 	if Game.player.sp <= 0:
 		Game.player.spRecovering = true
-	last_attack = clock
-	last_combat = clock
 	attack_delay = maxf(0.001, float(weapon.get("attackInterval", 0.42)))
-	attack_elapsed = 0.0
-	attack_slot = slot
-	attack_kind = kind
-	attack_sprite = Game.weapon_sprites.get(item.get("type", ""), {})
-	var thrust: bool = attack_sprite.get("family") == "two_spear"
-	var gesture := FieldWeapon.Thrust.DURATION if thrust else 0.6
-	attack_duration = 0.0 if kind == "bow" else minf(gesture, attack_delay)
-	swing = null
-	if not attack_sprite.is_empty() and kind != "bow" and not thrust:
-		swing = FieldWeapon.Swing.new(int(attack_sprite.get("equip_type", 0)) > 0, attack_duration)
-	cut_center = _weapon_center(attack_sprite)
+	_begin_weapon_motion(slot, aim_at, kind, attack_delay)
 	attack_damage = damage
 	attack_stun_chance = float(weapon.get("stunChance", 0))
 	if kind == "bow":
 		_release_arrow()
-	world_view.queue_redraw()
 	return true
+
+
+func play_sword_skill(slot: String, point: Vector2, duration: float) -> void:
+	pending_offhand = {}
+	attack_held = false
+	_begin_weapon_motion(slot, point, "sword", duration, true)
+
+
+func _begin_weapon_motion(slot: String, aim_at: Vector2, kind: String, duration: float, visual_only := false) -> void:
+	_track_aim(aim_at)
+	attack_direction = aim_direction
+	hit_enemies.clear()
+	last_attack = clock
+	last_combat = clock
+	skill_swing = visual_only
+	attack_elapsed = 0.0
+	attack_slot = slot
+	attack_kind = kind
+	attack_sprite = Game.weapon_sprites.get(Game.item_at_slot(slot).get("type", ""), {})
+	var thrust: bool = attack_sprite.get("family") == "two_spear"
+	var gesture := FieldWeapon.Thrust.DURATION if thrust else 0.6
+	attack_duration = 0.0 if kind == "bow" else minf(gesture, duration)
+	swing = null
+	if not attack_sprite.is_empty() and kind != "bow" and not thrust:
+		swing = FieldWeapon.Swing.new(int(attack_sprite.get("equip_type", 0)) > 0, attack_duration)
+	cut_center = _weapon_center(attack_sprite)
+	world_view.queue_redraw()
 
 
 func _tick_basic_attack(delta: float) -> void:
@@ -996,8 +1008,10 @@ func _tick_basic_attack(delta: float) -> void:
 		var previous := attack_elapsed / attack_duration
 		attack_elapsed = minf(attack_elapsed + delta, attack_duration)
 		var phase := attack_elapsed / attack_duration
-		_sweep_melee(previous, phase)
-		cut_center = _weapon_center(attack_sprite)
+		# Skill hits come from the confirmed circle, never from the blade sweep.
+		if not skill_swing:
+			_sweep_melee(previous, phase)
+			cut_center = _weapon_center(attack_sprite)
 		if phase >= 1.0:
 			attack_duration = 0.0
 	if attack_delay == 0 and not pending_offhand.is_empty():
@@ -1425,6 +1439,7 @@ func _draw_world() -> void:
 		if entity.has("king") and entity.hp > 0:
 			entity.king.draw_ground(world_view, entity.at, clock)
 	action_fx.draw_dash(world_view, clock)
+	skills.draw_ground()
 	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
 		if entity.kind == "tree":
