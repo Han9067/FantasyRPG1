@@ -21,13 +21,22 @@ const IVORY := Color("#fff3d8")
 const POPUP_TITLE_SIZE := 28
 const WORLD_HEADER_HEIGHT := 50
 const QUEST_CARD_SIZE := Vector2(308, 190)
-const LARGE_TITLE_HEIGHT := 75
-const LARGE_FRAME := 6
-const LARGE_PADDING := 15
 const POPUP_TITLE_HEIGHT := 50
 const POPUP_FRAME := 4
 const POPUP_PADDING := 10
 const POPUP_INSETS := 2 * (POPUP_FRAME + POPUP_PADDING)
+const STANDARD_LAYOUT := {
+	"frame": POPUP_FRAME, "padding": POPUP_PADDING, "title_height": POPUP_TITLE_HEIGHT,
+	"title_font": POPUP_TITLE_SIZE, "inset": 6, "close_size": 38, "close_font": 20,
+}
+const LARGE_LAYOUT := {
+	"frame": 6, "padding": 15, "title_height": 75, "title_font": 42,
+	"inset": 9, "close_size": 57, "close_font": 30,
+}
+const DIALOG_LAYOUT := {
+	"frame": 5, "padding": 11, "title_height": 56, "title_font": 32,
+	"inset": 6, "close_size": 43, "close_font": 23,
+}
 const EXPLORATION_COLUMNS := 5
 const EXPLORATION_CARD_HEIGHT := 307
 const EXPLORATION_GAP := 14
@@ -38,13 +47,14 @@ const APPEARANCE_GAP := 80
 const EQUIPMENT_GAP := 142
 const STAT_SIZE := Vector2(52, 40)
 const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
-const LARGE_POPUP_SIZES := {
+const FIXED_POPUP_SIZES := {
 	"character": CharacterInfo.WINDOW_SIZE,
 	"inventory": Vector2i(1227, 834),
 	"journal": Vector2i(1140, 800),
 	"companions": Vector2i(882, 822),
-	"guild_registration": Vector2i(810, 312),
-	"rescue": Vector2i(819, 414),
+	"explore": EXPLORATION_SIZE,
+	"guild_registration": Vector2i(608, 234),
+	"rescue": Vector2i(614, 311),
 }
 const MODAL_SCRIM := Color(0, 0, 0, 0.25) # 75% transparent.
 const FIELD := Color("#21342a")
@@ -1004,28 +1014,34 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 	root_box.name = "Contents"
 	popup.theme = theme.duplicate()
 	var section: String = popup.get_meta("section")
-	var large := section in LARGE_POPUP_SIZES or large_header
-	if section in LARGE_POPUP_SIZES:
+	var layout := LARGE_LAYOUT if large_header else STANDARD_LAYOUT
+	if section in PERSONAL_SECTIONS:
+		layout = LARGE_LAYOUT
 		popup.theme.set_constant("separation", "VBoxContainer", 14)
 		popup.theme.set_constant("separation", "HBoxContainer", 14)
 		popup.theme.set_constant("h_separation", "GridContainer", 12)
 		popup.theme.set_constant("v_separation", "GridContainer", 12)
 		popup.theme.set_font_size("font_size", "Button", 33)
-	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, LARGE_FRAME if large else POPUP_FRAME))
+	elif section in ["guild_registration", "rescue"]:
+		layout = DIALOG_LAYOUT
+		popup.theme.set_constant("separation", "VBoxContainer", 11)
+		popup.theme.set_constant("separation", "HBoxContainer", 11)
+		popup.theme.set_font_size("font_size", "Button", 25)
+	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, layout.frame))
 	root_box.add_theme_constant_override("separation", 0)
-	var band := _title_band(root_box, title, LARGE_TITLE_HEIGHT, 42, 9) if large else _title_band(root_box, title, POPUP_TITLE_HEIGHT, POPUP_TITLE_SIZE)
+	var band := _title_band(root_box, title, layout.title_height, layout.title_font, layout.inset)
 	if section != "inn":
 		var close := _button(band, "X", popup.hide)
 		close.tooltip_text = "닫기"
-		close.custom_minimum_size = Vector2(57, 57) if large else Vector2(38, 38)
-		close.add_theme_font_size_override("font_size", 30 if large else 20)
+		close.custom_minimum_size = Vector2(layout.close_size, layout.close_size)
+		close.add_theme_font_size_override("font_size", layout.close_font)
 		close.size_flags_horizontal = Control.SIZE_SHRINK_END
 		close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		close.theme_type_variation = "CreatorChoice"
 		close.add_theme_stylebox_override("pressed", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.DOWN, 8))
 
 	var margin := MarginContainer.new()
-	var padding := LARGE_PADDING if large else POPUP_PADDING
+	var padding: int = layout.padding
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 8 if section == "inventory" and side == "bottom" else padding)
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1087,7 +1103,7 @@ func _fit_service(popup: PopupPanel) -> void:
 	if popup.visible and popup.get_meta("fitted_section", "") == section:
 		return
 	popup.set_meta("fitted_section", section)
-	var fixed_size: Vector2i = EXPLORATION_SIZE if section == "explore" else LARGE_POPUP_SIZES.get(section, Vector2i.ZERO)
+	var fixed_size: Vector2i = FIXED_POPUP_SIZES.get(section, Vector2i.ZERO)
 	if fixed_size != Vector2i.ZERO:
 		popup.wrap_controls = false
 		popup.min_size = fixed_size
@@ -1347,7 +1363,7 @@ func _dialog_message(body: VBoxContainer, message: String) -> void:
 	var message_area := Control.new()
 	message_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(message_area)
-	var prompt := _label(message_area, message, 32, INK, true)
+	var prompt := _label(message_area, message, 24, INK, true)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1370,7 +1386,7 @@ func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 		, true)
 		_button(choices, "아니오", popup.hide)
 	for button: Button in choices.get_children():
-		button.custom_minimum_size = Vector2(135, 65)
+		button.custom_minimum_size = Vector2(101, 49)
 	primary.grab_focus.call_deferred()
 
 
@@ -1686,7 +1702,7 @@ func _field_returned(rescue_message: String) -> void:
 	var body := _service_popup_body(popup, "탐험 실패")
 	_dialog_message(body, rescue_message)
 	var confirm := _button(body, "확인", popup.hide)
-	confirm.custom_minimum_size = Vector2(135, 60)
+	confirm.custom_minimum_size = Vector2(101, 45)
 	confirm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	popup.popup_hide.connect(popup.queue_free)
 	_fit_service(popup)

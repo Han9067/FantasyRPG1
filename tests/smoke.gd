@@ -247,7 +247,7 @@ func run() -> void:
 		check(personal.content_scale_factor == 1.0, "native popup scale for " + section)
 		check(header.size.y == 75 and title.get_theme_font_size("font_size") == 42, "personal title dimensions: " + section)
 		check(close.size == Vector2(57, 57) and close.position == Vector2(header.size.x - 66, 9), "personal close button geometry: " + section)
-		check(personal.size == adventure.LARGE_POPUP_SIZES[section], "fixed size after switching to " + section)
+		check(personal.size == adventure.FIXED_POPUP_SIZES[section], "fixed size after switching to " + section)
 		if section == "companions":
 			check(personal.size == Vector2i(882, 822), "companion window dimensions")
 			check(personal.find_children("*", "Label", true, false).any(func(l): return l.text.contains("파티원") and l.get_theme_font_size("font_size") == 30), "companion text size")
@@ -460,10 +460,10 @@ func test_slot_actions_and_guild() -> void:
 		check(windows.size() == 1 and registration.get_meta("section") == "guild_registration", "nonmember sees only registration")
 		var size_before := registration.size
 		await process_frame
-		check_fixed_popup(registration, Vector2i(810, 312), "모험가 길드 가입")
+		check_fixed_popup(registration, Vector2i(608, 234), "모험가 길드 가입")
 		var choices := registration.find_children("*", "Button", true, false)
 		check(choices.map(func(b): return b.text) == ["X", "예", "아니오"], "registration choices")
-		check(choices[1].size == Vector2(135, 65) and choices[2].size == choices[1].size, "larger registration choices")
+		check(choices[1].size == Vector2(101, 49) and choices[2].size == choices[1].size, "compact registration choices")
 		if choice == "Esc":
 			var cancel := InputEventKey.new()
 			cancel.keycode = KEY_ESCAPE
@@ -474,6 +474,8 @@ func test_slot_actions_and_guild() -> void:
 		await process_frame
 		await process_frame
 		if choice == "예":
+			await process_frame
+			check_fixed_popup(registration, Vector2i(608, 234), "모험가 길드 가입")
 			choices = registration.find_children("*", "Button", true, false)
 			check(game.player.adventurerRank == "G" and registration.size == size_before and choices.map(func(b): return b.text) == ["X", "확인"], "joining shows confirmation in the same registration window")
 			choices[1].pressed.emit()
@@ -644,12 +646,19 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 	var heading := header.get_child(0) as Label
 	var close := header.get_child(1) as Button
 	var regular: bool = popup.get_meta("section") == "explore"
-	var close_size := 38 if regular else 57
-	check(header.size.y == (50 if regular else 75) and heading.text == title and heading.get_theme_font_size("font_size") == (28 if regular else 42), "title: " + title)
+	var close_size := 38 if regular else 43
+	check(header.size.y == (50 if regular else 56) and heading.text == title and heading.get_theme_font_size("font_size") == (28 if regular else 32), "title: " + title)
 	check(close.text == "X" and close.size == Vector2(close_size, close_size), "close button: " + title)
 	for widget: Control in popup.find_children("*", "Control", true, false):
 		if widget is Label or widget is Button:
 			check(popup.get_visible_rect().encloses(widget.get_global_rect()), "popup content fits: " + widget.text)
+		if regular or widget == heading or widget == close:
+			continue
+		if widget is Label:
+			check(widget.get_theme_font_size("font_size") == 24 and widget.get_minimum_size().y <= widget.get_parent().size.y, "dialog message fits: " + title)
+		if widget is Button:
+			var height := 45 if popup.get_meta("section") == "rescue" else 49
+			check(widget.size == Vector2(101, height) and widget.get_theme_font_size("font_size") == 25, "dialog button: " + widget.text)
 
 
 func test_exploration_cards() -> void:
@@ -1715,7 +1724,7 @@ func test_rescue() -> void:
 		check(labels.any(func(l): return needle in l.text), "dialog describes actual recovery")
 		await process_frame
 		await process_frame
-		check_fixed_popup(popup, Vector2i(819, 414), "탐험 실패")
+		check_fixed_popup(popup, Vector2i(614, 311), "탐험 실패")
 		check(labels.any(func(l): return "HP, MP, SP" in l.text), "recovery uses commas")
 		var dismiss := "확인" if cause == "defeat" else "X"
 		var confirm: Button = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == dismiss)[0]
