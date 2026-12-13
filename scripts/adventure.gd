@@ -24,10 +24,15 @@ const QUEST_CARD_SIZE := Vector2(308, 190)
 const LARGE_TITLE_HEIGHT := 75
 const LARGE_FRAME := 6
 const LARGE_PADDING := 15
-const LARGE_INSETS := 2 * (LARGE_FRAME + LARGE_PADDING)
+const POPUP_TITLE_HEIGHT := 50
+const POPUP_FRAME := 4
+const POPUP_PADDING := 10
+const POPUP_INSETS := 2 * (POPUP_FRAME + POPUP_PADDING)
 const EXPLORATION_COLUMNS := 5
-const EXPLORATION_CARD_HEIGHT := 435
-const EXPLORATION_GAP := 21
+const EXPLORATION_CARD_HEIGHT := 307
+const EXPLORATION_GAP := 14
+# Reserve both rows even when the city has fewer than six destinations.
+const EXPLORATION_SIZE := Vector2i(1260, POPUP_TITLE_HEIGHT + POPUP_INSETS + 2 * EXPLORATION_CARD_HEIGHT + EXPLORATION_GAP)
 const CHOICE_ARROW_WIDTH := 36
 const APPEARANCE_GAP := 80
 const EQUIPMENT_GAP := 142
@@ -40,8 +45,6 @@ const LARGE_POPUP_SIZES := {
 	"companions": Vector2i(882, 822),
 	"guild_registration": Vector2i(810, 312),
 	"rescue": Vector2i(819, 414),
-	# Reserve two full rows even when the city has fewer than six destinations.
-	"explore": Vector2i(1800, LARGE_TITLE_HEIGHT + LARGE_INSETS + 2 * EXPLORATION_CARD_HEIGHT + EXPLORATION_GAP),
 }
 const MODAL_SCRIM := Color(0, 0, 0, 0.25) # 75% transparent.
 const FIELD := Color("#21342a")
@@ -1008,9 +1011,9 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 		popup.theme.set_constant("h_separation", "GridContainer", 12)
 		popup.theme.set_constant("v_separation", "GridContainer", 12)
 		popup.theme.set_font_size("font_size", "Button", 33)
-	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, LARGE_FRAME if large else 4))
+	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, LARGE_FRAME if large else POPUP_FRAME))
 	root_box.add_theme_constant_override("separation", 0)
-	var band := _title_band(root_box, title, LARGE_TITLE_HEIGHT, 42, 9) if large else _title_band(root_box, title, 50, POPUP_TITLE_SIZE)
+	var band := _title_band(root_box, title, LARGE_TITLE_HEIGHT, 42, 9) if large else _title_band(root_box, title, POPUP_TITLE_HEIGHT, POPUP_TITLE_SIZE)
 	if section != "inn":
 		var close := _button(band, "X", popup.hide)
 		close.tooltip_text = "닫기"
@@ -1022,7 +1025,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 		close.add_theme_stylebox_override("pressed", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.DOWN, 8))
 
 	var margin := MarginContainer.new()
-	var padding := LARGE_PADDING if large else 10
+	var padding := LARGE_PADDING if large else POPUP_PADDING
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 8 if section == "inventory" and side == "bottom" else padding)
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1084,9 +1087,10 @@ func _fit_service(popup: PopupPanel) -> void:
 	if popup.visible and popup.get_meta("fitted_section", "") == section:
 		return
 	popup.set_meta("fitted_section", section)
-	if section in LARGE_POPUP_SIZES:
+	var fixed_size: Vector2i = EXPLORATION_SIZE if section == "explore" else LARGE_POPUP_SIZES.get(section, Vector2i.ZERO)
+	if fixed_size != Vector2i.ZERO:
 		popup.wrap_controls = false
-		popup.min_size = LARGE_POPUP_SIZES[section]
+		popup.min_size = fixed_size
 		popup.popup_centered(popup.min_size)
 	else:
 		popup.min_size = Vector2i.ZERO
@@ -1606,7 +1610,7 @@ func _explore(parent: Control) -> void:
 		return a.stars < b.stars if first == second else first < second)
 
 	if regions.is_empty():
-		var empty := _label(parent, "이 도시에는 등록된 탐험지역이 없습니다.", 32, MUTED)
+		var empty := _label(parent, "이 도시에는 등록된 탐험지역이 없습니다.", 22, MUTED)
 		empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1620,7 +1624,7 @@ func _explore(parent: Control) -> void:
 	grid.add_theme_constant_override("h_separation", EXPLORATION_GAP)
 	grid.add_theme_constant_override("v_separation", EXPLORATION_GAP)
 	scroll.add_child(grid)
-	var width: int = LARGE_POPUP_SIZES.explore.x - LARGE_INSETS
+	var width: int = EXPLORATION_SIZE.x - POPUP_INSETS
 	if regions.size() > 2 * EXPLORATION_COLUMNS:
 		width -= ceili(scroll.get_v_scroll_bar().get_combined_minimum_size().x)
 	var card_width := floori(float(width - (EXPLORATION_COLUMNS - 1) * EXPLORATION_GAP) / EXPLORATION_COLUMNS)
@@ -1631,29 +1635,29 @@ func _explore(parent: Control) -> void:
 func _exploration_card(grid: GridContainer, region: Dictionary, width: int) -> void:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(width, EXPLORATION_CARD_HEIGHT)
-	panel.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 18, 3))
+	panel.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 13, 2))
 	grid.add_child(panel)
 	var card := _column(panel)
-	card.add_theme_constant_override("separation", 9)
+	card.add_theme_constant_override("separation", 6)
 	var ink := Color("#b52926") if region.type == "특수" else INK
-	var title_size := 39
-	while title_size > 24 and FONT.get_string_size(region.name, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > width - 36:
+	var title_size := 27
+	while title_size > 17 and FONT.get_string_size(region.name, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > width - 26:
 		title_size -= 1
 	var heading := _label(card, region.name, title_size, ink)
-	heading.custom_minimum_size.y = 40
+	heading.custom_minimum_size.y = 28
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label(card, "유형 : " + region.type, 27, ink).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(card, "유형 : " + region.type, 19, ink).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var stars := clampi(int(region.stars), 1, Game.GRADES.length())
-	_label(card, "★".repeat(stars), 35, OCHRE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(card, "추천 등급 : %s등급" % Game.GRADES[stars - 1], 27).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var monsters := _panel(card, 12)
-	monsters.add_theme_constant_override("separation", 6)
-	_label(monsters, "등장 몬스터", 27).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(card, "★".repeat(stars), 25, OCHRE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(card, "추천 등급 : %s등급" % Game.GRADES[stars - 1], 19).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var monsters := _panel(card, 8)
+	monsters.add_theme_constant_override("separation", 4)
+	_label(monsters, "등장 몬스터", 19).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_separator(monsters)
-	_label(monsters, ", ".join(region.monsters), 27, INK, true)
+	_label(monsters, ", ".join(region.monsters), 19, INK, true)
 	_spacer(card, false)
-	_button(card, "이동", start_field.bind(region), true).custom_minimum_size.y = 60
+	_button(card, "이동", start_field.bind(region), true).custom_minimum_size.y = 42
 
 
 func start_field(region: Dictionary) -> void:

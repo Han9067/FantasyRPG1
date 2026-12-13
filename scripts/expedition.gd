@@ -11,8 +11,8 @@ const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
 const HIT_FLASH_DURATION := 0.20
 const HIT_FLASH_COLOR := Color("#ff303b")
 const NOTICE_DURATION := 1.1
-const DETECTION_DISTANCE := 270.0
-const BOSS_DETECTION_DISTANCE := 405.0
+const DETECTION_DISTANCE := 162.0
+const BOSS_DETECTION_DISTANCE := 243.0
 enum Behavior { IDLE, PATROL, CHASE, RETURN }
 const SLIME_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Slime/1.png"),

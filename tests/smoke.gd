@@ -460,7 +460,7 @@ func test_slot_actions_and_guild() -> void:
 		check(windows.size() == 1 and registration.get_meta("section") == "guild_registration", "nonmember sees only registration")
 		var size_before := registration.size
 		await process_frame
-		check_large_popup(registration, Vector2i(810, 312), "모험가 길드 가입")
+		check_fixed_popup(registration, Vector2i(810, 312), "모험가 길드 가입")
 		var choices := registration.find_children("*", "Button", true, false)
 		check(choices.map(func(b): return b.text) == ["X", "예", "아니오"], "registration choices")
 		check(choices[1].size == Vector2(135, 65) and choices[2].size == choices[1].size, "larger registration choices")
@@ -638,13 +638,15 @@ func test_journal() -> void:
 	adventure.show_city()
 
 
-func check_large_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -> void:
+func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -> void:
 	check(popup.size == dimensions and popup.content_scale_factor == 1.0, "native dimensions: " + title)
 	var header := popup.get_node("Contents").get_child(0) as PanelContainer
 	var heading := header.get_child(0) as Label
 	var close := header.get_child(1) as Button
-	check(header.size.y == 75 and heading.text == title and heading.get_theme_font_size("font_size") == 42, "large title: " + title)
-	check(close.text == "X" and close.size == Vector2(57, 57), "large close button: " + title)
+	var regular: bool = popup.get_meta("section") == "explore"
+	var close_size := 38 if regular else 57
+	check(header.size.y == (50 if regular else 75) and heading.text == title and heading.get_theme_font_size("font_size") == (28 if regular else 42), "title: " + title)
+	check(close.text == "X" and close.size == Vector2(close_size, close_size), "close button: " + title)
 	for widget: Control in popup.find_children("*", "Control", true, false):
 		if widget is Label or widget is Button:
 			check(popup.get_visible_rect().encloses(widget.get_global_rect()), "popup content fits: " + widget.text)
@@ -659,9 +661,9 @@ func test_exploration_cards() -> void:
 	await process_frame
 	await process_frame
 	var first: PopupPanel = adventure._top_modal()
-	check_large_popup(first, Vector2i(1800, 1008), "탐험")
+	check_fixed_popup(first, Vector2i(1260, 706), "탐험")
 	var first_grid: GridContainer = first.find_children("*", "GridContainer", true, false)[0]
-	check(first_grid.get_child_count() == 4 and first_grid.get_parent().size.y == 891, "four regions still reserve a second row")
+	check(first_grid.get_child_count() == 4 and first_grid.get_parent().size.y == 628, "four regions still reserve a second row")
 	game.player.adventurerRank = "G"
 	for offer: Dictionary in guild.board():
 		if offer.type == "camp":
@@ -671,7 +673,7 @@ func test_exploration_cards() -> void:
 	await process_frame
 	var popup: PopupPanel = adventure._top_modal()
 	var grid := popup.find_children("*", "GridContainer", true, false)[0] as GridContainer
-	check_large_popup(popup, Vector2i(1800, 1008), "탐험")
+	check_fixed_popup(popup, Vector2i(1260, 706), "탐험")
 	check(grid.columns == 5 and grid.get_child_count() == 6, "four capital regions and two guild expeditions")
 	if grid.get_child_count() == 6:
 		check(grid.size.y <= grid.get_parent().size.y, "both exploration rows fit without clipping")
@@ -687,14 +689,14 @@ func test_exploration_cards() -> void:
 	await process_frame
 	popup = adventure._top_modal()
 	grid = popup.find_children("*", "GridContainer", true, false)[0]
-	check_large_popup(popup, Vector2i(1800, 1008), "탐험")
+	check_fixed_popup(popup, Vector2i(1260, 706), "탐험")
 	check(grid.get_child_count() == 10 and grid.size.x <= grid.get_parent().size.x and grid.size.y <= grid.get_parent().size.y, "ten cards fit without scrolling")
 	game.data.regions.resize(old_count)
 	game.player.city = 8
 	adventure.show_city("explore")
 	popup = adventure._top_modal()
 	var empty := popup.find_children("*", "Label", true, false).any(func(label): return label.text == "이 도시에는 등록된 탐험지역이 없습니다.")
-	check(empty and popup.size == Vector2i(1800, 1008), "empty exploration preserves window dimensions")
+	check(empty and popup.size == Vector2i(1260, 706), "empty exploration preserves window dimensions")
 	game.player = saved
 	game.log_entries.assign(logs)
 	adventure.show_city()
@@ -1212,6 +1214,8 @@ func test_field_speeds(field: Control) -> void:
 	for hz in [30, 60]:
 		for kind: String in expected:
 			var foe: Dictionary = field._spawn(kind, origin + Vector2.RIGHT * 260)
+			# Start mid-chase so all three monsters have a full second of running room.
+			foe.behavior = field.Behavior.CHASE
 			var start: Vector2 = foe.at
 			for frame in hz:
 				field._tick_enemy(foe, 1.0 / hz)
@@ -1333,10 +1337,10 @@ func test_monster_behavior(field: Control) -> void:
 		if wild.behavior == field.Behavior.PATROL:
 			break
 	check(wild.behavior == field.Behavior.PATROL, "resumes patrol after rest")
-	field.position_on_map = wild.at + Vector2(280, 0)
+	field.position_on_map = wild.at + Vector2(163, 0)
 	field._tick_enemy(wild, 0.0)
 	check(wild.behavior != field.Behavior.CHASE, "no detection at the former outer range")
-	field.position_on_map = wild.at + Vector2(265, 0)
+	field.position_on_map = wild.at + Vector2(162, 0)
 	field._tick_enemy(wild, 0.1)
 	var until: float = wild.notice_until
 	check(wild.behavior == field.Behavior.CHASE and is_equal_approx(until - start, 1.1), "detect and show notice")
@@ -1350,7 +1354,7 @@ func test_monster_behavior(field: Control) -> void:
 	field.position_on_map = wild.at + Vector2(400, 0)
 	field._tick_enemy(wild, 0.1)
 	check(wild.behavior == field.Behavior.RETURN, "break pursuit beyond sight range")
-	field.position_on_map = home + Vector2(180, 0)
+	field.position_on_map = home + Vector2(150, 0)
 	for tick in 160:
 		field.clock += 0.1
 		field._tick_enemy(wild, 0.1)
@@ -1442,10 +1446,10 @@ func test_monster_spacing(field: Control) -> void:
 	var overlap: Vector2 = slime.contact_half_size + wolf.contact_half_size - (field._contact_center(slime) - field._contact_center(wolf)).abs()
 	check(slime.behavior == field.Behavior.CHASE and wolf.behavior == field.Behavior.CHASE and minf(overlap.x, overlap.y) < 0.02, "pursuers share a target without stacking")
 	var boss: Dictionary = field._spawn("slime_king", Vector2(680, 500), "", true)
-	field.position_on_map = boss.at + Vector2(410, 0)
+	field.position_on_map = boss.at + Vector2(244, 0)
 	field._tick_enemy(boss, 0.0)
 	check(boss.behavior != field.Behavior.CHASE, "boss outside reduced detection range")
-	field.position_on_map = boss.at + Vector2(400, 0)
+	field.position_on_map = boss.at + Vector2(243, 0)
 	field._tick_enemy(boss, 0.0)
 	check(boss.behavior == field.Behavior.CHASE, "boss inside reduced detection range")
 	field.position_on_map = player_at
@@ -1701,7 +1705,7 @@ func test_rescue() -> void:
 		check(labels.any(func(l): return needle in l.text), "dialog describes actual recovery")
 		await process_frame
 		await process_frame
-		check_large_popup(popup, Vector2i(819, 414), "탐험 실패")
+		check_fixed_popup(popup, Vector2i(819, 414), "탐험 실패")
 		check(labels.any(func(l): return "HP, MP, SP" in l.text), "recovery uses commas")
 		var dismiss := "확인" if cause == "defeat" else "X"
 		var confirm: Button = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == dismiss)[0]
