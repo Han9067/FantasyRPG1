@@ -1233,9 +1233,9 @@ func test_field_speeds(field: Control) -> void:
 		field._tick_enemy(patrol, 1.0 / 60)
 	check(absf(home.distance_to(patrol.at) - 75) < 0.02, "slime patrol moves half chase speed")
 	patrol.status = {"type": "동상", "damage": 0, "until": field.clock + 10}
-	patrol.behavior = field.Behavior.RETURN
+	patrol.destination = home
 	field._tick_enemy(patrol, 1.0)
-	check(absf(home.distance_to(patrol.at) - 22.5) < 0.02, "frost slows return to 70 percent")
+	check(absf(home.distance_to(patrol.at) - 22.5) < 0.02, "frost slows patrol to 70 percent")
 	var ally: Dictionary = field._spawn("slime", origin + Vector2.RIGHT * 380)
 	var before: Vector2 = ally.at
 	var allies: Array = field.field_companions.duplicate()
@@ -1353,25 +1353,24 @@ func test_monster_behavior(field: Control) -> void:
 	field.position_on_map = wild.at + Vector2(335, 0)
 	field._tick_enemy(wild, 0.1)
 	check(wild.behavior == field.Behavior.CHASE and wild.notice_until == until and until < field.clock, "sustain chase without repeating notice")
-	# Place a trunk between the monster and its home on disengagement.
-	wild.at = home + Vector2(160, 0)
-	field.floor_data.trees.append({"x": home.x + 80, "y": home.y, "style": 0})
-	field.position_on_map = wild.at + Vector2(400, 0)
-	field._tick_enemy(wild, 0.1)
-	check(wild.behavior == field.Behavior.RETURN, "break pursuit beyond sight range")
-	field.position_on_map = home + Vector2(150, 0)
-	for tick in 160:
+	# Both the player and the pursuer can go well outside the original patrol area.
+	var trunk: Vector2 = wild.at + Vector2(160, 0)
+	field.floor_data.trees.append({"x": trunk.x, "y": trunk.y, "style": 0})
+	field.position_on_map = wild.at + Vector2(1000, 0)
+	wild.cooldown = 30
+	for tick in 90:
 		field.clock += 0.1
 		field._tick_enemy(wild, 0.1)
-		check(field._passable(wild.at), "return respects trunk collision")
-		if wild.behavior != field.Behavior.RETURN:
-			break
-	check(wild.at.distance_to(home) < 1 and wild.behavior == field.Behavior.IDLE, "return around tree before another encounter")
-	field._tick_enemy(wild, 0.1)
-	check(wild.notice_until > field.clock, "new encounter shows notice again")
+		check(field._passable(wild.at), "pursuit respects trunk collision")
+	check(wild.behavior == field.Behavior.CHASE and wild.notice_until == until, "pursuit persists beyond home without a new notice")
+	check(wild.at.distance_to(field.position_on_map) < 40, "pursuer detours around a trunk and reaches the player")
 	field.floor_data.trees.pop_back()
 	field.enemy_navigation = null
-	# A wall hides the player and requires a detour on the way home.
+	wild.hp = 0
+	field._tick_enemy(wild, 0.1)
+	check(wild.at == home and wild.behavior == field.Behavior.IDLE and wild.notice_until < 0, "respawn clears pursuit")
+
+	# A wall blocks discovery, but an alerted monster can follow around it.
 	var grid := AStarGrid2D.new()
 	grid.region = Rect2i(0, 0, 38, 29)
 	grid.cell_size = Vector2(64, 64)
@@ -1385,15 +1384,18 @@ func test_monster_behavior(field: Control) -> void:
 	wild.wait = 2.0
 	field._tick_enemy(wild, 0.1)
 	check(wild.behavior == field.Behavior.IDLE and wild.notice_until < 0, "cannot spot player through dungeon wall")
-	wild.at = field.position_on_map
-	wild.behavior = field.Behavior.RETURN
-	for tick in 160:
+	field.position_on_map = grid.get_point_position(Vector2i(9, 9))
+	field._tick_enemy(wild, 0.0)
+	check(wild.behavior == field.Behavior.CHASE, "spot player before they move behind a wall")
+	for y in range(7, 14):
+		grid.set_point_solid(Vector2i(10, y))
+	field.position_on_map = grid.get_point_position(Vector2i(11, 10))
+	wild.cooldown = 30
+	for tick in 60:
 		field.clock += 0.1
 		field._tick_enemy(wild, 0.1)
-		check(field._passable(wild.at), "return respects dungeon wall")
-		if wild.behavior != field.Behavior.RETURN:
-			break
-	check(wild.at.distance_to(wild.home) < 1, "finds a route home around dungeon wall")
+		check(field._passable(wild.at), "pursuit respects dungeon wall")
+	check(wild.behavior == field.Behavior.CHASE and wild.at.distance_to(field.position_on_map) < 40, "pursuer tracks the player through prolonged loss of sight")
 	field.navigation = null
 	field.position_on_map = player_at
 	field.clock = start
@@ -1457,6 +1459,9 @@ func test_monster_spacing(field: Control) -> void:
 	field.position_on_map = boss.at + Vector2(243, 0)
 	field._tick_enemy(boss, 0.0)
 	check(boss.behavior == field.Behavior.CHASE, "boss inside reduced detection range")
+	field.position_on_map = boss.home + Vector2(0, 1000)
+	field._tick_enemy(boss, 0.1)
+	check(boss.behavior == field.Behavior.CHASE and boss.at.y > boss.home.y, "boss follows a distant change of direction")
 	field.position_on_map = player_at
 	field.enemies.assign(foes)
 	field.field_companions.assign(allies)

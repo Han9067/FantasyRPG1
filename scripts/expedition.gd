@@ -13,7 +13,7 @@ const HIT_FLASH_COLOR := Color("#ff303b")
 const NOTICE_DURATION := 1.1
 const DETECTION_DISTANCE := 162.0
 const BOSS_DETECTION_DISTANCE := 243.0
-enum Behavior { IDLE, PATROL, CHASE, RETURN }
+enum Behavior { IDLE, PATROL, CHASE }
 const SLIME_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Slime/1.png"),
 	preload("res://resource/Sprites/Monster/Slime/2.png"),
@@ -562,7 +562,6 @@ func _reset_behavior(enemy: Dictionary) -> void:
 	enemy.wait = randf_range(0.4, 4.0) if randf() < 0.5 else 0.0
 	enemy.destination = enemy.home
 	enemy.notice_until = -1.0
-	enemy.lost_sight = 0.0
 	enemy.route = PackedVector2Array()
 	enemy.repath_at = 0.0
 	enemy.route_goal = enemy.home
@@ -694,26 +693,16 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		return
 	var before: Vector2 = enemy.at
 	var distance := position_on_map.distance_to(enemy.at)
-	var detect := BOSS_DETECTION_DISTANCE if enemy.boss else DETECTION_DISTANCE
-	var lose := 540.0 if enemy.boss else 360.0
-	var visible := distance <= lose and _clear_line(enemy.at, position_on_map)
-	var reacted_until := maxf(enemy.hit_until, enemy.tame_flash_until)
-	var provoked := reacted_until > 0.0 and clock < reacted_until + 1.5
-	if enemy.behavior == Behavior.CHASE:
-		if visible:
-			enemy.destination = position_on_map
-			enemy.lost_sight = 0.0
-		else:
-			enemy.lost_sight += delta
-		if distance > lose or enemy.home.distance_to(position_on_map) > lose + 160 or enemy.lost_sight >= 1.0:
-			enemy.behavior = Behavior.RETURN
-			enemy.repath_at = 0.0
-			enemy.route.clear()
-	elif enemy.behavior != Behavior.RETURN and visible and (distance <= detect or provoked):
-		enemy.behavior = Behavior.CHASE
-		enemy.destination = position_on_map
-		enemy.lost_sight = 0.0
-		enemy.notice_until = clock + NOTICE_DURATION
+	# Sight gates initial detection and attacks. Pursuit always targets the live player position.
+	var sight_range := 540.0 if enemy.boss else 360.0
+	var visible := distance <= sight_range and _clear_line(enemy.at, position_on_map)
+	if enemy.behavior != Behavior.CHASE and visible:
+		var detect := BOSS_DETECTION_DISTANCE if enemy.boss else DETECTION_DISTANCE
+		var reacted_until := maxf(enemy.hit_until, enemy.tame_flash_until)
+		var provoked := reacted_until > 0.0 and clock < reacted_until + 1.5
+		if distance <= detect or provoked:
+			enemy.behavior = Behavior.CHASE
+			enemy.notice_until = clock + NOTICE_DURATION
 	var chasing: bool = enemy.behavior == Behavior.CHASE
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var speed := Game.field_walk_speed(definition.attributes.agi)
@@ -721,20 +710,15 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		speed *= 0.5
 	var step := speed * delta * (0.7 if status == "동상" else 1.0)
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
-	match enemy.behavior:
-		Behavior.CHASE:
-			var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 18.0 * OBJECT_SCALE
-			if not visible or distance > stop:
-				_pursue_point(enemy, enemy.destination, minf(step, distance - stop) if visible else step)
-			elif not enemy.has("goblin") and enemy.cooldown == 0:
-				enemy.cooldown = maxf(0.7, float(definition.attackInterval))
-				_take_monster_hit(definition)
-		Behavior.RETURN:
-			_pursue_point(enemy, enemy.home, step)
-			if enemy.at.distance_to(enemy.home) < 1:
-				_rest(enemy)
-		_:
-			_patrol(enemy, step, delta)
+	if chasing:
+		var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 18.0 * OBJECT_SCALE
+		if not visible or distance > stop:
+			_pursue_point(enemy, position_on_map, minf(step, distance - stop) if visible else step)
+		elif not enemy.has("goblin") and enemy.cooldown == 0:
+			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
+			_take_monster_hit(definition)
+	else:
+		_patrol(enemy, step, delta)
 
 	if enemy.has("wolf"):
 		enemy.wolf.advance(enemy.at - before, delta)
