@@ -1,6 +1,5 @@
 extends RefCounted
 
-const Preview := preload("res://scripts/adventurer_preview.gd")
 const Weapon := preload("res://scripts/field_weapon.gd")
 const ARROW := preload("res://resource/Sprites/Weapons/Arrow1.png")
 const DASH_SPEED := 960.0
@@ -36,14 +35,13 @@ func reset() -> void:
 	sparks.clear()
 
 
-func begin_dash(now: float, feet: Vector2, direction: Vector2, facing: int, step: int) -> void:
+func begin_dash(now: float, feet: Vector2, direction: Vector2, facing: int, echo: Texture2D) -> void:
 	dash_start = now
 	dash_origin = feet
 	dash_direction = direction
 	dash_facing = facing
 	dash_distance = 0
-	# Snapshot once, without the shadow, hands or weapon. All echoes share this mask.
-	silhouette = Preview.body_mask(Game.player.appearance, step)
+	silhouette = echo
 
 
 func advance(now: float) -> void:
@@ -104,7 +102,7 @@ func draw_dash(canvas: Node2D, now: float) -> void:
 			var tint := Color("#fffad9")
 			tint.a = 0.62 * (1.0 - age / ECHO_LIFE)
 			canvas.draw_set_transform(feet, 0, Vector2(-dash_facing, 1) * Weapon.SCALE)
-			canvas.draw_texture(silhouette, Vector2(-16, -32), tint)
+			canvas.draw_texture(silhouette, -silhouette.get_size() * Vector2(0.5, 1), tint)
 			canvas.draw_set_transform(Vector2.ZERO)
 		if i == 0 or i % 2 == 1:
 			_draw_dust(canvas, feet, age, i)

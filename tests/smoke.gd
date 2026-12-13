@@ -1279,10 +1279,71 @@ func test_slime_king_volley() -> void:
 	game.player.hp = old_hp
 
 
+func test_hobgoblin_dash() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions[2]
+	root.add_child(field)
+	field.set_process(false)
+	field._enter_floor(2, false)
+	var hob: Dictionary = field.enemies.filter(func(e: Dictionary): return e.kind == "hobgoblin")[0]
+	var origin: Vector2 = hob.at
+	var hp: int = game.player.hp
+	field.position_on_map = origin - Vector2(200, 0)
+	field._tick_enemy(hob, 0)
+	check(hob.dash.active() and hob.dash.fx.silhouette == hob.goblin.body(), "hobgoblin starts dash with its own sprite in the den")
+	check(not field._spawn("goblin", origin).has("dash"), "regular goblins do not dash")
+	field.clock = 0.1
+	field._tick_enemy(hob, 0.1)
+	check(hob.at == origin - Vector2(96, 0) and hob.goblin.duration == 0, "dash travels at 960px/s without an attack")
+	check(field._hit(hob, 10, false) == 0 and field._hit(hob, 10, true) == 0, "physical and magic hits dodge")
+	field.skills.hit(hob, {"category": "마법", "statusEffect": "기절", "statusChance": 1.0}, 10)
+	check(not hob.has("status") and hob.hp == 340, "no status on an evaded hit")
+	field.clock = 0.12
+	check(field._hit(hob, 10, false) > 0, "dodge window ends at 0.12 seconds")
+	field.clock = 0.25
+	field._tick_enemy(hob, 0.15)
+	check(hob.at == field.position_on_map + Vector2(48, 0) and not hob.dash.active() and game.player.hp == hp, "dash stops at melee reach even on late frames")
+	field.clock = 0.35
+	field._tick_enemy(hob, 0.1)
+	check(hob.goblin.duration == 0, "no instant attack after dash")
+	field.clock = 0.45
+	field._tick_enemy(hob, 0.1)
+	check(hob.goblin.duration > 0, "normal attack after recovery")
+	field.clock = 5.0
+	field.position_on_map = hob.at + Vector2(300, 0)
+	check(not hob.dash.approach(field, hob, 300), "sword swing cannot be interrupted by dash")
+	hob.goblin.stop_attack()
+	field.clock = 4.99
+	check(not hob.dash.approach(field, hob, 300), "five second cooldown")
+	field.clock = 5.0
+	check(not hob.dash.approach(field, hob, 179) and not hob.dash.approach(field, hob, 401), "outside approach range")
+	check(not hob.dash._begin(field, hob, Vector2(-192, 0)), "den wall blocks a dash")
+	check(hob.dash.approach(field, hob, 300), "approach ready after five seconds")
+	var before: Vector2 = hob.at
+	field.clock = 5.3
+	field._tick_enemy(hob, 0.3)
+	check(hob.at == before + Vector2(192, 0), "max dash length 192")
+	field.clock = 10.1
+	field.position_on_map = hob.at + Vector2(48, 0)
+	before = hob.at
+	for i in 100:
+		hob.dash.sidestep(field, hob)
+		if hob.dash.active():
+			break
+	check(hob.dash.active() and hob.dash.fx.dash_direction.x == 0, "lateral dodge perpendicular to target")
+	field.clock = 10.2
+	field._tick_enemy(hob, 0.1)
+	check(is_equal_approx(before.distance_to(hob.at), 72.0), "lateral dash travels 72 px")
+	field._enter_floor(1, true)
+	check(not hob.dash.active() and hob.dash.fx.silhouette == null and hob.dash.dodge_until == 0, "floor exit clears dash and echoes")
+	field.free()
+
+
 func test_field_attack() -> void:
 	test_grassland_spawns()
 	test_slime_king_leap()
 	test_slime_king_volley()
+	test_hobgoblin_dash()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field

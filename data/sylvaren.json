@@ -42841,7 +42841,9 @@
       "monsterCode": "Hobgoblin",
       "features": "보병 장검 착용",
       "sheetOrder": 3,
-      "skills": [],
+      "skills": [
+        "질주"
+      ],
       "defaultWeapon": "footman_longsword_new"
     },
     "gray_wolf": {

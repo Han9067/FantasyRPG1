@@ -31,6 +31,7 @@ const CAMERA_ZOOM := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldSlimeKing := preload("res://scripts/field_slime_king.gd")
 const FieldWolf := preload("res://scripts/field_wolf.gd")
+const FieldHobgoblinDash := preload("res://scripts/field_hobgoblin_dash.gd")
 const FieldGoblin := preload("res://scripts/field_goblin.gd")
 # Both goblin sprites already include their ground shadow.
 const HUMANOIDS_WITH_GROUND_SHADOW := [
@@ -278,7 +279,10 @@ func _enter_floor(index: int, right: bool) -> void:
 	if not enemies.is_empty():
 		# Discard pending telegraphs before this floor is cached.
 		for actor: Dictionary in enemies:
-			if actor.has("king"):
+			if actor.has("dash"):
+				_reset_behavior(actor)
+				actor.goblin.stop_attack()
+			elif actor.has("king"):
 				if actor.king.phase == FieldSlimeKing.Phase.JUMP:
 					actor.at = actor.king.origin
 				_reset_behavior(actor)
@@ -564,8 +568,10 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 	if overlap.x <= 0.01 or overlap.y <= 0.01:
 		return false
 	# Keep the warning and landing location fixed when other monsters crowd the boss.
-	var fixed_a: bool = a.has("king") and a.king.active()
-	var fixed_b: bool = b.has("king") and b.king.active()
+	var fixed_a: bool = (a.has("king") and a.king.active()) or (a.has("dash") and a.dash.active())
+	var fixed_b: bool = (b.has("king") and b.king.active()) or (b.has("dash") and b.dash.active())
+	if fixed_a and fixed_b:
+		return false
 	var axis := Vector2.AXIS_X if overlap.x < overlap.y else Vector2.AXIS_Y
 	for attempt in 2:
 		var push := Vector2.ZERO
@@ -588,7 +594,9 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 
 
 func _reset_behavior(enemy: Dictionary) -> void:
-	if enemy.kind == "slime_king":
+	if enemy.kind == "hobgoblin":
+		enemy.dash = FieldHobgoblinDash.new()
+	elif enemy.kind == "slime_king":
 		enemy.king = FieldSlimeKing.new(SLIME_KING_FRAMES[0])
 	enemy.behavior = Behavior.IDLE
 	enemy.wait = randf_range(0.4, 4.0) if randf() < 0.5 else 0.0
@@ -737,6 +745,12 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if king.active():
 			world_view.position += king.shake(clock)
 			return
+	var dash: FieldHobgoblinDash = enemy.get("dash")
+	if dash:
+		dash.fx.advance(clock)
+		if dash.active():
+			dash.advance(self, enemy, delta)
+			return
 	var status: String = enemy.get("status", {}).get("type", "")
 	if status == "기절":
 		if enemy.has("goblin"):
@@ -766,6 +780,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var step := speed * delta * (0.7 if status == "동상" else 1.0)
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	if chasing:
+		if dash and visible and dash.approach(self, enemy, distance):
+			return
 		if king and visible and king.try_skill(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max):
 			enemy.cooldown = 0.0
 			return
@@ -784,8 +800,11 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		var target := Rect2()
 		if chasing and visible:
 			target = _player_body_bounds()
+		var swinging: bool = enemy.goblin.duration > 0
 		if enemy.goblin.advance(before, enemy.at, target, enemy.at.distance_to(position_on_map) <= FieldGoblin.ATTACK_DISTANCE, delta):
 			_take_monster_hit(definition)
+		if dash and swinging and enemy.goblin.duration == 0 and chasing and visible and not closed:
+			dash.sidestep(self, enemy)
 
 
 func _player_body_bounds() -> Rect2:
@@ -947,7 +966,7 @@ func _sweep_melee(previous: float, phase: float) -> void:
 				if swing or thrust:
 					action_fx.melee_hit(contact, attack_direction, clock, thrust)
 				var dealt := _hit(enemy, attack_damage, false)
-				if enemy.hp > 0 and attack_stun_chance > 0 and randf() < attack_stun_chance:
+				if dealt > 0 and enemy.hp > 0 and attack_stun_chance > 0 and randf() < attack_stun_chance:
 					skills.apply_status(enemy, "기절", dealt)
 				Game.practice(attack_kind, 1)
 
@@ -984,7 +1003,7 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 
 
 func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0) -> int:
-	if enemy.hp <= 0:
+	if enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return 0
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var defense := float(definition.get("magicDefense" if magic else "defense", 0))
@@ -994,7 +1013,7 @@ func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0) -> i
 
 
 func _deal_damage(enemy: Dictionary, dealt: int) -> void:
-	if dealt <= 0 or enemy.hp <= 0:
+	if dealt <= 0 or enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return
 	enemy.hp -= dealt
 	enemy.hit_until = clock + HIT_FLASH_DURATION
@@ -1303,6 +1322,8 @@ func _draw_world() -> void:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" else Vector2.ZERO
 			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
+		if entity.has("dash") and entity.hp > 0:
+			entity.dash.fx.draw_dash(world_view, clock)
 		if entity.has("king") and entity.hp > 0:
 			entity.king.draw_ground(world_view, entity.at, clock)
 	action_fx.draw_dash(world_view, clock)

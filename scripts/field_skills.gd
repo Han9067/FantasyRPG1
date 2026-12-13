@@ -143,7 +143,8 @@ func cast(id: String, point: Vector2) -> bool:
 			if dash_direction == Vector2.ZERO:
 				dash_direction = direction(origin, point)
 			dodge_until = field.clock + DODGE_SECONDS
-			field.action_fx.begin_dash(field.clock, origin, dash_direction, field.facing, int(field.locomotion_time))
+			field.action_fx.begin_dash(field.clock, origin, dash_direction, field.facing,
+				field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
 			field.walk_target = Vector2(-1, -1)
 			field.waypoints.clear()
 			field.attack_held = false
@@ -313,7 +314,7 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float) -> void:
 	var charged: bool = skill.get("school") == "전기 마법" and enemy.get("status", {}).get("type") == "감전"
 	var critical_multiplier := 1.0 + floorf(Game.player.attributes.agi / 4.0) / 100.0 if charged else 1.0
 	var dealt: int = field._hit(enemy, damage, skill.category == "마법", critical_multiplier)
-	if enemy.hp <= 0:
+	if dealt == 0 or enemy.hp <= 0:
 		return
 	var status: String = "기절" if charged else str(skill.get("statusEffect", ""))
 	if not STATUS_SECONDS.has(status) or (not charged and randf() >= float(skill.get("statusChance", 0))):
