@@ -691,8 +691,11 @@ func test_boss_arena() -> void:
 		button.pressed.emit()
 	summons[0].pressed.emit()
 	check(arena.enemies.size() == 3 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
+	check(arena.enemies[0].at == Vector2(900, 900), "first summon at arena center")
 	for enemy: Dictionary in arena.enemies:
-		check(enemy.boss and enemy.at == Vector2(900, 900) and enemy.hp == game.data.monsters[enemy.kind].max, "summon at full HP in arena center")
+		check(enemy.boss and enemy.hp == game.data.monsters[enemy.kind].max, "summon at full HP")
+		for other: Dictionary in arena.enemies:
+			check(is_same(enemy, other) or enemy.at.distance_to(other.at) >= 112, "repeated summons leave space between bosses")
 	arena._deal_damage(arena.enemies[0], 999)
 	arena.clock = 30
 	arena._tick_enemy(arena.enemies[0], 0.1)

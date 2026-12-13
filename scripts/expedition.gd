@@ -156,14 +156,25 @@ func _summon_test_boss(kind: String) -> void:
 	for i in range(enemies.size() - 1, -1, -1):
 		if enemies[i].hp <= 0 and enemies[i].hit_until <= clock:
 			enemies.remove_at(i)
-	enemies.append(_spawn(kind, world_size / 2, "", true))
+	enemies.append(_spawn(kind, _test_spawn_point(), "", true))
 	world_view.queue_redraw()
+
+
+func _test_spawn_point() -> Vector2:
+	# Prefer the v318 center. Keep new bosses and their nameplates distinguishable.
+	var center := world_size / 2
+	for i in 9:
+		var at := center if i == 0 else center + Vector2.from_angle((i - 1) * TAU / 8) * 160
+		if not enemies.any(func(e: Dictionary): return e.hp > 0 and e.at.distance_squared_to(at) < 112 ** 2):
+			return at
+	return center
 
 
 func _hud() -> void:
 	if testing:
 		var heading := HBoxContainer.new()
 		heading.position = Vector2(16, 10)
+		resized.connect(func(): heading.position.x = 16 + maxf(0, (size.x - world_size.x * CAMERA_ZOOM) / 2))
 		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(heading)
 		title_label = _hud_label(heading, 28)
