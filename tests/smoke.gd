@@ -1109,8 +1109,88 @@ func test_grassland_spawns() -> void:
 		field.free()
 
 
+func test_slime_king_leap() -> void:
+	var old_hp: int = game.player.hp
+	game.player.hp = 500
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions[0]
+	root.add_child(field)
+	field.set_process(false)
+	field._enter_floor(1, false)
+	var boss: Dictionary = field.enemies.filter(func(e: Dictionary): return e.kind == "slime_king")[0]
+	var leap = boss.leap
+	var target := Vector2(1200, 900)
+	boss.at = target - Vector2(200, 0)
+	field.position_on_map = target
+	field._tick_enemy(boss, 0)
+	field.clock = 0.59
+	field._tick_enemy(boss, 0)
+	check(not leap.active(), "king delays the first jump after detection")
+	field.clock = 0.6
+	field._tick_enemy(boss, 0)
+	check(leap.active() and not leap.follow_up and leap.target == target, "single jump locks the player's feet")
+	field.position_on_map += Vector2(111, 0)
+	field.clock = 1.425
+	field._tick_enemy(boss, 0)
+	check(leap.airborne(field.clock) and boss.at.is_equal_approx(target - Vector2(100, 0)), "king reaches jump midpoint")
+	check(field._enemy_bounds(boss).end.y < target.y - 155, "hitbox follows the airborne king")
+	field.clock = 1.86
+	field._tick_enemy(boss, 0)
+	check(boss.at == target and game.player.hp == 500, "moving beyond the 110px radius evades landing")
+	field.position_on_map = target
+	field.clock = 2.55
+	field._tick_enemy(boss, 0)
+	check(game.player.hp == 500 and leap.active(), "no lingering shockwave or contact damage during recovery")
+	field.position_on_map += Vector2(160, 0)
+	field.clock = 2.57
+	field._tick_enemy(boss, 0)
+	check(not leap.active(), "single recovery lasts 0.7 seconds")
+	boss.hp = game.data.monsters.slime_king.max / 2.0
+	field.clock = 7.85
+	field._tick_enemy(boss, 0)
+	check(not leap.active(), "six second cooldown from impact")
+	field.position_on_map = target + Vector2(361, 0)
+	field.clock = 7.87
+	field._tick_enemy(boss, 0)
+	check(not leap.active(), "outside jump range the king keeps pursuing")
+	field.position_on_map = target + Vector2(360, 0)
+	field._tick_enemy(boss, 0)
+	check(leap.follow_up, "exactly half HP enables the double jump")
+	field.position_on_map.x -= 110
+	field.clock = 9.16
+	field._tick_enemy(boss, 0)
+	var after: int = game.player.hp
+	check(after < 500 and boss.at == target + Vector2(360, 0), "late frame still hits once on the boundary")
+	field.clock = 9.55
+	field._tick_enemy(boss, 0)
+	check(game.player.hp == after and leap.follow_up, "pause before retargeting with no extra hit")
+	field.clock = 9.57
+	field._tick_enemy(boss, 0)
+	check(not leap.follow_up and leap.target == field.position_on_map and leap.origin == boss.at, "second jump starts from first landing with a fresh target")
+	field.skills.dodge_until = 10.9
+	field.clock = 10.83
+	field._tick_enemy(boss, 0)
+	check(game.player.hp == after and boss.at == field.position_on_map, "active dodge cancels landing damage")
+	field.clock = 12.02
+	field._tick_enemy(boss, 0)
+	check(leap.active() and game.player.hp == after, "double jump gives 1.2 seconds to counter")
+	field.position_on_map.x += 120
+	field.clock = 12.04
+	field._tick_enemy(boss, 0)
+	check(not leap.active(), "double recovery ends")
+	field.clock = 16.84
+	field._tick_enemy(boss, 0)
+	check(leap.active(), "repeat cooldown is counted from second landing")
+	field._enter_floor(0, true)
+	field._enter_floor(1, false)
+	check(not boss.leap.active() and not field._spawn("slime", target).has("leap"), "no stale landing after changing floors and no leap effects on regular slimes")
+	field.free()
+	game.player.hp = old_hp
+
+
 func test_field_attack() -> void:
 	test_grassland_spawns()
+	test_slime_king_leap()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field

@@ -29,6 +29,7 @@ const SLIME_KING_FRAMES: Array[Texture2D] = [
 const SLIME_FPS := 4.0
 const CAMERA_ZOOM := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
+const FieldSlimeKing := preload("res://scripts/field_slime_king.gd")
 const FieldWolf := preload("res://scripts/field_wolf.gd")
 const FieldGoblin := preload("res://scripts/field_goblin.gd")
 # Both goblin sprites already include their ground shadow.
@@ -275,6 +276,12 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 
 func _enter_floor(index: int, right: bool) -> void:
 	if not enemies.is_empty():
+		# Discard pending telegraphs before this floor is cached.
+		for actor: Dictionary in enemies:
+			if actor.has("leap"):
+				if actor.leap.phase == FieldSlimeKing.Phase.JUMP:
+					actor.at = actor.leap.origin
+				_reset_behavior(actor)
 		visited[floor_index] = {"enemies": enemies, "loot": loot}
 	attack_held = false
 	attack_duration = 0.0
@@ -531,7 +538,7 @@ func _move(origin: Vector2, displacement: Vector2) -> Vector2:
 func _separate_monsters() -> void:
 	var living: Array[Dictionary] = []
 	for actor: Dictionary in enemies + field_companions:
-		if actor.hp > 0:
+		if actor.hp > 0 and not (actor.has("leap") and actor.leap.airborne(clock)):
 			living.append(actor)
 	# Revisit contacts because moving one neighbour can touch the next.
 	for pass_index in 4:
@@ -556,18 +563,23 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 	var overlap: Vector2 = a.contact_half_size + b.contact_half_size - offset.abs()
 	if overlap.x <= 0.01 or overlap.y <= 0.01:
 		return false
+	# Keep the warning and landing location fixed when other monsters crowd the boss.
+	var fixed_a: bool = a.has("leap") and a.leap.active()
+	var fixed_b: bool = b.has("leap") and b.leap.active()
 	var axis := Vector2.AXIS_X if overlap.x < overlap.y else Vector2.AXIS_Y
 	for attempt in 2:
 		var push := Vector2.ZERO
 		push[axis] = overlap[axis] * (-1 if offset[axis] < 0 else 1)
 		var start: Vector2 = a.at
-		a.at = _move(start, -push * 0.5)
+		if not fixed_a:
+			a.at = _move(start, -push * 0.5)
 		# At a wall or map edge, let the other monster take up the remaining distance.
 		var remainder: Vector2 = push + (a.at - start)
 		var other_start: Vector2 = b.at
-		b.at = _move(other_start, remainder)
+		if not fixed_b:
+			b.at = _move(other_start, remainder)
 		remainder -= b.at - other_start
-		if remainder.length_squared() > 0.0001:
+		if not fixed_a and remainder.length_squared() > 0.0001:
 			a.at = _move(a.at, -remainder)
 		if not a.at.is_equal_approx(start) or not b.at.is_equal_approx(other_start):
 			return true
@@ -576,6 +588,8 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 
 
 func _reset_behavior(enemy: Dictionary) -> void:
+	if enemy.kind == "slime_king":
+		enemy.leap = FieldSlimeKing.new(SLIME_KING_FRAMES[0])
 	enemy.behavior = Behavior.IDLE
 	enemy.wait = randf_range(0.4, 4.0) if randf() < 0.5 else 0.0
 	enemy.destination = enemy.home
@@ -702,6 +716,19 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			elif enemy.has("wolf"):
 				enemy.wolf = FieldWolf.new()
 		return
+	var leap: FieldSlimeKing = enemy.get("leap")
+	if leap and leap.active():
+		var landed := leap.advance(enemy, position_on_map, clock)
+		if landed:
+			enemy.route.clear()
+			enemy.repath_at = 0.0
+			if position_on_map.distance_squared_to(leap.target) <= FieldSlimeKing.RADIUS ** 2:
+				_take_monster_hit(Game.data.monsters[enemy.kind])
+				if closed:
+					return
+		if leap.active():
+			world_view.position += leap.shake(clock)
+			return
 	var status: String = enemy.get("status", {}).get("type", "")
 	if status == "기절":
 		if enemy.has("goblin"):
@@ -721,6 +748,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if distance <= detect or provoked:
 			enemy.behavior = Behavior.CHASE
 			enemy.notice_until = clock + NOTICE_DURATION
+			if leap:
+				leap.ready_at = clock + FieldSlimeKing.FIRST_DELAY
 	var chasing: bool = enemy.behavior == Behavior.CHASE
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var speed := Game.field_walk_speed(definition.attributes.agi)
@@ -729,6 +758,10 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var step := speed * delta * (0.7 if status == "동상" else 1.0)
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	if chasing:
+		if leap and visible and distance <= FieldSlimeKing.RANGE_PX and clock >= leap.ready_at:
+			leap.begin(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max)
+			enemy.cooldown = 0.0
+			return
 		var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 18.0 * OBJECT_SCALE
 		if not visible or distance > stop:
 			_pursue_point(enemy, position_on_map, minf(step, distance - stop) if visible else step)
@@ -923,6 +956,8 @@ func _enemy_texture(enemy: Dictionary, resting := false) -> Texture2D:
 
 
 func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
+	if not resting and enemy.has("leap") and enemy.leap.active():
+		return enemy.leap.bounds(enemy.at, clock)
 	if enemy.has("wolf"):
 		return enemy.wolf.bounds(enemy.at, OBJECT_SCALE)
 	if enemy.has("goblin"):
@@ -957,6 +992,8 @@ func _deal_damage(enemy: Dictionary, dealt: int) -> void:
 	last_combat = clock
 	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2")})
 	if enemy.hp <= 0:
+		if enemy.has("leap"):
+			enemy.leap.phase = FieldSlimeKing.Phase.READY
 		enemy.respawn = clock + 20
 		for type: String in Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1)):
 			loot.append({"at": enemy.at, "type": type})
@@ -1256,15 +1293,24 @@ func _draw_world() -> void:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" else Vector2.ZERO
 			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
+		if entity.has("leap") and entity.hp > 0:
+			entity.leap.draw_ground(world_view, entity.at, clock)
 	action_fx.draw_dash(world_view, clock)
 	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
 		if entity.kind == "tree":
 			world_view.draw_texture_rect_region(tree_art, Rect2(entity.at - Vector2(48, 103) * OBJECT_SCALE, Vector2(96, 120) * OBJECT_SCALE), Rect2(float(entity.style) * 96, 0, 96, 120))
+		elif entity.has("leap") and entity.leap.airborne(clock):
+			continue
 		elif entity.kind.is_empty():
 			_draw_adventurer()
 		else:
 			_draw_enemy(entity)
+	for entity: Dictionary in order:
+		if entity.has("leap") and entity.hp > 0:
+			if entity.leap.airborne(clock):
+				_draw_enemy(entity)
+			entity.leap.draw_front(world_view, clock)
 	skills.draw()
 	action_fx.draw_arrows(world_view, shots, clock)
 	action_fx.draw_sparks(world_view, clock)
@@ -1368,7 +1414,9 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if enemy.tame_flash_until > clock:
 		tint = Color("#ffc7a3")
 	tint = _hit_tint(enemy.hit_until, tint)
-	if enemy.has("goblin"):
+	if enemy.has("leap") and enemy.leap.active():
+		enemy.leap.draw_body(world_view, at, clock, tint)
+	elif enemy.has("goblin"):
 		enemy.goblin.draw(world_view, at, tint)
 	elif enemy.has("wolf"):
 		enemy.wolf.draw(world_view, at, OBJECT_SCALE, tint)
@@ -1380,6 +1428,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		return
 	var width := 60.0
 	var top := Vector2(at.x, floorf(_enemy_bounds(enemy).position.y) - 5)
+	if enemy.has("leap"):
+		top.y -= 5
 	world_view.draw_set_transform(top, 0, Vector2.ONE / CAMERA_ZOOM)
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width, 5)), Color("#15251f"))
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
