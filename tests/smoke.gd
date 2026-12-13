@@ -979,6 +979,19 @@ func test_new_weapons(sheet: Node) -> void:
 		field.attack_delay = 0
 		field._basic_attack(true)
 		check(field.attack_delay > 0 and field.attack_sprite.path == identity.weapon.path, "starts attack with " + id)
+		if thrust or id == "Shortbow":
+			check(field.swing == null, "ranged and thrust keep their own gestures " + id)
+		else:
+			var heavy: bool = game.data.items[type].hands == 2
+			var swing = field.swing
+			check(swing != null and swing.heavy == heavy, "hand count selects swing " + id)
+			var duration: float = field.attack_duration
+			check(is_equal_approx(swing.start * duration, 0.150 if heavy else 0.060), "windup " + id)
+			check(is_equal_approx((swing.end - swing.start) * duration, 0.075 if heavy else 0.050), "cut " + id)
+			check(is_equal_approx((swing.release - swing.end) * duration, 0.175 if heavy else 0.070), "hold " + id)
+			check(is_equal_approx((swing.fade_end - swing.end) * duration, 0.160 if heavy else 0.120), "trail " + id)
+			field._tick_basic_attack(swing.start * duration - 0.001)
+			check(foe.hp == 10000, "windup cannot hit " + id)
 		if id == "Shortbow":
 			check(starting_arrows == 200 and not game.data.items[type].melee, "archer starts with equipped arrows")
 			var weapon: Script = load("res://scripts/field_weapon.gd")
@@ -1031,6 +1044,10 @@ func test_new_weapons(sheet: Node) -> void:
 		if id in ["LargeWoodenMallet", "LargeClub"]:
 			check(foe.get("status", {}).get("type") == "기절", "melee hit applies stun " + id)
 		check(foe.hp < 10000, "basic attack hits with " + id)
+		if field.swing:
+			check(field.action_fx.sparks.size() == 1, "single contact on a long frame " + id)
+			field.action_fx.advance(field.clock + 0.1)
+			check(field.action_fx.sparks.is_empty(), "contact expires " + id)
 		if thrust:
 			check(side.hp == game.data.monsters.slime.max, "thrust misses target to the side")
 	game.player = saved
@@ -1157,9 +1174,9 @@ func test_field_attack() -> void:
 		field._basic_attack(true)
 		check(game.player.sp == sp - int(weapon.spCost), "cooldown blocks extra input")
 		check(is_equal_approx(field.attack_duration, minf(0.6, cooldown)), "swing fits cooldown")
-		field._tick_basic_attack(field.attack_duration * 0.20)
+		field._tick_basic_attack(0.059)
 		check(enemy.hp == before, "no hit during anticipation")
-		field._tick_basic_attack(field.attack_duration * 0.38)
+		field._tick_basic_attack(0.052)
 		var after: float = enemy.hp
 		check(after < before, "swept blade applies damage")
 		field._tick_basic_attack(cooldown)

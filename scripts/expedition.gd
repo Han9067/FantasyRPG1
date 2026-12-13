@@ -71,6 +71,7 @@ var attack_held := false
 var attack_elapsed := 0.0
 var attack_duration := 0.0
 var attack_sprite: Dictionary
+var swing: FieldWeapon.Swing
 var attack_kind := ""
 var attack_damage := 0.0
 var attack_stun_chance := 0.0
@@ -846,6 +847,9 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	attack_slot = slot
 	attack_kind = kind
 	attack_sprite = Game.weapon_sprites.get(item.get("type", ""), {})
+	swing = null
+	if not attack_sprite.is_empty() and kind != "bow" and attack_sprite.get("family") != "two_spear":
+		swing = FieldWeapon.Swing.new(int(attack_sprite.get("equip_type", 0)) > 0, attack_duration)
 	cut_center = _weapon_center(attack_sprite)
 	attack_damage = damage
 	attack_stun_chance = float(weapon.get("stunChance", 0))
@@ -886,14 +890,17 @@ func _sweep_melee(previous: float, phase: float) -> void:
 	var art := _weapon_image(attack_sprite)
 	var length := FieldWeapon.blade_length(art, attack_sprite)
 	var width := 2.0 if not art else clampf(FieldWeapon.visible_rect(art).size.x * 0.32, 1.0, 4.0)
-	for transform in FieldWeapon.sweep_poses(previous, phase, cut_center, _weapon_center(attack_sprite), attack_direction, facing, attack_slot == "right", art != null, 0.0, attack_sprite.get("family") == "two_spear"):
+	for transform in FieldWeapon.sweep_poses(previous, phase, cut_center, _weapon_center(attack_sprite), attack_direction, facing, attack_slot == "right", art != null, 0.0, attack_sprite.get("family") == "two_spear", swing):
 		var tip := transform * (Vector2.UP * length)
 		for enemy: Dictionary in enemies:
 			if enemy.hp <= 0 or enemy in hit_enemies:
 				continue
 			var bounds := _enemy_bounds(enemy).grow(width * OBJECT_SCALE)
-			if FieldWeapon.crosses_bounds(transform.origin, tip, bounds) and _clear_line(position_on_map, enemy.at):
+			var contact := FieldWeapon.bounds_entry(transform.origin, tip, bounds)
+			if contact.is_finite() and _clear_line(position_on_map, enemy.at):
 				hit_enemies.append(enemy)
+				if swing:
+					action_fx.slash_hit(contact, attack_direction, clock)
 				var dealt := _hit(enemy, attack_damage, false)
 				if enemy.hp > 0 and attack_stun_chance > 0 and randf() < attack_stun_chance:
 					skills.apply_status(enemy, "기절", dealt)
@@ -1256,6 +1263,7 @@ func _draw_world() -> void:
 			_draw_enemy(entity)
 	skills.draw()
 	action_fx.draw_arrows(world_view, shots, clock)
+	action_fx.draw_sparks(world_view, clock)
 	for index in range(effects.size() - 1, -1, -1):
 		var effect := effects[index]
 		if effect.until < clock:
@@ -1276,7 +1284,10 @@ func _draw_adventurer() -> void:
 	var tint := _hit_tint(player_hit_until)
 	_draw_field_weapons(false, tint)
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round()))
-	AdventurerPreview.draw_body(world_view, Game.player.appearance, int(locomotion_time), walking, tint)
+	var lean := Vector2.ZERO
+	if swing and attack_duration > 0:
+		lean = swing.lean(attack_elapsed / attack_duration)
+	AdventurerPreview.draw_body(world_view, Game.player.appearance, int(locomotion_time), walking, tint, lean)
 	world_view.draw_set_transform(Vector2.ZERO)
 	_draw_field_weapons(true, tint)
 
@@ -1293,7 +1304,7 @@ func _draw_field_weapons(foreground: bool, tint: Color) -> void:
 		var ranged: bool = sprite.get("family") == "two_bow"
 		var thrust: bool = sprite.get("family") == "two_spear"
 		var aim := attack_direction if active and not ranged else aim_direction
-		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow", 0.0, thrust)
+		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow", 0.0, thrust, swing if active else null)
 		if ranged:
 			pose.origin -= aim * action_fx.recoil(clock)
 		var in_front := ranged or thrust or (active and -pose.y.y > 0.0)
@@ -1304,6 +1315,8 @@ func _draw_field_weapons(foreground: bool, tint: Color) -> void:
 					var length := FieldWeapon.blade_length(image, sprite)
 					if thrust:
 						FieldWeapon.draw_thrust(world_view, pose, phase, length)
+					elif swing:
+						swing.draw(world_view, center, aim, facing, offhand, phase, length)
 					else:
 						FieldWeapon.draw_slash(world_view, center, aim, facing, offhand, phase, length)
 				world_view.draw_set_transform_matrix(pose)

@@ -147,9 +147,9 @@ static func _body_layers(look: Dictionary, armor_frame: int) -> Array[String]:
 	return layers
 
 
-static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool, tint := Color.WHITE) -> void:
+static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool, tint := Color.WHITE, lean := Vector2.ZERO) -> void:
 	var layers := _body_layers(look, step + (5 if moving else 1))
-	var head := BODY + Vector2(0, body_bob(step, moving))
+	var head := BODY + Vector2(0, body_bob(step, moving)) + lean
 	for i in layers.size():
 		_layer(canvas, layers[i], BODY if i == 0 else head, false, tint)
 

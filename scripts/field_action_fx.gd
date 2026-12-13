@@ -22,6 +22,8 @@ var dash_facing := 1
 var silhouette: Texture2D
 var fired_at := -1.0
 var impacts: Array[Dictionary] = []
+var sparks: Array[Dictionary] = []
+const SPARK_TIME := 0.095
 
 
 func reset() -> void:
@@ -30,6 +32,7 @@ func reset() -> void:
 	silhouette = null
 	fired_at = -1.0
 	impacts.clear()
+	sparks.clear()
 
 
 func begin_dash(now: float, feet: Vector2, direction: Vector2, facing: int, step: int) -> void:
@@ -47,6 +50,22 @@ func advance(now: float) -> void:
 		silhouette = null
 	while not impacts.is_empty() and now - impacts.front().start >= SPARK_LIFE:
 		impacts.pop_front()
+	while not sparks.is_empty() and now - sparks.front().start >= SPARK_TIME:
+		sparks.pop_front()
+
+
+func slash_hit(at: Vector2, aim: Vector2, now: float) -> void:
+	if at.is_finite():
+		sparks.append({"at": at, "aim": aim, "start": now})
+
+
+func draw_sparks(canvas: Node2D, now: float) -> void:
+	for hit in sparks:
+		var t: float = clampf((now - hit.start) / SPARK_TIME, 0, 1)
+		var size := 4 if t < 0.55 else 2
+		for angle: float in [-1.6, -0.72, 0.28, 1.23]:
+			var point: Vector2 = hit.at + hit.aim.rotated(angle) * (6 + 20 * t)
+			canvas.draw_rect(Rect2(point.round(), Vector2.ONE * size), Color(1, 0.97, 0.84, 1.0 - t * t))
 
 
 func draw_dash(canvas: Node2D, now: float) -> void:

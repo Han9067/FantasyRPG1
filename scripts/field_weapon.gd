@@ -25,6 +25,81 @@ const THRUST_FRAMES: Array[Texture2D] = [
 static var visible_rects: Dictionary[Texture2D, Rect2] = {}
 
 
+# Player attacks use seconds for the gesture, independent of the item cooldown.
+# Keep the legacy phase range for spears, unarmed attacks and monster animations.
+class Swing:
+	var heavy: bool
+	var start: float
+	var end: float
+	var release: float
+	var linger: float
+	var fade_end: float
+
+	func _init(two_handed: bool, duration: float) -> void:
+		heavy = two_handed
+		# Only compress the gesture for sheet intervals shorter than the animation.
+		var span := maxf(duration, 0.60 if heavy else 0.42)
+		start = (0.150 if heavy else 0.060) / span
+		end = start + (0.075 if heavy else 0.050) / span
+		release = end + (0.175 if heavy else 0.070) / span
+		linger = end + (0.050 if heavy else 0.036) / span
+		fade_end = end + (0.160 if heavy else 0.120) / span
+
+	func progress(phase: float) -> float:
+		return smoothstep(start, end, phase)
+
+	func extension(phase: float) -> float:
+		return smoothstep(0.0, start, phase) - smoothstep(release, 1.0, phase)
+
+	func lean(phase: float) -> Vector2:
+		var pixels := (4 if heavy else 2) * extension(phase) * (progress(phase) * 1.5 - 0.5)
+		return Vector2(-roundf(pixels / 2), roundf(pixels / 4))
+
+	# Flatten the light swing across the aim axis, never along it. The hand,
+	# blade tip and ribbon use the same projection even for vertical attacks.
+	func grip(ray: Vector2, normal: Vector2) -> Vector2:
+		if heavy:
+			return ray * 11.0
+		return ray * 11.0 + normal * (1.0 - 9.0 * ray.dot(normal))
+
+	func draw(canvas: CanvasItem, center: Vector2, aim: Vector2, facing: int, offhand: bool, phase: float, length: float) -> void:
+		if phase <= start or phase >= fade_end:
+			return
+		var shrink := clampf(inverse_lerp(linger, fade_end, phase), 0, 1)
+		var tail := pow(shrink, 1.5)
+		var head := progress(phase)
+		var mirror := Vector2(facing, 1)
+		var normal := Vector2(absf(aim.x), aim.y).orthogonal()
+		var origin := center + Vector2.RIGHT * (0.0 if offhand else PRIMARY_GRIP_OUTSET * facing * SCALE)
+		var angle := rest_angle(aim) + APPROACH_ANGLE
+		var radius := length + 11.0
+		var steps := maxi(1, ceili(radius * CUT_ANGLE * (head - tail) * 2))
+		var strokes := PackedVector2Array()
+		var rim := PackedVector2Array()
+		for i in steps + 1:
+			var q := lerpf(tail, head, float(i) / steps)
+			var f := (q - tail) / (1.0 - tail)
+			var width := (14.0 * pow(f, 0.69) if heavy else 7.0 * pow(maxf(0, sin(f * PI)), 0.8)) * (1.0 - shrink * 0.6)
+			if width < 0.5:
+				continue
+			var ray := Vector2.from_angle(angle + CUT_ANGLE * q)
+			var tip := (grip(ray, normal) + ray * length) * mirror
+			var edge := tip.round() * SCALE
+			strokes.append(edge)
+			strokes.append((tip * (1.0 - width / radius)).round() * SCALE)
+			rim.append(edge)
+			rim.append((tip * (1.0 - minf(1.5, width) / radius)).round() * SCALE)
+		if not strokes.is_empty():
+			var alpha := 0.97 * (1.0 - shrink * shrink * shrink)
+			canvas.draw_set_transform(origin.round())
+			canvas.draw_multiline(strokes, Color("#fff3d9") * Color(1, 1, 1, alpha), SCALE * 1.5)
+			canvas.draw_multiline(rim, Color("#fffdf1") * Color(1, 1, 1, alpha), SCALE * 1.5)
+			canvas.draw_set_transform(Vector2.ZERO)
+
+	static func rest_angle(aim: Vector2) -> float:
+		return -1.94 + 0.52 * atan2(aim.y, absf(aim.x))
+
+
 static func visible_rect(art: Texture2D) -> Rect2:
 	if not visible_rects.has(art):
 		visible_rects[art] = Rect2(art.get_image().get_used_rect())
@@ -48,7 +123,7 @@ static func blade_length(art: Texture2D, sprite: Dictionary) -> float:
 
 
 # Work in right-facing space so upper and lower aims mirror consistently on either side.
-static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, bow: bool, armed := true, extra_reach := 0.0, thrust := false) -> Transform2D:
+static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, bow: bool, armed := true, extra_reach := 0.0, thrust := false, swing: Swing = null) -> Transform2D:
 	# The bow artwork faces left. Keep its center and both palms on one rigid transform.
 	if bow:
 		return Transform2D(-aim * SCALE, -aim.orthogonal() * SCALE, center + aim * BOW_ORBIT_RADIUS)
@@ -62,24 +137,18 @@ static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offha
 			else:
 				reach = lerpf(20.0, 8.0, smoothstep(CUT_END, 1.0, phase))
 		return Transform2D(aim.orthogonal() * SCALE, -aim * SCALE, center + aim * reach * SCALE)
-	var elevation := atan2(aim.y, absf(aim.x))
-	var rest_angle := -1.94 + 0.52 * elevation
-	var angle := rest_angle
+	var rest := Swing.rest_angle(aim)
+	var angle := rest
 	var extension := 0.0
 	if phase >= 0.0:
-		var cut_start_angle := rest_angle + APPROACH_ANGLE
-		var finish := cut_start_angle + CUT_ANGLE
-		if phase < CUT_START:
-			extension = smoothstep(0.0, CUT_START, phase)
-			angle = lerpf(rest_angle, cut_start_angle, extension)
-		elif phase <= CUT_END:
-			extension = 1.0
-			angle = lerpf(cut_start_angle, finish, smoothstep(CUT_START, CUT_END, phase))
-		else:
-			extension = 1.0 - smoothstep(CUT_END, 1.0, phase)
-			angle = lerpf(rest_angle, finish, extension)
+		extension = swing.extension(phase) if swing else smoothstep(0.0, CUT_START, phase) - smoothstep(CUT_END, 1.0, phase)
+		var progress := swing.progress(phase) if swing else smoothstep(CUT_START, CUT_END, phase)
+		angle += extension * (APPROACH_ANGLE + CUT_ANGLE * progress)
 	var ray := Vector2.from_angle(angle)
-	var grip := Vector2(-7 if offhand else 8, 0).lerp(ray * (11.0 + extra_reach), extension)
+	var reach := ray * (11.0 + extra_reach)
+	if swing:
+		reach = swing.grip(ray, Vector2(absf(aim.x), aim.y).orthogonal())
+	var grip := Vector2(-7 if offhand else 8, 0).lerp(reach, extension)
 	if armed and not offhand:
 		grip.x += PRIMARY_GRIP_OUTSET
 	var mirror := Vector2(facing, 1)
@@ -88,17 +157,19 @@ static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offha
 
 # Sample the damaging portion even when a long frame spans the entire cut.
 static func sweep_poses(previous: float, phase: float, old_center: Vector2, center: Vector2,
-		aim: Vector2, facing: int, offhand := false, armed := true, extra_reach := 0.0, thrust := false) -> Array[Transform2D]:
+		aim: Vector2, facing: int, offhand := false, armed := true, extra_reach := 0.0, thrust := false, swing: Swing = null) -> Array[Transform2D]:
 	var poses: Array[Transform2D] = []
-	var start := maxf(previous, CUT_START)
-	var end := minf(phase, CUT_END)
+	var from := swing.start if swing else CUT_START
+	var to := swing.end if swing else CUT_END
+	var start := maxf(previous, from)
+	var end := minf(phase, to)
 	if end <= start:
 		return poses
-	var samples := maxi(1, ceili((end - start) * CUT_SAMPLES / (CUT_END - CUT_START)))
+	var samples := maxi(1, ceili((end - start) * CUT_SAMPLES / (to - from)))
 	for i in range(samples + 1):
 		var t := lerpf(start, end, float(i) / samples)
 		var at := old_center.lerp(center, (t - previous) / (phase - previous))
-		poses.append(pose(at, aim, facing, t, offhand, false, armed, extra_reach, thrust))
+		poses.append(pose(at, aim, facing, t, offhand, false, armed, extra_reach, thrust, swing))
 	return poses
 
 
