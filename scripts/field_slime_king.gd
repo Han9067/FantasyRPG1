@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Volley := preload("res://scripts/field_slime_volley.gd")
+const SKILL_GAP := 2.0
 const FIRST_DELAY := 0.6
 const RANGE_PX := 360.0
 const COOLDOWN := 6.0
@@ -11,9 +13,14 @@ const FOLLOW_UP := 0.4
 const RECOVERY := 0.7
 const DOUBLE_RECOVERY := 1.2
 
-enum Phase { READY, JUMP, LANDED }
+enum Phase { READY, JUMP, LANDED, VOLLEY }
+var volley := Volley.new()
+var next_skill := INF
+var last_skill := Phase.READY
+var streak := 0
+var volley_ready := 0.0
 var phase := Phase.READY
-var ready_at := INF
+var leap_ready := 0.0
 var origin := Vector2.ZERO
 var target := Vector2.ZERO
 var started := -INF
@@ -35,6 +42,42 @@ func _init(frame: Texture2D) -> void:
 
 func active() -> bool:
 	return phase != Phase.READY
+
+
+func leaping() -> bool:
+	return phase == Phase.JUMP or phase == Phase.LANDED
+
+
+func try_skill(at: Vector2, player: Vector2, now: float, half_hp: bool) -> bool:
+	if active() or now < next_skill:
+		return false
+	var distance := at.distance_to(player)
+	var can_jump := now >= leap_ready and distance <= RANGE_PX
+	var can_fire := now >= volley_ready and distance >= Volley.MIN_RANGE and distance <= Volley.RANGE_PX
+	if not can_jump and not can_fire:
+		return false
+	var fire := can_fire
+	if can_jump and can_fire:
+		# Prevent a third repeat when the other skill is also available.
+		fire = last_skill == Phase.JUMP if streak >= 2 else randf() < 0.5
+	if fire:
+		phase = Phase.VOLLEY
+		volley.begin(at, player, now)
+		volley_ready = now + Volley.LAST_SHOT + Volley.COOLDOWN
+		next_skill = now + Volley.LAST_SHOT + SKILL_GAP
+	else:
+		begin(at, player, now, half_hp)
+	streak = streak + 1 if last_skill == phase else 1
+	last_skill = phase
+	return true
+
+
+func advance_volley(player: Vector2, now: float) -> Array[float]:
+	var hits := volley.advance(player, now)
+	# Stay planted until even the last shot would have travelled its full range.
+	if now >= volley.started + Volley.LAST_SHOT + Volley.LIFETIME:
+		phase = Phase.READY
+	return hits
 
 
 func airborne(now: float) -> bool:
@@ -64,7 +107,8 @@ func advance(enemy: Dictionary, player: Vector2, now: float) -> bool:
 			impact_center = target
 			impact_at = now
 			phase = Phase.LANDED
-			ready_at = now + COOLDOWN
+			leap_ready = now + COOLDOWN
+			next_skill = now + SKILL_GAP
 			return true
 	elif phase == Phase.LANDED:
 		var since := now - impact_at
@@ -186,7 +230,7 @@ func draw_ground(canvas: Node2D, at: Vector2, now: float) -> void:
 	if age < 0.76:
 		_shock(canvas, age)
 		_particles(canvas, age, false)
-	if active():
+	if leaping():
 		var weight := 1.0 - _rise(now) / HEIGHT * 0.38
 		canvas.draw_set_transform(at.round() - Vector2(0, 6), 0, Vector2(47, 12) * weight)
 		canvas.draw_circle(Vector2.ZERO, 1, Color(0.08, 0.14, 0.12, 0.44 * weight))

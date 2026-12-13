@@ -278,9 +278,9 @@ func _enter_floor(index: int, right: bool) -> void:
 	if not enemies.is_empty():
 		# Discard pending telegraphs before this floor is cached.
 		for actor: Dictionary in enemies:
-			if actor.has("leap"):
-				if actor.leap.phase == FieldSlimeKing.Phase.JUMP:
-					actor.at = actor.leap.origin
+			if actor.has("king"):
+				if actor.king.phase == FieldSlimeKing.Phase.JUMP:
+					actor.at = actor.king.origin
 				_reset_behavior(actor)
 		visited[floor_index] = {"enemies": enemies, "loot": loot}
 	attack_held = false
@@ -538,7 +538,7 @@ func _move(origin: Vector2, displacement: Vector2) -> Vector2:
 func _separate_monsters() -> void:
 	var living: Array[Dictionary] = []
 	for actor: Dictionary in enemies + field_companions:
-		if actor.hp > 0 and not (actor.has("leap") and actor.leap.airborne(clock)):
+		if actor.hp > 0 and not (actor.has("king") and actor.king.airborne(clock)):
 			living.append(actor)
 	# Revisit contacts because moving one neighbour can touch the next.
 	for pass_index in 4:
@@ -564,8 +564,8 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 	if overlap.x <= 0.01 or overlap.y <= 0.01:
 		return false
 	# Keep the warning and landing location fixed when other monsters crowd the boss.
-	var fixed_a: bool = a.has("leap") and a.leap.active()
-	var fixed_b: bool = b.has("leap") and b.leap.active()
+	var fixed_a: bool = a.has("king") and a.king.active()
+	var fixed_b: bool = b.has("king") and b.king.active()
 	var axis := Vector2.AXIS_X if overlap.x < overlap.y else Vector2.AXIS_Y
 	for attempt in 2:
 		var push := Vector2.ZERO
@@ -589,7 +589,7 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 
 func _reset_behavior(enemy: Dictionary) -> void:
 	if enemy.kind == "slime_king":
-		enemy.leap = FieldSlimeKing.new(SLIME_KING_FRAMES[0])
+		enemy.king = FieldSlimeKing.new(SLIME_KING_FRAMES[0])
 	enemy.behavior = Behavior.IDLE
 	enemy.wait = randf_range(0.4, 4.0) if randf() < 0.5 else 0.0
 	enemy.destination = enemy.home
@@ -716,18 +716,26 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			elif enemy.has("wolf"):
 				enemy.wolf = FieldWolf.new()
 		return
-	var leap: FieldSlimeKing = enemy.get("leap")
-	if leap and leap.active():
-		var landed := leap.advance(enemy, position_on_map, clock)
+	var king: FieldSlimeKing = enemy.get("king")
+	if king and king.phase == FieldSlimeKing.Phase.VOLLEY:
+		for hit_at: float in king.advance_volley(position_on_map, clock):
+			if hit_at >= skills.dodge_until:
+				_take_monster_hit(Game.data.monsters[enemy.kind], FieldSlimeKing.Volley.DAMAGE_FRACTION)
+				if closed:
+					return
+		if king.active():
+			return
+	if king and king.leaping():
+		var landed := king.advance(enemy, position_on_map, clock)
 		if landed:
 			enemy.route.clear()
 			enemy.repath_at = 0.0
-			if position_on_map.distance_squared_to(leap.target) <= FieldSlimeKing.RADIUS ** 2:
+			if position_on_map.distance_squared_to(king.target) <= FieldSlimeKing.RADIUS ** 2:
 				_take_monster_hit(Game.data.monsters[enemy.kind])
 				if closed:
 					return
-		if leap.active():
-			world_view.position += leap.shake(clock)
+		if king.active():
+			world_view.position += king.shake(clock)
 			return
 	var status: String = enemy.get("status", {}).get("type", "")
 	if status == "기절":
@@ -748,8 +756,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if distance <= detect or provoked:
 			enemy.behavior = Behavior.CHASE
 			enemy.notice_until = clock + NOTICE_DURATION
-			if leap:
-				leap.ready_at = clock + FieldSlimeKing.FIRST_DELAY
+			if king:
+				king.next_skill = clock + FieldSlimeKing.FIRST_DELAY
 	var chasing: bool = enemy.behavior == Behavior.CHASE
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var speed := Game.field_walk_speed(definition.attributes.agi)
@@ -758,8 +766,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var step := speed * delta * (0.7 if status == "동상" else 1.0)
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	if chasing:
-		if leap and visible and distance <= FieldSlimeKing.RANGE_PX and clock >= leap.ready_at:
-			leap.begin(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max)
+		if king and visible and king.try_skill(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max):
 			enemy.cooldown = 0.0
 			return
 		var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 18.0 * OBJECT_SCALE
@@ -795,11 +802,12 @@ func _player_body_bounds() -> Rect2:
 	return _field_body_transform(position_on_map.round()) * bounds
 
 
-func _take_monster_hit(definition: Dictionary) -> void:
+func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0) -> void:
 	if clock < skills.dodge_until:
 		return
 	last_combat = clock
 	var taken := _damage(float(definition.damage), float(Game.stats().defense))
+	taken = maxi(1, roundi(taken * damage_fraction))
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
 	world_view.queue_redraw()
@@ -951,13 +959,14 @@ func _enemy_texture(enemy: Dictionary, resting := false) -> Texture2D:
 		return enemy.goblin.body()
 	if enemy.kind in ["slime", "slime_king"]:
 		var frames := SLIME_KING_FRAMES if enemy.kind == "slime_king" else SLIME_FRAMES
-		return frames[0 if resting else floori(clock * SLIME_FPS) % frames.size()]
+		var charging: bool = enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY
+		return frames[0 if resting or charging else floori(clock * SLIME_FPS) % frames.size()]
 	return Game.texture(Game.data.monster_art.get(enemy.kind, ""))
 
 
 func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
-	if not resting and enemy.has("leap") and enemy.leap.active():
-		return enemy.leap.bounds(enemy.at, clock)
+	if not resting and enemy.has("king") and enemy.king.leaping():
+		return enemy.king.bounds(enemy.at, clock)
 	if enemy.has("wolf"):
 		return enemy.wolf.bounds(enemy.at, OBJECT_SCALE)
 	if enemy.has("goblin"):
@@ -992,8 +1001,9 @@ func _deal_damage(enemy: Dictionary, dealt: int) -> void:
 	last_combat = clock
 	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2")})
 	if enemy.hp <= 0:
-		if enemy.has("leap"):
-			enemy.leap.phase = FieldSlimeKing.Phase.READY
+		if enemy.has("king"):
+			enemy.king.phase = FieldSlimeKing.Phase.READY
+			enemy.king.volley.shots.clear()
 		enemy.respawn = clock + 20
 		for type: String in Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1)):
 			loot.append({"at": enemy.at, "type": type})
@@ -1293,24 +1303,28 @@ func _draw_world() -> void:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" else Vector2.ZERO
 			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
-		if entity.has("leap") and entity.hp > 0:
-			entity.leap.draw_ground(world_view, entity.at, clock)
+		if entity.has("king") and entity.hp > 0:
+			entity.king.draw_ground(world_view, entity.at, clock)
 	action_fx.draw_dash(world_view, clock)
 	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
 		if entity.kind == "tree":
 			world_view.draw_texture_rect_region(tree_art, Rect2(entity.at - Vector2(48, 103) * OBJECT_SCALE, Vector2(96, 120) * OBJECT_SCALE), Rect2(float(entity.style) * 96, 0, 96, 120))
-		elif entity.has("leap") and entity.leap.airborne(clock):
+		elif entity.has("king") and entity.king.airborne(clock):
 			continue
 		elif entity.kind.is_empty():
 			_draw_adventurer()
 		else:
 			_draw_enemy(entity)
 	for entity: Dictionary in order:
-		if entity.has("leap") and entity.hp > 0:
-			if entity.leap.airborne(clock):
+		if entity.has("king") and entity.hp > 0:
+			if entity.king.airborne(clock):
 				_draw_enemy(entity)
-			entity.leap.draw_front(world_view, clock)
+			entity.king.draw_front(world_view, clock)
+	# A shot can still be on screen while the mouth is outside the camera.
+	for enemy: Dictionary in enemies:
+		if enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY:
+			enemy.king.volley.draw_shots(world_view)
 	skills.draw()
 	action_fx.draw_arrows(world_view, shots, clock)
 	action_fx.draw_sparks(world_view, clock)
@@ -1414,8 +1428,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if enemy.tame_flash_until > clock:
 		tint = Color("#ffc7a3")
 	tint = _hit_tint(enemy.hit_until, tint)
-	if enemy.has("leap") and enemy.leap.active():
-		enemy.leap.draw_body(world_view, at, clock, tint)
+	if enemy.has("king") and enemy.king.leaping():
+		enemy.king.draw_body(world_view, at, clock, tint)
 	elif enemy.has("goblin"):
 		enemy.goblin.draw(world_view, at, tint)
 	elif enemy.has("wolf"):
@@ -1424,11 +1438,13 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		world_view.draw_set_transform(at, 0, Vector2.ONE * OBJECT_SCALE)
 		_draw_monster_sprite(enemy, tint)
 		world_view.draw_set_transform(Vector2.ZERO)
+		if enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY:
+			enemy.king.volley.draw_charge(world_view, clock)
 	if enemy.hp <= 0:
 		return
 	var width := 60.0
 	var top := Vector2(at.x, floorf(_enemy_bounds(enemy).position.y) - 5)
-	if enemy.has("leap"):
+	if enemy.has("king"):
 		top.y -= 5
 	world_view.draw_set_transform(top, 0, Vector2.ONE / CAMERA_ZOOM)
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width, 5)), Color("#15251f"))

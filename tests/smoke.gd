@@ -1118,7 +1118,8 @@ func test_slime_king_leap() -> void:
 	field.set_process(false)
 	field._enter_floor(1, false)
 	var boss: Dictionary = field.enemies.filter(func(e: Dictionary): return e.kind == "slime_king")[0]
-	var leap = boss.leap
+	var leap = boss.king
+	leap.volley_ready = INF  # Isolate jump timing in the shared 200-360px range.
 	var target := Vector2(1200, 900)
 	boss.at = target - Vector2(200, 0)
 	field.position_on_map = target
@@ -1183,7 +1184,97 @@ func test_slime_king_leap() -> void:
 	check(leap.active(), "repeat cooldown is counted from second landing")
 	field._enter_floor(0, true)
 	field._enter_floor(1, false)
-	check(not boss.leap.active() and not field._spawn("slime", target).has("leap"), "no stale landing after changing floors and no leap effects on regular slimes")
+	check(not boss.king.active() and not field._spawn("slime", target).has("king"), "no stale landing after changing floors and no leap effects on regular slimes")
+	field.free()
+	game.player.hp = old_hp
+
+
+func test_slime_king_volley() -> void:
+	const King = preload("res://scripts/field_slime_king.gd")
+	var old_hp: int = game.player.hp
+	game.player.hp = 500
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions[0]
+	root.add_child(field)
+	field.set_process(false)
+	field._enter_floor(1, false)
+	var boss: Dictionary = field.enemies.filter(func(e: Dictionary): return e.kind == "slime_king")[0]
+	var king: King = boss.king
+	var origin := Vector2(800, 900)
+	boss.at = origin
+	field.position_on_map = origin + Vector2(400, 0)
+	field._tick_enemy(boss, 0)
+	check(is_inf(king.next_skill), "volley range does not increase natural detection")
+	boss.hit_until = 0.2
+	field._tick_enemy(boss, 0)
+	field.clock = 0.59
+	field._tick_enemy(boss, 0)
+	check(not king.active(), "provocation respects initial skill delay")
+	field.clock = 0.6
+	field._tick_enemy(boss, 0)
+	check(king.phase == King.Phase.VOLLEY, "provoked king opens with volley beyond leap range")
+	field.clock = 1.39
+	field._tick_enemy(boss, 0.79)
+	check(king.volley.fired == 0, "no projectile during windup")
+	field.clock = 1.4
+	field._tick_enemy(boss, 0.01)
+	check(king.volley.fired == 1, "first release after 0.8 seconds")
+	field.position_on_map.y += 123
+	field.clock = 2.22
+	field._tick_enemy(boss, 0.82)
+	check(king.volley.shots.size() == 5 and boss.at == origin, "long frame retains all five releases without moving king")
+	for i in king.volley.shots.size():
+		var shot := king.volley.shots[i]
+		var aim := Vector2(402, i * 30).normalized() * 500
+		check(shot.velocity.is_equal_approx(aim) and is_equal_approx(shot.start, 1.4 + i * 0.2), "shot samples aim at release and flies straight")
+	field.position_on_map.y += 150
+	field.clock = 3.21
+	field._tick_enemy(boss, 0)
+	check(not king.active() and king.volley.shots.is_empty() and game.player.hp == 500, "sidestep evades entire volley and shots expire")
+	field.position_on_map = origin + Vector2(150, 0)
+	field.clock = 4.19
+	field._tick_enemy(boss, 0)
+	check(not king.active(), "two second shared skill delay after final release")
+	field.clock = 4.21
+	field._tick_enemy(boss, 0)
+	check(king.leaping(), "leap can follow volley before volley cooldown ends")
+
+	var logic := King.new(field.SLIME_KING_FRAMES[0])
+	logic.next_skill = 0
+	var far := origin + Vector2(500, 0)
+	check(not logic.try_skill(origin, far + Vector2.RIGHT, 0, true), "cannot shoot beyond 500px")
+	check(logic.try_skill(origin, far, 0, true) and logic.phase == King.Phase.VOLLEY, "low HP still fires at 500px")
+	check(logic.advance_volley(far, 2.61).size() == 5 and logic.volley.shots.is_empty(), "swept collisions register once per shot across a long frame")
+	check(not logic.try_skill(origin, far, 6.59, true) and logic.try_skill(origin, far, 6.61, true), "volley cooldown starts at last shot")
+	logic.advance_volley(far, 9.3)
+	check(logic.try_skill(origin, origin + Vector2(360, 0), 14, false) and logic.leaping(), "two volleys force leap when both are available")
+	logic = King.new(field.SLIME_KING_FRAMES[0])
+	logic.next_skill = 0
+	logic.last_skill = King.Phase.JUMP
+	logic.streak = 2
+	check(logic.try_skill(origin, origin + Vector2(200, 0), 0, false) and logic.phase == King.Phase.VOLLEY, "two leaps force volley at 200px")
+
+	field._enter_floor(0, true)
+	field._enter_floor(1, false)
+	boss = field.enemies.filter(func(e: Dictionary): return e.kind == "slime_king")[0]
+	boss.at = origin
+	field.position_on_map = origin + Vector2(400, 0)
+	field.clock = 10
+	boss.hit_until = 10.2
+	field._tick_enemy(boss, 0)
+	field.clock = 10.6
+	field._tick_enemy(boss, 0)
+	field.skills.dodge_until = 12.2
+	field.clock = 12.21
+	field._tick_enemy(boss, 0)
+	check(game.player.hp == 500 and boss.king.volley.shots.size() == 4, "dash at contact dodges first shot even if frame ends later")
+	field.clock = 12.41
+	field._tick_enemy(boss, 0)
+	var after: int = game.player.hp
+	field._tick_enemy(boss, 0)
+	check(after < 500 and after >= 495 and game.player.hp == after, "next projectile hits only once for reduced damage")
+	field._enter_floor(0, true)
+	check(not boss.king.active() and boss.king.volley.shots.is_empty(), "floor exit clears volley")
 	field.free()
 	game.player.hp = old_hp
 
@@ -1191,6 +1282,7 @@ func test_slime_king_leap() -> void:
 func test_field_attack() -> void:
 	test_grassland_spawns()
 	test_slime_king_leap()
+	test_slime_king_volley()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field

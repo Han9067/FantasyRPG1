@@ -170,6 +170,7 @@ const active = Object.fromEntries(Object.entries(core.ACTIVE_SKILLS).map(([id, s
   [id, skill.icon === "assets/items/return_scroll_v85.png" ? { ...skill, icon: "assets/skills/return_scroll.png" } : skill]));
 active.dash.description = "이동 중에는 진행 방향으로, 정지 시 커서 방향으로 192px 질주합니다. 처음 0.12초 동안 공격을 회피하며 장애물에 닿으면 멈춥니다.";
 const monsterDefinitions = { ...field.definitions,
+  slime_king: { ...field.definitions.slime_king, skills: ["도약 공격", "점액 발사"] },
   hobgoblin: { ...field.definitions.hobgoblin, defaultWeapon: "footman_longsword_new", features: "보병 장검 착용" },
 };
 const dataset = {
