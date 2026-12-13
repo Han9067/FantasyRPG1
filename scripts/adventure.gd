@@ -958,6 +958,14 @@ func _city_services(parent: Node) -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if destination == "guild" and Guild.has_notice():
 			_place_notice(button)
+	_spacer(parent, false)
+	var footer := _row(parent)
+	var test := _button(footer, "테스트", start_field.bind(Expedition.BOSS_TEST))
+	test.add_theme_font_size_override("font_size", 24)
+	test.custom_minimum_size.y = 54
+	test.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_spacer(footer)
+	_spacer(footer)
 
 
 func _place_notice(button: Button) -> void:
@@ -1679,7 +1687,8 @@ func _exploration_card(grid: GridContainer, region: Dictionary, width: int) -> v
 func start_field(region: Dictionary) -> void:
 	if int(Game.player.actionPoints) <= 0:
 		Toast.post("행동력이 부족합니다. 여관에서 휴식하세요.")
-		show_city("explore")
+		if region.id != Expedition.BOSS_TEST.id:
+			show_city("explore")
 		return
 	_transition(_enter_field.bind(region))
 

@@ -6,6 +6,12 @@ enum RescueCause { DEFEAT, EXHAUSTION }
 
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
 const FieldActionFx := preload("res://scripts/field_action_fx.gd")
+# A direct city shortcut, never part of the normal expedition or journal lists.
+const BOSS_TEST := {
+	"id": "boss_test", "name": "보스 테스트", "type": "테스트", "maps": 1, "terrain": "grassland",
+	"floors": [{"width": 1800, "height": 1800, "monsters": [], "trees": [], "walls": [], "no_respawn": true}]
+}
+const TEST_BOSSES := {"slime_king": "대왕슬라임", "hobgoblin": "홉고블린"}
 const TILE := 64
 const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
 const HIT_FLASH_DURATION := 0.20
@@ -49,6 +55,9 @@ const SLOT_GAP := 4
 const SLOT_COUNT := 10
 
 var region: Dictionary
+var testing := false
+var original_player: Dictionary
+var original_log: Array[String]
 var floor_index := 0
 var position_on_map := Vector2.ZERO
 var world_size := Vector2.ZERO
@@ -111,6 +120,13 @@ var exits: Button
 
 
 func _ready() -> void:
+	testing = region.id == BOSS_TEST.id
+	if testing:
+		# Keep normal combat, equipment and skill behavior on an expendable copy.
+		original_player = Game.player
+		original_log = Game.log_entries
+		Game.player = original_player.duplicate(true)
+		Game.log_entries = original_log.duplicate()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if region.get("terrain") == "grassland":
 		meadow = GRASSLAND_ATLAS
@@ -127,9 +143,38 @@ func _ready() -> void:
 	_enter_floor(0, false)
 
 
+func _exit_tree() -> void:
+	if testing:
+		Game.player = original_player
+		Game.log_entries = original_log
+
+
+func _summon_test_boss(kind: String) -> void:
+	if not testing or closed or not TEST_BOSSES.has(kind):
+		return
+	# Repeated tests can share the arena without retaining defeated bosses.
+	for i in range(enemies.size() - 1, -1, -1):
+		if enemies[i].hp <= 0 and enemies[i].hit_until <= clock:
+			enemies.remove_at(i)
+	enemies.append(_spawn(kind, world_size / 2, "", true))
+	world_view.queue_redraw()
+
+
 func _hud() -> void:
-	title_label = _hud_label(self, 28)
-	title_label.position = Vector2(16, 10)
+	if testing:
+		var heading := HBoxContainer.new()
+		heading.position = Vector2(16, 10)
+		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(heading)
+		title_label = _hud_label(heading, 28)
+		title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		for kind: String in TEST_BOSSES:
+			var summon := _button(heading, TEST_BOSSES[kind], _summon_test_boss.bind(kind))
+			summon.theme_type_variation = &"CreatorChoice"
+			summon.custom_minimum_size = Vector2(144, 46)
+	else:
+		title_label = _hud_label(self, 28)
+		title_label.position = Vector2(16, 10)
 	exits = _button(self, "도시 귀환", _return_to_city)
 	var exit_size := exits.get_combined_minimum_size() + Vector2(12, 12)
 	exits.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -312,6 +357,8 @@ func _enter_floor(index: int, right: bool) -> void:
 		for cell in grassland_tiles.size():
 			grassland_tiles[cell] = terrain_rng.randi_range(0, last_variant)
 	position_on_map = Vector2(world_size.x - 145 if right else 145, world_size.y / 2)
+	if testing:
+		position_on_map.x = 112
 	navigation = null
 	enemy_navigation = null
 	if not floor_data.walls.is_empty():
@@ -1036,6 +1083,9 @@ func _deal_damage(enemy: Dictionary, dealt: int) -> void:
 		if enemy.has("king"):
 			enemy.king.phase = FieldSlimeKing.Phase.READY
 			enemy.king.volley.shots.clear()
+		if testing:
+			Toast.post("%s 처치" % TEST_BOSSES[enemy.kind])
+			return
 		enemy.respawn = clock + 20
 		for type: String in Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1)):
 			loot.append({"at": enemy.at, "type": type})
@@ -1185,6 +1235,8 @@ func _pickup() -> void:
 
 
 func _city_exit_area() -> Rect2:
+	if testing:
+		return Rect2(0, world_size.y / 2 - 48, 64, 96)
 	return Rect2(0, world_size.y / 2 - 125, 115, 250)
 
 
@@ -1194,12 +1246,17 @@ func _is_exit() -> bool:
 
 func _return_to_city() -> void:
 	if _is_exit():
-		Game.record("탐험을 마치고 %s에 돌아왔습니다." % Game.city(Game.player.city).name)
+		if not testing:
+			Game.record("탐험을 마치고 %s에 돌아왔습니다." % Game.city(Game.player.city).name)
 		_finish()
 
 
 func _rescue(cause: RescueCause) -> void:
 	if closed:
+		return
+	if testing:
+		Toast.post("보스 테스트를 마치고 도시로 돌아왔습니다.")
+		_finish()
 		return
 	for index in range(Game.player.items.size() - 1, -1, -1):
 		if not Game.player.items[index].has("slot"):

@@ -156,6 +156,7 @@ func run() -> void:
 			button.pressed.emit()
 			break
 	check(adventure.path == "world", "creation opens starting city selection")
+	check(not adventure.screen.find_children("*", "Button", true, false).any(func(b): return b.text == "테스트"), "no boss test before starting a city")
 	var city_map: Control = adventure.screen.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("city_selected"))[0]
 	# At 1920x1080 the central boundary previously rounded to both 633 and 634.
 	var edges: PackedInt32Array = city_map._grid_edges(62.38892, 1028.0 / 18.0, 20)
@@ -199,6 +200,7 @@ func run() -> void:
 	await test_inventory_hover()
 	await test_slot_actions_and_guild()
 	await test_journal()
+	await test_boss_arena()
 	await test_exploration_cards()
 	await test_inn()
 	await test_scrim_clicks()
@@ -659,6 +661,63 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 		if widget is Button:
 			var height := 45 if popup.get_meta("section") == "rescue" else 49
 			check(widget.size == Vector2(101, height) and widget.get_theme_font_size("font_size") == 25, "dialog button: " + widget.text)
+
+
+func test_boss_arena() -> void:
+	await process_frame
+	await process_frame
+	var saved: Dictionary = game.player.duplicate(true)
+	var journal: Array = game.log_entries.duplicate()
+	var city_button: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.text == "테스트")[0]
+	var town: Control = city_button.get_parent().get_parent()
+	check(city_button.get_global_rect().end.y == town.get_global_rect().end.y, "test shortcut at bottom of city panel")
+	game.player.actionPoints = 0
+	city_button.pressed.emit()
+	check(not adventure.fading and not adventure._top_modal(), "no action points keeps test shortcut in city")
+	game.player.actionPoints = saved.actionPoints
+	city_button.pressed.emit()
+	check(adventure.fading, "test map fades in")
+	while adventure.fading:
+		await process_frame
+	var arena: Control = adventure.field
+	arena.set_process(false)
+	check(arena.testing and arena.world_size == Vector2(1800, 1800) and arena.enemies.is_empty(), "empty v318 boss test field")
+	check(arena.position_on_map == Vector2(112, 900) and not arena.exits.visible, "test starts beside west exit")
+	var summons: Array = arena.title_label.get_parent().find_children("*", "Button", true, false)
+	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린"], "only the two supported bosses are offered")
+	arena._summon_test_boss("gray_wolf")
+	check(arena.enemies.is_empty(), "non-test boss rejected")
+	for button: Button in summons:
+		button.pressed.emit()
+	summons[0].pressed.emit()
+	check(arena.enemies.size() == 3 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
+	for enemy: Dictionary in arena.enemies:
+		check(enemy.boss and enemy.at == Vector2(900, 900) and enemy.hp == game.data.monsters[enemy.kind].max, "summon at full HP in arena center")
+	arena._deal_damage(arena.enemies[0], 999)
+	arena.clock = 30
+	arena._tick_enemy(arena.enemies[0], 0.1)
+	check(arena.enemies[0].hp <= 0 and arena.enemies[2].hp > 0 and game.player.experience == saved.experience, "no automatic respawn, shared HP or XP reward")
+	summons[1].pressed.emit()
+	check(arena.enemies.size() == 3 and arena.enemies.all(func(e): return e.hp > 0), "resummon cleans up defeated bosses only")
+	arena.position_on_map = Vector2(50, 900)
+	arena._process(0)
+	check(arena.exits.visible, "test exit appears at the west portal")
+	game.player.items.clear()
+	game.player.hp = 1
+	game.record("test-only log")
+	arena.exits.pressed.emit()
+	while adventure.fading:
+		await process_frame
+	check(adventure.path == "city" and game.player == saved and game.log_entries == journal, "test exit restores journey and inventory")
+	adventure._enter_field(adventure.Expedition.BOSS_TEST)
+	adventure.field._take_monster_hit({"damage": 999, "name": "홉고블린"})
+	while adventure.fading:
+		await process_frame
+	check(adventure.path == "city" and not adventure._top_modal() and game.player == saved, "test defeat never applies the real rescue penalty")
+	adventure._enter_field(game.data.regions[0])
+	adventure.field._summon_test_boss("slime_king")
+	check(not adventure.field.testing and not adventure.field.enemies.any(func(e): return e.kind == "slime_king"), "regular first grassland floor cannot summon bosses")
+	adventure.show_city()
 
 
 func test_exploration_cards() -> void:
