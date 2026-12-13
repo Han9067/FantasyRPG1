@@ -45489,7 +45489,7 @@
       "distance": 192,
       "additionalDamage": 0,
       "multiplier": 0,
-      "description": "마우스 방향으로 3타일을 빠르게 이동합니다. 장애물에 닿으면 멈춥니다.",
+      "description": "이동 중에는 진행 방향으로, 정지 시 커서 방향으로 192px 질주합니다. 처음 0.12초 동안 공격을 회피하며 장애물에 닿으면 멈춥니다.",
       "icon": "assets/skills/dash.png",
       "frames": 8,
       "sheet": "assets/skills/dash-sheet.png"

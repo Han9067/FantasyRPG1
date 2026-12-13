@@ -964,6 +964,7 @@ func test_new_weapons(sheet: Node) -> void:
 			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff", "Shortbow"]:
 		identity.weapon = sheet.weapons[id]
 		game.start(identity, 1)
+		check(game.player.activeSkills.count("dash") == 1 and field._slot_skill(1) == "dash", "playtest dash available on 2: " + id)
 		var type: String = game.item_at_slot("left").type
 		check(type == game.weapon_types[id] and game.texture(game.data.items[type].image) != null, "starting equipment resolves " + id)
 		var thrust := id in ["ShortSpear", "WingedSpear", "BoarSpear", "Langdebeve"]
@@ -987,7 +988,16 @@ func test_new_weapons(sheet: Node) -> void:
 				check(pose.origin.is_equal_approx(aim * 24) and (-pose.x).normalized().is_equal_approx(aim), "bow center orbits and points at cursor")
 			check(game.arrow_count() == starting_arrows - 1 and field.shots.size() == 1, "fires once in the input handler before any tick")
 			check(field.shots[0].at.is_equal_approx(field._weapon_center() + field.aim_direction * 24), "arrow leaves from bow center")
+			var fx = field.action_fx
+			check(fx.recoil(field.clock) == 4 and fx.recoil(field.clock + 0.1) == 0, "brief bow recoil")
+			var arrow: Dictionary = field.shots[0]
+			field._tick_shots(0.1)
+			check(is_equal_approx(arrow.at.distance_to(arrow.origin), 53.0), "trail does not change arrow speed")
+			var contact: Vector2 = weapon.bounds_entry(arrow.at, arrow.at + arrow.direction * 212, field._enemy_bounds(foe))
 			field._tick_shots(0.4)
+			check(fx.impacts.size() == 1 and fx.impacts[0].at.is_equal_approx(contact), "sparks use first contact, not the end of the step")
+			fx.advance(field.clock + 0.15)
+			check(fx.impacts.is_empty(), "impact particles expire")
 			var press := InputEventMouseButton.new()
 			press.button_index = MOUSE_BUTTON_LEFT
 			press.pressed = true
@@ -1006,6 +1016,12 @@ func test_new_weapons(sheet: Node) -> void:
 			field._input(release)
 			field._tick_basic_attack(interval)
 			check(game.arrow_count() == starting_arrows - 2, "releasing the bow stops repeat fire")
+			game.player.quickSlots[1] = "skill:meditation"
+			game.player.quickSlots[5] = "skill:dash"
+			check(game.save_slot(2) == OK, "save an archer with trial dash")
+			var stored: Dictionary = game.slots().get_value("slot_2", "player")
+			check(not stored.activeSkills.has("dash") and stored.quickSlots[5] == null and game.player.activeSkills.has("dash"), "test grant stays out of save data")
+			check(game.load_slot(2) and game.player.quickSlots[1] == "skill:meditation" and game.player.quickSlots[0] == "skill:dash", "grant preserves occupied quick slot")
 		else:
 			check(game.data.items[type].melee, "melee inventory art for " + id)
 		if id in ["LargeWoodenMallet", "LargeClub"]:
@@ -1612,16 +1628,36 @@ func test_active_skills() -> void:
 	skills.tick_status(enemy)
 	check(enemy.hp < before, "bleed tick damages without another cast")
 	check(skills.cast("dash", origin + Vector2(250, 0)), "dash activated")
+	var fx = field.action_fx
+	check(skills.dash_direction == Vector2.RIGHT and fx.silhouette.get_image().get_used_rect().has_area(), "stationary dash uses cursor and a body mask")
+	var dash_start: float = field.clock
+	var hp: int = game.player.hp
+	field.clock = dash_start + 0.1
 	skills.advance_dash(0.1)
+	field._take_monster_hit({"damage": 1, "name": "슬라임"})
+	check(game.player.hp == hp and field.player_hit_until == 0.0, "dodge blocks damage and hit flash")
+	field.clock = dash_start + 0.12
+	field._take_monster_hit({"damage": 1, "name": "슬라임"})
+	check(game.player.hp == hp - 1, "vulnerable again after the first 120 ms")
 	check(is_equal_approx(field.position_on_map.distance_to(origin), 96.0), "dash advances over time")
 	skills.advance_dash(0.2)
-	check(is_equal_approx(field.position_on_map.distance_to(origin), 192.0), "dash stops at three tiles")
+	check(is_equal_approx(field.position_on_map.distance_to(origin), 192.0) and fx.dash_distance == 192, "dash stops at 192 px")
+	check(field.cooldowns.dash == 5 and not skills.cast("dash", origin), "dash cooldown retained")
+	fx.advance(dash_start + 0.5)
+	check(fx.silhouette == null, "old silhouettes expire")
+	field.cooldowns.dash = 0
+	field.walk_target = field.position_on_map + Vector2(100, -100)
+	check(skills.cast("dash", origin) and skills.dash_direction.is_equal_approx(Vector2(1, -1).normalized()), "moving dash prioritizes travel over aim")
+	for tick in 29:
+		skills.advance_dash(1.0 / 144)
+	check(skills.dash_left == 0.0 and is_equal_approx(fx.dash_distance, 192), "dash ends cleanly at 144 Hz")
 	field.position_on_map = origin
 	field.floor_data.trees.append({"x": origin.x + 50, "y": origin.y, "style": 0})
 	field.cooldowns.dash = 0
 	skills.cast("dash", origin + Vector2.RIGHT * 250)
 	skills.advance_dash(0.3)
 	check(field.position_on_map.x < origin.x + 30 and skills.dash_left == 0.0, "dash stops at obstacles")
+	check(is_equal_approx(fx.dash_distance, field.position_on_map.distance_to(origin)) and skills.dodge_until <= field.clock, "obstacle ends echoes and dodge at contact")
 	field.floor_data.trees.pop_back()
 	field.position_on_map = origin
 	game.player.sp = 1
@@ -1668,6 +1704,7 @@ func test_active_skills() -> void:
 	game.player.attributes.cha = 999
 	check(skills.cast("taming", point) and game.player.companions.size() == 1 and not field.enemies.has(enemy) and game.player.experience == xp, "capture without kill reward")
 	field._enter_floor(0, false)
+	check(fx.silhouette == null and fx.impacts.is_empty() and skills.dodge_until == 0, "travel resets action effects")
 	check(field.field_companions.size() == 1 and skills.scheduled.is_empty() and skills.visuals.is_empty(), "companions persist and pending effects clear on travel")
 	for id: String in game.data.active:
 		var definition: Dictionary = game.data.active[id]

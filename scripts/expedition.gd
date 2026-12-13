@@ -5,7 +5,7 @@ signal returned(rescue_message: String)
 enum RescueCause { DEFEAT, EXHAUSTION }
 
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
-const ARROW_ART := preload("res://resource/Sprites/Weapons/Arrow1.png")
+const FieldActionFx := preload("res://scripts/field_action_fx.gd")
 const TILE := 64
 const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
 const HIT_FLASH_DURATION := 0.20
@@ -63,6 +63,7 @@ var effects: Array[Dictionary] = []
 var visited: Dictionary = {}
 var cooldowns: Dictionary
 var skills := FieldSkills.new(self)
+var action_fx := FieldActionFx.new()
 var cooldown_labels: Array[Label] = []
 var field_companions: Array[Dictionary] = []
 var attack_delay := 0.0
@@ -281,6 +282,7 @@ func _enter_floor(index: int, right: bool) -> void:
 	enemies = []
 	loot = []
 	skills.reset()
+	action_fx.reset()
 	shots.clear()
 	effects.clear()
 	walk_target = Vector2(-1, -1)
@@ -328,10 +330,33 @@ func _enter_floor(index: int, right: bool) -> void:
 	world_view.queue_redraw()
 
 
+func _keyboard_movement() -> Vector2:
+	var movement := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		movement.y -= 1
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		movement.y += 1
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		movement.x -= 1
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		movement.x += 1
+	return movement
+
+
+func dash_input() -> Vector2:
+	var movement := _keyboard_movement()
+	if movement != Vector2.ZERO:
+		return movement.normalized()
+	if walk_target.x >= 0 and position_on_map.distance_to(walk_target) >= 8:
+		return position_on_map.direction_to(walk_target)
+	return Vector2.ZERO
+
+
 func _process(delta: float) -> void:
 	if closed or region.is_empty():
 		return
 	clock += delta
+	action_fx.advance(clock)
 	action_clock += delta
 	if action_clock >= 24:
 		action_clock -= 24
@@ -343,15 +368,7 @@ func _process(delta: float) -> void:
 			return
 	for key: String in cooldowns:
 		cooldowns[key] = maxf(0.0, float(cooldowns[key]) - delta)
-	var movement := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		movement.y -= 1
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		movement.y += 1
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		movement.x -= 1
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		movement.x += 1
+	var movement := _keyboard_movement()
 	if movement != Vector2.ZERO:
 		walk_target = Vector2(-1, -1)
 		waypoints.clear()
@@ -745,6 +762,8 @@ func _player_body_bounds() -> Rect2:
 
 
 func _take_monster_hit(definition: Dictionary) -> void:
+	if clock < skills.dodge_until:
+		return
 	last_combat = clock
 	var taken := _damage(float(definition.damage), float(Game.stats().defense))
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
@@ -936,7 +955,8 @@ func _deal_damage(enemy: Dictionary, dealt: int) -> void:
 func _release_arrow() -> void:
 	var origin := _weapon_center() + aim_direction * FieldWeapon.BOW_ORBIT_RADIUS
 	if _clear_line(_weapon_center(), origin):
-		shots.append({"at": origin, "direction": aim_direction, "damage": attack_damage, "left": 600.0})
+		action_fx.fired_at = clock
+		shots.append({"at": origin, "origin": origin, "direction": aim_direction, "damage": attack_damage, "left": 600.0})
 
 
 func _tick_shots(delta: float) -> void:
@@ -948,6 +968,7 @@ func _tick_shots(delta: float) -> void:
 		shot.left -= step
 		var target := {}
 		var nearest := INF
+		var contact := Vector2.ZERO
 		for enemy: Dictionary in enemies:
 			if enemy.hp <= 0:
 				continue
@@ -959,7 +980,9 @@ func _tick_shots(delta: float) -> void:
 			if distance < nearest and _clear_line(previous, entry):
 				nearest = distance
 				target = enemy
+				contact = entry
 		if not target.is_empty():
+			action_fx.impact(contact, shot.direction, shot.origin.distance_to(contact), clock)
 			_hit(target, shot.damage, false)
 			Game.practice("bow", 1)
 		if not target.is_empty() or shot.left <= 0 or not _clear_line(previous, shot.at):
@@ -1222,6 +1245,7 @@ func _draw_world() -> void:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" else Vector2.ZERO
 			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
+	action_fx.draw_dash(world_view, clock)
 	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
 		if entity.kind == "tree":
@@ -1231,10 +1255,7 @@ func _draw_world() -> void:
 		else:
 			_draw_enemy(entity)
 	skills.draw()
-	for shot: Dictionary in shots:
-		world_view.draw_set_transform(shot.at, shot.direction.angle(), Vector2.ONE * OBJECT_SCALE)
-		world_view.draw_texture(ARROW_ART, -Vector2(FieldWeapon.visible_rect(ARROW_ART).end.x - 1, ARROW_ART.get_height() / 2.0))
-		world_view.draw_set_transform(Vector2.ZERO)
+	action_fx.draw_arrows(world_view, shots, clock)
 	for index in range(effects.size() - 1, -1, -1):
 		var effect := effects[index]
 		if effect.until < clock:
@@ -1273,6 +1294,8 @@ func _draw_field_weapons(foreground: bool, tint: Color) -> void:
 		var thrust: bool = sprite.get("family") == "two_spear"
 		var aim := attack_direction if active and not ranged else aim_direction
 		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow", 0.0, thrust)
+		if ranged:
+			pose.origin -= aim * action_fx.recoil(clock)
 		var in_front := ranged or thrust or (active and -pose.y.y > 0.0)
 		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":

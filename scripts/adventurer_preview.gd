@@ -135,18 +135,36 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 			break
 
 
-static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool, tint := Color.WHITE) -> void:
-	var armor_frame := step + (5 if moving else 1)
-	var head := BODY + Vector2(0, body_bob(step, moving))
+static func _body_layers(look: Dictionary, armor_frame: int) -> Array[String]:
 	var prefix := "m" if look.gender == 0 else "f"
-	_layer(canvas, "Armor/%s/%d" % [look.armor, armor_frame], BODY, false, tint)
-	_layer(canvas, "Characters/head/%s%d" % [prefix, look.skin], head, false, tint)
-	_layer(canvas, "Characters/eye/%d" % look.eye, head, false, tint)
+	var layers: Array[String] = ["Armor/%s/%d" % [look.armor, armor_frame],
+		"Characters/head/%s%d" % [prefix, look.skin], "Characters/eye/%d" % look.eye]
 	var helmet: String = look.get("helmet", "")
 	if not helmet.is_empty():
-		_layer(canvas, "Helmet/" + helmet, head, false, tint)
+		layers.append("Helmet/" + helmet)
 	elif look.hair > 0:
-		_layer(canvas, "Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair], head, false, tint)
+		layers.append("Characters/hair/%s/%s%d" % [COLORS[look.color], prefix, look.hair])
+	return layers
+
+
+static func draw_body(canvas: CanvasItem, look: Dictionary, step: int, moving: bool, tint := Color.WHITE) -> void:
+	var layers := _body_layers(look, step + (5 if moving else 1))
+	var head := BODY + Vector2(0, body_bob(step, moving))
+	for i in layers.size():
+		_layer(canvas, layers[i], BODY if i == 0 else head, false, tint)
+
+
+static func body_mask(look: Dictionary, step: int) -> ImageTexture:
+	var layers := _body_layers(look, step + 5)
+	var mask := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
+	var white := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
+	white.fill(Color.WHITE)
+	for i in layers.size():
+		var art := Game.texture(ROOT + layers[i] + ".png")
+		if art:
+			var offset := Vector2i.ZERO if i == 0 else Vector2i(0, body_bob(step, true))
+			mask.blit_rect_mask(white, art.get_image(), Rect2i(0, 0, 32, 32), offset)
+	return ImageTexture.create_from_image(mask)
 
 
 static func preview_weapon_center(weapon: Dictionary, offhand := false) -> Vector2:

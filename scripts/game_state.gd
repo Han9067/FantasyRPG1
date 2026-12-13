@@ -7,6 +7,7 @@ const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
+const TEST_DASH := true
 const ARMOR_ICONS := "resource/Sprites/Inventory/Armor/"
 
 var save_path := "user://sylvaren-slots.cfg"
@@ -127,6 +128,18 @@ func _sync_worn_helmet() -> void:
 		player.appearance.helmet = helmet_ids.get(item_at_slot("head").get("type", ""), "")
 
 
+# Temporary playtest grant. Keep the learned skill and custom bindings of existing users.
+func _grant_test_dash() -> void:
+	if not TEST_DASH or player.activeSkills.has("dash"):
+		return
+	player.test_dash = true
+	player.activeSkills.append("dash")
+	var slots_list: Array = player.quickSlots
+	var free := 1 if slots_list.size() > 1 and slots_list[1] == null else slots_list.find(null)
+	if free >= 0 and not slots_list.has("skill:dash"):
+		slots_list[free] = "skill:dash"
+
+
 func start(identity: Dictionary, city_id: int) -> void:
 	var weapon_id := str(identity.weapon.get("path", "")).get_file()
 	var weapon_type: String = weapon_types.get(weapon_id, "")
@@ -134,6 +147,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 	var kind: String = data.items.get(weapon_type, {}).get("kind", "sword")
 	var template: Dictionary = data.templates.get(kind, data.templates.sword)
 	player = template.duplicate(true)
+	_grant_test_dash()
 	player.items = []
 	player.appearance = identity.duplicate(true)
 	player.name = str(identity.name).strip_edges()
@@ -668,7 +682,17 @@ func save_slot(slot: int) -> Error:
 	var file := slots()
 	var section := "slot_%d" % slot
 	file.set_value(section, "version", 1)
-	file.set_value(section, "player", player)
+	var saved := player
+	if player.get("test_dash", false):
+		saved = player.duplicate(true)
+		saved.erase("test_dash")
+		saved.activeSkills.erase("dash")
+		saved.get("activeProgress", {}).erase("dash")
+		saved.get("skillCooldowns", {}).erase("dash")
+		for i in saved.quickSlots.size():
+			if saved.quickSlots[i] == "skill:dash":
+				saved.quickSlots[i] = null
+	file.set_value(section, "player", saved)
 	file.set_value(section, "journal", log_entries)
 	return file.save(save_path)
 
@@ -724,6 +748,7 @@ func load_slot(slot: int) -> bool:
 	if not saved.appearance.weapon is Dictionary or int(saved.appearance.color) not in range(6):
 		return false
 	player = saved
+	_grant_test_dash()
 	if legacy_appearance:
 		clamp_resources()
 	else:

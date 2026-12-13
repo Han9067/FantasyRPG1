@@ -2,6 +2,8 @@ extends RefCounted
 
 # v318 field.js, spell-geometry.js and utility-skills.js use map pixels and milliseconds.
 # Store elapsed time in seconds throughout the Godot simulation.
+const ActionFx := preload("res://scripts/field_action_fx.gd")
+const DODGE_SECONDS := 0.12
 const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
 const MAGIC_PRACTICE := {"일반 마법": "normal_magic", "화염 마법": "fire_magic", "얼음 마법": "ice_magic", "전기 마법": "electric_magic"}
 const STATUS_SECONDS := {"출혈": 4.0, "화상": 5.0, "동상": 3.0, "감전": 6.0, "기절": 2.0}
@@ -10,6 +12,7 @@ var field: Control
 var aiming := ""
 var held_slot := -1
 var dash_left := 0.0
+var dodge_until := 0.0
 var dash_direction := Vector2.ZERO
 var visuals: Array[Dictionary] = []
 var scheduled: Array[Dictionary] = []
@@ -24,6 +27,7 @@ func reset() -> void:
 	aiming = ""
 	held_slot = -1
 	dash_left = 0
+	dodge_until = 0.0
 	visuals.clear()
 	scheduled.clear()
 	missiles.clear()
@@ -72,6 +76,9 @@ func select(id: String, from_button: bool) -> void:
 	if not can_use(id):
 		return
 	var kind: String = Game.data.active[id].castType
+	if id == "dash" and from_button and field.dash_input() != Vector2.ZERO:
+		cast(id, cursor())
+		return
 	if kind in ["area", "target", "meleeArea"] or (from_button and kind in ["movement", "projectile"]):
 		aiming = id
 		field.attack_held = false
@@ -132,13 +139,16 @@ func cast(id: String, point: Vector2) -> bool:
 			effect(id, origin, 0.64)
 		"dash":
 			dash_left = skill.distance
-			dash_direction = direction(origin, point)
+			dash_direction = field.dash_input()
+			if dash_direction == Vector2.ZERO:
+				dash_direction = direction(origin, point)
+			dodge_until = field.clock + DODGE_SECONDS
+			field.action_fx.begin_dash(field.clock, origin, dash_direction, field.facing, int(field.locomotion_time))
 			field.walk_target = Vector2(-1, -1)
 			field.waypoints.clear()
 			field.attack_held = false
 			field.attack_duration = 0
 			field.pending_offhand = {}
-			effect(id, origin, 0.26).angle = dash_direction.angle()
 		"taming":
 			tame(selected, level)
 		"double_slash", "head_splitter":
@@ -212,14 +222,16 @@ func overlaps(shape: Transform2D, dimensions: Vector2, box: Rect2) -> bool:
 
 
 func advance_dash(delta: float) -> void:
-	var remaining := minf(dash_left, 960 * delta)
-	while remaining > 0.001:
+	var remaining := minf(dash_left, ActionFx.DASH_SPEED * delta)
+	while remaining > 0.0:
 		var step := minf(4, remaining)
 		var next: Vector2 = field.position_on_map + dash_direction * step
 		if not next.is_equal_approx(field._clamp_position(next)) or not field._passable(next):
 			dash_left = 0
+			dodge_until = 0.0
 			return
 		field.position_on_map = next
+		field.action_fx.dash_distance += step
 		dash_left = maxf(0, dash_left - step)
 		remaining -= step
 
@@ -388,7 +400,7 @@ func draw_effect(fx: Dictionary) -> void:
 	var angle: float = fx.get("angle", 0)
 	var anchor := Vector2(0.5, 0.5)
 	match fx.id:
-		"meditation", "dash":
+		"meditation":
 			at = field._player_body_bounds().get_center()
 		"double_slash", "head_splitter":
 			at = field._enemy_bounds(fx.target).get_center()

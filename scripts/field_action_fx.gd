@@ -1,0 +1,137 @@
+extends RefCounted
+
+const Preview := preload("res://scripts/adventurer_preview.gd")
+const Weapon := preload("res://scripts/field_weapon.gd")
+const ARROW := preload("res://resource/Sprites/Weapons/Arrow1.png")
+const DASH_SPEED := 960.0
+const ECHO_GAP := 24.0
+const ECHO_LIFE := 0.22
+const DUST_LIFE := 0.28
+const TRAIL_LENGTH := 96.0
+const TRAIL_FADE := 0.08
+const SPARK_LIFE := 0.14
+const RECOIL_TIME := 0.10
+const TRAIL_COLOR := Color("#fff6c8d9")
+const TRAIL_END := Color("#f6e7bc00")
+
+var dash_start := -1.0
+var dash_origin := Vector2.ZERO
+var dash_direction := Vector2.ZERO
+var dash_distance := 0.0
+var dash_facing := 1
+var silhouette: Texture2D
+var fired_at := -1.0
+var impacts: Array[Dictionary] = []
+
+
+func reset() -> void:
+	dash_start = -1.0
+	dash_distance = 0.0
+	silhouette = null
+	fired_at = -1.0
+	impacts.clear()
+
+
+func begin_dash(now: float, feet: Vector2, direction: Vector2, facing: int, step: int) -> void:
+	dash_start = now
+	dash_origin = feet
+	dash_direction = direction
+	dash_facing = facing
+	dash_distance = 0
+	# Snapshot once, without the shadow, hands or weapon. All echoes share this mask.
+	silhouette = Preview.body_mask(Game.player.appearance, step)
+
+
+func advance(now: float) -> void:
+	if silhouette and now > dash_start + dash_distance / DASH_SPEED + DUST_LIFE:
+		silhouette = null
+	while not impacts.is_empty() and now - impacts.front().start >= SPARK_LIFE:
+		impacts.pop_front()
+
+
+func draw_dash(canvas: Node2D, now: float) -> void:
+	if not silhouette:
+		return
+	# Sample the actual traversed segment, even on frames crossing several intervals.
+	for i in mini(8, ceili(dash_distance / ECHO_GAP)):
+		var distance := i * ECHO_GAP
+		var age := now - dash_start - distance / DASH_SPEED
+		if age < 0 or age >= DUST_LIFE:
+			continue
+		var feet := (dash_origin + dash_direction * distance).round()
+		if age < ECHO_LIFE:
+			var tint := Color("#fffad9")
+			tint.a = 0.62 * (1.0 - age / ECHO_LIFE)
+			canvas.draw_set_transform(feet, 0, Vector2(-dash_facing, 1) * Weapon.SCALE)
+			canvas.draw_texture(silhouette, Vector2(-16, -32), tint)
+			canvas.draw_set_transform(Vector2.ZERO)
+		if i == 0 or i % 2 == 1:
+			_draw_dust(canvas, feet, age, i)
+
+
+func _draw_dust(canvas: Node2D, feet: Vector2, age: float, index: int) -> void:
+	# Eight pixel-stepped poses. Clumps fan out against travel, then rise and break up.
+	var phase := mini(7, floori(8 * age / DUST_LIFE))
+	var t := phase / 7.0
+	var radius: int = [2, 3, 4, 4, 3, 3, 2, 1][phase]
+	var light := Color("#fff3cf")
+	var sand := Color("#e8cc98")
+	var shade := Color("#b38756")
+	light.a = 0.92 - 0.8 * t * t
+	sand.a = light.a
+	shade.a = light.a
+	for j in 3:
+		var side := 1 if (index + j) % 2 else -1
+		var at := feet - dash_direction * (3 + j * 7) * t
+		at += dash_direction.orthogonal() * side * (2 + j * 3) * t
+		at.y -= (6 + (index + 2 * j) % 5 * 2) * t
+		var r := maxi(1, radius - j)
+		canvas.draw_set_transform((at / 2).round() * 2, 0, Vector2.ONE * 2)
+		canvas.draw_rect(Rect2(-r, -r + 1, 2 * r, 2 * r - 1), sand)
+		canvas.draw_rect(Rect2(1 - r, -r, 2 * r - 1, r), light)
+		canvas.draw_rect(Rect2(1 - r, r - 1, 2 * r - 1, 1), shade)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
+func recoil(now: float) -> float:
+	return roundf(4.0 * (1.0 - smoothstep(0.0, RECOIL_TIME, now - fired_at)))
+
+
+func impact(at: Vector2, direction: Vector2, travel: float, now: float) -> void:
+	impacts.append({"at": at, "direction": direction, "travel": travel, "start": now})
+
+
+func _trail(canvas: Node2D, travel: float, fade := 1.0) -> void:
+	# The arrow's tip is the collision point. Keep the trail behind the fletching.
+	var shaft := (Weapon.visible_rect(ARROW).size.x - 1) * Weapon.SCALE
+	var length := minf(TRAIL_LENGTH, travel - shaft) * fade
+	if length <= 0:
+		return
+	var x := -shaft * fade
+	var color := TRAIL_COLOR
+	color.a *= fade
+	canvas.draw_polygon(PackedVector2Array([Vector2(x, -2), Vector2(x, 2),
+		Vector2(x - length, 1), Vector2(x - length, -1)]),
+		PackedColorArray([color, color, TRAIL_END, TRAIL_END]))
+
+
+func draw_arrows(canvas: Node2D, shots: Array[Dictionary], now: float) -> void:
+	for shot: Dictionary in shots:
+		canvas.draw_set_transform(shot.at, shot.direction.angle())
+		_trail(canvas, shot.origin.distance_to(shot.at))
+		canvas.draw_set_transform(shot.at, shot.direction.angle(), Vector2.ONE * Weapon.SCALE)
+		canvas.draw_texture(ARROW, -Vector2(Weapon.visible_rect(ARROW).end.x - 1, ARROW.get_height() / 2.0))
+	for hit: Dictionary in impacts:
+		var age: float = now - hit.start
+		canvas.draw_set_transform(hit.at, hit.direction.angle())
+		_trail(canvas, hit.travel, 1.0 - age / TRAIL_FADE)
+		canvas.draw_set_transform(hit.at.round())
+		var t := clampf(age / SPARK_LIFE, 0, 1)
+		for i in 8:
+			var ray := Vector2.RIGHT.rotated(i * TAU / 8)
+			var offset := ray * (3 + (18 if i % 2 else 24) * (1 - (1 - t) * (1 - t)))
+			var tint := Color("#ffe291") if i % 2 else Color("#fffbe2")
+			tint.a = 1.0 - t * t
+			var size := 4 if t < 0.65 else 2
+			canvas.draw_rect(Rect2(offset.round() - Vector2.ONE, Vector2.ONE * size), tint)
+	canvas.draw_set_transform(Vector2.ZERO)
