@@ -49,6 +49,7 @@ var merchant := "smith"
 var stock_page := 0
 var selected_recipe := ""
 var personal_popup: PopupPanel
+var world_gold: Label
 var journal_tab := 0
 var field: Control
 var fading := false
@@ -188,6 +189,7 @@ func _transition(change_scene: Callable) -> void:
 
 func _clear(next: String) -> void:
 	personal_popup = null
+	world_gold = null
 	path = next
 	if is_instance_valid(screen):
 		remove_child(screen)
@@ -805,7 +807,7 @@ func _world(in_game: bool) -> void:
 		button.custom_minimum_size.y = 45
 		button.add_to_group("personal_menu_buttons")
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_action_gauge(top)
+	_world_resources(top)
 	var town := _panel(sidebar, 17)
 	town.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_city_services(town)
@@ -823,23 +825,35 @@ func _size_world_panels(body: HBoxContainer, map_panel: PanelContainer, sidebar:
 	map_panel.custom_minimum_size.x = minf(available - sidebar_width, map_width + border.x)
 
 
-func _action_gauge(parent: Control) -> void:
-	var row := _row(parent)
-	_label(row, "행동력", 21)
+func _world_resources(parent: Control) -> void:
+	var rows := GridContainer.new()
+	rows.columns = 2
+	rows.add_theme_constant_override("h_separation", 12)
+	rows.add_theme_constant_override("v_separation", 9)
+	parent.add_child(rows)
+	var bold := FONT.duplicate() as FontVariation
+	bold.variation_embolden = 0.6
+	_label(rows, "행동력", 25).add_theme_font_override("font", bold)
 	var gauge := ProgressBar.new()
 	gauge.show_percentage = false
 	gauge.max_value = Game.stats().actionPoints
 	gauge.value = Game.player.actionPoints
 	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gauge.custom_minimum_size.y = 26
-	row.add_child(gauge)
-	var number := _label(gauge, "%d/%d" % [gauge.value, gauge.max_value], 20, Color.WHITE)
+	gauge.custom_minimum_size.y = 32
+	rows.add_child(gauge)
+	var number := _label(gauge, "%d/%d" % [gauge.value, gauge.max_value], 24, Color.WHITE)
 	number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	number.add_theme_color_override("font_outline_color", DARK_BROWN)
 	number.add_theme_constant_override("outline_size", 4)
 	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	_label(rows, "소지금", 25).add_theme_font_override("font", bold)
+	var balance := _row(rows)
+	balance.add_theme_constant_override("separation", 6)
+	world_gold = _label(balance, "%d" % Game.player.gold, 24)
+	_texture_rect(balance, preload("res://resource/UI/silver_coin.png"), Vector2(28, 28))
 
 
 func _city_select(id: int, in_game: bool) -> void:
@@ -1079,6 +1093,9 @@ func _fit_service(popup: PopupPanel) -> void:
 func _refresh_service(popup: PopupPanel) -> void:
 	if not is_instance_valid(popup) or not popup.visible or popup.is_queued_for_deletion():
 		return
+	# Trades and quest rewards refresh the popup while the world remains open.
+	if is_instance_valid(world_gold):
+		world_gold.text = "%d" % Game.player.gold
 	var old := popup.get_node("Contents") as Control
 	var content_rect := old.get_rect()
 	popup.remove_child(old)

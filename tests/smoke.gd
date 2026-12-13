@@ -357,6 +357,17 @@ func test_inventory_hover() -> void:
 	motion.position = Vector2(75, 25)
 	bag._gui_input(motion)
 	check(not bag.card.visible, "leaving a slot into the gap hides the tooltip")
+	var gear: Control = grids.filter(func(g): return g.layout == 1)[0]
+	for cell in [Vector2i.ZERO, Vector2i(1, 1)]:
+		var item: Dictionary = gear._item_at(cell)
+		gear.card.describe(item, "", false)
+		var rows: VBoxContainer = gear.card.rows
+		var rank: Label = rows.get_child(1).get_child(1)
+		var name_value: Label = rows.get_child(0).get_child(1)
+		var grade: String = game.data.items[item.type].get("grade", "G")
+		check(rank.get_theme_stylebox("normal").bg_color == name_value.get_theme_stylebox("normal").bg_color, "gear grade uses the same paper as other values")
+		check(rank.get_theme_color("font_color") == Color(gear.card.GRADES[grade]) and rank.get_theme_constant("outline_size") > 0, "grade text keeps its rank color and contrast")
+	gear._clear_hover()
 	bag.item_selected.emit(game.bag_item_at(Vector2i.ZERO))
 	await process_frame
 	await process_frame
@@ -440,6 +451,7 @@ func test_slot_actions_and_guild() -> void:
 		else:
 			start_gold += -expected if buying else expected
 		check(game.player.gold == start_gold and popup.size == shop_size, "exact trade amount and fixed shop geometry")
+		check(adventure.world_gold.text == str(start_gold), "world balance refreshes after " + action)
 	game.player = saved.duplicate(true)
 	for choice: String in ["아니오", "Esc", "예"]:
 		adventure.show_city("guild")
@@ -688,6 +700,7 @@ func test_inn() -> void:
 	rest.find_children("*", "Button", true, false).filter(func(b): return b.text == "휴식")[0].pressed.emit()
 	await process_frame
 	await process_frame
+	check(adventure.world_gold.text == "40", "world balance reflects inn payment")
 	check(game.player.gold == 40 and game.player.actionPoints == 40 and game.player.elapsedDays == saved.elapsedDays + 2, "two inn nights charge, recover, and advance the calendar")
 	game.player = saved
 	game.log_entries.assign(logs)
@@ -796,7 +809,16 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	check(map.size.distance_to(map.board().size) < 1, "world map frame hugs the terrain")
 	var panels := map_panel.get_global_rect().merge(sidebar.get_global_rect())
 	check(absf(panels.get_center().x - adventure.screen.size.x / 2) <= 1, "map and sidebar centered together")
-	check(sidebar.get_child(0).size.y == 114 and sidebar.get_child(1).get_global_rect().end.y == map_panel.get_global_rect().end.y, "city panel fills the remaining height")
+	var balance: Label = adventure.world_gold
+	var coin: TextureRect = balance.get_parent().get_child(1)
+	var resources: GridContainer = balance.get_parent().get_parent()
+	var gauge: ProgressBar = resources.get_child(1)
+	for title: Label in [resources.get_child(0), resources.get_child(2)]:
+		check(title.get_theme_font_size("font_size") == 25 and title.get_theme_font("font").variation_embolden > 0, "bold world resource label " + title.text)
+	check(gauge.size.y == 32 and gauge.get_child(0).get_theme_font_size("font_size") == 24, "larger action gauge and value")
+	check(balance.text == "%d" % game.player.gold and balance.global_position.x == gauge.global_position.x and balance.global_position.y > gauge.get_global_rect().end.y, "gold aligned below action points")
+	check(coin.texture == preload("res://resource/UI/silver_coin.png") and coin.global_position.x == balance.get_global_rect().end.x + 6, "silver coin follows amount")
+	check(sidebar.get_child(0).size.y == 157 and sidebar.get_child(1).get_global_rect().end.y == map_panel.get_global_rect().end.y, "city panel fills the remaining height")
 	var calendar: Label = adventure.screen.find_children("*", "Label", true, false).filter(func(l): return l.text == game.date_label())[0]
 	var header := calendar.get_parent() as PanelContainer
 	var menu_button := header.find_children("*", "Button", false, false)[0] as Button

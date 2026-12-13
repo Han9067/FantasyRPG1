@@ -73,7 +73,10 @@ func describe(item: Dictionary, merchant: String, stock: bool) -> void:
 	var info: Dictionary = Game.data.items[item.type]
 	var grade: String = info.get("grade", "G")
 	_row("이름", info.name)
-	_row("등급", grade + "등급", Color(GRADES.get(grade, "#ffffff")), EDGE)
+	var grade_label := _row("등급", grade + "등급", Color(GRADES.get(grade, "#ffffff")))
+	# Keep light ranks (especially white F) legible on the same ivory as other values.
+	grade_label.add_theme_color_override("font_outline_color", EDGE)
+	grade_label.add_theme_constant_override("outline_size", 3 if large else 2)
 	var effects := PackedStringArray()
 	if info.get("effect", "") not in ["", "없음"]:
 		effects.append(info.effect)
@@ -111,15 +114,15 @@ func place(pointer: Vector2) -> void:
 	global_position = at.clamp(Vector2(8, 8), (bounds - size - Vector2(8, 8)).max(Vector2(8, 8))).round()
 
 
-func _row(title: String, value: String, ink := EDGE, paper := IVORY) -> void:
+func _row(title: String, value: String, ink := EDGE) -> Label:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 1)
 	rows.add_child(row)
 	_cell(row, title, 144 if large else 80, EDGE, PARCHMENT)
-	_cell(row, value, 361 if large else 255, ink, paper)
+	return _cell(row, value, 361 if large else 255, ink, IVORY)
 
 
-func _cell(row: HBoxContainer, text: String, width: int, ink: Color, paper: Color) -> void:
+func _cell(row: HBoxContainer, text: String, width: int, ink: Color, paper: Color) -> Label:
 	var label := Label.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = paper
@@ -133,3 +136,4 @@ func _cell(row: HBoxContainer, text: String, width: int, ink: Color, paper: Colo
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.text = text
 	row.add_child(label)
+	return label
