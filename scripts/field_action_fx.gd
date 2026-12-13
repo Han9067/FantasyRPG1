@@ -10,6 +10,8 @@ const DUST_LIFE := 0.28
 const TRAIL_LENGTH := 96.0
 const TRAIL_FADE := 0.08
 const SPARK_LIFE := 0.14
+const SPARK_TIME := 0.095
+const THRUST_SPARK_TIME := 0.105
 const RECOIL_TIME := 0.10
 const TRAIL_COLOR := Color("#fff6c8d9")
 const TRAIL_END := Color("#f6e7bc00")
@@ -23,7 +25,6 @@ var silhouette: Texture2D
 var fired_at := -1.0
 var impacts: Array[Dictionary] = []
 var sparks: Array[Dictionary] = []
-const SPARK_TIME := 0.095
 
 
 func reset() -> void:
@@ -50,18 +51,39 @@ func advance(now: float) -> void:
 		silhouette = null
 	while not impacts.is_empty() and now - impacts.front().start >= SPARK_LIFE:
 		impacts.pop_front()
-	while not sparks.is_empty() and now - sparks.front().start >= SPARK_TIME:
-		sparks.pop_front()
+	for i in range(sparks.size() - 1, -1, -1):
+		if now - sparks[i].start >= sparks[i].life:
+			sparks.remove_at(i)
 
 
-func slash_hit(at: Vector2, aim: Vector2, now: float) -> void:
+func melee_hit(at: Vector2, aim: Vector2, now: float, thrust: bool) -> void:
 	if at.is_finite():
-		sparks.append({"at": at, "aim": aim, "start": now})
+		sparks.append({"at": at, "aim": aim, "start": now, "thrust": thrust,
+			"life": THRUST_SPARK_TIME if thrust else SPARK_TIME})
+
+
+func _thrust_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
+	canvas.draw_set_transform(hit.at, hit.aim.angle())
+	var tint := Color("#fffce3")
+	tint.a = 1.0 - t * t
+	var radius := roundi(11 * (1.0 - 2.0 * t))
+	if radius > 0:
+		canvas.draw_rect(Rect2(-radius, -2, radius * 2, 4), tint)
+		canvas.draw_rect(Rect2(-2, -radius, 4, radius * 2), tint)
+	var size := 2 if t > 0.65 else 4
+	tint = Color("#fff3c1", tint.a)
+	for angle: float in [-1.4, -0.7, 0.18, 0.8, 1.45]:
+		var point := Vector2.from_angle(angle) * (4 + t * 23)
+		canvas.draw_rect(Rect2(point.round(), Vector2.ONE * size), tint)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 func draw_sparks(canvas: Node2D, now: float) -> void:
 	for hit in sparks:
-		var t: float = clampf((now - hit.start) / SPARK_TIME, 0, 1)
+		var t: float = clampf((now - hit.start) / hit.life, 0, 1)
+		if hit.thrust:
+			_thrust_flash(canvas, hit, t)
+			continue
 		var size := 4 if t < 0.55 else 2
 		for angle: float in [-1.6, -0.72, 0.28, 1.23]:
 			var point: Vector2 = hit.at + hit.aim.rotated(angle) * (6 + 20 * t)

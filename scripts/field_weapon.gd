@@ -16,17 +16,11 @@ const SLASH_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/VFX/weapon/weaponfx03/12.png"),
 ]
 
-const THRUST_FRAMES: Array[Texture2D] = [
-	preload("res://resource/Sprites/VFX/weapon/weaponfx03/13.png"),
-	preload("res://resource/Sprites/VFX/weapon/weaponfx03/14.png"),
-	preload("res://resource/Sprites/VFX/weapon/weaponfx03/15.png"),
-]
-
 static var visible_rects: Dictionary[Texture2D, Rect2] = {}
 
 
 # Player attacks use seconds for the gesture, independent of the item cooldown.
-# Keep the legacy phase range for spears, unarmed attacks and monster animations.
+# Keep the legacy phase range for unarmed attacks and monster animations.
 class Swing:
 	var heavy: bool
 	var start: float
@@ -100,6 +94,32 @@ class Swing:
 		return -1.94 + 0.52 * atan2(aim.y, absf(aim.x))
 
 
+# Phase boundaries are shared by the two hands, the tip trail and hit sampling.
+# The remaining cooldown after the 460 ms gesture is spent in the ready pose.
+class Thrust:
+	const DURATION := 0.460
+	const START := 0.105 / DURATION
+	const END := 0.160 / DURATION
+	const RELEASE := 0.255 / DURATION
+	const FADE_START := 0.175 / DURATION
+	const FADE_END := 0.275 / DURATION
+
+	static func reach(phase: float) -> float:
+		if phase < START:
+			return lerpf(8.0, 4.0, smoothstep(0.0, START, phase))
+		if phase < END:
+			return lerpf(4.0, 20.0, smoothstep(START, END, phase))
+		return lerpf(20.0, 8.0, smoothstep(RELEASE, 1.0, phase))
+
+	static func lean(phase: float) -> Vector2:
+		var offset := roundf((reach(phase) - 8.0) / 6.0)
+		return Vector2(-offset, 1 if offset > 1 else 0)
+
+	static func trail_length(phase: float) -> int:
+		var fade := clampf(inverse_lerp(FADE_START, FADE_END, phase), 0, 1)
+		return roundi(53 * smoothstep(START, END, phase) * (1.0 - fade))
+
+
 static func visible_rect(art: Texture2D) -> Rect2:
 	if not visible_rects.has(art):
 		visible_rects[art] = Rect2(art.get_image().get_used_rect())
@@ -128,14 +148,7 @@ static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offha
 	if bow:
 		return Transform2D(-aim * SCALE, -aim.orthogonal() * SCALE, center + aim * BOW_ORBIT_RADIUS)
 	if thrust:
-		var reach := 8.0
-		if phase >= 0.0:
-			if phase < CUT_START:
-				reach = lerpf(8.0, 4.0, smoothstep(0.0, CUT_START, phase))
-			elif phase <= CUT_END:
-				reach = lerpf(4.0, 20.0, smoothstep(CUT_START, CUT_END, phase))
-			else:
-				reach = lerpf(20.0, 8.0, smoothstep(CUT_END, 1.0, phase))
+		var reach := Thrust.reach(phase)
 		return Transform2D(aim.orthogonal() * SCALE, -aim * SCALE, center + aim * reach * SCALE)
 	var rest := Swing.rest_angle(aim)
 	var angle := rest
@@ -161,6 +174,9 @@ static func sweep_poses(previous: float, phase: float, old_center: Vector2, cent
 	var poses: Array[Transform2D] = []
 	var from := swing.start if swing else CUT_START
 	var to := swing.end if swing else CUT_END
+	if thrust:
+		from = Thrust.START
+		to = Thrust.END
 	var start := maxf(previous, from)
 	var end := minf(phase, to)
 	if end <= start:
@@ -180,14 +196,27 @@ static func slash_frame(phase: float) -> int:
 
 
 static func draw_thrust(canvas: CanvasItem, spear_pose: Transform2D, phase: float, length: float) -> void:
-	var frame := slash_frame(phase)
-	if frame < 0:
+	var trail := Thrust.trail_length(phase)
+	if trail == 0:
 		return
+	var fade := clampf(inverse_lerp(Thrust.FADE_START, Thrust.FADE_END, phase), 0, 1)
 	var tip := spear_pose * (Vector2.UP * length)
-	# The streak points left. Keep its core on the tip as the three frames dissipate.
-	var back := spear_pose.y
-	canvas.draw_set_transform_matrix(Transform2D(back, back.orthogonal(), tip))
-	canvas.draw_texture(THRUST_FRAMES[frame], -Vector2(24, 16))
+	canvas.draw_set_transform(tip, (-spear_pose.y).angle())
+	# Two tapered streaks hug the point, with a shorter pair flaring out behind it.
+	for i in range(0, trail, 2):
+		var strength := 1.0 - float(i) / trail
+		var tint := Color("#fffefa") if strength > 0.8 else Color("#ffedb8")
+		tint.a = (0.28 + 0.7 * strength) * (1.0 - fade * fade)
+		var offset := roundi(1.0 + minf(1.0, i / 10.0) * 4.0)
+		for side in [-1, 1]:
+			canvas.draw_rect(Rect2(-i - 2, side * offset - 1, 2, 3 if i < 20 else 2), tint)
+	var outer := roundi(trail * 0.62)
+	var light := Color("#fff8e1")
+	light.a = 0.92 * (1.0 - fade)
+	for i in range(0, outer, 2):
+		var offset := roundi(6.0 + 5.0 * i / outer)
+		for side in [-1, 1]:
+			canvas.draw_rect(Rect2(-8 - i, side * offset - 1, 2, 2), light)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 

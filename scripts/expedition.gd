@@ -842,13 +842,15 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	last_attack = clock
 	last_combat = clock
 	attack_delay = maxf(0.001, float(weapon.get("attackInterval", 0.42)))
-	attack_duration = 0.0 if kind == "bow" else minf(0.6, attack_delay)
 	attack_elapsed = 0.0
 	attack_slot = slot
 	attack_kind = kind
 	attack_sprite = Game.weapon_sprites.get(item.get("type", ""), {})
+	var thrust: bool = attack_sprite.get("family") == "two_spear"
+	var gesture := FieldWeapon.Thrust.DURATION if thrust else 0.6
+	attack_duration = 0.0 if kind == "bow" else minf(gesture, attack_delay)
 	swing = null
-	if not attack_sprite.is_empty() and kind != "bow" and attack_sprite.get("family") != "two_spear":
+	if not attack_sprite.is_empty() and kind != "bow" and not thrust:
 		swing = FieldWeapon.Swing.new(int(attack_sprite.get("equip_type", 0)) > 0, attack_duration)
 	cut_center = _weapon_center(attack_sprite)
 	attack_damage = damage
@@ -890,7 +892,9 @@ func _sweep_melee(previous: float, phase: float) -> void:
 	var art := _weapon_image(attack_sprite)
 	var length := FieldWeapon.blade_length(art, attack_sprite)
 	var width := 2.0 if not art else clampf(FieldWeapon.visible_rect(art).size.x * 0.32, 1.0, 4.0)
-	for transform in FieldWeapon.sweep_poses(previous, phase, cut_center, _weapon_center(attack_sprite), attack_direction, facing, attack_slot == "right", art != null, 0.0, attack_sprite.get("family") == "two_spear", swing):
+	var thrust: bool = attack_sprite.get("family") == "two_spear"
+	for transform in FieldWeapon.sweep_poses(previous, phase, cut_center, _weapon_center(attack_sprite),
+			attack_direction, facing, attack_slot == "right", art != null, 0.0, thrust, swing):
 		var tip := transform * (Vector2.UP * length)
 		for enemy: Dictionary in enemies:
 			if enemy.hp <= 0 or enemy in hit_enemies:
@@ -899,8 +903,8 @@ func _sweep_melee(previous: float, phase: float) -> void:
 			var contact := FieldWeapon.bounds_entry(transform.origin, tip, bounds)
 			if contact.is_finite() and _clear_line(position_on_map, enemy.at):
 				hit_enemies.append(enemy)
-				if swing:
-					action_fx.slash_hit(contact, attack_direction, clock)
+				if swing or thrust:
+					action_fx.melee_hit(contact, attack_direction, clock, thrust)
 				var dealt := _hit(enemy, attack_damage, false)
 				if enemy.hp > 0 and attack_stun_chance > 0 and randf() < attack_stun_chance:
 					skills.apply_status(enemy, "기절", dealt)
@@ -1285,8 +1289,12 @@ func _draw_adventurer() -> void:
 	_draw_field_weapons(false, tint)
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round()))
 	var lean := Vector2.ZERO
-	if swing and attack_duration > 0:
-		lean = swing.lean(attack_elapsed / attack_duration)
+	if attack_duration > 0:
+		var phase := attack_elapsed / attack_duration
+		if swing:
+			lean = swing.lean(phase)
+		elif attack_sprite.get("family") == "two_spear":
+			lean = FieldWeapon.Thrust.lean(phase)
 	AdventurerPreview.draw_body(world_view, Game.player.appearance, int(locomotion_time), walking, tint, lean)
 	world_view.draw_set_transform(Vector2.ZERO)
 	_draw_field_weapons(true, tint)

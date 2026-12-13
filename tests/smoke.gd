@@ -950,7 +950,30 @@ func test_helmets() -> void:
 	game.log_entries.assign(log_copy)
 
 
+func test_thrust_geometry() -> void:
+	const Weapon = preload("res://scripts/field_weapon.gd")
+	const Thrust = Weapon.Thrust
+	check(is_equal_approx(Thrust.DURATION, 0.460), "spear returns in 460 ms")
+	for sample in [[-1, 8], [0, 8], [105, 4], [160, 20], [255, 20], [460, 8]]:
+		var phase: float = sample[0] / 460.0
+		check(is_equal_approx(Thrust.reach(phase), float(sample[1])), "spear grip at %s ms" % sample[0])
+	check(Thrust.trail_length(0.0) == 0 and Thrust.trail_length(Thrust.END) == 53, "trail grows only on extension")
+	check(Thrust.trail_length(Thrust.RELEASE) > 0 and Thrust.trail_length(275.0 / 460) == 0, "trail fades after hold")
+	for degrees in range(0, 360, 45):
+		var aim := Vector2.from_angle(deg_to_rad(degrees))
+		var facing := 1 if aim.x >= 0 else -1
+		var center := Vector2(120, 80)
+		var poses := Weapon.sweep_poses(0, 1, center, center, aim, facing, false, true, 0, true)
+		check(poses.front().origin.is_equal_approx(center + aim * 8), "thrust starts from retracted hand")
+		check(poses.back().origin.is_equal_approx(center + aim * 40), "full reach even on slow frames")
+		for pose in poses:
+			check((-pose.y).normalized().is_equal_approx(aim), "spear does not rotate during extension")
+		for span in [[0.0, Thrust.START], [Thrust.END, 1.0]]:
+			check(Weapon.sweep_poses(span[0], span[1], center, center, aim, facing, false, true, 0, true).is_empty(), "no hit during windup, hold or return")
+
+
 func test_new_weapons(sheet: Node) -> void:
+	test_thrust_geometry()
 	var saved: Dictionary = game.player
 	var identity: Dictionary = adventure.identity.duplicate(true)
 	var field: Control = load("res://scripts/expedition.gd").new()
@@ -992,6 +1015,18 @@ func test_new_weapons(sheet: Node) -> void:
 			check(is_equal_approx((swing.fade_end - swing.end) * duration, 0.160 if heavy else 0.120), "trail " + id)
 			field._tick_basic_attack(swing.start * duration - 0.001)
 			check(foe.hp == 10000, "windup cannot hit " + id)
+		if thrust:
+			check(is_equal_approx(field.attack_delay, game.data.items[type].attackInterval), "original thrust cooldown " + id)
+			check(is_equal_approx(field.attack_duration, 0.460), "fast thrust gesture " + id)
+			field._tick_basic_attack(0.104)
+			check(foe.hp == 10000 and field.action_fx.sparks.is_empty(), "no early damage or sparks " + id)
+			field._tick_basic_attack(0.057)
+			var struck_hp: float = foe.hp
+			check(struck_hp < 10000 and field.action_fx.sparks.size() == 1 and field.action_fx.sparks[0].thrust, "single thrust flash " + id)
+			field._tick_basic_attack(0.30)
+			check(field.attack_duration == 0 and field.attack_delay > 0 and foe.hp == struck_hp, "return is harmless and respects cooldown " + id)
+			field.action_fx.advance(field.clock + 0.106)
+			check(field.action_fx.sparks.is_empty(), "thrust flash expires " + id)
 		if id == "Shortbow":
 			check(starting_arrows == 200 and not game.data.items[type].melee, "archer starts with equipped arrows")
 			var weapon: Script = load("res://scripts/field_weapon.gd")
@@ -1318,7 +1353,6 @@ func test_running(field: Control) -> void:
 	for frame in 3:
 		var phase: float = lerpf(weapon.CUT_START, weapon.CUT_END, (frame + 0.5) / 3.0)
 		check(weapon.slash_frame(phase) == frame and weapon.SLASH_FRAMES[frame].resource_path.ends_with("/%d.png" % (10 + frame)), "ordered weapon VFX during the cut")
-		check(weapon.THRUST_FRAMES[frame].resource_path.ends_with("/%d.png" % (13 + frame)), "ordered spear VFX during the thrust")
 	check(weapon.slash_frame(0.0) < 0 and weapon.slash_frame(1.0) < 0, "no slash during idle or recovery")
 
 
