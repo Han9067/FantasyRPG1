@@ -831,9 +831,7 @@ func _world_resources(parent: Control) -> void:
 	rows.add_theme_constant_override("h_separation", 12)
 	rows.add_theme_constant_override("v_separation", 9)
 	parent.add_child(rows)
-	var bold := FONT.duplicate() as FontVariation
-	bold.variation_embolden = 0.6
-	_label(rows, "행동력", 25).add_theme_font_override("font", bold)
+	_label(rows, "행동력", 25)
 	var gauge := ProgressBar.new()
 	gauge.show_percentage = false
 	gauge.max_value = Game.stats().actionPoints
@@ -849,7 +847,7 @@ func _world_resources(parent: Control) -> void:
 	number.add_theme_constant_override("outline_size", 4)
 	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	_label(rows, "소지금", 25).add_theme_font_override("font", bold)
+	_label(rows, "소지금", 25)
 	var balance := _row(rows)
 	balance.add_theme_constant_override("separation", 6)
 	world_gold = _label(balance, "%d" % Game.player.gold, 24)

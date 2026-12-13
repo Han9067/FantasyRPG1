@@ -814,7 +814,7 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	var resources: GridContainer = balance.get_parent().get_parent()
 	var gauge: ProgressBar = resources.get_child(1)
 	for title: Label in [resources.get_child(0), resources.get_child(2)]:
-		check(title.get_theme_font_size("font_size") == 25 and title.get_theme_font("font").variation_embolden > 0, "bold world resource label " + title.text)
+		check(title.get_theme_font_size("font_size") == 25 and title.get_theme_font("font").variation_embolden == 0, "regular world resource label " + title.text)
 	check(gauge.size.y == 32 and gauge.get_child(0).get_theme_font_size("font_size") == 24, "larger action gauge and value")
 	check(balance.text == "%d" % game.player.gold and balance.global_position.x == gauge.global_position.x and balance.global_position.y > gauge.get_global_rect().end.y, "gold aligned below action points")
 	check(coin.texture == preload("res://resource/UI/silver_coin.png") and coin.global_position.x == balance.get_global_rect().end.x + 6, "silver coin follows amount")
