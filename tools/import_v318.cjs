@@ -196,4 +196,4 @@ const dataset = {
   drops: {}, recipes: original("craft-data.js"), npcs: [],
   skills: core.SKILL_DATA, active, templates,
 };
-fs.writeFileSync(path.join(root, "data", "sylvaren.json"), JSON.stringify(dataset, null, 2) + "\n");
+fs.writeFileSync(path.join(root, "data", "sylvaren.json"), JSON.stringify(dataset, null, 2).replace(/ *\u00b7 */gi, ", ") + "\n");

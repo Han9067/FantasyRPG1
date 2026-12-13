@@ -515,7 +515,7 @@ func buy(merchant: String, type: String) -> bool:
 	if player.gold < price or not add_item(type):
 		return false
 	player.gold -= price
-	record("%s 구입 · %d 실링" % [data.items[type].name, price])
+	record("%s 구입, %d 실링" % [data.items[type].name, price])
 	return true
 
 
@@ -534,7 +534,7 @@ func sell(merchant: String, item: Dictionary) -> bool:
 	var price := sale_price(merchant, item)
 	remove_item(item)
 	player.gold += price
-	record("%s 판매 · %d 실링" % [data.items[item.type].name, price])
+	record("%s 판매, %d 실링" % [data.items[item.type].name, price])
 	return true
 
 
@@ -635,12 +635,23 @@ func defeat(type: String, mission := "", spawn := -1) -> Array[String]:
 	var xp := kill_xp(type)
 	player.experience += xp
 	Guild.on_kill(type, mission, spawn)
-	record("%s 처치 · 경험치 +%d" % [data.monsters[type].name, xp])
+	record("%s 처치, 경험치 +%d" % [data.monsters[type].name, xp])
 	return []
 
 
+# Normalize imported labels and old journal separators before displaying or parsing them.
+func comma_separated(text: String) -> String:
+	var separator := String.chr(0xB7)
+	if not text.contains(separator):
+		return text
+	var parts := text.split(separator)
+	for i in parts.size():
+		parts[i] = parts[i].strip_edges()
+	return ", ".join(parts)
+
+
 func record(message: String) -> void:
-	log_entries.push_front(message)
+	log_entries.push_front(comma_separated(message))
 	if log_entries.size() > 40:
 		log_entries.pop_back()
 
@@ -719,7 +730,7 @@ func load_slot(slot: int) -> bool:
 		_sync_worn_helmet()
 		_sync_worn_armor()
 		player.appearance.weapon = weapon_sprites.get(item_at_slot("left").get("type", ""), {})
-	log_entries.assign(journal)
+	log_entries.assign(journal.map(comma_separated))
 	Guild.restore_kills(log_entries)
 	record("저장된 여정을 불러왔습니다.")
 	return true

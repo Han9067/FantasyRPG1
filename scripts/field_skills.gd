@@ -77,7 +77,7 @@ func select(id: String, from_button: bool) -> void:
 		field.attack_held = false
 		field.attack_duration = 0
 		field.pending_offhand = {}
-		Toast.post("%s · 지점을 클릭하세요" % Game.data.active[id].name)
+		Toast.post("%s, 지점을 클릭하세요" % Game.data.active[id].name)
 	else:
 		cast(id, cursor())
 

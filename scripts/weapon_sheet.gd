@@ -148,7 +148,7 @@ func _parse_table(table: String) -> Dictionary:
 		var id := row[id_col].strip_edges()
 		if id.is_empty():
 			continue
-		var item := {"label": row[label_col].strip_edges() if label_col >= 0 and label_col < row.size() else ""}
+		var item := {"label": Game.comma_separated(row[label_col].strip_edges()) if label_col >= 0 and label_col < row.size() else ""}
 		if kind_col >= 0 and kind_col < row.size():
 			item.kind = row[kind_col].strip_edges()
 		if y_col >= 0 and y_col < row.size() and row[y_col].strip_edges().is_valid_int():

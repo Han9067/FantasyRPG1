@@ -25,7 +25,7 @@ func run() -> void:
 	var ui_font := adventure.get_theme_font("font", "Label") as FontVariation
 	check(ui_font != null and ui_font.base_font.resource_path == "res://assets/fonts/Ramche.ttf", "Ramche is the UI font")
 	check(root.get_node("Toast").caption.get_theme_font("font") == ui_font, "toast uses the shared game font")
-	for glyph in "약재상 HP 0123456789 · × ★ —":
+	for glyph in "약재상 HP 0123456789, × ★ —":
 		check(ui_font.has_char(glyph.unicode_at(0)), "game glyph available: " + glyph)
 	var menu_buttons := adventure.find_children("*", "Button", true, false)
 	check(menu_buttons.size() == 3, "main menu has three actions")
@@ -247,7 +247,7 @@ func run() -> void:
 		check(personal.content_scale_factor == 1.0, "native popup scale for " + section)
 		check(header.size.y == 75 and title.get_theme_font_size("font_size") == 42, "personal title dimensions: " + section)
 		check(close.size == Vector2(57, 57) and close.position == Vector2(header.size.x - 66, 9), "personal close button geometry: " + section)
-		check(personal.size == adventure.PERSONAL_SIZES[section], "fixed size after switching to " + section)
+		check(personal.size == adventure.LARGE_POPUP_SIZES[section], "fixed size after switching to " + section)
 		if section == "companions":
 			check(personal.size == Vector2i(882, 822), "companion window dimensions")
 			check(personal.find_children("*", "Label", true, false).any(func(l): return l.text.contains("파티원") and l.get_theme_font_size("font_size") == 30), "companion text size")
@@ -459,9 +459,11 @@ func test_slot_actions_and_guild() -> void:
 		var registration := windows[0] as PopupPanel
 		check(windows.size() == 1 and registration.get_meta("section") == "guild_registration", "nonmember sees only registration")
 		var size_before := registration.size
-		check(size_before == Vector2i(540, 208) and registration.get_node("Contents").get_combined_minimum_size().y <= size_before.y, "registration choices fit inside the compact window")
+		await process_frame
+		check_large_popup(registration, Vector2i(810, 312), "모험가 길드 가입")
 		var choices := registration.find_children("*", "Button", true, false)
 		check(choices.map(func(b): return b.text) == ["X", "예", "아니오"], "registration choices")
+		check(choices[1].size == Vector2(135, 65) and choices[2].size == choices[1].size, "larger registration choices")
 		if choice == "Esc":
 			var cancel := InputEventKey.new()
 			cancel.keycode = KEY_ESCAPE
@@ -593,6 +595,8 @@ func test_journal() -> void:
 	game.defeat("slime")
 	game.defeat("boar")
 	guild.ledger().erase("kills")
+	check("처치, 경험치 +" in game.log_entries[0], "new kill events use commas")
+	game.log_entries[0] = game.log_entries[0].replace(", ", " " + String.chr(0xB7) + " ")
 	check(game.save_slot(2) == OK and game.load_slot(2), "restore old journal")
 	check(guild.ledger().kills == {"slime": 1, "boar": 1}, "recover confirmed kills from previous saves")
 	game.defeat("slime")
@@ -634,11 +638,30 @@ func test_journal() -> void:
 	adventure.show_city()
 
 
+func check_large_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -> void:
+	check(popup.size == dimensions and popup.content_scale_factor == 1.0, "native dimensions: " + title)
+	var header := popup.get_node("Contents").get_child(0) as PanelContainer
+	var heading := header.get_child(0) as Label
+	var close := header.get_child(1) as Button
+	check(header.size.y == 75 and heading.text == title and heading.get_theme_font_size("font_size") == 42, "large title: " + title)
+	check(close.text == "X" and close.size == Vector2(57, 57), "large close button: " + title)
+	for widget: Control in popup.find_children("*", "Control", true, false):
+		if widget is Label or widget is Button:
+			check(popup.get_visible_rect().encloses(widget.get_global_rect()), "popup content fits: " + widget.text)
+
+
 func test_exploration_cards() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var logs: Array = game.log_entries.duplicate()
 	var guild := root.get_node("Guild")
 	game.player.city = 1
+	adventure.show_city("explore")
+	await process_frame
+	await process_frame
+	var first: PopupPanel = adventure._top_modal()
+	check_large_popup(first, Vector2i(1800, 1008), "탐험")
+	var first_grid: GridContainer = first.find_children("*", "GridContainer", true, false)[0]
+	check(first_grid.get_child_count() == 4 and first_grid.get_parent().size.y == 891, "four regions still reserve a second row")
 	game.player.adventurerRank = "G"
 	for offer: Dictionary in guild.board():
 		if offer.type == "camp":
@@ -648,6 +671,7 @@ func test_exploration_cards() -> void:
 	await process_frame
 	var popup: PopupPanel = adventure._top_modal()
 	var grid := popup.find_children("*", "GridContainer", true, false)[0] as GridContainer
+	check_large_popup(popup, Vector2i(1800, 1008), "탐험")
 	check(grid.columns == 5 and grid.get_child_count() == 6, "four capital regions and two guild expeditions")
 	if grid.get_child_count() == 6:
 		check(grid.size.y <= grid.get_parent().size.y, "both exploration rows fit without clipping")
@@ -655,11 +679,22 @@ func test_exploration_cards() -> void:
 		var captions := grid.get_child(0).find_children("*", "Label", true, false).map(func(label): return label.text)
 		check(captions.has("카엘그라드 초원") and captions.has("추천 등급 : G등급"), "easiest field comes first with its rank")
 		check(grid.find_children("*", "Button", true, false).size() == 6, "each expedition can be entered")
+	var old_count: int = game.data.regions.size()
+	for extra in 4:
+		game.data.regions.append(game.data.regions[0].duplicate(true))
+	adventure.show_city("explore")
+	await process_frame
+	await process_frame
+	popup = adventure._top_modal()
+	grid = popup.find_children("*", "GridContainer", true, false)[0]
+	check_large_popup(popup, Vector2i(1800, 1008), "탐험")
+	check(grid.get_child_count() == 10 and grid.size.x <= grid.get_parent().size.x and grid.size.y <= grid.get_parent().size.y, "ten cards fit without scrolling")
+	game.data.regions.resize(old_count)
 	game.player.city = 8
 	adventure.show_city("explore")
 	popup = adventure._top_modal()
 	var empty := popup.find_children("*", "Label", true, false).any(func(label): return label.text == "이 도시에는 등록된 탐험지역이 없습니다.")
-	check(empty, "cities without expeditions have an empty state")
+	check(empty and popup.size == Vector2i(1800, 1008), "empty exploration preserves window dimensions")
 	game.player = saved
 	game.log_entries.assign(logs)
 	adventure.show_city()
@@ -722,13 +757,16 @@ func click_window(at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 
 
 func test_scrim_clicks() -> void:
-	var outside := Vector2(150, 150)
+	var outside := Vector2(24, 150)
 	for section in ["inventory", "character", "journal", "companions", "inn", "guild", "shops", "explore"]:
 		adventure.show_city(section)
 		await process_frame
 		var popup: Window = adventure._top_modal()
 		await click_window(Vector2(popup.position) + Vector2(1, 1))
 		await click_window(Vector2(popup.position) + Vector2(20, 20))
+		if section == "explore":
+			await click_window(Vector2(900, 810))
+			check(adventure._top_modal() == popup, "empty slots in the exploration grid are inside the popup")
 		await click_window(outside, MOUSE_BUTTON_RIGHT)
 		check(adventure._top_modal() == popup, "frame, title and right clicks keep " + section)
 		await click_window(outside)
@@ -1661,7 +1699,12 @@ func test_rescue() -> void:
 		var labels := popup.find_children("*", "Label", true, false)
 		var needle := "행동력은 0" if cause == "exhaustion" else "행동력이 모두 회복"
 		check(labels.any(func(l): return needle in l.text), "dialog describes actual recovery")
-		var confirm: Button = popup.find_children("*", "Button", true, false)[0]
+		await process_frame
+		await process_frame
+		check_large_popup(popup, Vector2i(819, 414), "탐험 실패")
+		check(labels.any(func(l): return "HP, MP, SP" in l.text), "recovery uses commas")
+		var dismiss := "확인" if cause == "defeat" else "X"
+		var confirm: Button = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == dismiss)[0]
 		confirm.pressed.emit()
 		await process_frame
 		await process_frame

@@ -131,10 +131,10 @@ func _overview(body: VBoxContainer) -> void:
 				for option: Dictionary in item.get("options", []):
 					gear_bonuses[option.id] = gear_bonuses.get(option.id, 0) + option.value
 	var luck: float = p.attributes.luk + gear_bonuses.get("luk", 0)
-	var reference := "v318 기준 수치 · 현재 탐험에서는 적용되지 않습니다."
+	var reference := "v318 기준 수치, 현재 탐험에서는 적용되지 않습니다."
 	_metric(pairs, "HP", "%d / %d" % [ceili(p.hp), stats.hp])
 	_metric(pairs, "치명타 피해", "+%d%%" % floori(p.attributes.agi / 4.0))
-	_metric(pairs, "SP", "%d / %d" % [int(p.sp), stats.sp], "탈진 해제 · %s SP" % str(stats.spExhaustionThreshold).trim_suffix(".0"))
+	_metric(pairs, "SP", "%d / %d" % [int(p.sp), stats.sp], "탈진 해제, %s SP" % str(stats.spExhaustionThreshold).trim_suffix(".0"))
 	_metric(pairs, "치명타 확률", "%s%%" % (floori(luck / 4.0) + gear_bonuses.get("criticalChance", 0)), reference)
 	_metric(pairs, "MP", "%d / %d" % [ceili(p.mp), stats.mp])
 	_metric(pairs, "이동속도", "%s px/s" % str(stats.walkSpeed).trim_suffix(".0"))
@@ -172,7 +172,7 @@ func _overview(body: VBoxContainer) -> void:
 		plus.add_theme_font_size_override("font_size", CAPTION_SIZE)
 		plus.add_theme_stylebox_override("disabled", ui._button_skin(ui.ButtonTone.MUTED_GRAY, ui.ButtonFace.DOWN, 4))
 		plus.disabled = int(p.experience) < Game.level_cost()
-		plus.tooltip_text = entry[1] + " +1 · Ctrl 클릭으로 최대 +10"
+		plus.tooltip_text = entry[1] + " +1, Ctrl 클릭으로 최대 +10"
 
 
 func _raise_attribute(key: String) -> void:
@@ -246,7 +246,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 
 	var tip: String = skill.description
 	if active:
-		tip = "소모 %s %d · 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown), tip]
+		tip = "소모 %s %d, 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown), tip]
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		card.pressed.connect(_pick_slot.bind(str(skill.id)))
 	else:
@@ -256,7 +256,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 		matches.reverse()
 		for number in matches:
 			effect = effect.left(number.get_start()) + str(float(number.get_string()) * level).trim_suffix(".0") + effect.substr(number.get_end())
-		tip = "현재 효과 · %s\n%s" % [effect, tip]
+		tip = "현재 효과, %s\n%s" % [effect, tip]
 	card.tooltip_text = tip
 	grid.add_child(card)
 	var content: VBoxContainer = ui._column(card)
@@ -270,7 +270,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	ui._label(head, skill.name, CAPTION_SIZE).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if active:
 		ui._texture_rect(head, Game.texture(skill.icon), Vector2(30, 30))
-	ui._label(content, category + "  ·  Lv. %d" % level, 24, ui.MUTED)
+	ui._label(content, category + ", Lv. %d" % level, 24, ui.MUTED)
 	var experience: HBoxContainer = ui._row(content)
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
@@ -289,7 +289,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 func _pick_slot(id: String) -> void:
 	var popup: PopupPanel = ui._modal("", get_window())
 	var body: VBoxContainer = ui._panel(popup, 12)
-	var caption: String = "슬롯 비우기" if id.is_empty() else Game.data.active[id].name + " · 슬롯 선택"
+	var caption: String = "슬롯 비우기" if id.is_empty() else Game.data.active[id].name + ", 슬롯 선택"
 	ui._title_panel(body, caption)
 	var slots := GridContainer.new()
 	slots.columns = 5

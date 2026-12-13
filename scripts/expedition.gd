@@ -229,7 +229,7 @@ func refresh_slots() -> void:
 		var skill: Dictionary = Game.data.active.get(_slot_skill(index), {})
 		button.disabled = skill.is_empty()
 		button.icon = Game.texture(skill.get("icon", ""))
-		button.tooltip_text = "" if skill.is_empty() else "%s · %s" % [skill.name, skill.description]
+		button.tooltip_text = "" if skill.is_empty() else "%s, %s" % [skill.name, skill.description]
 
 
 func _slot_skill(index: int) -> String:
@@ -766,7 +766,7 @@ func _take_monster_hit(definition: Dictionary) -> void:
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
 	world_view.queue_redraw()
-	Toast.post("%s의 공격 · HP -%d" % [definition.name, taken])
+	Toast.post("%s의 공격, HP -%d" % [definition.name, taken])
 	if int(Game.player.hp) == 0:
 		_rescue(RescueCause.DEFEAT)
 
@@ -1101,7 +1101,7 @@ func _rescue(cause: RescueCause) -> void:
 	Game.player.actionPoints = 0 if exhausted_on_return else maximum.actionPoints
 	var reason := "행동력이 바닥나 의식을 잃었습니다." if exhausted_on_return else "전투 중 쓰러져 의식을 잃었습니다."
 	Game.record(reason + " 도시로 구조되었으며 가방 속 물품을 잃었습니다.")
-	var recovery := "HP·MP·SP가 모두 회복되었습니다. 행동력은 0입니다." if exhausted_on_return else "HP·MP·SP와 행동력이 모두 회복되었습니다."
+	var recovery := "HP, MP, SP가 모두 회복되었습니다. 행동력은 0입니다." if exhausted_on_return else "HP, MP, SP와 행동력이 모두 회복되었습니다."
 	_finish(reason + "\n지나가던 모험가들이 당신을 도시까지 데려다주었습니다.\n구조 과정에서 가방 속 물품을 잃었습니다.\n\n" + recovery)
 
 
@@ -1357,9 +1357,9 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
 	var name: String = definition.name
 	if enemy.has("companion"):
-		name = "동료 · " + name
+		name = "동료, " + name
 	elif enemy.has("status"):
-		name += " · " + str(enemy.status.type)
+		name += ", " + str(enemy.status.type)
 	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	world_view.draw_string(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f9e8bb"))
 
