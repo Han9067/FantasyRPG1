@@ -31,6 +31,7 @@ const CAMERA_ZOOM := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldSlimeKing := preload("res://scripts/field_slime_king.gd")
 const FieldWolf := preload("res://scripts/field_wolf.gd")
+const HobgoblinSkills := preload("res://scripts/field_hobgoblin_skills.gd")
 const FieldHobgoblinDash := preload("res://scripts/field_hobgoblin_dash.gd")
 const FieldGoblin := preload("res://scripts/field_goblin.gd")
 # Both goblin sprites already include their ground shadow.
@@ -68,6 +69,7 @@ var skills := FieldSkills.new(self)
 var action_fx := FieldActionFx.new()
 var cooldown_labels: Array[Label] = []
 var field_companions: Array[Dictionary] = []
+var companion_hp := {}  # Roster index to HP for this expedition, including floor changes.
 var attack_delay := 0.0
 var attack_held := false
 var attack_elapsed := 0.0
@@ -332,9 +334,11 @@ func _enter_floor(index: int, right: bool) -> void:
 			enemies.append(enemy)
 
 	field_companions.clear()
-	for record: Dictionary in Game.player.get("companions", []):
-		if Game.data.monsters.has(record.kind) and record.hp > 0:
-			add_field_companion(record, position_on_map)
+	var roster: Array = Game.player.get("companions", [])
+	for slot in roster.size():
+		var record: Dictionary = roster[slot]
+		if Game.data.monsters.has(record.kind) and companion_hp.get(slot, record.hp) > 0:
+			add_field_companion(record, position_on_map, slot)
 	_separate_monsters()
 	title_label.text = region.name
 	exits.visible = _is_exit()
@@ -568,8 +572,8 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 	if overlap.x <= 0.01 or overlap.y <= 0.01:
 		return false
 	# Keep the warning and landing location fixed when other monsters crowd the boss.
-	var fixed_a: bool = (a.has("king") and a.king.active()) or (a.has("dash") and a.dash.active())
-	var fixed_b: bool = (b.has("king") and b.king.active()) or (b.has("dash") and b.dash.active())
+	var fixed_a: bool = (a.has("king") and a.king.active()) or (a.has("dash") and (a.dash.active() or a.technique.active()))
+	var fixed_b: bool = (b.has("king") and b.king.active()) or (b.has("dash") and (b.dash.active() or b.technique.active()))
 	if fixed_a and fixed_b:
 		return false
 	var axis := Vector2.AXIS_X if overlap.x < overlap.y else Vector2.AXIS_Y
@@ -596,6 +600,7 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 func _reset_behavior(enemy: Dictionary) -> void:
 	if enemy.kind == "hobgoblin":
 		enemy.dash = FieldHobgoblinDash.new()
+		enemy.technique = HobgoblinSkills.new()
 	elif enemy.kind == "slime_king":
 		enemy.king = FieldSlimeKing.new(SLIME_KING_FRAMES[0])
 	enemy.behavior = Behavior.IDLE
@@ -748,6 +753,11 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var dash: FieldHobgoblinDash = enemy.get("dash")
 	if dash:
 		dash.fx.advance(clock)
+		var technique: HobgoblinSkills = enemy.technique
+		if technique.active() or technique.wave:
+			technique.advance(self, enemy)
+			if closed or technique.active():
+				return
 		if dash.active():
 			dash.advance(self, enemy, delta)
 			return
@@ -780,8 +790,9 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var step := speed * delta * (0.7 if status == "동상" else 1.0)
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	if chasing:
-		if dash and visible and dash.approach(self, enemy, distance):
-			return
+		if dash and visible:
+			if enemy.technique.try_skill(self, enemy, distance) or dash.approach(self, enemy, distance):
+				return
 		if king and visible and king.try_skill(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max):
 			enemy.cooldown = 0.0
 			return
@@ -1020,6 +1031,8 @@ func _deal_damage(enemy: Dictionary, dealt: int) -> void:
 	last_combat = clock
 	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2")})
 	if enemy.hp <= 0:
+		if enemy.has("technique"):
+			enemy.technique = HobgoblinSkills.new()
 		if enemy.has("king"):
 			enemy.king.phase = FieldSlimeKing.Phase.READY
 			enemy.king.volley.shots.clear()
@@ -1066,11 +1079,23 @@ func _tick_shots(delta: float) -> void:
 			shots.remove_at(index)
 
 
-func add_field_companion(record: Dictionary, at: Vector2) -> void:
+func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float) -> void:
+	var defense: float = Game.data.monsters[ally.kind].defense
+	var damage := maxi(1, roundi(_damage(attacker.damage, defense) * fraction))
+	ally.hp = maxi(0, int(ally.hp) - damage)
+	ally.hit_until = clock + HIT_FLASH_DURATION
+	if ally.get("roster_index", -1) >= 0:
+		companion_hp[ally.roster_index] = ally.hp
+	if ally.hp == 0:
+		Toast.post("%s 동료가 쓰러졌습니다." % Game.data.monsters[ally.kind].name)
+
+
+func add_field_companion(record: Dictionary, at: Vector2, index := -1) -> void:
 	var ally := _spawn(record.kind, at, record.get("weapon", ""))
 	if ally.has("goblin"):
 		record.weapon = ally.goblin.weapon
-	ally.hp = record.hp
+	ally.roster_index = index
+	ally.hp = companion_hp.get(index, record.hp)
 	ally.companion = true
 	field_companions.append(ally)
 
@@ -1078,6 +1103,8 @@ func add_field_companion(record: Dictionary, at: Vector2) -> void:
 func _tick_companions(delta: float) -> void:
 	for index in field_companions.size():
 		var ally := field_companions[index]
+		if ally.hp <= 0:
+			continue
 		var before: Vector2 = ally.at
 		var bounds := Rect2()
 		var target := _nearest(ally.at, 145)
@@ -1316,7 +1343,9 @@ func _draw_world() -> void:
 		var at := Vector2(tree.x, tree.y)
 		if visible_area.grow(120 * OBJECT_SCALE).has_point(at):
 			order.append({"at": at, "kind": "tree", "style": tree.style})
-	order.append_array(field_companions)
+	for ally in field_companions:
+		if ally.hp > 0 or ally.hit_until > clock:
+			order.append(ally)
 	order.append({"at": position_on_map, "kind": ""})
 	for entity: Dictionary in order:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
@@ -1324,6 +1353,7 @@ func _draw_world() -> void:
 			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
 		if entity.has("dash") and entity.hp > 0:
 			entity.dash.fx.draw_dash(world_view, clock)
+			entity.technique.draw_ground(world_view, entity, clock)
 		if entity.has("king") and entity.hp > 0:
 			entity.king.draw_ground(world_view, entity.at, clock)
 	action_fx.draw_dash(world_view, clock)
@@ -1344,6 +1374,8 @@ func _draw_world() -> void:
 			entity.king.draw_front(world_view, clock)
 	# A shot can still be on screen while the mouth is outside the camera.
 	for enemy: Dictionary in enemies:
+		if enemy.has("technique") and enemy.hp > 0:
+			enemy.technique.draw_front(world_view, clock)
 		if enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY:
 			enemy.king.volley.draw_shots(world_view)
 	skills.draw()
@@ -1451,6 +1483,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	tint = _hit_tint(enemy.hit_until, tint)
 	if enemy.has("king") and enemy.king.leaping():
 		enemy.king.draw_body(world_view, at, clock, tint)
+	elif enemy.has("technique") and enemy.technique.active():
+		enemy.technique.draw_body(world_view, enemy, clock, tint)
 	elif enemy.has("goblin"):
 		enemy.goblin.draw(world_view, at, tint)
 	elif enemy.has("wolf"):
@@ -1467,6 +1501,9 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	var top := Vector2(at.x, floorf(_enemy_bounds(enemy).position.y) - 5)
 	if enemy.has("king"):
 		top.y -= 5
+	elif enemy.has("technique"):
+		# Keep the name clear of the raised blade and its charge flash.
+		top.y -= 60
 	world_view.draw_set_transform(top, 0, Vector2.ONE / CAMERA_ZOOM)
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width, 5)), Color("#15251f"))
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))

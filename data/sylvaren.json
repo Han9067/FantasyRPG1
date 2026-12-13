@@ -42842,7 +42842,9 @@
       "features": "보병 장검 착용",
       "sheetOrder": 3,
       "skills": [
-        "질주"
+        "질주",
+        "반월참",
+        "질풍난무"
       ],
       "defaultWeapon": "footman_longsword_new"
     },

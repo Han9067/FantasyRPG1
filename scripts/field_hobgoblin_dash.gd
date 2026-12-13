@@ -69,3 +69,19 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	if traveled >= length:
 		length = 0
 		actor.goblin.cooldown = maxf(actor.goblin.cooldown, RECOVERY)
+
+
+# Create room for the telegraphed rush when the player stays in melee range.
+func make_space(field: Control, actor: Dictionary) -> bool:
+	if field.clock < ready_at:
+		return false
+	var away: Vector2 = field.position_on_map.direction_to(actor.at)
+	if away == Vector2.ZERO:
+		away = Vector2.RIGHT
+	for dir in [away, away.orthogonal(), -away.orthogonal()]:
+		var offset: Vector2 = dir * 128
+		var goal: Vector2 = field._clamp_position(actor.at + offset)
+		if goal.distance_to(field.position_on_map) >= 120 and field._open_segment(goal, field.position_on_map):
+			if _begin(field, actor, offset):
+				return true
+	return false

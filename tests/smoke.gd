@@ -1339,11 +1339,127 @@ func test_hobgoblin_dash() -> void:
 	field.free()
 
 
+func test_hobgoblin_skills() -> void:
+	var old_hp: int = game.player.hp
+	game.player.hp = 500
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions[0]
+	root.add_child(field)
+	field.set_process(false)
+	field.field_companions.clear()
+	var origin := Vector2(800, 900)
+	var feet := origin + Vector2(300, 0)
+	field.position_on_map = feet
+	var hob: Dictionary = field._spawn("hobgoblin", origin, "", true)
+	hob.hp = 137
+	hob.hit_until = 0.2
+	field.add_field_companion({"kind": "wolf", "hp": 100}, feet + Vector2(90, 0))
+	var wolf: Dictionary = field.field_companions[0]
+	field._tick_enemy(hob, 0)
+	var tech = hob.technique
+	check(tech.phase == field.HobgoblinSkills.Phase.CRESCENT and not hob.dash.active(), "137 HP does not unlock flurry")
+	field.clock = 0.64
+	field._tick_enemy(hob, 0.64)
+	check(not tech.wave and hob.at == origin and game.player.hp == 500, "stationary windup")
+	field.clock = 0.65
+	field._tick_enemy(hob, 0.01)
+	check(tech.wave and tech.distance == 0, "crescent fires at 0.65")
+	field.clock = 1.15
+	field._tick_enemy(hob, 0.5)
+	var after: int = game.player.hp
+	check(after < 500 and wolf.hp == 100 and is_equal_approx(tech.distance, 240), "480px/s wave hits lead target")
+	check(hob.dash.active(), "approach can start after recovery while wave travels")
+	field.clock = 1.4
+	field._tick_enemy(hob, 0.25)
+	var ally_hp: int = wolf.hp
+	check(ally_hp < 100 and after == game.player.hp, "same wave pierces player to hit ally once")
+	field.clock = 1.91
+	tech.advance(field, hob)
+	check(not tech.wave and tech.distance == 600 and wolf.hp == ally_hp and after == game.player.hp, "wave expires without repeat hits")
+	hob.at = origin
+	field.clock = 6.99
+	check(not tech.try_skill(field, hob, 300), "crescent locked for seven seconds")
+	field.clock = 7
+	check(tech.try_skill(field, hob, 300), "crescent available again")
+	field.position_on_map.y += 140
+	field.clock = 7.65
+	tech.advance(field, hob)
+	field.clock = 8.91
+	tech.advance(field, hob)
+	check(game.player.hp == after and wolf.hp < ally_hp, "locked course misses sidestepping player on a late frame")
+
+	hob.hp = 136
+	hob.at = origin
+	field.clock = 10
+	field.position_on_map = feet
+	wolf.hp = 100
+	wolf.at = feet + Vector2(140, 0)
+	field.add_field_companion({"kind": "slime", "hp": 1}, feet, 88)
+	var slime: Dictionary = field.field_companions.back()
+	field._tick_enemy(hob, 0)
+	check(tech.phase == field.HobgoblinSkills.Phase.FLURRY and tech.target == feet and not hob.dash.active(), "136 HP prioritizes warning at the locked position")
+	field.position_on_map = feet + Vector2(0, 141)
+	field.clock = 10.99
+	field._tick_enemy(hob, 0.99)
+	check(hob.at == origin and tech.target == feet and tech.hits == 0, "one-second warning stays planted")
+	field.clock = 11.075
+	field._tick_enemy(hob, 0.085)
+	check(hob.at.is_equal_approx(origin.lerp(feet, 0.5)) and wolf.hp == 100, "no damage along rush")
+	field.clock = 11.19
+	field._tick_enemy(hob, 0.115)
+	check(hob.at == feet and tech.hits == 1 and game.player.hp == after and wolf.hp < 100, "radius 140 includes ally on boundary, excludes player at 141")
+	check(slime.hp == 0 and field.companion_hp[88] == 0, "downed ally stays out for this expedition")
+	field.position_on_map = feet
+	field.skills.dodge_until = 11.36
+	field.clock = 11.37
+	field._tick_enemy(hob, 0.18)
+	check(tech.hits == 2 and game.player.hp == after, "dash blocks a hit at contact time")
+	field.clock = 11.54
+	field._tick_enemy(hob, 0.17)
+	check(tech.hits == 3 and game.player.hp < after, "re-entering flurry takes damage after dodge")
+	after = game.player.hp
+	field.position_on_map = feet + Vector2(180, 0)
+	field.clock = 11.66
+	field._tick_enemy(hob, 0.12)
+	field.clock = 12.1
+	field._tick_enemy(hob, 0.44)
+	check(tech.hits == 5 and game.player.hp == after, "leaving early avoids remaining hits and long frame catches up")
+	field.clock = 13.44
+	field._tick_enemy(hob, 1.34)
+	check(tech.active() and hob.at == feet and hob.goblin.duration == 0, "recovery holds boss for 1.5 seconds")
+	field.clock = 13.46
+	tech.advance(field, hob)
+	check(not tech.active(), "recovery ends")
+	tech.moon_ready = INF
+	field.clock = 24.99
+	check(not tech.try_skill(field, hob, 180), "flurry respects 15s cooldown")
+	field.clock = 25
+	check(tech.try_skill(field, hob, 180), "flurry fires again below threshold")
+	field.enemies.assign([hob])
+	field._enter_floor(1, false)
+	check(not hob.technique.active() and not hob.technique.wave, "changing floors removes active telegraph")
+	# At melee range a single backstep can create space for the advertised rush.
+	var close: Dictionary = field._spawn("hobgoblin", origin, "", true)
+	close.hp = 136
+	field.position_on_map = origin + Vector2(48, 0)
+	field.clock = 30
+	field._tick_enemy(close, 0)
+	check(close.dash.active() and not close.technique.active(), "create space before the warning")
+	field.clock = 30.16
+	field._tick_enemy(close, 0.16)
+	field.clock = 30.31
+	field._tick_enemy(close, 0.15)
+	check(close.technique.phase == field.HobgoblinSkills.Phase.FLURRY, "melee player can still trigger the low HP pattern")
+	field.free()
+	game.player.hp = old_hp
+
+
 func test_field_attack() -> void:
 	test_grassland_spawns()
 	test_slime_king_leap()
 	test_slime_king_volley()
 	test_hobgoblin_dash()
+	test_hobgoblin_skills()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field

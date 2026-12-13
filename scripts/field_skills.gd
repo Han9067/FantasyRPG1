@@ -356,7 +356,7 @@ func tame(enemy: Dictionary, level: int) -> void:
 		record.weapon = enemy.goblin.weapon
 	Game.player.get_or_add("companions", []).append(record)
 	field.enemies.erase(enemy)
-	field.add_field_companion(record, enemy.at)
+	field.add_field_companion(record, enemy.at, Game.player.companions.size() - 1)
 	Toast.post("%s 길들이기에 성공했습니다." % monster.name)
 
 

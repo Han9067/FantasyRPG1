@@ -126,12 +126,13 @@ func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, del
 	return hit
 
 
-func draw(canvas: CanvasItem, feet: Vector2, tint: Color) -> void:
+func draw(canvas: CanvasItem, feet: Vector2, tint: Color, skill_pose := -1.0) -> void:
 	var equipment := sprite()
 	var art := Game.texture(Preview.ROOT + equipment.path + ".png")
-	var phase := elapsed / duration if duration > 0 else -1.0
-	var pose := Weapon.pose(center(feet), aim, facing, phase, false, false, true, EXTRA_REACH)
-	var in_front := duration > 0 and -pose.y.y > 0
+	var phase := elapsed / duration if duration > 0 else skill_pose
+	var reach := EXTRA_REACH if skill_pose < 0 else 0.0
+	var pose := Weapon.pose(center(feet), aim, facing, phase, false, false, true, reach)
+	var in_front := phase >= 0 and -pose.y.y > 0
 	var basis := Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, feet)
 	for front: bool in [false, true]:
 		if front:
@@ -142,8 +143,8 @@ func draw(canvas: CanvasItem, feet: Vector2, tint: Color) -> void:
 				Preview.draw_centered(canvas, hand, free, true, tint)
 			canvas.draw_set_transform(Vector2.ZERO)
 		if front == in_front:
-			if duration > 0:
-				Weapon.draw_slash(canvas, center(feet), aim, facing, false, phase, Weapon.blade_length(art, equipment), EXTRA_REACH)
+			if phase >= 0:
+				Weapon.draw_slash(canvas, center(feet), aim, facing, false, phase, Weapon.blade_length(art, equipment), reach)
 			canvas.draw_set_transform_matrix(pose)
 			canvas.draw_texture(art, Weapon.image_origin(art, equipment), tint)
 			Preview.draw_centered(canvas, hand, Vector2.ZERO, false, tint)
