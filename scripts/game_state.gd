@@ -697,6 +697,34 @@ func save_slot(slot: int) -> Error:
 	return file.save(save_path)
 
 
+func _migrate_weapon_skills(saved: Dictionary) -> void:
+	# Keep old slots, skill experience and remaining cooldowns when replacing the axe skill.
+	var learned: Array = saved.get("activeSkills", [])
+	var old := learned.find("head_splitter")
+	if old >= 0:
+		if "chop" in learned:
+			learned.remove_at(old)
+		else:
+			learned[old] = "chop"
+	for key in ["activeProgress", "skillCooldowns"]:
+		var entries: Dictionary = saved.get(key, {})
+		if entries.has("head_splitter"):
+			entries.get_or_add("chop", entries.head_splitter)
+			entries.erase("head_splitter")
+	var quick: Array = saved.get("quickSlots", [])
+	for i in quick.size():
+		if quick[i] == "skill:head_splitter":
+			quick[i] = "skill:chop"
+	# Older mace starters had no skill. Preserve any hotkeys already assigned.
+	var starter: Dictionary = data.items.get(saved.get("startingWeapon", ""), {})
+	if starter.get("kind") == "mace" and not learned.has("smash"):
+		learned.append("smash")
+		saved.get_or_add("activeProgress", {}).get_or_add("smash", {"level": 0, "xp": 0})
+		var free := quick.find(null)
+		if free >= 0 and not quick.has("skill:smash"):
+			quick[free] = "skill:smash"
+
+
 func load_slot(slot: int) -> bool:
 	if slot not in [1, 2, 3]:
 		return false
@@ -715,6 +743,8 @@ func load_slot(slot: int) -> bool:
 	var used := {}
 	var displaced: Array[Dictionary] = []
 	for item: Variant in saved.items:
+		if item is Dictionary and item.get("type") == "book_head_splitter":
+			item.type = "book_chop"
 		if not item is Dictionary or not data.items.has(item.get("type", "")):
 			return false
 		if item.has("slot"):
@@ -739,6 +769,7 @@ func load_slot(slot: int) -> bool:
 	if not journal is Array:
 		return false
 	saved.merge(data.templates.sword.duplicate(true))
+	_migrate_weapon_skills(saved)
 	var legacy_appearance: bool = not saved.has("appearance")
 	if legacy_appearance:
 		saved.appearance = {"gender": saved.get("gender", 0), "skin": 1, "hair": 1, "eye": 1,

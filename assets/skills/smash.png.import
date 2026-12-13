@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d2lguxrb3boe4"
-path="res://.godot/imported/head_splitter-sheet.png-9bfec3a3414ef50c526ae445b7854daa.ctex"
+uid="uid://ctdxx536ovwya"
+path="res://.godot/imported/smash.png-a482f3e73f9a5cb86e5cd1985572a567.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/skills/head_splitter-sheet.png"
-dest_files=["res://.godot/imported/head_splitter-sheet.png-9bfec3a3414ef50c526ae445b7854daa.ctex"]
+source_file="res://assets/skills/smash.png"
+dest_files=["res://.godot/imported/smash.png-a482f3e73f9a5cb86e5cd1985572a567.ctex"]
 
 [params]
 

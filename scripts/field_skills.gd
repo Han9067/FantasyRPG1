@@ -80,10 +80,7 @@ func select(id: String, from_button: bool) -> void:
 	if not can_use(id):
 		return
 	var kind: String = Game.data.active[id].castType
-	if id == "dash" and from_button and field.dash_input() != Vector2.ZERO:
-		cast(id, cursor())
-		return
-	if kind in ["area", "target", "meleeArea"] or (from_button and kind in ["movement", "projectile"]):
+	if kind in ["area", "target", "meleeArea"] or (from_button and kind == "projectile"):
 		aiming = id
 		field.attack_held = false
 		field.attack_duration = 0
@@ -98,6 +95,12 @@ func cast(id: String, point: Vector2) -> bool:
 		return false
 	var skill: Dictionary = Game.data.active[id]
 	var origin: Vector2 = field.position_on_map
+	var movement := Vector2.ZERO
+	if id == "dash":
+		movement = field._keyboard_movement().normalized()
+		if movement == Vector2.ZERO:
+			Toast.post("방향키 또는 WASD를 누른 채 질주하세요.")
+			return false
 	var selected := {}
 	if skill.castType == "target":
 		selected = target_at(point, skill.castDistance)
@@ -107,8 +110,8 @@ func cast(id: String, point: Vector2) -> bool:
 		if id == "taming" and Game.data.monsters[selected.kind].get("taming", 1) != 0:
 			Toast.post("길들일 수 없는 대상입니다.")
 			return false
-	if id == "double_slash":
-		point = slash_center(point, skill.castDistance)
+	if skill.castType == "area" and skill.category == "무기":
+		point = melee_center(point, skill.castDistance)
 	if skill.castType == "area" and (origin.distance_to(point) > skill.castDistance + 0.001 or not field._clear_line(origin, point)):
 		Toast.post("사거리와 시야 안의 지점을 선택하세요.")
 		return false
@@ -145,9 +148,7 @@ func cast(id: String, point: Vector2) -> bool:
 			effect(id, origin, skill.effectDuration / 1000.0)
 		"dash":
 			dash_left = skill.distance
-			dash_direction = field.dash_input()
-			if dash_direction == Vector2.ZERO:
-				dash_direction = direction(origin, point)
+			dash_direction = movement
 			dodge_until = field.clock + DODGE_SECONDS
 			field.action_fx.begin_dash(field.clock, origin, dash_direction, field.facing,
 				field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
@@ -158,25 +159,21 @@ func cast(id: String, point: Vector2) -> bool:
 			field.pending_offhand = {}
 		"taming":
 			tame(selected, level)
-		"double_slash":
-			var duration: float = skill.effectDuration / 1000.0
-			field.play_sword_skill(equipped_slot(skill.requiredWeapon), point, duration)
-			effect(id, point, duration)
-			# Both cuts use the same targets, even if they move between impacts.
-			var targets: Array[Dictionary] = []
-			for enemy: Dictionary in field.enemies:
-				if enemy.hp <= 0:
-					continue
-				var box: Rect2 = field._enemy_bounds(enemy)
-				var closest := point.clamp(box.position, box.end)
-				if point.distance_to(closest) <= skill.radius and field._clear_line(point, enemy.at):
-					targets.append(enemy)
-			for cut in 2:
-				scheduled.append({"id": id, "targets": targets, "damage": damage,
-					"cut": cut, "due": field.clock + 0.07 + cut * 0.10})
-		"head_splitter":
-			effect(id, selected.at, 0.32).target = selected
-			hit(selected, skill, damage)
+		"double_slash", "chop", "smash":
+			var duration: float = skill.get("effectDuration", 350) / 1000.0
+			field.play_weapon_skill(equipped_slot(skill.requiredWeapon), skill.requiredWeapon, point, duration)
+			var targets := melee_targets(point, skill.radius)
+			if id == "double_slash":
+				effect(id, point, duration)
+				# Both cuts use the same targets, even if they move between impacts.
+				for cut in 2:
+					scheduled.append({"id": id, "targets": targets, "damage": damage,
+						"cut": cut, "due": field.clock + 0.07 + cut * 0.10})
+			else:
+				# Roll each target's status independently at the weapon's contact frame.
+				var swing = field.swing
+				var impact: float = duration * (swing.start + swing.end) / 2.0 if swing else 0.08
+				scheduled.append({"id": id, "targets": targets, "damage": damage, "due": field.clock + impact})
 		"chain_lightning":
 			var struck: Array[Dictionary] = []
 			var enemy := selected
@@ -225,9 +222,21 @@ func effect(id: String, at: Vector2, duration: float) -> Dictionary:
 	return fx
 
 
-func slash_center(point: Vector2, reach: float) -> Vector2:
+func melee_center(point: Vector2, reach: float) -> Vector2:
 	var origin: Vector2 = field.position_on_map
 	return (origin + (point - origin).limit_length(reach)).clamp(Vector2.ZERO, field.world_size)
+
+
+func melee_targets(point: Vector2, radius: float) -> Array[Dictionary]:
+	var targets: Array[Dictionary] = []
+	for enemy: Dictionary in field.enemies:
+		if enemy.hp <= 0:
+			continue
+		var box: Rect2 = field._enemy_bounds(enemy)
+		var closest := point.clamp(box.position, box.end)
+		if point.distance_to(closest) <= radius and field._clear_line(point, enemy.at):
+			targets.append(enemy)
+	return targets
 
 
 func melee_shape(point: Vector2) -> Transform2D:
@@ -290,7 +299,7 @@ func advance(delta: float) -> void:
 		if event.has("targets"):
 			for target: Dictionary in event.targets:
 				if target.hp > 0 and target in field.enemies:
-					hit(target, skill, event.damage, event.cut)
+					hit(target, skill, event.damage, event.get("cut", -1))
 		elif event.has("point"):
 			area_hit(skill, event.point, event.damage)
 		else:
@@ -447,8 +456,6 @@ func draw_effect(fx: Dictionary) -> void:
 	match fx.id:
 		"meditation":
 			at = field.position_on_map.round() + Vector2.UP * 9 * field.OBJECT_SCALE
-		"head_splitter":
-			at = field._enemy_bounds(fx.target).get_center()
 		"wide_slash", "flamethrowing":
 			anchor.x = 40.0 / skill.width if fx.id == "wide_slash" else 0.0
 		"chain_lightning":
@@ -472,8 +479,8 @@ func draw_effect(fx: Dictionary) -> void:
 
 func draw_aim(skill: Dictionary) -> void:
 	var point := cursor()
-	if skill.id == "double_slash":
-		var center := slash_center(point, skill.castDistance)
+	if skill.castType == "area" and skill.category == "무기":
+		var center := melee_center(point, skill.castDistance)
 		var valid: bool = field._clear_line(field.position_on_map, center)
 		var edge := Color("#fff5c3") if valid else Color("#ff6753")
 		field.world_view.draw_circle(center, skill.radius, Color("#ffd43e35") if valid else Color("#ff473535"))

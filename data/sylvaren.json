@@ -42094,22 +42094,22 @@
       "useEffect": "learnSkill",
       "learnSkill": "wide_slash"
     },
-    "book_head_splitter": {
-      "name": "스킬북 : 머리 쪼개기",
-      "englishName": "Skill Book: Head Splitter",
+    "book_chop": {
+      "name": "스킬북 : 내려찍기",
+      "englishName": "Skill Book: Chop",
       "itemClass": "책",
       "grade": "F",
       "price": 3000,
       "craftValue": 0,
-      "effect": "머리 쪼개기 스킬 획득",
+      "effect": "내려찍기 스킬 획득",
       "saleLocation": "서점",
       "saleCity": "0",
       "preferredLocation": "서점",
-      "description": "스킬북 : 머리 쪼개기",
+      "description": "스킬북 : 내려찍기",
       "itemSheet": true,
       "category": "consumable",
       "useEffect": "learnSkill",
-      "learnSkill": "head_splitter"
+      "learnSkill": "chop"
     },
     "black_iron_ore": {
       "category": "material",
@@ -45496,7 +45496,7 @@
       "distance": 192,
       "additionalDamage": 0,
       "multiplier": 0,
-      "description": "이동 중에는 진행 방향으로, 정지 시 커서 방향으로 192px 질주합니다. 처음 0.12초 동안 공격을 회피하며 장애물에 닿으면 멈춥니다.",
+      "description": "방향키 또는 WASD를 누른 방향으로 192px 질주합니다. 처음 0.12초 동안 공격을 회피하며 장애물에 닿으면 멈춥니다.",
       "icon": "assets/skills/dash.png",
       "frames": 8,
       "sheet": "assets/skills/dash-sheet.png"
@@ -45547,15 +45547,16 @@
       "frames": 8,
       "sheet": "assets/skills/wide-slash-uploaded.png"
     },
-    "head_splitter": {
-      "id": "head_splitter",
-      "name": "머리 쪼개기",
-      "englishName": "HeadSplitter",
+    "chop": {
+      "id": "chop",
+      "name": "내려찍기",
+      "englishName": "Chop",
       "category": "무기",
       "school": "도끼",
       "grade": "F",
-      "castType": "target",
+      "castType": "area",
       "castDistance": 128,
+      "radius": 64,
       "requiredWeapon": "axe",
       "resource": "sp",
       "cost": 12,
@@ -45564,11 +45565,31 @@
       "multiplier": 1.5,
       "additionalDamage": 0.02,
       "statusEffect": "출혈",
-      "statusChance": 1,
-      "description": "도끼 장착 시 2타일 안의 지정 대상에게 내려찍기와 출혈을 일으킵니다.",
-      "icon": "assets/skills/head_splitter.png",
-      "frames": 8,
-      "sheet": "assets/skills/head_splitter-sheet.png"
+      "statusChance": 0.5,
+      "description": "도끼 장착 시 2타일 안의 원형 범위에 물리 공격력의 150% 피해를 주고, 적마다 50% 확률로 출혈 효과를 부여합니다.",
+      "icon": "assets/skills/chop.png"
+    },
+    "smash": {
+      "id": "smash",
+      "name": "강타",
+      "englishName": "Smash",
+      "category": "무기",
+      "school": "둔기",
+      "grade": "F",
+      "castType": "area",
+      "castDistance": 128,
+      "radius": 64,
+      "requiredWeapon": "mace",
+      "resource": "sp",
+      "cost": 12,
+      "additionalCost": 0.25,
+      "cooldown": 5,
+      "multiplier": 1.5,
+      "additionalDamage": 0.02,
+      "statusEffect": "기절",
+      "statusChance": 0.5,
+      "description": "둔기 장착 시 2타일 안의 원형 범위에 물리 공격력의 150% 피해를 주고, 적마다 50% 확률로 기절 효과를 부여합니다.",
+      "icon": "assets/skills/smash.png"
     }
   },
   "templates": {
@@ -45786,17 +45807,17 @@
       "gold": 200,
       "startingWeapon": "axe",
       "activeSkills": [
-        "head_splitter"
+        "chop"
       ],
       "activeProgress": {
-        "head_splitter": {
+        "chop": {
           "level": 0,
           "xp": 0
         }
       },
       "skillCooldowns": {},
       "quickSlots": [
-        "skill:head_splitter",
+        "skill:chop",
         null,
         null,
         null,
@@ -45964,11 +45985,18 @@
       },
       "gold": 200,
       "startingWeapon": "mace",
-      "activeSkills": [],
-      "activeProgress": {},
+      "activeSkills": [
+        "smash"
+      ],
+      "activeProgress": {
+        "smash": {
+          "level": 0,
+          "xp": 0
+        }
+      },
       "skillCooldowns": {},
       "quickSlots": [
-        null,
+        "skill:smash",
         null,
         null,
         null,

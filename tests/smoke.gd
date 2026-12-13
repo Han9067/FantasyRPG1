@@ -2038,8 +2038,35 @@ func test_monster_variants(field: Control) -> void:
 	game.player.hp = hp
 
 
+func movement_key(code: Key, pressed: bool) -> void:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.physical_keycode = code
+	key.pressed = pressed
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+
+
 func test_active_skills() -> void:
 	var snapshot: Dictionary = game.player.duplicate(true)
+	check(not game.data.active.has("head_splitter"), "removed axe skill unavailable")
+	var older_mace := {"startingWeapon": "mace", "activeSkills": [], "quickSlots": ["skill:meditation", null]}
+	game._migrate_weapon_skills(older_mace)
+	game._migrate_weapon_skills(older_mace)
+	check(older_mace.activeSkills == ["smash"] and older_mace.quickSlots == ["skill:meditation", "skill:smash"], "old mace starter gets Smash once without losing hotkeys")
+	var legacy: Dictionary = snapshot.duplicate(true)
+	legacy.activeSkills = ["head_splitter"]
+	legacy.activeProgress = {"head_splitter": {"level": 4, "xp": 3}}
+	legacy.skillCooldowns = {"head_splitter": 1.3}
+	legacy.quickSlots[0] = "skill:head_splitter"
+	legacy.items.append({"type": "book_head_splitter", "x": 7, "y": 7, "count": 2})
+	var slots: ConfigFile = game.slots()
+	slots.set_value("slot_3", "version", 1)
+	slots.set_value("slot_3", "player", legacy)
+	check(slots.save(game.save_path) == OK and game.load_slot(3), "load old axe book before checking item definitions")
+	check(game.player.items.back().type == "book_chop" and game.player.items.back().count == 2, "old book stack becomes Chop")
+	check(game.player.activeSkills.has("chop") and game.player.quickSlots[0] == "skill:chop" and game.player.activeProgress.chop.level == 4 and game.player.skillCooldowns.chop == 1.3, "preserve learned axe skill")
+	game.player = snapshot.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field
 	var skills = field.skills
@@ -2108,17 +2135,42 @@ func test_active_skills() -> void:
 	field.enemies.append(rear)
 	var rear_hp: float = rear.hp
 	check(skills.cast("wide_slash", point) and enemy.hp < before and rear.hp == rear_hp, "wide slash front rectangle")
-	check(not skills.cast("head_splitter", point), "axe skill requires an axe")
 	var equipped: Dictionary = game.item_at_slot("left")
-	equipped.type = "axe"
-	check(skills.cast("head_splitter", point) and enemy.status.type == "출혈", "axe hit applies bleeding")
-	before = enemy.hp
-	field.clock += 0.5
-	skills.tick_status(enemy)
-	check(enemy.hp < before, "bleed tick damages without another cast")
-	check(skills.cast("dash", origin + Vector2(250, 0)), "dash activated")
+	second.at = point + Vector2(0, 40)
+	field.enemies.append(second)
+	for id: String in ["chop", "smash"]:
+		var skill: Dictionary = game.data.active[id]
+		check(not skills.cast(id, point), "wrong weapon rejected: " + id)
+		equipped.type = skill.requiredWeapon
+		check(game.data.templates[equipped.type].quickSlots[0] == "skill:" + id and game.texture(skill.icon) != null, "starting skill and icon: " + id)
+		check(skill.statusChance == 0.5 and skill.multiplier == 1.5 and skill.radius == field.TILE and skill.castDistance == field.TILE * 2, "active sheet tuning: " + id)
+		var meter: int = game.player.sp
+		var group_hp: float = second.hp
+		before = enemy.hp
+		skill.statusChance = 1.0 # Exercise both effects deterministically after checking sheet probability.
+		check(skills.cast(id, point) and game.player.sp == meter - 12 and field.cooldowns[id] == 5, "area cast cost and cooldown: " + id)
+		field.clock += 0.4
+		field._tick_basic_attack(0.4)
+		skills.advance(0.4)
+		skill.statusChance = 0.5
+		check(enemy.hp < before and second.hp < group_hp and rear.hp == rear_hp, "hits only the area: " + id)
+		check(enemy.get("status", {}).get("type") == skill.statusEffect and second.get("status", {}).get("type") == skill.statusEffect, "status on each hit: " + id)
+		if id == "chop":
+			before = enemy.hp
+			field.clock += 0.5
+			skills.tick_status(enemy)
+			check(enemy.hp < before, "bleed tick damages without another cast")
+	field.enemies.erase(second)
+	enemy.erase("status")
+	var dash_sp: int = game.player.sp
+	field.walk_target = origin + Vector2.RIGHT * 200
+	skills.select("dash", true)
+	check(skills.aiming.is_empty() and not skills.cast("dash", origin + Vector2.UP * 100) and skills.dash_left == 0 and game.player.sp == dash_sp and not field.cooldowns.get("dash", 0), "mouse movement alone cannot dash or spend SP")
+	movement_key(KEY_RIGHT, true)
+	check(skills.cast("dash", origin - Vector2(250, 0)), "keyboard dash activated")
+	movement_key(KEY_RIGHT, false)
 	var fx = field.action_fx
-	check(skills.dash_direction == Vector2.RIGHT and fx.silhouette.get_image().get_used_rect().has_area(), "stationary dash uses cursor and a body mask")
+	check(skills.dash_direction == Vector2.RIGHT and fx.silhouette.get_image().get_used_rect().has_area(), "arrow key overrides cursor and creates body mask")
 	var dash_start: float = field.clock
 	var hp: int = game.player.hp
 	field.clock = dash_start + 0.1
@@ -2135,15 +2187,21 @@ func test_active_skills() -> void:
 	fx.advance(dash_start + 0.5)
 	check(fx.silhouette == null, "old silhouettes expire")
 	field.cooldowns.dash = 0
-	field.walk_target = field.position_on_map + Vector2(100, -100)
-	check(skills.cast("dash", origin) and skills.dash_direction.is_equal_approx(Vector2(1, -1).normalized()), "moving dash prioritizes travel over aim")
+	movement_key(KEY_D, true)
+	movement_key(KEY_W, true)
+	skills.select("dash", true)
+	check(skills.dash_left == 192 and skills.dash_direction.is_equal_approx(Vector2(1, -1).normalized()), "button dash follows diagonal WASD")
+	movement_key(KEY_W, false)
+	movement_key(KEY_D, false)
 	for tick in 29:
 		skills.advance_dash(1.0 / 144)
 	check(skills.dash_left == 0.0 and is_equal_approx(fx.dash_distance, 192), "dash ends cleanly at 144 Hz")
 	field.position_on_map = origin
 	field.floor_data.trees.append({"x": origin.x + 50, "y": origin.y, "style": 0})
 	field.cooldowns.dash = 0
-	skills.cast("dash", origin + Vector2.RIGHT * 250)
+	movement_key(KEY_D, true)
+	skills.cast("dash", origin + Vector2.LEFT * 250)
+	movement_key(KEY_D, false)
 	skills.advance_dash(0.3)
 	check(field.position_on_map.x < origin.x + 30 and skills.dash_left == 0.0, "dash stops at obstacles")
 	check(is_equal_approx(fx.dash_distance, field.position_on_map.distance_to(origin)) and skills.dodge_until <= field.clock, "obstacle ends echoes and dodge at contact")

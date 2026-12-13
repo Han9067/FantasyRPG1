@@ -418,15 +418,6 @@ func _keyboard_movement() -> Vector2:
 	return movement
 
 
-func dash_input() -> Vector2:
-	var movement := _keyboard_movement()
-	if movement != Vector2.ZERO:
-		return movement.normalized()
-	if walk_target.x >= 0 and position_on_map.distance_to(walk_target) >= 8:
-		return position_on_map.direction_to(walk_target)
-	return Vector2.ZERO
-
-
 func _process(delta: float) -> void:
 	if closed or region.is_empty():
 		return
@@ -975,10 +966,10 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	return true
 
 
-func play_sword_skill(slot: String, point: Vector2, duration: float) -> void:
+func play_weapon_skill(slot: String, kind: String, point: Vector2, duration: float) -> void:
 	pending_offhand = {}
 	attack_held = false
-	_begin_weapon_motion(slot, point, "sword", duration, true)
+	_begin_weapon_motion(slot, point, kind, duration, true)
 
 
 func _begin_weapon_motion(slot: String, aim_at: Vector2, kind: String, duration: float, visual_only := false) -> void:
