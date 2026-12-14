@@ -58,6 +58,7 @@ for (const region of regions) {
       no_respawn: Boolean(area.noRespawn || area.dungeon),
     };
   });
+  if (region.id === "grassland") region.grasslandBosses = ["slime_king", "hobgoblin", "gray_wolf"];
   if (region.id.split("_").includes("grassland")) region.terrain = "grassland";
 }
 const templates = Object.fromEntries(core.WEAPONS.starters.map((id) => [
@@ -170,6 +171,8 @@ const active = Object.fromEntries(Object.entries(core.ACTIVE_SKILLS).map(([id, s
   [id, skill.icon === "assets/items/return_scroll_v85.png" ? { ...skill, icon: "assets/skills/return_scroll.png" } : skill]));
 active.dash.description = "이동 중에는 진행 방향으로, 정지 시 커서 방향으로 192px 질주합니다. 처음 0.12초 동안 공격을 회피하며 장애물에 닿으면 멈춥니다.";
 const monsterDefinitions = { ...field.definitions,
+  gray_wolf: { ...field.definitions.gray_wolf, name: "붉은 늑대", englishName: "Red Wolf", monsterCode: "RedWolf",
+    trait: field.definitions.gray_wolf.trait.replace("회색 늑대", "붉은 늑대") },
   slime_king: { ...field.definitions.slime_king, skills: ["도약 공격", "점액 발사"] },
   hobgoblin: { ...field.definitions.hobgoblin, skills: ["질주", "반월참", "질풍난무"], defaultWeapon: "footman_longsword_new", features: "보병 장검 착용" },
 };
@@ -179,6 +182,7 @@ const dataset = {
   attributes: core.ATTRIBUTES, slots, reputation: core.REPUTATION,
   merchants: core.SHOP_LOCATIONS, monsters: monsterDefinitions, monster_art: { ...monsters,
     slime_king: "resource/Sprites/Monster/SlimeKing/1.png", hobgoblin: "resource/Sprites/Monster/Hobgoblin/1.png",
+    gray_wolf: "resource/Sprites/Monster/Red Wolf/1.png",
     wolf: "resource/Sprites/Monster/Wolf/1.png", goblin: "resource/Sprites/Monster/Goblin/1.png", slime: "resource/Sprites/Monster/Slime/1.png" },
   drops: {}, recipes: original("craft-data.js"), npcs: [],
   skills: core.SKILL_DATA, active, templates,

@@ -2125,6 +2125,7 @@
   "regions": [
     {
       "id": "grassland",
+      "grasslandBosses": ["slime_king", "hobgoblin", "gray_wolf"],
       "type": "필드",
       "maps": 2,
       "name": "카엘그라드 초원",
@@ -42849,7 +42850,7 @@
       "defaultWeapon": "footman_longsword_new"
     },
     "gray_wolf": {
-      "name": "대장 늑대",
+      "name": "붉은 늑대",
       "baseKind": "wolf",
       "scale": 1.5,
       "max": 428,
@@ -42868,7 +42869,7 @@
       },
       "level": 177,
       "grade": "E",
-      "trait": "회색 늑대 : HP +140, 공격력 +28, 방어력 +13, 마법 방어력 +10",
+      "trait": "붉은 늑대 : HP +140, 공격력 +28, 방어력 +13, 마법 방어력 +10",
       "traitBonus": {
         "hp": 140,
         "attack": 28,
@@ -42881,8 +42882,8 @@
       "tameable": false,
       "attackInterval": 0.6,
       "bossAppearance": true,
-      "englishName": "Alpha Wolf",
-      "monsterCode": "AlphaWolf",
+      "englishName": "Red Wolf",
+      "monsterCode": "RedWolf",
       "features": "",
       "sheetOrder": 7,
       "skills": []
@@ -44169,6 +44170,7 @@
   },
   "monster_art": {
     "wolf": "resource/Sprites/Monster/Wolf/1.png",
+    "gray_wolf": "resource/Sprites/Monster/Red Wolf/1.png",
     "boar": "assets/monsters/boar.png",
     "warg": "assets/monsters/warg-218.png",
     "corrupted_golem": "assets/monsters/corrupted_golem-218.png",

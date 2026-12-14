@@ -683,7 +683,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 		else:
 			check(card.get_child_count() == 0 and card.text == game.data.monsters[kinds[i]].name, "text only for " + kinds[i])
@@ -776,13 +776,14 @@ func test_boss_arena() -> void:
 	check(arena.testing and arena.world_size == Vector2(1800, 1800) and arena.enemies.is_empty(), "empty v318 boss test field")
 	check(arena.position_on_map == Vector2(112, 900) and not arena.exits.visible, "test starts beside west exit")
 	var summons: Array = arena.title_label.get_parent().find_children("*", "Button", true, false)
-	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린"], "only the two supported bosses are offered")
-	arena._summon_test_boss("gray_wolf")
+	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대"], "all supported bosses are offered")
+	arena._summon_test_boss("wolf")
 	check(arena.enemies.is_empty(), "non-test boss rejected")
 	for button: Button in summons:
 		button.pressed.emit()
 	summons[0].pressed.emit()
-	check(arena.enemies.size() == 3 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
+	check(arena.enemies.size() == 4 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
+	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("wolf"), "red wolf summon uses the wolf animator")
 	check(arena.enemies[0].at == Vector2(900, 900), "first summon at arena center")
 	for enemy: Dictionary in arena.enemies:
 		check(enemy.boss and enemy.hp == game.data.monsters[enemy.kind].max, "summon at full HP")
@@ -791,9 +792,9 @@ func test_boss_arena() -> void:
 	arena._deal_damage(arena.enemies[0], 999)
 	arena.clock = 30
 	arena._tick_enemy(arena.enemies[0], 0.1)
-	check(arena.enemies[0].hp <= 0 and arena.enemies[2].hp > 0 and game.player.experience == saved.experience, "no automatic respawn, shared HP or XP reward")
+	check(arena.enemies[0].hp <= 0 and arena.enemies[3].hp > 0 and game.player.experience == saved.experience, "no automatic respawn, shared HP or XP reward")
 	summons[1].pressed.emit()
-	check(arena.enemies.size() == 3 and arena.enemies.all(func(e): return e.hp > 0), "resummon cleans up defeated bosses only")
+	check(arena.enemies.size() == 4 and arena.enemies.all(func(e): return e.hp > 0), "resummon cleans up defeated bosses only")
 	arena.position_on_map = Vector2(50, 900)
 	arena._process(0)
 	check(arena.exits.visible, "test exit appears at the west portal")
@@ -1243,13 +1244,44 @@ func test_new_weapons(sheet: Node) -> void:
 	field.free()
 
 
+func test_capital_bosses() -> void:
+	var capital: Dictionary = game.data.regions[0]
+	var original := capital.duplicate(true)
+	check(capital.grasslandBosses == ["slime_king", "hobgoblin", "gray_wolf"], "three equally weighted capital bosses")
+	for kind: String in capital.grasslandBosses:
+		var field: Control = load("res://scripts/expedition.gd").new()
+		field.region = capital.duplicate(true)
+		field.region.grasslandBosses = [kind]
+		root.add_child(field)
+		field.set_process(false)
+		var dominant: String = game.data.monsters[kind].baseKind
+		var groups := {"slime": 0, "goblin": 0, "wolf": 0}
+		for enemy: Dictionary in field.enemies:
+			groups[enemy.kind] += 1
+		for species: String in groups:
+			check(groups[species] == (8 if species == dominant else 4), "first floor population " + kind)
+		field._enter_floor(1, false)
+		var bosses: Array = field.enemies.filter(func(e): return e.boss)
+		check(bosses.size() == 1 and bosses[0].kind == kind and bosses[0].home == Vector2(1800, 900), "one matching grassland boss " + kind)
+		check(field.enemies.size() == 13 and field.enemies.all(func(e): return e.boss or e.kind == dominant), "matching second floor pack " + kind)
+		var boss: Dictionary = bosses[0]
+		boss.hp -= 1
+		field._enter_floor(0, true)
+		field._enter_floor(1, false)
+		check(field.enemies.any(func(e): return is_same(e, boss)) and boss.hp == game.data.monsters[kind].max - 1, "boss retained on revisit " + kind)
+		field.free()
+	check(capital == original, "expeditions never rewrite shared grassland data")
+
+
 func test_grassland_spawns() -> void:
+	test_capital_bosses()
 	for region: Dictionary in game.data.regions:
 		if region.get("terrain") != "grassland":
 			continue
 		var field: Control = load("res://scripts/expedition.gd").new()
 		field.region = region
 		root.add_child(field)
+		check(field.spawn_overrides.is_empty() == (region.id != "grassland"), "only the capital grassland rolls a boss")
 		for index in region.floors.size():
 			field._enter_floor(index, false)
 			var playable := Rect2(Vector2.ZERO, field.world_size)
@@ -1267,7 +1299,8 @@ func test_slime_king_leap() -> void:
 	var old_hp: int = game.player.hp
 	game.player.hp = 500
 	var field: Control = load("res://scripts/expedition.gd").new()
-	field.region = game.data.regions[0]
+	field.region = game.data.regions[0].duplicate(true)
+	field.region.grasslandBosses = ["slime_king"]
 	root.add_child(field)
 	field.set_process(false)
 	field._enter_floor(1, false)
@@ -1348,7 +1381,8 @@ func test_slime_king_volley() -> void:
 	var old_hp: int = game.player.hp
 	game.player.hp = 500
 	var field: Control = load("res://scripts/expedition.gd").new()
-	field.region = game.data.regions[0]
+	field.region = game.data.regions[0].duplicate(true)
+	field.region.grasslandBosses = ["slime_king"]
 	root.add_child(field)
 	field.set_process(false)
 	field._enter_floor(1, false)
@@ -1720,7 +1754,8 @@ func test_field_attack() -> void:
 	test_sp_recovery(field)
 	test_monster_behavior(field)
 	test_monster_spacing(field)
-	test_wolf_frames(field)
+	test_wolf_frames(field, "wolf", "Wolf")
+	test_wolf_frames(field, "gray_wolf", "Red Wolf")
 	test_goblins(field)
 	test_monster_variants(field)
 	field.enemies.clear()
@@ -2134,17 +2169,21 @@ func test_monster_spacing(field: Control) -> void:
 	field.field_companions.assign(allies)
 
 
-func test_wolf_frames(field: Control) -> void:
+func test_wolf_frames(field: Control, kind: String, folder: String) -> void:
 	var feet: Vector2 = field.position_on_map
-	var wolf: Dictionary = field._spawn("wolf", feet - Vector2(100, 0))
-	check(game.texture(game.data.monster_art.wolf) == field._enemy_texture(wolf), "wolf portrait matches the idle sprite")
+	var wolf: Dictionary = field._spawn(kind, feet - Vector2(100, 0), "", kind == "gray_wolf")
+	check(game.texture(game.data.monster_art[kind]) == field._enemy_texture(wolf), "wolf portrait matches the idle sprite")
 	for step in 4:
-		check(field._enemy_texture(wolf).resource_path.ends_with("/Wolf/%d.png" % (step + 1)), "wolf cycles its idle frames in order")
+		check(field._enemy_texture(wolf).resource_path.ends_with("/%s/%d.png" % [folder, step + 1]), "wolf cycles its idle frames in order")
 		wolf.wolf.advance(Vector2.ZERO, 0.25)
 	field._tick_enemy(wolf, 0.01)
 	check(wolf.wolf.moving and wolf.wolf.facing == 1, "chasing wolf turns toward movement")
 	var ground_bounds: Rect2 = field._enemy_bounds(wolf)
-	var first: Texture2D = wolf.wolf.FRAMES[0]
+	var first: Texture2D = wolf.wolf.frames[0]
+	var layers: Dictionary = field.FieldWolf._hop_layers(first)
+	check(layers.body.get_size() == first.get_size() and layers.shadow.get_size() == first.get_size(), "wolf-specific hop layers " + kind)
+	if kind == "gray_wolf":
+		check(first.get_size() == Vector2(48, 40) and ground_bounds.size == Vector2(94, 60), "red wolf uses its own silhouette at 2x")
 	for hop in 2:
 		wolf.wolf.advance(Vector2.RIGHT, wolf.wolf.HOP_PERIOD * 0.425)
 		check(is_equal_approx(wolf.wolf.hop_height(), 2.0) and field._enemy_texture(wolf) == first, "moving wolf hops with frame one")
@@ -2155,9 +2194,14 @@ func test_wolf_frames(field: Control) -> void:
 	wolf.wolf.advance(Vector2.ZERO, 0.1)
 	check(is_zero_approx(wolf.wolf.hop_height()), "stopping mid-hop returns the wolf to the ground")
 	var box: Rect2 = field._enemy_bounds(wolf)
-	check(field._enemy_texture(wolf).resource_path.ends_with("/Wolf/1.png") and box.end.y == wolf.at.round().y, "resting wolf bounds exclude the shadow")
+	check(field._enemy_texture(wolf).resource_path.ends_with("/%s/1.png" % folder) and box.end.y == wolf.at.round().y, "resting wolf bounds exclude the shadow")
 	wolf.wolf.advance(Vector2.LEFT, 0.01)
 	check(wolf.wolf.facing == -1 and is_equal_approx(field._enemy_bounds(wolf).position.x, 2 * wolf.at.round().x - box.end.x), "wolf bounds mirror around the feet")
+	wolf.hp = 0
+	wolf.home = feet + Vector2(330, 0)
+	wolf.respawn = field.clock - 1
+	field._tick_enemy(wolf, 0.01)
+	check(wolf.hp > 0 and field._enemy_texture(wolf) == first, "wolf variant survives respawn " + kind)
 
 
 func test_goblins(field: Control) -> void:

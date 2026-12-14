@@ -11,7 +11,7 @@ const BOSS_TEST := {
 	"id": "boss_test", "name": "보스 테스트", "type": "테스트", "maps": 1, "terrain": "grassland",
 	"floors": [{"width": 1800, "height": 1800, "monsters": [], "trees": [], "walls": [], "no_respawn": true}]
 }
-const TEST_BOSSES := {"slime_king": "대왕슬라임", "hobgoblin": "홉고블린"}
+const TEST_BOSSES := {"slime_king": "대왕슬라임", "hobgoblin": "홉고블린", "gray_wolf": "붉은 늑대"}
 const TILE := 64
 const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
 const HIT_FLASH_DURATION := 0.20
@@ -81,6 +81,7 @@ var loot: Array[Dictionary] = []
 var shots: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
 var visited: Dictionary = {}
+var spawn_overrides: Dictionary[String, String] = {}
 var cooldowns: Dictionary
 var skills := FieldSkills.new(self)
 var action_fx := FieldActionFx.new()
@@ -130,6 +131,14 @@ var exits: Button
 
 
 func _ready() -> void:
+	# v318 chooses a dominant species once per outing. Swap its group with
+	# the imported slime group, preserving both floors' spawn coordinates.
+	if region.has("grasslandBosses"):
+		var boss: String = region.grasslandBosses.pick_random()
+		var dominant: String = Game.data.monsters[boss].baseKind
+		spawn_overrides["slime_king"] = boss
+		spawn_overrides["slime"] = dominant
+		spawn_overrides[dominant] = "slime"
 	testing = region.id == BOSS_TEST.id
 	if testing:
 		# Keep normal combat, equipment and skill behavior on an expendable copy.
@@ -335,8 +344,8 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 	_reset_behavior(actor)
 	if type in ["goblin", "hobgoblin"]:
 		actor.goblin = FieldGoblin.new(type, weapon)
-	elif type == "wolf":
-		actor.wolf = FieldWolf.new()
+	elif type in ["wolf", "gray_wolf"]:
+		actor.wolf = FieldWolf.new(type)
 	# Use the resting body to keep contact stable while the sprite bobs or walks.
 	var body := _enemy_bounds(actor, true)
 	actor.contact_offset = body.position + body.size * Vector2(0.5, 0.6) - at.round()
@@ -398,7 +407,8 @@ func _enter_floor(index: int, right: bool) -> void:
 		loot = visited[index].loot
 	else:
 		for spawn: Dictionary in floor_data.monsters:
-			var enemy := _spawn(spawn.kind, Vector2(spawn.x, spawn.y), "", spawn.get("boss", false))
+			var kind: String = spawn_overrides.get(spawn.kind, spawn.kind)
+			var enemy := _spawn(kind, Vector2(spawn.x, spawn.y), "", spawn.get("boss", false))
 			enemy.spawn_index = spawn.get("spawn", -1)
 			enemies.append(enemy)
 
@@ -787,7 +797,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			if enemy.has("goblin"):
 				enemy.goblin = FieldGoblin.new(enemy.kind)
 			elif enemy.has("wolf"):
-				enemy.wolf = FieldWolf.new()
+				enemy.wolf = FieldWolf.new(enemy.kind)
 		return
 	var king: FieldSlimeKing = enemy.get("king")
 	if king and king.phase == FieldSlimeKing.Phase.VOLLEY:

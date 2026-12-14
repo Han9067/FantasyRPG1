@@ -9,8 +9,8 @@ const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const TEST_DASH := true
 const MAGIC_ELEMENTS := {"일반": "normal", "화염": "fire", "얼음": "ice", "전기": "electric"}
-# The v318 definitions retain three older monster codes.
-const RESISTANCE_CODES := {"AlphaWolf": "RedWolf", "RedmaneBoar": "WhiteMane", "CorruptedGolem": "CursedGolem"}
+# Map remaining v318 codes to current sheet codes.
+const RESISTANCE_CODES := {"RedmaneBoar": "WhiteMane", "CorruptedGolem": "CursedGolem"}
 const ARMOR_ICONS := "resource/Sprites/Inventory/Armor/"
 
 var save_path := "user://sylvaren-slots.cfg"

@@ -6,16 +6,32 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Wolf/3.png"),
 	preload("res://resource/Sprites/Monster/Wolf/4.png"),
 ]
+const RED_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/Monster/Red Wolf/1.png"),
+	preload("res://resource/Sprites/Monster/Red Wolf/2.png"),
+	preload("res://resource/Sprites/Monster/Red Wolf/3.png"),
+	preload("res://resource/Sprites/Monster/Red Wolf/4.png"),
+]
 const IDLE_FPS := 4.0
 const HOP_PERIOD := 0.56
 const HOP_HEIGHT := 2.0
-const FEET := Vector2(20, 30)
 static var body_rects: Dictionary[Texture2D, Rect2] = {}
-static var hopping_body: ImageTexture
-static var ground_shadow: ImageTexture
+static var hop_layers: Dictionary[Texture2D, Dictionary] = {}
+var frames: Array[Texture2D]
+var feet: Vector2
 var moving := false
 var facing := -1
 var phase := 0.0
+
+
+func _init(kind: String) -> void:
+	frames = frames_for(kind)
+	# Anchor the first frame at the paws, above the translucent ground shadow.
+	feet = Vector2(frames[0].get_width() * 0.5, _body_rect(frames[0]).end.y)
+
+
+static func frames_for(kind: String) -> Array[Texture2D]:
+	return RED_FRAMES if kind == "gray_wolf" else FRAMES
 
 
 func advance(displacement: Vector2, delta: float) -> void:
@@ -28,16 +44,16 @@ func advance(displacement: Vector2, delta: float) -> void:
 	elif moving:
 		phase = fmod(phase + delta / HOP_PERIOD, 1.0)
 	else:
-		phase = fmod(phase + delta * IDLE_FPS, FRAMES.size())
+		phase = fmod(phase + delta * IDLE_FPS, frames.size())
 
 
 func body() -> Texture2D:
-	return FRAMES[0] if moving else FRAMES[int(phase)]
+	return frames[0] if moving else frames[int(phase)]
 
 
 func pose(at: Vector2, scale_factor: float) -> Transform2D:
 	var scale_xy := Vector2(-facing, 1) * scale_factor
-	return Transform2D(0, scale_xy, 0, at.round() - FEET * scale_xy)
+	return Transform2D(0, scale_xy, 0, at.round() - feet * scale_xy)
 
 
 func hop_height() -> float:
@@ -47,17 +63,18 @@ func hop_height() -> float:
 func draw(canvas: CanvasItem, at: Vector2, scale_factor: float, tint: Color) -> void:
 	canvas.draw_set_transform_matrix(pose(at, scale_factor))
 	if moving:
-		if hopping_body == null:
-			_split_hop_frame()
-		canvas.draw_texture(ground_shadow, Vector2.ZERO)
-		canvas.draw_texture(hopping_body, Vector2.UP * roundf(hop_height() * scale_factor) / scale_factor, tint)
+		var layers := _hop_layers(frames[0])
+		canvas.draw_texture(layers.shadow, Vector2.ZERO)
+		canvas.draw_texture(layers.body, Vector2.UP * roundf(hop_height() * scale_factor) / scale_factor, tint)
 	else:
 		canvas.draw_texture(body(), Vector2.ZERO, tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
-static func _split_hop_frame() -> void:
-	var sprite := FRAMES[0].get_image()
+static func _hop_layers(art: Texture2D) -> Dictionary:
+	if hop_layers.has(art):
+		return hop_layers[art]
+	var sprite := art.get_image()
 	var shadow := Image.create_empty(sprite.get_width(), sprite.get_height(), false, Image.FORMAT_RGBA8)
 	# The first frame has an opaque wolf and a translucent shadow partly hidden by its feet.
 	for y in sprite.get_height():
@@ -74,12 +91,15 @@ static func _split_hop_frame() -> void:
 				sprite.set_pixel(x, y, Color.TRANSPARENT)
 		if first >= 0:
 			shadow.fill_rect(Rect2i(first, y, last - first + 1, 1), ink)
-	hopping_body = ImageTexture.create_from_image(sprite)
-	ground_shadow = ImageTexture.create_from_image(shadow)
+	hop_layers[art] = {"body": ImageTexture.create_from_image(sprite), "shadow": ImageTexture.create_from_image(shadow)}
+	return hop_layers[art]
 
 
 func bounds(at: Vector2, scale_factor: float) -> Rect2:
-	var art := body()
+	return pose(at, scale_factor) * _body_rect(body())
+
+
+static func _body_rect(art: Texture2D) -> Rect2:
 	if not body_rects.has(art):
 		# The shadow is baked into the frame at half opacity. Only the opaque body can be hit.
 		var img := art.get_image()
@@ -92,4 +112,4 @@ func bounds(at: Vector2, scale_factor: float) -> Rect2:
 					minimum = minimum.min(pixel)
 					end = end.max(pixel + Vector2i.ONE)
 		body_rects[art] = Rect2(minimum, end - minimum)
-	return pose(at, scale_factor) * body_rects[art]
+	return body_rects[art]
