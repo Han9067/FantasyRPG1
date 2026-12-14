@@ -2643,6 +2643,13 @@ func test_active_skills() -> void:
 		var further_hp: float = front2.hp
 		var previous_fx: int = skills.visuals.size()
 		check(skills.cast(id, point), "can cast " + id)
+		if id == "iceball":
+			var ice: Dictionary = game.data.active.iceball
+			var flash: Dictionary = skills.visuals.back()
+			check(ice.frames == 8 and ice.animationFps == 16 and game.texture(ice.sheet).get_size() == Vector2(192, 24), "iceball eight-frame core")
+			check(flash.sheet == ice.castSheet and flash.frames == 10 and flash.duration == 0.18 and game.texture(flash.sheet).get_size() == Vector2(400, 40), "iceball cast has its own frame count")
+			check(is_equal_approx(flash.at.distance_to(field._weapon_center()), 32) and skills.missiles.front().at == field._weapon_center(), "iceball starts at the body")
+			check(ice.statusEffect == "동상" and ice.statusChance == 0.25 and ice.range == 600 and ice.speed == 480 and ice.cooldown == 0.5 and ice.cost == 6, "iceball tuning unchanged")
 		if id == "fireball":
 			var ball: Dictionary = game.data.active.fireball
 			var flash: Dictionary = skills.visuals.back()
@@ -2673,6 +2680,11 @@ func test_active_skills() -> void:
 			check(skills.missiles.size() == 3, "third shot fires after interval")
 		skills.advance(0.30)
 		check(enemy.hp < before, "projectile hits " + id)
+		if id == "iceball":
+			var ice: Dictionary = game.data.active.iceball
+			var burst: Dictionary = skills.visuals.back()
+			check(front2.hp == further_hp and skills.missiles.is_empty(), "ice shards cannot damage a second enemy")
+			check(burst.sheet == ice.impactSheet and is_equal_approx(burst.duration, 0.405) and ice.effectFrames == 12 and game.texture(burst.sheet).get_size() == Vector2(768, 64), "iceball shatters on contact")
 		if id == "fireball":
 			var burst: Dictionary = skills.visuals.back()
 			check(front2.hp == further_hp and skills.missiles.is_empty(), "fireball stops on the first target")
@@ -2760,7 +2772,9 @@ func test_active_skills() -> void:
 			if definition.has(key):
 				var texture: Texture2D = game.texture(definition[key])
 				var frames := int(definition.get("frames", 8)) if key == "sheet" else int(definition.get("effectFrames", 8))
-				check(texture != null and texture.get_width() % frames == 0, "valid frame strip " + id + " " + key)
+				if key == "castSheet":
+					frames = int(definition.get("castFrames", frames))
+				check(texture != null and frames > 0 and texture.get_width() % frames == 0, "valid frame strip " + id + " " + key)
 	field.returned.disconnect(adventure._field_returned)
 	check(skills.cast("return", point) and field.closed and game.player.skillCooldowns["return"] == 200, "return to town starts persistent cooldown")
 	adventure._enter_field(game.data.regions[0])

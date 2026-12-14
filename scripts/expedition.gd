@@ -1570,7 +1570,13 @@ func _draw_world() -> void:
 			world_view.draw_string(FONT, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, Color("#ffc049"))
 		else:
 			world_view.draw_set_transform(effect.at, 0, Vector2.ONE / CAMERA_ZOOM)
-			world_view.draw_string(FONT, -Vector2(4, 62 + (0.6 - (effect.until - clock)) * 28), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, effect.color)
+			var rise: float = 62 + (0.6 - (effect.until - clock)) * 28
+			if effect.has("outline"):
+				var pos := Vector2(-13, -rise)
+				world_view.draw_string_outline(FONT, pos, effect.label, HORIZONTAL_ALIGNMENT_CENTER, 26, 22, 5, effect.outline)
+				world_view.draw_string(FONT, pos, effect.label, HORIZONTAL_ALIGNMENT_CENTER, 26, 22, effect.color)
+			else:
+				world_view.draw_string(FONT, Vector2(-4, -rise), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, effect.color)
 			world_view.draw_set_transform(Vector2.ZERO)
 
 

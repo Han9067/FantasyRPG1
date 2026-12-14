@@ -331,11 +331,12 @@ func emit(skill: Dictionary, point: Vector2, damage: float) -> void:
 	var aim := direction(origin, point)
 	# Keep the ring ahead of the caster without moving the collision origin.
 	var launch := origin
-	if skill.id in ["magic_arrow", "fireball"] and field._clear_line(origin, origin + aim * 32):
+	if skill.id in ["magic_arrow", "fireball", "iceball"] and field._clear_line(origin, origin + aim * 32):
 		launch += aim * 32
 	if skill.has("castSheet"):
 		var flash := effect(skill.id, launch, skill.castDuration / 1000.0)
 		flash.sheet = skill.castSheet
+		flash.frames = skill.get("castFrames", skill.get("effectFrames", 8))
 		flash.angle = aim.angle() if count > 1 or skill.id == "magic_arrow" else 0.0
 	for i in count:
 		var offset := (float(i) / (count - 1) - 0.5) * float(skill.spread) if count > 1 else 0.0
@@ -430,6 +431,12 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1) -> void
 	var dealt: int = field._hit(enemy, damage, skill.category == "마법", critical_multiplier)
 	if dealt == 0:
 		return
+	if skill.get("id") == "iceball":
+		# Clear the target's health bar and the shatter animation.
+		var number: Dictionary = field.effects.back()
+		number.at.y -= 60
+		number.color = Color("#c3faff")
+		number.outline = Color("#263552")
 	if cut >= 0:
 		# Leave room for both numbers and let the tint clear before the return cut.
 		field.effects.back().at += Vector2(-16 if cut == 0 else 16, 0)
@@ -566,6 +573,27 @@ func draw_magic_arrow(shot: Dictionary, fade := -1.0) -> void:
 			field.world_view.draw_rect(Rect2(pos, Vector2.ONE * scale), color)
 
 
+func draw_iceball(shot: Dictionary, skill: Dictionary) -> void:
+	var ray: Vector2 = shot.ray
+	var at: Vector2 = shot.at.round()
+	var distance: float = shot.age * skill.speed
+	# Keep the facets upright and position the trailing flecks along the flight path.
+	for j in 8:
+		var age := fmod(distance + j * 19.0, 74.0)
+		if age + 10 > distance or age > 65:
+			continue
+		var side := ray.orthogonal() * (1 if j % 2 == 0 else -1)
+		var offset := -ray * (12 + age) + side * (5 + (j % 4) * 2 + age * 0.09)
+		var pos := (at + offset).round()
+		var size := 2 if age > 48 else 4
+		field.world_view.draw_rect(Rect2(pos, Vector2(size, size)), Color("#d9ffff") if j % 3 else Color("#72d4ff"))
+		if age < 39 and j % 3 == 1:
+			field.world_view.draw_rect(Rect2(pos + Vector2(1, -2), Vector2(2, 8)), Color.WHITE)
+			field.world_view.draw_rect(Rect2(pos + Vector2(-2, 1), Vector2(8, 2)), Color.WHITE)
+	var frame := floori(shot.age * skill.animationFps) % int(skill.frames)
+	draw_sheet(skill.sheet, frame, at, 0, Vector2(0.5, 0.5), 0, skill.frames)
+
+
 # Each 32x20 flight frame has its core at (22, 10). Reveal the short flame
 # as it moves away so the tail never extends behind the caster.
 func draw_fireball(shot: Dictionary, skill: Dictionary) -> void:
@@ -590,7 +618,9 @@ func draw() -> void:
 			continue
 		var skill: Dictionary = Game.data.active[shot.id]
 		var frames := int(skill.get("frames", 8))
-		if shot.id == "fireball":
+		if shot.id == "iceball":
+			draw_iceball(shot, skill)
+		elif shot.id == "fireball":
 			draw_fireball(shot, skill)
 		elif frames == 1:
 			# Keep the shared round projectile aligned with the pixel grid at every angle.
@@ -607,7 +637,7 @@ func draw() -> void:
 func draw_effect(fx: Dictionary) -> void:
 	var skill: Dictionary = Game.data.active[fx.id]
 	if fx.has("sheet"):
-		var count := int(skill.get("effectFrames", 8))
+		var count := int(fx.get("frames", skill.get("effectFrames", 8)))
 		draw_sheet(fx.sheet, effect_frame(fx, count), fx.at.round(), fx.get("angle", 0.0), Vector2(0.5, 0.5), 0, count)
 		return
 	if fx.id == "firestorm":
