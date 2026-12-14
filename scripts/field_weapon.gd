@@ -17,6 +17,7 @@ const SLASH_FRAMES: Array[Texture2D] = [
 ]
 
 static var visible_rects: Dictionary[Texture2D, Rect2] = {}
+static var mirrored_rects: Dictionary[Texture2D, Rect2] = {}
 
 
 # Player attacks use seconds for the gesture, independent of the item cooldown.
@@ -136,13 +137,18 @@ static func image_origin(art: Texture2D, sprite: Dictionary) -> Vector2:
 	return center if sprite.get("family") == "two_bow" else center - Vector2(0, sprite.get("y", 0))
 
 
-# Field poses are authored facing right. The hand axe sprite faces left.
-# Reflect the artwork about its grip pixel without flipping the hand or the arc.
+# Mirror melee art once about the grip pixel in the right-facing field pose.
+# Keep the sheet's Y offset outside the cache so live edits apply immediately.
 static func held_rect(art: Texture2D, sprite: Dictionary) -> Rect2:
-	var rect := Rect2(image_origin(art, sprite), art.get_size())
-	if sprite.get("family") == "one_axe":
-		rect.position.x += int(art.get_width() % 2 == 0)
-		rect.size.x = -rect.size.x
+	if sprite.get("family") in ["two_bow", "crossbow", "one_shield"]:
+		return Rect2(image_origin(art, sprite), art.get_size())
+	if not mirrored_rects.has(art):
+		var size := art.get_size()
+		var origin := -(size / 2).floor()
+		origin.x += int(art.get_width() % 2 == 0)
+		mirrored_rects[art] = Rect2(origin, Vector2(-size.x, size.y))
+	var rect := mirrored_rects[art]
+	rect.position.y -= float(sprite.get("y", 0))
 	return rect
 
 

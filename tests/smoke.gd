@@ -1122,7 +1122,35 @@ func test_thrust_geometry() -> void:
 			check(Weapon.sweep_poses(span[0], span[1], center, center, aim, facing, false, true, 0, true).is_empty(), "no hit during windup, hold or return")
 
 
+func test_held_weapons(sheet: Node) -> void:
+	const Weapon := preload("res://scripts/field_weapon.gd")
+	var mirrored := 0
+	for id: String in sheet.weapons:
+		var sprite: Dictionary = sheet.weapons[id]
+		var item: Dictionary = game.data.items[game.weapon_types[id]]
+		var art: Texture2D = game.texture(item.image)
+		var rect := Weapon.held_rect(art, sprite)
+		var origin := Weapon.image_origin(art, sprite)
+		if not item.melee:
+			check(rect == Rect2(origin, art.get_size()), "unchanged ranged sprite " + id)
+			continue
+		mirrored += 1
+		var grip_column := floori(art.get_width() / 2.0)
+		check(rect.size.x == -art.get_width() and rect.size.y == art.get_height(), "mirrored melee artwork " + id)
+		check(rect.position.x + art.get_width() - 1 - grip_column == 0 and rect.position.y == origin.y, "fixed grip " + id)
+		var changed := sprite.duplicate()
+		changed.y += 2
+		check(Weapon.held_rect(art, changed).position == rect.position + Vector2.UP * 2, "live grip update " + id)
+		check(Weapon.held_rect(art, sprite) == rect, "no accumulated mirror or offset " + id)
+	check(mirrored == 25, "all packaged melee weapons")
+	for family in ["one_shield", "crossbow"]:
+		var art: Texture2D = game.texture("resource/Sprites/Weapons/one_shield/2001.png")
+		var sprite := {"family": family, "y": 3}
+		check(Weapon.held_rect(art, sprite) == Rect2(Weapon.image_origin(art, sprite), art.get_size()), "unchanged " + family)
+
+
 func test_new_weapons(sheet: Node) -> void:
+	test_held_weapons(sheet)
 	test_thrust_geometry()
 	var saved: Dictionary = game.player
 	var identity: Dictionary = adventure.identity.duplicate(true)
@@ -2287,15 +2315,6 @@ func test_goblins(field: Control) -> void:
 	var feet: Vector2 = field.position_on_map
 	var actor: Dictionary = field._spawn("goblin", feet)
 	check(actor.goblin.weapon in ["axe", "mace"], "wild goblin equips a melee weapon")
-	for type in ["axe", "mace", "footman_longsword_new"]:
-		var sprite: Dictionary = game.weapon_sprites[type]
-		var art: Texture2D = field._weapon_image(sprite)
-		var rect: Rect2 = field.FieldWeapon.held_rect(art, sprite)
-		var pivot_x := rect.position.x + floorf(absf(rect.size.x) / 2)
-		if type == "axe":
-			pivot_x -= 1
-		check(is_zero_approx(pivot_x) and rect.position.y == field.FieldWeapon.image_origin(art, sprite).y, "unchanged grip pixel " + type)
-		check((rect.size.x < 0) == (type == "axe"), "mirror the hand axe only " + type)
 	for moving: bool in [false, true]:
 		for frame in 4:
 			actor.goblin.walking = moving
