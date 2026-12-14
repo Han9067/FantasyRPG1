@@ -2225,7 +2225,14 @@ func test_active_skills() -> void:
 		field.enemies.assign([enemy, front2])
 		before = enemy.hp
 		var further_hp: float = front2.hp
+		var previous_fx: int = skills.visuals.size()
 		check(skills.cast(id, point), "can cast " + id)
+		if id in ["mana_scatter", "mana_barrage"]:
+			var spell: Dictionary = game.data.active[id]
+			check(spell.frames == 1 and spell.sheet == game.data.active.mana_barrage.sheet and game.texture(spell.sheet).get_size() == Vector2(11, 11), "one shared static orb " + id)
+			check(skills.visuals.size() == previous_fx + 1 and skills.visuals.back().sheet == spell.castSheet, "one flash per emission " + id)
+			if id == "mana_scatter":
+				check(is_equal_approx(skills.missiles.front().ray.angle_to(skills.missiles.back().ray), deg_to_rad(60)), "five shots span 60 degrees")
 		check(skills.missiles.size() == (5 if id == "mana_scatter" else 1), "projectile count " + id)
 		if id == "mana_barrage":
 			field.clock += 0.11
@@ -2236,6 +2243,8 @@ func test_active_skills() -> void:
 			check(skills.missiles.size() == 3, "third shot fires after interval")
 		skills.advance(0.30)
 		check(enemy.hp < before, "projectile hits " + id)
+		if id in ["mana_scatter", "mana_barrage"]:
+			check(skills.visuals.back().sheet == game.data.active[id].impactSheet, "separate contact burst " + id)
 		if id == "magic_blade":
 			check(front2.hp < further_hp, "piercing projectile hits second enemy")
 	field.enemies.assign([enemy])
@@ -2261,10 +2270,11 @@ func test_active_skills() -> void:
 	check(field.field_companions.size() == 1 and skills.scheduled.is_empty() and skills.visuals.is_empty(), "companions persist and pending effects clear on travel")
 	for id: String in game.data.active:
 		var definition: Dictionary = game.data.active[id]
-		for key: String in ["sheet", "flightSheet"]:
+		for key: String in ["sheet", "flightSheet", "castSheet", "impactSheet"]:
 			if definition.has(key):
 				var texture: Texture2D = game.texture(definition[key])
-				check(texture != null and texture.get_width() % 8 == 0, "archived eight-frame strip " + id)
+				var frames := int(definition.get("frames", 8)) if key == "sheet" else 8
+				check(texture != null and texture.get_width() % frames == 0, "valid frame strip " + id + " " + key)
 	field.returned.disconnect(adventure._field_returned)
 	check(skills.cast("return", point) and field.closed and game.player.skillCooldowns["return"] == 200, "return to town starts persistent cooldown")
 	adventure._enter_field(game.data.regions[0])

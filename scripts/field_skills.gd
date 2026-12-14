@@ -280,9 +280,14 @@ func area_hit(skill: Dictionary, point: Vector2, damage: float) -> void:
 func emit(skill: Dictionary, point: Vector2, damage: float) -> void:
 	var origin: Vector2 = field._weapon_center()
 	var count := int(skill.get("pellets", 1))
+	var aim := direction(origin, point)
+	if skill.has("castSheet"):
+		var flash := effect(skill.id, origin, skill.castDuration / 1000.0)
+		flash.sheet = skill.castSheet
+		flash.angle = aim.angle() if count > 1 else 0.0
 	for i in count:
 		var offset := (float(i) / (count - 1) - 0.5) * float(skill.spread) if count > 1 else 0.0
-		missiles.append({"id": skill.id, "at": origin, "ray": direction(origin, point).rotated(offset),
+		missiles.append({"id": skill.id, "at": origin, "ray": aim.rotated(offset),
 			"damage": damage, "remaining": float(skill.range), "age": 0.0, "struck": []})
 
 
@@ -340,6 +345,10 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 				nearest_distance = along
 				nearest = enemy
 	if not nearest.is_empty():
+		if skill.has("impactSheet"):
+			# Anchor the ring at contact even if the simulation crossed the target in one tick.
+			var contact: Vector2 = previous + shot.ray * clampf(nearest_distance - width / 2, 0.0, distance)
+			effect(skill.id, contact, skill.impactDuration / 1000.0).sheet = skill.impactSheet
 		hit(nearest, skill, shot.damage)
 		return true
 	return shot.remaining <= 0 or not field._clear_line(previous, shot.at)
@@ -438,7 +447,13 @@ func effect_frame(fx: Dictionary, count: int) -> int:
 func draw() -> void:
 	for shot: Dictionary in missiles:
 		var skill: Dictionary = Game.data.active[shot.id]
-		draw_sheet(skill.sheet, floori(shot.age * skill.get("animationFps", 24)) % 8, shot.at, shot.ray.angle())
+		var frames := int(skill.get("frames", 8))
+		if frames == 1:
+			# Keep the shared round projectile aligned with the pixel grid at every angle.
+			draw_sheet(skill.sheet, 0, shot.at.round(), 0.0, Vector2(0.5, 0.5), 0, 1)
+		else:
+			var frame := floori(shot.age * skill.get("animationFps", 24)) % frames
+			draw_sheet(skill.sheet, frame, shot.at, shot.ray.angle(), Vector2(0.5, 0.5), 0, frames)
 	for fx: Dictionary in visuals:
 		draw_effect(fx)
 	if aiming != "":
@@ -446,6 +461,9 @@ func draw() -> void:
 
 
 func draw_effect(fx: Dictionary) -> void:
+	if fx.has("sheet"):
+		draw_sheet(fx.sheet, effect_frame(fx, 8), fx.at.round(), fx.get("angle", 0.0))
+		return
 	var skill: Dictionary = Game.data.active[fx.id]
 	var age: float = field.clock - fx.start
 	var frames := int(skill.get("frames", 8))
