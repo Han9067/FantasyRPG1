@@ -516,11 +516,19 @@ func draw_great_flame(fx: Dictionary, path: String) -> void:
 	draw_sheet(path, effect_frame(fx, count), fx.at.round(), 0, Vector2(0.5, 0.8), 0, count, 2.0)
 
 
+# The cast point is pixel (40, 56) in both 80 x 88 frost cloud layers.
+func draw_frost_cloud(fx: Dictionary, path: String) -> void:
+	var count := int(Game.data.active.frost_cloud.frames)
+	draw_sheet(path, effect_frame(fx, count), fx.at.round(), 0, Vector2(0.5, 56.0 / 88.0), 0, count)
+
+
 func draw_ground() -> void:
 	ground_fire.draw(field.world_view, field.clock, true)
 	for fx: Dictionary in visuals:
 		if fx.id == "firestorm":
 			draw_great_flame(fx, Game.data.active.firestorm.groundSheet)
+		elif fx.id == "frost_cloud":
+			draw_frost_cloud(fx, Game.data.active.frost_cloud.groundSheet)
 		elif fx.id == "meditation":
 			var skill: Dictionary = Game.data.active[fx.id]
 			draw_sheet(skill.groundSheet, effect_frame(fx, skill.frames), field.position_on_map.round(), 0, Vector2(0.5, 0.5), 0, skill.frames)
@@ -642,6 +650,9 @@ func draw_effect(fx: Dictionary) -> void:
 		return
 	if fx.id == "firestorm":
 		draw_great_flame(fx, skill.sheet)
+		return
+	if fx.id == "frost_cloud":
+		draw_frost_cloud(fx, skill.sheet)
 		return
 	if fx.id == "magic_arrow":
 		draw_magic_arrow(fx, field.clock - fx.start)

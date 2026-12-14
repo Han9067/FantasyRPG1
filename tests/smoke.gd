@@ -2716,6 +2716,13 @@ func test_active_skills() -> void:
 			field.clock += delay + 0.001
 			skills.advance(delay + 0.001)
 		check(enemy.hp < before, "area damage " + id)
+		if id == "frost_cloud":
+			var cloud_skill: Dictionary = game.data.active[id]
+			var cloud: Dictionary = skills.visuals.back()
+			check(cloud.id == id and cloud.at == point and cloud.duration == 0.8 and cloud_skill.frames == 16, "Frost Cloud timing and target")
+			check(cloud_skill.sheet != cloud_skill.groundSheet, "Frost Cloud separates the mist behind actors from the snow in front")
+			for strip: String in [cloud_skill.sheet, cloud_skill.groundSheet]:
+				check(game.texture(strip).get_size() == Vector2(80 * cloud_skill.frames, 88), "Frost Cloud layer strip " + strip)
 	var flame: Dictionary = game.data.active.firestorm
 	check(flame.name == "대화염" and flame.englishName == "Great Flame" and game.data.items.book_firestorm.name == "스킬북 : 대화염", "updated Great Flame sheet names")
 	check(flame.frames == 19 and flame.effectDuration == 1250 and flame.impactDelay == 250, "Great Flame animation timing")
