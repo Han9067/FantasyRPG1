@@ -68,6 +68,7 @@ enum ButtonTone { BROWN, GOLDEN, MUTED_GRAY, IVORY_FACE, AMBER, ROSE, SAGE }
 enum ButtonFace { RAISED, HOVER, DOWN }
 
 var sheet := WeaponSheet.new()
+var button_audio := AudioStreamPlayer.new()
 var screen: Control
 var selected_city := 1
 var identity: Dictionary = {}
@@ -85,12 +86,22 @@ var fading := false
 
 func _ready() -> void:
 	get_window().window_input.connect(_on_scrim_click)
+	# Keep the click audible when its button closes a popup or replaces the screen.
+	button_audio.stream = preload("res://assets/audio/ui_bubble.wav")
+	button_audio.max_polyphony = 2
+	add_child(button_audio)
+	get_tree().node_added.connect(_connect_button_audio)
 	add_child(sheet)
 	sheet.updated.connect(_sync_catalog)
 	_sync_catalog()
 	theme = _theme()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	show_menu()
+
+
+func _connect_button_audio(node: Node) -> void:
+	if node is BaseButton and is_ancestor_of(node) and not node.button_down.is_connected(button_audio.play):
+		node.button_down.connect(button_audio.play)
 
 
 func _sync_catalog() -> void:

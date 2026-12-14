@@ -34,12 +34,24 @@ func run() -> void:
 		check(button.size == Vector2(180, 100), "menu button dimensions " + button.text)
 		check(button.disabled == (button.text != "새게임"), "only new game responds")
 	test_monster_resistances()
-	menu_buttons[0].pressed.emit()
+	var audio: AudioStreamPlayer = adventure.button_audio
+	check(is_equal_approx(audio.stream.get_length(), 0.082) and not audio.playing, "bubble click is silent on startup")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	for index in [1, 0]:
+		click.position = menu_buttons[index].get_global_rect().get_center()
+		click.pressed = true
+		root.push_input(click, true)
+		check(audio.playing == (index == 0), "only enabled menu buttons play on press")
+		click.pressed = false
+		root.push_input(click, true)
+	audio.stop()
 	await process_frame
 	check(adventure.path == "creator", "menu opens the creator")
 	check(adventure.identity.weapon.label == "훈련용 검", "new adventurer holds the training sword")
 	var buttons := adventure.find_children("*", "Button", true, false)
 	for button: Button in buttons:
+		check(button.button_down.is_connected(audio.play), "creator buttons use shared click audio")
 		check(button.text != "공격", "attack remains inaccessible")
 		check(button.text not in ["한글 입력", "시트 새로고침", "시트 붙여넣기", "대기", "걷기", "저장된 게임 불러오기", "메인 메뉴"], "creator has no auxiliary actions")
 		check(button.tooltip_text not in ["의상 다음", "무기 이전", "복장 다음"], "old equipment arrows removed")
@@ -2529,6 +2541,7 @@ func test_character_info() -> void:
 		var popup: PopupPanel = adventure.personal_popup
 		var info = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "정보")[0].get_parent().get_parent()
 		var initial_size := popup.size
+		check(info.tabs.get_child(0).button_down.is_connected(adventure.button_audio.play), "character tabs use click audio in city and field")
 		check(initial_size == Vector2i(1250, 794) and popup.content_scale_factor == 1.0, "native character popup dimensions")
 		check(info.tabs.global_position == Vector2(21, 96) and info.tabs.size.y == 59, "character tab insets and height")
 		check(info.tabs.get_child(0).get_theme_font_size("font_size") == 33, "native tab text size")
