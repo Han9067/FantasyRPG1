@@ -147,13 +147,13 @@ func _grant_test_dash() -> void:
 func start(identity: Dictionary, city_id: int) -> void:
 	var weapon_id := str(identity.weapon.get("path", "")).get_file()
 	var weapon_type: String = weapon_types.get(weapon_id, "")
-	var armor_type: String = armor_types.get(identity.armor, "")
 	var kind: String = data.items.get(weapon_type, {}).get("kind", "sword")
 	var template: Dictionary = data.templates.get(kind, data.templates.sword)
 	player = template.duplicate(true)
 	_grant_test_dash()
 	player.items = []
 	player.appearance = identity.duplicate(true)
+	player.appearance.armor = "Shirt"
 	player.name = str(identity.name).strip_edges()
 	if player.name.is_empty():
 		player.name = "모험가"
@@ -164,7 +164,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 		var type: String = original.type
 		match original.get("slot", ""):
 			"left": type = weapon_type
-			"body": type = armor_type
+			"body": type = "shirt"
 		if type.is_empty():
 			continue
 		if original.has("slot"):

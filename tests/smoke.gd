@@ -41,9 +41,9 @@ func run() -> void:
 	for button: Button in buttons:
 		check(button.text != "공격", "attack remains inaccessible")
 		check(button.text not in ["한글 입력", "시트 새로고침", "시트 붙여넣기", "대기", "걷기", "저장된 게임 불러오기", "메인 메뉴"], "creator has no auxiliary actions")
-		if button.tooltip_text == "의상 다음" or button.tooltip_text == "무기 이전":
-			button.pressed.emit()
-	check(adventure.identity.armor == "PeasantTunic" and adventure.identity.weapon.label == "단궁", "equipment arrows cycle and wrap")
+		check(button.tooltip_text not in ["의상 다음", "무기 이전", "복장 다음"], "old equipment arrows removed")
+	await test_starting_slots(buttons)
+	buttons = adventure.screen.find_children("*", "Button", true, false)
 	var age_slider: HSlider = adventure.find_children("*", "HSlider", true, false)[0]
 	age_slider.value = 31
 	for button: Button in buttons:
@@ -51,6 +51,7 @@ func run() -> void:
 			button.pressed.emit()
 			break
 	check(adventure.identity.gender == 1 and adventure.identity.age == 31, "age survives gender choice")
+	check(adventure.identity.weapon.label == "단궁" and adventure.identity.armor == "Shirt", "rebuilding creator preserves starter and shirt")
 	await process_frame
 	await process_frame
 	buttons = adventure.find_children("*", "Button", true, false)
@@ -116,17 +117,15 @@ func run() -> void:
 	sheet.read_table("이름(한글),ID,Y\n나무 몽둥이,WoodenClub,4\n틀린 대소문자,woodenclub,2\n없음,unknown,0")
 	check(sheet.weapons.keys() == ["WoodenClub"], "only exact sheet and image IDs are selectable")
 	check(sheet.weapons.WoodenClub.label == "나무 몽둥이" and sheet.weapons.WoodenClub.y == 4, "weapon label and offset")
-	var weapon_next: Button = buttons.filter(func(b): return b.tooltip_text == "무기 다음")[0]
-	var weapon_label: Label = weapon_next.get_parent().get_child(1)
-	var original_position := weapon_next.global_position
-	for caption: String in sheet.armor.values():
-		check(ui_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x <= weapon_label.size.x, "armor name fits: " + caption)
+	var sword: Button = adventure.screen.find_child("TrainingSword", true, false)
+	var club: Button = adventure.screen.find_child("WoodenClub", true, false)
+	check(club.button_pressed and sword.disabled and adventure.identity.weapon.label == "나무 몽둥이", "sheet removal keeps a valid starter")
+	var original_position := sword.global_position
 	sheet.read_table("이름(한글),ID\n폭이 넓은 이름의 테스트 훈련용 검,TrainingSword")
 	await process_frame
 	await process_frame
-	check(weapon_next.global_position == original_position and weapon_label.size.x == 136, "long sheet labels do not move creator controls")
-	weapon_label.mouse_entered.emit()
-	check(weapon_label.tooltip_text == "폭이 넓은 이름의 테스트 훈련용 검", "full name of truncated equipment")
+	check(sword.global_position == original_position and sword.size == Vector2(70, 70), "long labels do not move or stretch slots")
+	check(sword.button_pressed and club.disabled and sword.tooltip_text == "폭이 넓은 이름의 테스트 훈련용 검", "selected weapon follows sheet and retains full name")
 	sheet.read_table("ID\t이름\nTrainingSword\t훈련용 검")
 	check(sheet.weapons.keys() == ["TrainingSword"], "pasted rows replace previous weapons")
 	var preview: Control = adventure.find_children("*", "Control", true, false).filter(
@@ -194,9 +193,10 @@ func run() -> void:
 				check(absf(notice.position.x - (button.size.x + width) / 2.0 - 6) <= 1, "guild notice follows the caption")
 				check(absf(notice.get_rect().get_center().y - button.size.y / 2.0) <= 1, "guild notice centered vertically")
 	check(city_actions == ["길드", "여관", "대장간", "재단소", "약재상", "서점", "시장", "탐험"], "city action captions")
-	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "peasant_tunic", "creator equipment preserved")
+	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "shirt", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
+	await test_outfit_preview()
 	await test_inventory_hover()
 	await test_slot_actions_and_guild()
 	await test_journal()
@@ -290,6 +290,66 @@ func run() -> void:
 	quit(1 if failures else 0)
 
 
+func test_starting_slots(buttons: Array) -> void:
+	var saved: Dictionary = game.player
+	var logs: Array = game.log_entries.duplicate()
+	var ids := ["TrainingSword", "HandAxe", "WoodenClub", "ShortSpear", "TrainingStaff", "Shortbow"]
+	var slots := buttons.filter(func(b: Button): return str(b.name) in ids)
+	check(slots.size() == 6 and slots[0].button_pressed, "six starter slots, sword selected")
+	var preview: Control = adventure.screen.find_children("*", "Control", true, false).filter(func(c): return c.get_script() == adventure.AdventurerPreview)[0]
+	for index in ids.size():
+		var id: String = ids[index]
+		var button: Button = slots[index]
+		check(str(button.name) == id and button.size == Vector2(70, 70), "square starter slot " + id)
+		if index > 0:
+			check(button.global_position.x == slots[0].global_position.x and button.global_position.y > slots[index - 1].get_global_rect().end.y, "vertical weapon list")
+		await click_window(button.get_global_rect().get_center())
+		check(button.button_pressed and slots.filter(func(b): return b.button_pressed).size() == 1, "exclusive highlight " + id)
+		check(preview.appearance.weapon == adventure.sheet.weapons[id] and preview.appearance.armor == "Shirt", "preview outfit " + id)
+		game.start(adventure.identity, 1)
+		check(game.item_at_slot("body").type == "shirt" and game.item_at_slot("left").type == game.weapon_types[id], "starting loadout " + id)
+		check(game.arrow_count() == (200 if id == "Shortbow" else 0), "starter ammo " + id)
+	check(adventure._starting_weapon("Claymore").label == "훈련용 검", "legacy preset weapon fallback")
+	adventure.show_world()
+	var back: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.text == "이전으로 돌아가기")[0]
+	back.pressed.emit()
+	await process_frame
+	check(adventure.screen.find_child("Shortbow", true, false).button_pressed and adventure.identity.armor == "Shirt", "returning from city selection preserves outfit")
+	game.player = saved
+	game.log_entries.assign(logs)
+
+
+func test_outfit_preview() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var sheet: Node = adventure.sheet
+	sheet._apply_weapons(sheet._packaged_weapons)
+	sheet.updated.emit()
+	var actions: Array = adventure.screen.find_children("*", "Button", true, false)
+	var edit: Button = actions.filter(func(b): return b.text == "외형 편집")[0]
+	var test: Button = actions.filter(func(b): return b.text == "테스트")[0]
+	check(edit.get_parent() == test.get_parent() and edit.get_index() == test.get_index() + 1, "outfit button beside test")
+	edit.pressed.emit()
+	await process_frame
+	await process_frame
+	var popup: PopupPanel = adventure._top_modal()
+	check(popup.size == adventure.FIXED_POPUP_SIZES.outfit and popup.has_meta("scrim"), "fixed outfit popup with dim")
+	var preview: Control = popup.find_children("*", "Control", true, false).filter(func(c): return c.get_script() == adventure.AdventurerPreview)[0]
+	var buttons := popup.find_children("*", "Button", true, false)
+	var armor: Button = buttons.filter(func(b): return b.tooltip_text == "복장 다음")[0]
+	var weapon: Button = buttons.filter(func(b): return b.tooltip_text == "무기 다음")[0]
+	check(preview.appearance.armor == "Shirt" and preview.appearance.weapon.label == "훈련용 검", "preview begins with worn gear")
+	armor.pressed.emit()
+	for i in 3:
+		weapon.pressed.emit()
+	await process_frame
+	await process_frame
+	check(preview.appearance.armor == "PeasantTunic" and preview.appearance.weapon == sheet.weapons.FootmanSword, "can preview nonstarter combinations")
+	check(game.player == saved, "preview changes do not mutate inventory, stats or appearance")
+	await click_window(Vector2(24, 150))
+	check(not adventure._top_modal() and game.player == saved, "close discards preview")
+	sheet.read_table("ID\t이름\nTrainingSword\t훈련용 검")
+
+
 func test_creator_layout(buttons: Array) -> void:
 	var save: Button = buttons.filter(func(b): return b.text == "저장")[0]
 	var create: Button = buttons.filter(func(b): return b.text == "캐릭터 생성")[0]
@@ -309,13 +369,13 @@ func test_creator_layout(buttons: Array) -> void:
 		var expected := Vector2(65, 47) if button == save else Vector2(46, 47)
 		check(button.size == expected and button.get_theme_font_size("font_size") == 26, "larger preset controls")
 	var selectors := buttons.filter(func(b): return b.tooltip_text.ends_with(" 다음"))
-	check(selectors.size() == 6, "four appearance and two equipment selectors")
+	check(selectors.size() == 4, "only four appearance selectors")
 	for i in selectors.size():
 		var arrow := selectors[i] as Button
 		var row := arrow.get_parent()
 		var interval: float = arrow.position.x - row.get_child(0).get_rect().end.x
-		check(interval == (80 if i < 4 else 142), "compact appearance and unchanged equipment spacing: " + arrow.tooltip_text)
-		check(detail.get_child(0 if i < 4 else 2).is_ancestor_of(arrow), "selector in correct panel")
+		check(interval == 80, "compact appearance spacing: " + arrow.tooltip_text)
+		check(detail.get_child(0).is_ancestor_of(arrow), "selector in correct panel")
 		var label := row.get_child(1) as Label
 		var font := label.get_theme_font("font")
 		check(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= label.size.x, "selector text fits")

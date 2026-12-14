@@ -44,7 +44,9 @@ const EXPLORATION_GAP := 14
 const EXPLORATION_SIZE := Vector2i(1260, POPUP_TITLE_HEIGHT + POPUP_INSETS + 2 * EXPLORATION_CARD_HEIGHT + EXPLORATION_GAP)
 const CHOICE_ARROW_WIDTH := 36
 const APPEARANCE_GAP := 80
-const EQUIPMENT_GAP := 142
+const EQUIPMENT_GAP := 206
+const STARTING_WEAPONS := ["TrainingSword", "HandAxe", "WoodenClub", "ShortSpear", "TrainingStaff", "Shortbow"]
+const STARTING_SLOT_SIZE := 70
 const STAT_SIZE := Vector2(52, 40)
 const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
 const FIXED_POPUP_SIZES := {
@@ -53,6 +55,7 @@ const FIXED_POPUP_SIZES := {
 	"journal": Vector2i(1140, 800),
 	"companions": Vector2i(882, 822),
 	"explore": EXPLORATION_SIZE,
+	"outfit": Vector2i(702, 444),
 	"guild_registration": Vector2i(608, 234),
 	"rescue": Vector2i(614, 311),
 	"unarmed": Vector2i(670, 334),
@@ -495,41 +498,78 @@ func show_creator(preset_message := "") -> void:
 	_appearance_arrows(appearance, preview, "머리", "hair", hair_ids)
 	_appearance_arrows(appearance, preview, "머리 색상", "color", range(AdventurerPreview.COLORS.size()))
 	_creator_attributes(detail)
-	var equipment := _panel(detail)
-	equipment.alignment = BoxContainer.ALIGNMENT_CENTER
-	equipment.add_theme_constant_override("separation", 64)
-	var armor_text := _choice_arrows(equipment, "의상", func(step: int, value: Label):
-		var ids := sheet.armor.keys()
-		if ids.is_empty():
-			return
-		var id: String = ids[posmod(ids.find(identity.armor) + step, ids.size())]
-		identity.armor = id
-		value.text = sheet.armor[id]
-		preview.queue_redraw()
-	)
-	var weapon_text := _choice_arrows(equipment, "무기", func(step: int, value: Label):
-		var ids := sheet.weapons.keys()
-		if ids.is_empty():
-			return
-		var current := str(identity.weapon.get("path", "")).get_file()
-		var id: String = ids[posmod(ids.find(current) + step, ids.size())]
-		identity.weapon = sheet.weapons[id]
-		value.text = identity.weapon.label
-		preview.queue_redraw()
-	)
+	_starting_slots(_panel(detail), preview, create)
+
+
+func _starting_weapon(preferred: String) -> Dictionary:
+	if preferred in STARTING_WEAPONS and sheet.weapons.has(preferred):
+		return sheet.weapons[preferred]
+	for id: String in STARTING_WEAPONS:
+		if sheet.weapons.has(id):
+			return sheet.weapons[id]
+	return {}
+
+
+func _starting_slots(panel: VBoxContainer, preview: AdventurerPreview, create: Button) -> void:
+	identity.armor = "Shirt"
+	panel.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_theme_constant_override("separation", 9)
+	var group := ButtonGroup.new()
+	var slots := {}
+	for id: String in STARTING_WEAPONS:
+		var row := _row(panel)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 12)
+		var button := _button(row, "", func():
+			identity.weapon = sheet.weapons[id]
+			preview.queue_redraw()
+		)
+		button.name = id
+		button.theme_type_variation = &"CreatorChoice"
+		button.toggle_mode = true
+		button.button_group = group
+		button.custom_minimum_size = Vector2.ONE * STARTING_SLOT_SIZE
+		button.draw.connect(_draw_starting_icon.bind(button, id))
+		var caption := _label(row, "", 20)
+		caption.custom_minimum_size.x = 132
+		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		caption.clip_text = true
+		caption.add_theme_color_override("font_outline_color", INK)
+		button.toggled.connect(func(selected: bool):
+			caption.add_theme_constant_override("outline_size", 1 if selected else 0)
+		)
+		slots[id] = {"button": button, "caption": caption}
 	var populate := func():
-		if not sheet.armor.is_empty() and not sheet.armor.has(identity.armor):
-			identity.armor = sheet.armor.keys()[0]
-		armor_text.text = sheet.armor.get(identity.armor, "—")
-		var id := str(identity.weapon.get("path", "")).get_file()
-		if not sheet.weapons.has(id) and not sheet.weapons.is_empty():
-			id = "TrainingSword" if sheet.weapons.has("TrainingSword") else sheet.weapons.keys()[0]
-		identity.weapon = sheet.weapons.get(id, {})
-		weapon_text.text = identity.weapon.get("label", "—")
+		identity.weapon = _starting_weapon(str(identity.weapon.get("path", "")).get_file())
+		create.disabled = identity.weapon.is_empty()
+		for id: String in slots:
+			var button: Button = slots[id].button
+			var caption: Label = slots[id].caption
+			button.disabled = not sheet.weapons.has(id)
+			button.button_pressed = not button.disabled and sheet.weapons[id] == identity.weapon
+			caption.text = sheet.weapons.get(id, {}).get("label", "사용 불가")
+			button.tooltip_text = caption.text
+			caption.tooltip_text = caption.text
+			button.queue_redraw()
 		preview.queue_redraw()
 	populate.call()
 	sheet.updated.connect(populate)
-	equipment.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
+	panel.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
+
+
+func _draw_starting_icon(button: Button, id: String) -> void:
+	if not sheet.weapons.has(id):
+		return
+	var art := Game.texture(AdventurerPreview.ROOT + sheet.weapons[id].path + ".png")
+	if art:
+		# Center the visible pixels, including the longer staff and spear sprites.
+		var bounds := AdventurerPreview.FieldWeapon.visible_rect(art)
+		if not bounds.has_area():
+			return
+		var zoom := minf(2.25, (STARTING_SLOT_SIZE - 16) * sqrt(2.0) / (bounds.size.x + bounds.size.y))
+		button.draw_set_transform(button.size / 2, PI / 4, Vector2.ONE * zoom)
+		button.draw_texture(art, -bounds.get_center())
+		button.draw_set_transform(Vector2.ZERO)
 
 
 func _creator_attributes(detail: Control) -> void:
@@ -726,9 +766,9 @@ func _load_preset(slot: int) -> void:
 		show_creator("저장된 프리셋을 읽을 수 없습니다.")
 		return
 	var message := "%d번 %s 프리셋을 불러왔습니다." % [slot, preset.name]
-	if not sheet.weapons.has(preset.weapon) or not sheet.armor.has(preset.armor):
-		message = "%d번 불러옴, 목록에서 빠진 장비는 기본값으로 표시합니다." % slot
-	preset.weapon = sheet.weapons.get(preset.weapon, {})
+	if preset.armor != "Shirt" or preset.weapon not in STARTING_WEAPONS or not sheet.weapons.has(preset.weapon):
+		message = "%d번 프리셋을 현재 시작 장비에 맞춰 불러왔습니다." % slot
+	preset.weapon = _starting_weapon(preset.weapon)
 	identity = preset
 	show_creator(message)
 
@@ -935,6 +975,12 @@ func _starting_city_detail(parent: Node) -> void:
 
 
 func _start_journey() -> void:
+	# A sheet request can finish while choosing a city.
+	var id := str(identity.weapon.get("path", "")).get_file()
+	if id not in STARTING_WEAPONS or not sheet.weapons.has(id):
+		show_creator("시작 무기 목록이 바뀌었습니다. 무기를 다시 선택해 주세요.")
+		return
+	identity.weapon = sheet.weapons[id]
 	journal_tab = 0
 	Game.start(identity, selected_city)
 	show_city()
@@ -965,8 +1011,63 @@ func _city_services(parent: Node) -> void:
 	test.add_theme_font_size_override("font_size", 24)
 	test.custom_minimum_size.y = 54
 	test.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var outfit := _button(footer, "외형 편집", _service_popup.bind("outfit"))
+	outfit.add_theme_font_size_override("font_size", 24)
+	outfit.custom_minimum_size.y = 54
+	outfit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_spacer(footer)
-	_spacer(footer)
+
+
+func _outfit_preview(body: VBoxContainer) -> void:
+	# Try on gear without changing the player, equipment slots or saved presets.
+	var look: Dictionary = Game.player.appearance.duplicate(true)
+	var row := _row(body)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 18)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", _skin("portrait_frame", 12, 0))
+	row.add_child(frame)
+	var preview := AdventurerPreview.new()
+	preview.custom_minimum_size.x = 320
+	preview.appearance = look
+	frame.add_child(preview)
+	var choices := _column(row)
+	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	choices.alignment = BoxContainer.ALIGNMENT_CENTER
+	choices.add_theme_constant_override("separation", 14)
+	_label(choices, "복장", 24).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var armor_text := _choice_arrows(choices, "복장", func(step: int, value: Label):
+		var ids := sheet.armor.keys()
+		if ids.is_empty():
+			return
+		look.armor = ids[posmod(ids.find(look.armor) + step, ids.size())]
+		value.text = sheet.armor[look.armor]
+		preview.queue_redraw()
+	)
+	_separator(choices)
+	_label(choices, "무기", 24).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var weapon_text := _choice_arrows(choices, "무기", func(step: int, value: Label):
+		var ids := sheet.weapons.keys()
+		ids.append("")
+		var current := str(look.weapon.get("path", "")).get_file()
+		var id: String = ids[posmod(ids.find(current) + step, ids.size())]
+		look.weapon = sheet.weapons.get(id, {})
+		value.text = look.weapon.get("label", "미착용")
+		preview.queue_redraw()
+	)
+	var populate := func():
+		if not sheet.armor.has(look.armor):
+			look.armor = "Shirt"
+		armor_text.text = sheet.armor.get(look.armor, "셔츠")
+		var id := str(look.weapon.get("path", "")).get_file()
+		look.weapon = sheet.weapons.get(id, {})
+		weapon_text.text = look.weapon.get("label", "미착용")
+		preview.queue_redraw()
+	populate.call()
+	sheet.updated.connect(populate)
+	body.tree_exiting.connect(func(): sheet.updated.disconnect(populate), CONNECT_ONE_SHOT)
+	var hint := _label(body, "미리보기 전용입니다. 실제 착용 장비는 바뀌지 않습니다.", 20, MUTED)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _place_notice(button: Button) -> void:
@@ -1143,7 +1244,7 @@ func _refresh_service(popup: PopupPanel) -> void:
 
 
 func _fill_service(popup: PopupPanel, section: String) -> void:
-	var titles := {"inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "모험가 길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
+	var titles := {"outfit": "외형 편집", "inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "모험가 길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
 	var stack := _service_popup_body(popup, title)
 	match section:
@@ -1156,6 +1257,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 			stack.add_child(journal)
 			journal.setup(self)
 		"inventory": _inventory(stack)
+		"outfit": _outfit_preview(stack)
 		"inn":
 			stack.custom_minimum_size.x = 256
 			stack.alignment = BoxContainer.ALIGNMENT_CENTER
