@@ -8,6 +8,8 @@ const VALUE_SIZE := 30
 const BUTTON_HEIGHT := 59
 const SKILL_COLUMNS := 4
 const SKILL_CARD_SIZE := Vector2(213, 103)
+const COMPACT_CARD_HEIGHT := 96
+const COMPACT_GRID_GAP := 4
 const TABS := ["정보", "패시브 스킬", "액티브 스킬", "특성"]
 const PASSIVE_FILTERS := ["전체", "전투", "생활", "마법"]
 const ACTIVE_FILTERS := ["전체", "일반", "무기", "마법"]
@@ -52,7 +54,9 @@ func show_tab(index: int) -> void:
 	# Reserve the unfiltered skill grid so changing tabs or filters keeps the window steady.
 	var skill_count := maxi(Game.data.skills.size(), Game.player.activeSkills.size())
 	var rows := ceili(float(skill_count) / SKILL_COLUMNS)
-	page.custom_minimum_size.y = rows * SKILL_CARD_SIZE.y + maxi(0, rows - 1) * get_theme_constant("v_separation", "GridContainer")
+	var gap := COMPACT_GRID_GAP if rows > 5 else get_theme_constant("v_separation", "GridContainer")
+	var height := COMPACT_CARD_HEIGHT if rows > 5 else int(SKILL_CARD_SIZE.y)
+	page.custom_minimum_size.y = rows * height + maxi(0, rows - 1) * gap
 	match index:
 		0: _overview(page)
 		1, 2: _skills(index == 2)
@@ -242,6 +246,9 @@ func _skills(active: bool) -> void:
 	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cards.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	layout.add_child(cards)
+	var compact: bool = active and Game.player.activeSkills.size() > 5 * SKILL_COLUMNS
+	if compact:
+		cards.add_theme_constant_override("v_separation", COMPACT_GRID_GAP)
 	var progress: Dictionary = Game.player.get("activeProgress" if active else "skills", {})
 	var definitions: Array = Game.data.active.values() if active else Game.data.skills
 	for skill: Dictionary in definitions:
@@ -251,18 +258,20 @@ func _skills(active: bool) -> void:
 		var category: String = skill.category if active else _category(id)
 		if filters[current_tab - 1] not in ["전체", category]:
 			continue
-		_skill_card(cards, skill, category, progress.get(id, {}), active)
+		_skill_card(cards, skill, category, progress.get(id, {}), active, compact)
 	if cards.get_child_count() == 0:
 		ui._label(cards, "보유한 스킬이 없습니다.", VALUE_SIZE, ui.MUTED)
 
 
-func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progress: Dictionary, active: bool) -> void:
+func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progress: Dictionary, active: bool, compact: bool) -> void:
 	var level := int(progress.get("level", 0))
 	var xp := int(progress.get("xp", 0))
 	var goal := FieldSkills.xp_needed(level) if active else Game.passive_xp_needed(level)
 	var card := Button.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = SKILL_CARD_SIZE
+	if compact:
+		card.custom_minimum_size.y = COMPACT_CARD_HEIGHT
 	var paper: StyleBox = ui._skin("paper_frame", 6, 6)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		card.add_theme_stylebox_override(state, paper)
@@ -286,8 +295,8 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content.offset_left = 14
 	content.offset_right = -14
-	content.offset_top = 8
-	content.offset_bottom = -8
+	content.offset_top = 4 if compact else 8
+	content.offset_bottom = -content.offset_top
 	content.add_theme_constant_override("separation", 3)
 	var head: HBoxContainer = ui._row(content)
 	ui._label(head, skill.name, CAPTION_SIZE).size_flags_horizontal = Control.SIZE_EXPAND_FILL

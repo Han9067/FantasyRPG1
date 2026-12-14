@@ -117,7 +117,7 @@ func run() -> void:
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
-	check(book_ids.size() == 18, "distinct skill books retain individual IDs")
+	check(book_ids.size() == 20, "distinct skill books retain individual IDs")
 	test_new_weapons(sheet)
 	sheet.read_table("ID,Y,착용 타입,공격속도(초 단위)\nLoggingAxe,-2,0,0.81")
 	check(is_equal_approx(game.data.items.logging_axe.attackInterval, 0.81), "live weapon cooldown in seconds")
@@ -2388,7 +2388,30 @@ func movement_key(code: Key, pressed: bool) -> void:
 	Input.flush_buffered_events()
 
 
+func test_fire_books() -> void:
+	var snapshot: Dictionary = game.player.duplicate(true)
+	var city := str(game.player.city)
+	game.player.gold = 46000
+	game.player.items.clear()
+	game.player.activeSkills.clear()
+	game.player.quickSlots.fill(null)
+	for entry in [["flamethrowing", "SkillBook_Flamethrowing", 201, 10000], ["firestorm", "SkillBook_Firestorm", 501, 36000]]:
+		var id: String = entry[0]
+		var book := "book_" + id
+		game.player.cityReputation[city] = entry[2] - 1
+		check(book not in game.stock("bookstore"), "grade gate for " + book)
+		game.player.cityReputation[city] = entry[2]
+		check(game.data.items[book].inventoryId == entry[1] and game.data.items[book].price == entry[3], "sheet ID and price for " + book)
+		check(game.buy("bookstore", book) and game.add_item(book), "buy and stack " + book)
+		var item: Dictionary = game.player.items.back()
+		check(game.use_item(item) and item.quantity == 1 and game.player.activeSkills.has(id), "learn " + id)
+		check("skill:" + id in game.player.quickSlots and not game.use_item(item) and item.quantity == 1, "slot and duplicate protection for " + id)
+	check(game.player.gold == 0, "both book prices deducted")
+	game.player = snapshot
+
+
 func test_active_skills() -> void:
+	test_fire_books()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	check(not game.data.active.has("head_splitter"), "removed axe skill unavailable")
 	var older_mace := {"startingWeapon": "mace", "activeSkills": [], "quickSlots": ["skill:meditation", null]}
@@ -2629,6 +2652,19 @@ func test_active_skills() -> void:
 			field.clock += delay + 0.001
 			skills.advance(delay + 0.001)
 		check(enemy.hp < before, "area damage " + id)
+	var pillar: Dictionary = game.data.active.firestorm
+	check(pillar.castDistance == 640 and pillar.radius == 128 and pillar.statusEffect == "화상" and pillar.statusChance == 0.4, "firestorm range and burn chance")
+	check(game.texture(pillar.icon) != null and game.texture(pillar.sheet) != null, "firestorm icon and feedback")
+	var mp_before: int = game.player.mp
+	check(not skills.cast("firestorm", origin + Vector2(641, 0)) and game.player.mp == mp_before, "out of range firestorm costs nothing")
+	var distant: Dictionary = field._spawn("slime", point + Vector2(129, 0))
+	field.enemies.append(distant)
+	var distant_hp: int = distant.hp
+	before = enemy.hp
+	var near_hp: int = near.hp
+	check(skills.cast("firestorm", point) and game.player.mp == mp_before - 40 and field.cooldowns.firestorm == 6, "firestorm cost and cooldown")
+	check(enemy.hp < before and near.hp < near_hp and distant.hp == distant_hp, "firestorm affects only enemies within two tiles of center")
+	field.enemies.erase(distant)
 	var breath: Dictionary = game.data.active.flamethrowing
 	check(skills.breath_outline(breath) == PackedVector2Array([Vector2(0,-16), Vector2(192,-48), Vector2(192,48), Vector2(0,16)]), "breath telegraph widens from half a tile to 1.5 across three tiles")
 	check(breath.statusChance == 0.4 and breath.frames == 20 and breath.effectDuration == 800, "breath sheet tuning and animation")
