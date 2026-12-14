@@ -2175,23 +2175,30 @@ func test_wolf_frames(field: Control, kind: String, folder: String) -> void:
 	check(wolf.wolf.moving and wolf.wolf.facing == 1, "chasing wolf turns toward movement")
 	var ground_bounds: Rect2 = field._enemy_bounds(wolf)
 	var first: Texture2D = wolf.wolf.frames[0]
-	var layers: Dictionary = field.FieldWolf._hop_layers(first)
-	check(layers.body.get_size() == first.get_size() and layers.shadow.get_size() == first.get_size(), "wolf-specific hop layers " + kind)
-	if kind == "gray_wolf":
-		check(first.get_size() == Vector2(48, 40) and ground_bounds.size == Vector2(94, 60), "red wolf uses its own silhouette at 2x")
-	for hop in 2:
-		wolf.wolf.advance(Vector2.RIGHT, wolf.wolf.HOP_PERIOD * 0.425)
-		check(is_equal_approx(wolf.wolf.hop_height(), 2.0) and field._enemy_texture(wolf) == first, "moving wolf hops with frame one")
-		check(field._enemy_bounds(wolf) == ground_bounds, "hop leaves combat bounds grounded")
-		wolf.wolf.advance(Vector2.RIGHT, wolf.wolf.HOP_PERIOD * 0.575)
-		check(is_zero_approx(wolf.wolf.hop_height()), "wolf lands before its next hop")
-	wolf.wolf.advance(Vector2.RIGHT, wolf.wolf.HOP_PERIOD * 0.425)
+	var red := kind == "gray_wolf"
+	var size := Vector2(48, 40) if red else Vector2(40, 32)
+	check(first.get_size() == size, "wolf idle size " + kind)
+	if red:
+		check(ground_bounds.size == Vector2(94, 60), "red wolf uses its own silhouette at 2x")
+	var stride := 96.0 if red else 82.5
+	var label_y: float = wolf.wolf.label_top(wolf.at, field.OBJECT_SCALE)
+	for cycle in 2:
+		for step in 8:
+			var art: Texture2D = field._enemy_texture(wolf)
+			check(art.resource_path.ends_with("/%s/%d.png" % [folder, step + 5]), "wolf run frame %s %d" % [folder, step + 5])
+			check(art.get_size() == size, "run frame matches idle dimensions " + kind)
+			check(field._enemy_bounds(wolf) == ground_bounds, "running leaves combat bounds grounded")
+			var visible: Rect2 = wolf.wolf.pose(wolf.at, field.OBJECT_SCALE) * field.FieldWolf._body_rect(art)
+			check(visible.position.y >= label_y and visible.end.y <= wolf.at.round().y, "running stays below label and above ground")
+			wolf.wolf.advance(Vector2.RIGHT * (stride / 8.0), 0.0625 if cycle == 0 else 0.125)
+	wolf.wolf.advance(Vector2.UP * (stride / 4.0), 0.1)
+	check(wolf.wolf.facing == 1 and field._enemy_texture(wolf).resource_path.ends_with("/7.png"), "vertical movement retains facing and advances by distance")
 	wolf.wolf.advance(Vector2.ZERO, 0.1)
-	check(is_zero_approx(wolf.wolf.hop_height()), "stopping mid-hop returns the wolf to the ground")
 	var box: Rect2 = field._enemy_bounds(wolf)
 	check(field._enemy_texture(wolf).resource_path.ends_with("/%s/1.png" % folder) and box.end.y == wolf.at.round().y, "resting wolf bounds exclude the shadow")
 	wolf.wolf.advance(Vector2.LEFT, 0.01)
 	check(wolf.wolf.facing == -1 and is_equal_approx(field._enemy_bounds(wolf).position.x, 2 * wolf.at.round().x - box.end.x), "wolf bounds mirror around the feet")
+	check(field._enemy_texture(wolf).resource_path.ends_with("/5.png"), "wolf starts a new stride after stopping")
 	wolf.hp = 0
 	wolf.home = feet + Vector2(330, 0)
 	wolf.respawn = field.clock - 1

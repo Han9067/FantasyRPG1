@@ -1661,7 +1661,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if enemy.hp <= 0:
 		return
 	var width := 60.0
-	var top := Vector2(at.x, floorf(_enemy_bounds(enemy).position.y) - 5)
+	var head_y: float = enemy.wolf.label_top(at, OBJECT_SCALE) if enemy.has("wolf") else _enemy_bounds(enemy).position.y
+	var top := Vector2(at.x, floorf(head_y) - 5)
 	if enemy.has("king"):
 		top.y -= 5
 	elif enemy.has("technique"):
