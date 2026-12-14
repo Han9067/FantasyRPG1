@@ -8,6 +8,9 @@ const QUEST_TARGET := 3
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const TEST_DASH := true
+const MAGIC_ELEMENTS := {"일반": "normal", "화염": "fire", "얼음": "ice", "전기": "electric"}
+# The v318 definitions retain three older monster codes.
+const RESISTANCE_CODES := {"AlphaWolf": "RedWolf", "RedmaneBoar": "WhiteMane", "CorruptedGolem": "CursedGolem"}
 const ARMOR_ICONS := "resource/Sprites/Inventory/Armor/"
 
 var save_path := "user://sylvaren-slots.cfg"
@@ -24,6 +27,7 @@ var _textures: Dictionary = {}
 
 func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/sylvaren.json"))
+	sync_monster_resistances(JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_resistances.json")))
 	var item_ids: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/inventory_item_ids.json"))
 	for type: String in item_ids:
 		data.items[type].inventoryId = item_ids[type]
@@ -61,6 +65,15 @@ func city(id: int) -> Dictionary:
 		if int(entry.id) == id:
 			return entry
 	return {}
+
+
+func sync_monster_resistances(rows: Dictionary) -> void:
+	for monster: Dictionary in data.monsters.values():
+		var code: String = monster.monsterCode
+		var values: Dictionary = rows.get(code, rows.get(RESISTANCE_CODES.get(code, ""), {}))
+		var resistance: Dictionary = monster.get_or_add("magicResistance", {})
+		for key: String in MAGIC_ELEMENTS.values():
+			resistance[key] = values.get(key, resistance.get(key, 0))
 
 
 func sync_equipment(weapons: Dictionary, armors: Dictionary, helmets: Dictionary) -> void:

@@ -100,7 +100,7 @@ func _magic_resistance(parent: VBoxContainer) -> void:
 	var rows: VBoxContainer = ui._column(inset)
 	rows.add_theme_constant_override("separation", 7)
 	# Resistance rules are pending. All four types are neutral for now.
-	for element in ["일반", "화염", "얼음", "전기"]:
+	for element: String in Game.MAGIC_ELEMENTS:
 		var row := _lined_row(rows)
 		ui._label(row, element, 26, ui.MUTED)
 		var number: Label = ui._label(row, "0%", 28, ui.INK)

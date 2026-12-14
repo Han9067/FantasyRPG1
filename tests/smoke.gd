@@ -33,6 +33,7 @@ func run() -> void:
 		check(button.get_theme_font_size("font_size") == 34, "main menu font size")
 		check(button.size == Vector2(180, 100), "menu button dimensions " + button.text)
 		check(button.disabled == (button.text != "새게임"), "only new game responds")
+	test_monster_resistances()
 	menu_buttons[0].pressed.emit()
 	await process_frame
 	check(adventure.path == "creator", "menu opens the creator")
@@ -288,6 +289,23 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)
+
+
+func test_monster_resistances() -> void:
+	var packaged: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_resistances.json"))
+	for monster: Dictionary in game.data.monsters.values():
+		var code: String = game.RESISTANCE_CODES.get(monster.monsterCode, monster.monsterCode)
+		check(packaged.has(code) and monster.magicResistance == packaged.get(code), "sheet resistance coverage " + code)
+	var csv := "전기,몬스터 코드,화염,일반,얼음,특징\n-5,SlimeKing,20%,1,2.5,\"first\nsecond\"\n3,RedWolf,4,5,6,\n0,WhiteMane,7,0,0,\n8,CursedGolem,0,0,0,\n1,Unknown,2,3,4,"
+	var sheet: Node = adventure.sheet
+	sheet._monster_completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), csv.to_utf8_buffer())
+	check(game.data.monsters.slime_king.magicResistance == {"normal": 1.0, "fire": 20.0, "ice": 2.5, "electric": -5.0}, "match resistance headers and signed percentages by code")
+	check(game.data.monsters.gray_wolf.magicResistance.ice == 6 and game.data.monsters.redmane_boar.magicResistance.fire == 7 and game.data.monsters.corrupted_golem.magicResistance.electric == 8, "legacy monster code aliases")
+	check(game.data.monsters.slime.magicResistance == packaged.Slime and not game.data.monsters.has("Unknown"), "partial sheet preserves other monsters")
+	game.sync_monster_resistances(sheet._parse_resistances("몬스터 코드,일반,화염,얼음,전기\nSlimeKing,0,invalid,,"))
+	check(game.data.monsters.slime_king.magicResistance == {"normal": 0.0, "fire": 20.0, "ice": 2.5, "electric": -5.0}, "zero is valid, missing or invalid cells keep prior values")
+	check(sheet._parse_resistances("몬스터 코드,화염\nSlime,9").is_empty(), "incomplete headers ignored")
+	game.sync_monster_resistances(packaged)
 
 
 func test_starting_slots(buttons: Array) -> void:
@@ -677,6 +695,7 @@ func test_journal() -> void:
 		var detail: PopupPanel = adventure._top_modal()
 		check(Rect2i(popup.position, popup.size).encloses(Rect2i(detail.position, detail.size)), "monster detail fits within journal")
 		check(detail.size == Vector2i(1078, 760) and detail.get_contents_minimum_size().y <= detail.size.y, "monster detail has enough room for stats and traits")
+		check(detail.find_children("*", "Label", true, false).any(func(l): return l.text.begins_with("일반 ") and "화염 " in l.text and "얼음 " in l.text and "전기 " in l.text), "bestiary lists all four resistances")
 		check(detail != popup and detail.find_children("*", "Label", true, false).any(func(l): return l.text == "드랍 아이템"), "monster details for portrait and text cards")
 		detail.hide()
 		await process_frame

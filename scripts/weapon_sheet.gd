@@ -11,6 +11,7 @@ var helmets: Dictionary = {}
 var _images: Dictionary = {}
 var _request := HTTPRequest.new()
 var _armor_request := HTTPRequest.new()
+var _monster_request := HTTPRequest.new()
 
 
 func _ready() -> void:
@@ -28,16 +29,19 @@ func _ready() -> void:
 	_apply_helmets(packaged.helmets)
 	_packaged_weapons = packaged.weapons
 	_apply_weapons(_packaged_weapons)
-	for request: HTTPRequest in [_request, _armor_request]:
+	for request: HTTPRequest in [_request, _armor_request, _monster_request]:
 		add_child(request)
 		request.timeout = 12
 	_request.request_completed.connect(_completed)
 	_armor_request.request_completed.connect(_armor_completed)
+	_monster_request.request_completed.connect(_monster_completed)
 
 
 func refresh() -> void:
 	_request.cancel_request()
 	_armor_request.cancel_request()
+	_monster_request.cancel_request()
+	_monster_request.request(CSV_URL + "몬스터".uri_encode())
 	_armor_request.request(CSV_URL + "장비".uri_encode())
 	_request.request(CSV_URL + "무기".uri_encode())
 
@@ -45,6 +49,46 @@ func refresh() -> void:
 func _completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result == HTTPRequest.RESULT_SUCCESS and status == 200:
 		read_table(body.get_string_from_utf8())
+
+
+func _monster_completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result == HTTPRequest.RESULT_SUCCESS and status == 200:
+		Game.sync_monster_resistances(_parse_resistances(body.get_string_from_utf8()))
+
+
+func _parse_resistances(table: String) -> Dictionary:
+	var input := FileAccess.create_temp(FileAccess.READ_WRITE)
+	if input == null or table.is_empty():
+		return {}
+	input.store_string(table.trim_prefix("\uFEFF"))
+	input.seek(0)
+	var headers := input.get_csv_line()
+	var columns := {}
+	var code_col := -1
+	for i in headers.size():
+		var label := headers[i].strip_edges().trim_prefix("[").trim_suffix("]")
+		if label == "몬스터 코드":
+			code_col = i
+		elif Game.MAGIC_ELEMENTS.has(label):
+			columns[Game.MAGIC_ELEMENTS[label]] = i
+	if code_col < 0 or columns.size() != Game.MAGIC_ELEMENTS.size():
+		return {}
+	var rows := {}
+	while input.get_position() < input.get_length():
+		var row := input.get_csv_line()
+		if code_col >= row.size() or row[code_col].strip_edges().is_empty():
+			continue
+		var values := {}
+		for key: String in columns:
+			var index: int = columns[key]
+			if index >= row.size():
+				continue
+			var value := row[index].strip_edges().trim_suffix("%").strip_edges()
+			if value.is_valid_float() and is_finite(value.to_float()):
+				values[key] = value.to_float()
+		if not values.is_empty():
+			rows[row[code_col].strip_edges()] = values
+	return rows
 
 
 func _armor_completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
