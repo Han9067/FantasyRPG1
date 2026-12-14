@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://56mnb0yfm17q"
-path="res://.godot/imported/magic_arrow_sheet-8f-188.png-489cd629971ac213f9c7222b17e0e5b1.ctex"
+uid="uid://b0r04qnjo8nlo"
+path="res://.godot/imported/magic_arrow_flight.png-0c8823f00526e673f4254b7703277739.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/skills/magic_arrow_sheet-8f-188.png"
-dest_files=["res://.godot/imported/magic_arrow_sheet-8f-188.png-489cd629971ac213f9c7222b17e0e5b1.ctex"]
+source_file="res://assets/skills/magic_arrow_flight.png"
+dest_files=["res://.godot/imported/magic_arrow_flight.png-0c8823f00526e673f4254b7703277739.ctex"]
 
 [params]
 

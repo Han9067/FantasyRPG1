@@ -281,13 +281,17 @@ func emit(skill: Dictionary, point: Vector2, damage: float) -> void:
 	var origin: Vector2 = field._weapon_center()
 	var count := int(skill.get("pellets", 1))
 	var aim := direction(origin, point)
+	# Keep the ring ahead of the caster without moving the collision origin.
+	var launch := origin
+	if skill.id == "magic_arrow" and field._clear_line(origin, origin + aim * 32):
+		launch += aim * 32
 	if skill.has("castSheet"):
-		var flash := effect(skill.id, origin, skill.castDuration / 1000.0)
+		var flash := effect(skill.id, launch, skill.castDuration / 1000.0)
 		flash.sheet = skill.castSheet
-		flash.angle = aim.angle() if count > 1 else 0.0
+		flash.angle = aim.angle() if count > 1 or skill.id == "magic_arrow" else 0.0
 	for i in count:
 		var offset := (float(i) / (count - 1) - 0.5) * float(skill.spread) if count > 1 else 0.0
-		missiles.append({"id": skill.id, "at": origin, "ray": aim.rotated(offset),
+		missiles.append({"id": skill.id, "at": origin, "ray": aim.rotated(offset), "launch": launch,
 			"damage": damage, "remaining": float(skill.range), "age": 0.0, "struck": []})
 
 
@@ -348,10 +352,25 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 		if skill.has("impactSheet"):
 			# Anchor the ring at contact even if the simulation crossed the target in one tick.
 			var contact: Vector2 = previous + shot.ray * clampf(nearest_distance - width / 2, 0.0, distance)
-			effect(skill.id, contact, skill.impactDuration / 1000.0).sheet = skill.impactSheet
+			if skill.id == "magic_arrow":
+				finish_arrow(shot, contact)
+			var impact := effect(skill.id, contact, skill.impactDuration / 1000.0)
+			impact.sheet = skill.impactSheet
+			if skill.id == "magic_arrow":
+				impact.angle = shot.ray.angle()
 		hit(nearest, skill, shot.damage)
 		return true
-	return shot.remaining <= 0 or not field._clear_line(previous, shot.at)
+	var blocked: bool = not field._clear_line(previous, shot.at)
+	if skill.id == "magic_arrow" and (blocked or shot.remaining <= 0):
+		finish_arrow(shot, previous if blocked else shot.at)
+	return shot.remaining <= 0 or blocked
+
+
+func finish_arrow(shot: Dictionary, contact: Vector2) -> void:
+	# Leave only a fading ribbon and glints, never a second damaging missile.
+	var tail := effect(shot.id, contact, 0.30)
+	tail.launch = shot.launch
+	tail.ray = shot.ray
 
 
 func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1) -> void:
@@ -444,8 +463,54 @@ func effect_frame(fx: Dictionary, count: int) -> int:
 	return clampi(floori((field.clock - fx.start) / fx.duration * count), 0, count - 1)
 
 
+# The flight texture contains a 60-pixel ribbon and the tip, in native art pixels.
+# Crop the back at launch, then crop the tip away when the missile expires.
+func draw_magic_arrow(shot: Dictionary, fade := -1.0) -> void:
+	var skill: Dictionary = Game.data.active.magic_arrow
+	var art := Game.texture(skill.sheet)
+	var scale: float = field.OBJECT_SCALE
+	var ray: Vector2 = shot.ray
+	var travel: float = (shot.at - shot.launch).dot(ray) / scale
+	if travel < 0:
+		return
+	var flight := fade < 0
+	var opacity := 1.0 if flight else 1.0 - smoothstep(0.0, 0.095, fade)
+	if opacity > 0:
+		var length := mini(60, roundi(travel * opacity))
+		var width := length + (12 if flight else 0)
+		if width > 0:
+			var src := Rect2(60 - length, 0, width, art.get_height()) if flight else Rect2(0, 0, 46, art.get_height())
+			var dest := Rect2(-length, -art.get_height() * 0.5, width, art.get_height())
+			field.world_view.draw_set_transform(shot.at.round(), ray.angle(), Vector2.ONE * scale)
+			field.world_view.draw_texture_rect_region(art, dest, src, Color(1, 1, 1, opacity))
+			field.world_view.draw_set_transform(Vector2.ZERO)
+
+	# Sample fixed positions along the path. Their age depends on distance, not frame rate.
+	var elapsed := maxf(fade, 0.0)
+	var speed: float = skill.speed / scale
+	var first := maxi(0, floori((travel - 17 - speed * 0.29) / 8))
+	var last := floori((travel - 17) / 8)
+	for i in range(first, last + 1):
+		var offset := 10 + 8 * i
+		var lifetime := 0.13 + 0.04 * ((i * 3) % 5)
+		var t := (elapsed + (travel - offset - 7) / speed) / lifetime
+		if t >= 1:
+			continue
+		var drift := (1.0 + (3 + i % 6) * t * (2.0 - t)) * (1 if i % 2 == 0 else -1)
+		var pos: Vector2 = shot.launch + (ray * (offset + t * 4) + ray.orthogonal() * drift).round() * scale
+		var color := Color("#b2f0ff", 0.95 * (1.0 - t * t))
+		if i % 4 == 0 and t < 0.62:
+			field.world_view.draw_rect(Rect2(pos + Vector2.UP * scale, Vector2(1, 3) * scale), color)
+			field.world_view.draw_rect(Rect2(pos - Vector2.RIGHT * scale, Vector2(3, 1) * scale), color)
+		else:
+			field.world_view.draw_rect(Rect2(pos, Vector2.ONE * scale), color)
+
+
 func draw() -> void:
 	for shot: Dictionary in missiles:
+		if shot.id == "magic_arrow":
+			draw_magic_arrow(shot)
+			continue
 		var skill: Dictionary = Game.data.active[shot.id]
 		var frames := int(skill.get("frames", 8))
 		if frames == 1:
@@ -461,10 +526,14 @@ func draw() -> void:
 
 
 func draw_effect(fx: Dictionary) -> void:
-	if fx.has("sheet"):
-		draw_sheet(fx.sheet, effect_frame(fx, 8), fx.at.round(), fx.get("angle", 0.0))
-		return
 	var skill: Dictionary = Game.data.active[fx.id]
+	if fx.has("sheet"):
+		var count := int(skill.get("effectFrames", 8))
+		draw_sheet(fx.sheet, effect_frame(fx, count), fx.at.round(), fx.get("angle", 0.0), Vector2(0.5, 0.5), 0, count)
+		return
+	if fx.id == "magic_arrow":
+		draw_magic_arrow(fx, field.clock - fx.start)
+		return
 	var age: float = field.clock - fx.start
 	var frames := int(skill.get("frames", 8))
 	var frame := effect_frame(fx, frames)

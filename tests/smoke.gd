@@ -2227,6 +2227,14 @@ func test_active_skills() -> void:
 		var further_hp: float = front2.hp
 		var previous_fx: int = skills.visuals.size()
 		check(skills.cast(id, point), "can cast " + id)
+		if id == "magic_arrow":
+			var arrow: Dictionary = game.data.active[id]
+			var bolt: Dictionary = skills.missiles.front()
+			var ring: Dictionary = skills.visuals.back()
+			check(arrow.speed == 480 and arrow.range == 600 and arrow.cooldown == 0.5 and arrow.cost == 4, "sky arrow keeps spell tuning")
+			check(game.texture(arrow.sheet).get_size() == Vector2(72, 7), "sky arrow ribbon and tip texture")
+			check(ring.sheet == arrow.castSheet and ring.at == bolt.launch and is_equal_approx(ring.angle, bolt.ray.angle()), "cast ring faces along the shot")
+			check(bolt.at == field._weapon_center() and bolt.remaining == 600, "ring does not move the collision origin")
 		if id in ["mana_scatter", "mana_barrage"]:
 			var spell: Dictionary = game.data.active[id]
 			check(spell.frames == 1 and spell.sheet == game.data.active.mana_barrage.sheet and game.texture(spell.sheet).get_size() == Vector2(11, 11), "one shared static orb " + id)
@@ -2243,6 +2251,14 @@ func test_active_skills() -> void:
 			check(skills.missiles.size() == 3, "third shot fires after interval")
 		skills.advance(0.30)
 		check(enemy.hp < before, "projectile hits " + id)
+		if id == "magic_arrow":
+			var impact: Dictionary = skills.visuals.back()
+			var tail: Dictionary = skills.visuals[-2]
+			check(front2.hp == further_hp and skills.missiles.is_empty(), "sky arrow stops at first target")
+			check(impact.sheet == game.data.active.magic_arrow.impactSheet and is_equal_approx(impact.angle, tail.ray.angle()) and impact.at == tail.at, "glints finish at directional impact")
+			field.clock += 0.33
+			skills.advance(0.33)
+			check(not skills.visuals.any(func(v): return v.id == "magic_arrow"), "arrow effects expire independently of cooldown")
 		if id in ["mana_scatter", "mana_barrage"]:
 			check(skills.visuals.back().sheet == game.data.active[id].impactSheet, "separate contact burst " + id)
 		if id == "magic_blade":
@@ -2273,7 +2289,7 @@ func test_active_skills() -> void:
 		for key: String in ["sheet", "flightSheet", "castSheet", "impactSheet"]:
 			if definition.has(key):
 				var texture: Texture2D = game.texture(definition[key])
-				var frames := int(definition.get("frames", 8)) if key == "sheet" else 8
+				var frames := int(definition.get("frames", 8)) if key == "sheet" else int(definition.get("effectFrames", 8))
 				check(texture != null and texture.get_width() % frames == 0, "valid frame strip " + id + " " + key)
 	field.returned.disconnect(adventure._field_returned)
 	check(skills.cast("return", point) and field.closed and game.player.skillCooldowns["return"] == 200, "return to town starts persistent cooldown")
