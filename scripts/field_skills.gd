@@ -474,13 +474,13 @@ func tame(enemy: Dictionary, level: int) -> void:
 
 
 # Horizontal sprite strips share the native scale of the caster.
-func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := Vector2(0.5, 0.5), beam_length := 0.0, frames := 8) -> void:
+func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := Vector2(0.5, 0.5), beam_length := 0.0, frames := 8, pixel_scale := 1.0) -> void:
 	var art := Game.texture(path)
 	if not art:
 		return
 	var cell := Vector2(float(art.get_width()) / frames, art.get_height())
 	var source := Rect2(Vector2(cell.x * frame, 0), cell)
-	var dest := Rect2(-cell * anchor, cell)
+	var dest := Rect2(-cell * anchor * pixel_scale, cell * pixel_scale)
 	field.world_view.draw_set_transform(at, angle, Vector2.ONE * field.OBJECT_SCALE)
 	if beam_length > 0:
 		# Repeat native pixels between the two targets, cropping the last segment.
@@ -495,9 +495,17 @@ func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := V
 	field.world_view.draw_set_transform(Vector2.ZERO)
 
 
+# Both layers share the same ground contact and timeline, behind and in front of actors.
+func draw_great_flame(fx: Dictionary, path: String) -> void:
+	var count := int(Game.data.active.firestorm.frames)
+	draw_sheet(path, effect_frame(fx, count), fx.at.round(), 0, Vector2(0.5, 0.8), 0, count, 2.0)
+
+
 func draw_ground() -> void:
 	for fx: Dictionary in visuals:
-		if fx.id == "meditation":
+		if fx.id == "firestorm":
+			draw_great_flame(fx, Game.data.active.firestorm.groundSheet)
+		elif fx.id == "meditation":
 			var skill: Dictionary = Game.data.active[fx.id]
 			draw_sheet(skill.groundSheet, effect_frame(fx, skill.frames), field.position_on_map.round(), 0, Vector2(0.5, 0.5), 0, skill.frames)
 
@@ -591,6 +599,9 @@ func draw_effect(fx: Dictionary) -> void:
 	if fx.has("sheet"):
 		var count := int(skill.get("effectFrames", 8))
 		draw_sheet(fx.sheet, effect_frame(fx, count), fx.at.round(), fx.get("angle", 0.0), Vector2(0.5, 0.5), 0, count)
+		return
+	if fx.id == "firestorm":
+		draw_great_flame(fx, skill.sheet)
 		return
 	if fx.id == "magic_arrow":
 		draw_magic_arrow(fx, field.clock - fx.start)

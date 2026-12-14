@@ -2395,7 +2395,7 @@ func test_fire_books() -> void:
 	game.player.items.clear()
 	game.player.activeSkills.clear()
 	game.player.quickSlots.fill(null)
-	for entry in [["flamethrowing", "SkillBook_Flamethrowing", 201, 10000], ["firestorm", "SkillBook_Firestorm", 501, 36000]]:
+	for entry in [["flamethrowing", "SkillBook_Flamethrowing", 201, 10000], ["firestorm", "SkillBook_GreatFlame", 501, 36000]]:
 		var id: String = entry[0]
 		var book := "book_" + id
 		game.player.cityReputation[city] = entry[2] - 1
@@ -2652,9 +2652,13 @@ func test_active_skills() -> void:
 			field.clock += delay + 0.001
 			skills.advance(delay + 0.001)
 		check(enemy.hp < before, "area damage " + id)
-	var pillar: Dictionary = game.data.active.firestorm
-	check(pillar.castDistance == 640 and pillar.radius == 128 and pillar.statusEffect == "화상" and pillar.statusChance == 0.4, "firestorm range and burn chance")
-	check(game.texture(pillar.icon) != null and game.texture(pillar.sheet) != null, "firestorm icon and feedback")
+	var flame: Dictionary = game.data.active.firestorm
+	check(flame.name == "대화염" and flame.englishName == "Great Flame" and game.data.items.book_firestorm.name == "스킬북 : 대화염", "updated Great Flame sheet names")
+	check(flame.frames == 38 and flame.effectDuration == 1250 and flame.impactDelay == 250, "Great Flame animation timing")
+	for strip: String in [flame.sheet, flame.groundSheet]:
+		check(game.texture(strip).get_size() == Vector2(72 * flame.frames, 80), "Great Flame layer strip " + strip)
+	check(flame.castDistance == 640 and flame.radius == 128 and flame.statusEffect == "화상" and flame.statusChance == 0.4, "firestorm range and burn chance")
+	check(game.texture(flame.icon) != null and game.texture(flame.sheet) != null, "firestorm icon and feedback")
 	var mp_before: int = game.player.mp
 	check(not skills.cast("firestorm", origin + Vector2(641, 0)) and game.player.mp == mp_before, "out of range firestorm costs nothing")
 	var distant: Dictionary = field._spawn("slime", point + Vector2(129, 0))
@@ -2663,6 +2667,11 @@ func test_active_skills() -> void:
 	before = enemy.hp
 	var near_hp: int = near.hp
 	check(skills.cast("firestorm", point) and game.player.mp == mp_before - 40 and field.cooldowns.firestorm == 6, "firestorm cost and cooldown")
+	field.clock += 0.24
+	skills.advance(0.24)
+	check(enemy.hp == before and near.hp == near_hp, "Great Flame waits for ignition")
+	field.clock += 0.02
+	skills.advance(0.02)
 	check(enemy.hp < before and near.hp < near_hp and distant.hp == distant_hp, "firestorm affects only enemies within two tiles of center")
 	field.enemies.erase(distant)
 	var breath: Dictionary = game.data.active.flamethrowing
