@@ -1330,8 +1330,14 @@ func test_monster_attacks() -> void:
 	for kind in ["goblin", "hobgoblin"]:
 		var actor: Dictionary = field._spawn(kind, origin + Vector2(48, 0), "axe", kind == "hobgoblin")
 		field._tick_enemy(actor, 0)
+		var attack = actor.goblin.swing
+		var heavy: bool = kind == "hobgoblin"
+		check(attack.heavy == heavy, kind + " matches the player weapon class")
+		check(is_equal_approx(attack.start * actor.goblin.duration, 0.15 if heavy else 0.06), kind + " matches player windup")
+		check(is_equal_approx((attack.end - attack.start) * actor.goblin.duration, 0.075 if heavy else 0.05), kind + " matches player cut")
 		field._tick_enemy(actor, actor.goblin.duration * 0.42)
-		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE).x == -6 and not actor.has("strike"), kind + " lunges with the existing swing")
+		check(actor.goblin.landed and actor.goblin.contact.is_finite(), kind + " hits during the player cut")
+		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2.ZERO and not actor.has("strike"), kind + " uses only the player swing")
 		actor.goblin.stop_attack()
 		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2.ZERO, kind + " stops cleanly")
 	for action in ["leave", "dodge", "stun"]:
@@ -2281,6 +2287,15 @@ func test_goblins(field: Control) -> void:
 	var feet: Vector2 = field.position_on_map
 	var actor: Dictionary = field._spawn("goblin", feet)
 	check(actor.goblin.weapon in ["axe", "mace"], "wild goblin equips a melee weapon")
+	for type in ["axe", "mace", "footman_longsword_new"]:
+		var sprite: Dictionary = game.weapon_sprites[type]
+		var art: Texture2D = field._weapon_image(sprite)
+		var rect: Rect2 = field.FieldWeapon.held_rect(art, sprite)
+		var pivot_x := rect.position.x + floorf(absf(rect.size.x) / 2)
+		if type == "axe":
+			pivot_x -= 1
+		check(is_zero_approx(pivot_x) and rect.position.y == field.FieldWeapon.image_origin(art, sprite).y, "unchanged grip pixel " + type)
+		check((rect.size.x < 0) == (type == "axe"), "mirror the hand axe only " + type)
 	for moving: bool in [false, true]:
 		for frame in 4:
 			actor.goblin.walking = moving
@@ -2300,6 +2315,16 @@ func test_goblins(field: Control) -> void:
 			field._tick_enemy(foe, 0.05)
 			check(game.player.hp == after, "one goblin hit per swing")
 			game.player.hp = hp
+	for weapon in ["axe", "mace", "footman_longsword_new"]:
+		var kind := "hobgoblin" if weapon == "footman_longsword_new" else "goblin"
+		for index in 8:
+			var from: Vector2 = feet + Vector2.from_angle(TAU * index / 8) * field.FieldGoblin.STOP_DISTANCE
+			var fighter = field.FieldGoblin.new(kind, weapon)
+			var hits := 0
+			for frame in 24:
+				if fighter.advance(from, from, field._player_body_bounds(), frame == 0, 1.0 / 60.0):
+					hits += 1
+			check(hits == 1, "%s hits once at stopping distance, direction %d" % [weapon, index])
 	var miss: Dictionary = field._spawn("goblin", feet + Vector2(25, 0), "axe")
 	field._tick_enemy(miss, 0.01)
 	var hp_before: int = game.player.hp

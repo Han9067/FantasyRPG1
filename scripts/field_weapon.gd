@@ -20,7 +20,7 @@ static var visible_rects: Dictionary[Texture2D, Rect2] = {}
 
 
 # Player attacks use seconds for the gesture, independent of the item cooldown.
-# Keep the legacy phase range for monster animations.
+# The legacy phase range is reserved for choreographed skill poses.
 class Swing:
 	var heavy: bool
 	var start: float
@@ -134,6 +134,36 @@ static func grip_offset(sprite: Dictionary) -> Vector2:
 static func image_origin(art: Texture2D, sprite: Dictionary) -> Vector2:
 	var center := -(art.get_size() / 2).floor()
 	return center if sprite.get("family") == "two_bow" else center - Vector2(0, sprite.get("y", 0))
+
+
+# Field poses are authored facing right. The hand axe sprite faces left.
+# Reflect the artwork about its grip pixel without flipping the hand or the arc.
+static func held_rect(art: Texture2D, sprite: Dictionary) -> Rect2:
+	var rect := Rect2(image_origin(art, sprite), art.get_size())
+	if sprite.get("family") == "one_axe":
+		rect.position.x += int(art.get_width() % 2 == 0)
+		rect.size.x = -rect.size.x
+	return rect
+
+
+static func motion_duration(sprite: Dictionary, interval: float) -> float:
+	return minf(Thrust.DURATION if sprite.get("family") == "two_spear" else 0.6, interval)
+
+
+static func basic_swing(sprite: Dictionary, duration: float) -> Swing:
+	if sprite.is_empty() or sprite.get("family") in ["two_bow", "two_spear"]:
+		return null
+	return Swing.new(int(sprite.get("equip_type", 0)) > 0, duration)
+
+
+static func draw_trail(canvas: CanvasItem, transform: Transform2D, center: Vector2, aim: Vector2,
+		facing: int, offhand: bool, phase: float, length: float, thrust: bool, swing: Swing) -> void:
+	if thrust:
+		draw_thrust(canvas, transform, phase, length)
+	elif swing:
+		swing.draw(canvas, center, aim, facing, offhand, phase, length)
+	else:
+		draw_slash(canvas, center, aim, facing, offhand, phase, length)
 
 
 static func blade_length(art: Texture2D, sprite: Dictionary) -> float:

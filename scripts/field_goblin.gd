@@ -26,11 +26,10 @@ const HOBGOBLIN_FRAMES: Array[Texture2D] = [
 ]
 const ATTACK_DISTANCE := 28.0 * Weapon.SCALE
 const STOP_DISTANCE := 24.0 * Weapon.SCALE
-const EXTRA_REACH := 9.0 # Native pixels at full extension.
 const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {
 	"footman_longsword_new": {"path": "Weapons/two_sword/FootmanLongsword", "y": 10, "equip_type": 1},
-	"axe": {"path": "Weapons/one_axe/HandAxe", "y": 4, "equip_type": 0},
+	"axe": {"family": "one_axe", "path": "Weapons/one_axe/HandAxe", "y": 4, "equip_type": 0},
 	"mace": {"path": "Weapons/one_blunt/WoodenClub", "y": 5, "equip_type": 0},
 }
 var frames: Array[Texture2D] = FRAMES
@@ -44,6 +43,8 @@ var elapsed := 0.0
 var duration := 0.0
 var cooldown := 0.0
 var landed := false
+var contact := Vector2.INF
+var swing: Weapon.Swing
 
 
 func _init(kind: String, equipped := "") -> void:
@@ -76,12 +77,14 @@ func sprite() -> Dictionary:
 
 
 func center(feet: Vector2) -> Vector2:
-	return feet + Vector2(0, (Preview.body_bob(int(motion), walking) - 9) * Weapon.SCALE)
+	var bob := Preview.body_bob(int(motion), walking)
+	return feet.round() + (Vector2(0, bob - 10) + Weapon.grip_offset(sprite())) * Weapon.SCALE
 
 
 func stop_attack() -> void:
 	duration = 0
 	elapsed = 0
+	swing = null
 
 
 # Target geometry is passed in world coordinates for both wild and tamed goblins.
@@ -103,7 +106,10 @@ func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, del
 		if not can_start or cooldown > 0 or not target.has_area():
 			return false
 		cooldown = maxf(0.001, Game.data.items[weapon].get("attackInterval", 0.42))
-		duration = minf(0.6, cooldown)
+		duration = Weapon.motion_duration(sprite(), cooldown)
+		swing = Weapon.basic_swing(sprite(), duration)
+		contact = Vector2.INF
+		previous_center = center(feet)
 		elapsed = 0
 		landed = false
 	var previous := elapsed / duration
@@ -116,8 +122,9 @@ func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, del
 		var length := Weapon.blade_length(art, equipment)
 		var width := clampf(Weapon.visible_rect(art).size.x * 0.32, 1, 4)
 		var bounds := target.grow(width * Weapon.SCALE)
-		for pose in Weapon.sweep_poses(previous, phase, previous_center, center(feet), aim, facing, false, true, EXTRA_REACH):
-			if Weapon.crosses_bounds(pose.origin, pose * (Vector2.UP * length), bounds):
+		for pose in Weapon.sweep_poses(previous, phase, previous_center, center(feet), aim, facing, false, true, 0.0, false, swing):
+			contact = Weapon.bounds_entry(pose.origin, pose * (Vector2.UP * length), bounds)
+			if contact.is_finite():
 				landed = true
 				hit = true
 				break
@@ -126,27 +133,41 @@ func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, del
 	return hit
 
 
+func _draw_body(canvas: CanvasItem, tint: Color, lean: Vector2) -> void:
+	if lean == Vector2.ZERO:
+		canvas.draw_texture(body(), -body_anchor(), tint)
+		return
+	# Each frame includes the shadow. Move only the head above the collar.
+	var size := body().get_size()
+	var split := 14 + Preview.body_bob(int(motion), walking)
+	var lower := Rect2(0, split, size.x, size.y - split)
+	var upper := Rect2(0, 0, size.x, split)
+	canvas.draw_texture_rect_region(body(), Rect2(lower.position - body_anchor(), lower.size), lower, tint)
+	canvas.draw_texture_rect_region(body(), Rect2(lean - body_anchor(), upper.size), upper, tint)
+
+
 func draw(canvas: CanvasItem, feet: Vector2, tint: Color, skill_pose := -1.0) -> void:
 	var equipment := sprite()
 	var art := Game.texture(Preview.ROOT + equipment.path + ".png")
 	var phase := elapsed / duration if duration > 0 else skill_pose
-	var reach := EXTRA_REACH if skill_pose < 0 else 0.0
-	var pose := Weapon.pose(center(feet), aim, facing, phase, false, false, true, reach)
+	var point := center(feet)
+	var pose := Weapon.pose(point, aim, facing, phase, false, false, true, 0, false, swing)
 	var in_front := phase >= 0 and -pose.y.y > 0
 	var basis := Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, feet)
 	for front: bool in [false, true]:
 		if front:
 			canvas.draw_set_transform_matrix(basis)
-			canvas.draw_texture(body(), -body_anchor(), tint)
+			var lean := swing.lean(phase) if swing else Vector2.ZERO
+			_draw_body(canvas, tint, lean)
 			if int(equipment.equip_type) == 0:
 				var free := Preview.free_palm(true, int(motion), walking) - Preview.FEET
 				Preview.draw_centered(canvas, hand, free, true, tint)
 			canvas.draw_set_transform(Vector2.ZERO)
 		if front == in_front:
 			if phase >= 0:
-				Weapon.draw_slash(canvas, center(feet), aim, facing, false, phase, Weapon.blade_length(art, equipment), reach)
+				Weapon.draw_trail(canvas, pose, point, aim, facing, false, phase, Weapon.blade_length(art, equipment), false, swing)
 			canvas.draw_set_transform_matrix(pose)
-			canvas.draw_texture(art, Weapon.image_origin(art, equipment), tint)
+			canvas.draw_texture_rect(art, Weapon.held_rect(art, equipment), false, tint)
 			Preview.draw_centered(canvas, hand, Vector2.ZERO, false, tint)
 			if int(equipment.equip_type) > 0:
 				Preview.draw_centered(canvas, hand, Preview.support_offset(equipment), false, tint)

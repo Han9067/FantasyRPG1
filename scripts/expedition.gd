@@ -891,6 +891,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			target = _player_body_bounds()
 		var swinging: bool = enemy.goblin.duration > 0
 		if enemy.goblin.advance(before, enemy.at, target, enemy.at.distance_to(position_on_map) <= FieldGoblin.ATTACK_DISTANCE, delta):
+			if clock >= skills.dodge_until:
+				action_fx.melee_hit(enemy.goblin.contact, enemy.goblin.aim, clock, false)
 			_take_monster_hit(definition)
 		if dash and swinging and enemy.goblin.duration == 0 and chasing and visible and not closed:
 			dash.sidestep(self, enemy)
@@ -1048,12 +1050,8 @@ func _begin_weapon_motion(slot: String, aim_at: Vector2, kind: String, duration:
 		world_view.queue_redraw()
 		return
 	attack_sprite = Game.weapon_sprites.get(Game.item_at_slot(slot).get("type", ""), {})
-	var thrust: bool = attack_sprite.get("family") == "two_spear"
-	var gesture := FieldWeapon.Thrust.DURATION if thrust else 0.6
-	attack_duration = 0.0 if kind == "bow" else minf(gesture, duration)
-	swing = null
-	if not attack_sprite.is_empty() and kind != "bow" and not thrust:
-		swing = FieldWeapon.Swing.new(int(attack_sprite.get("equip_type", 0)) > 0, attack_duration)
+	attack_duration = 0.0 if kind == "bow" else FieldWeapon.motion_duration(attack_sprite, duration)
+	swing = FieldWeapon.basic_swing(attack_sprite, attack_duration) if kind != "bow" else null
 	cut_center = _weapon_center(attack_sprite)
 	world_view.queue_redraw()
 
@@ -1299,6 +1297,7 @@ func _tick_companions(delta: float) -> void:
 		if ally.has("wolf"):
 			ally.wolf.advance(ally.at - before, delta)
 		elif ally.has("goblin") and ally.goblin.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldGoblin.ATTACK_DISTANCE, delta):
+			action_fx.melee_hit(ally.goblin.contact, ally.goblin.aim, clock, false)
 			_hit(target, Game.data.monsters[ally.kind].damage, false)
 
 
@@ -1646,15 +1645,12 @@ func _draw_field_weapons(foreground: bool, tint: Color) -> void:
 			if foreground == in_front:
 				if active and not ranged:
 					var length := FieldWeapon.blade_length(image, sprite)
-					if thrust:
-						FieldWeapon.draw_thrust(world_view, pose, phase, length)
-					elif swing:
-						swing.draw(world_view, center, aim, facing, offhand, phase, length)
-					else:
-						FieldWeapon.draw_slash(world_view, center, aim, facing, offhand, phase, length)
+					FieldWeapon.draw_trail(world_view, pose, center, aim, facing, offhand, phase, length, thrust, swing)
 				world_view.draw_set_transform_matrix(pose)
 				var origin := FieldWeapon.image_origin(image, sprite)
-				world_view.draw_texture(image, origin + AdventurerPreview.weapon_art_offset(sprite), tint)
+				var rect := FieldWeapon.held_rect(image, sprite)
+				rect.position += AdventurerPreview.weapon_art_offset(sprite)
+				world_view.draw_texture_rect(image, rect, false, tint)
 				var palm := origin + (image.get_size() / 2).floor() + AdventurerPreview.palm_offset(sprite)
 				AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, sprite, palm, offhand, tint)
 				if two_handed:
@@ -1720,6 +1716,9 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	elif enemy.has("technique"):
 		# Keep the name clear of the raised blade and its charge flash.
 		top.y -= 60
+	elif enemy.has("goblin"):
+		# Leave the raised hand axe and club visible throughout the cut.
+		top.y -= 28
 	world_view.draw_set_transform(top, 0, Vector2.ONE / CAMERA_ZOOM)
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width, 5)), Color("#15251f"))
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))

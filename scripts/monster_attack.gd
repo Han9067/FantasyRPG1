@@ -38,20 +38,10 @@ func _init(actor: Dictionary, feet: Vector2, point: Vector2, now: float, victim:
 
 # Draw only. Never move the actor, its collision box, or its nameplate.
 static func offset(actor: Dictionary, now: float, scale_factor: float) -> Vector2:
-	var aim: Vector2
-	var elapsed: float
-	if actor.has("goblin"):
-		var goblin = actor.goblin
-		if goblin.duration <= 0.0:
-			return Vector2.ZERO
-		# Match the existing cut without changing weapon collision or attack speed.
-		elapsed = (goblin.elapsed / goblin.duration * 33.0 - 8.0) / 60.0
-		aim = goblin.aim
-	elif actor.has("strike"):
-		elapsed = now - actor.strike.started
-		aim = actor.strike.direction
-	else:
+	if not actor.has("strike"):
 		return Vector2.ZERO
+	var elapsed: float = now - actor.strike.started
+	var aim: Vector2 = actor.strike.direction
 	var push := smoothstep(0.0, PEAK, elapsed) - smoothstep(RELEASE, RETURNED, elapsed)
 	return (aim * 3.0 * scale_factor * push).round()
 
