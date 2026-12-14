@@ -1179,13 +1179,13 @@ func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0) -> i
 	return dealt
 
 
-func _deal_damage(enemy: Dictionary, dealt: int) -> void:
+func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false) -> void:
 	if dealt <= 0 or enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return
 	enemy.hp -= dealt
 	enemy.hit_until = clock + HIT_FLASH_DURATION
 	last_combat = clock
-	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2")})
+	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2"), "ground_fire": ground_fire})
 	if enemy.hp <= 0:
 		enemy.erase("strike")
 		if enemy.has("technique"):
@@ -1563,6 +1563,11 @@ func _draw_world() -> void:
 		var effect := effects[index]
 		if effect.until < clock:
 			effects.remove_at(index)
+		elif effect.get("ground_fire", false):
+			var pos: Vector2 = effect.at - Vector2(22, 113 + (0.6 - (effect.until - clock)) * 40)
+			var text: String = "-" + effect.label
+			world_view.draw_string_outline(FONT, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, 6, Color("#492213"))
+			world_view.draw_string(FONT, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, Color("#ffc049"))
 		else:
 			world_view.draw_set_transform(effect.at, 0, Vector2.ONE / CAMERA_ZOOM)
 			world_view.draw_string(FONT, -Vector2(4, 62 + (0.6 - (effect.until - clock)) * 28), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, effect.color)

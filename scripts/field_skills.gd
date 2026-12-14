@@ -3,6 +3,7 @@ extends RefCounted
 # v318 field.js, spell-geometry.js and utility-skills.js use map pixels and milliseconds.
 # Store elapsed time in seconds throughout the Godot simulation.
 const ActionFx := preload("res://scripts/field_action_fx.gd")
+const GroundFire := preload("res://scripts/field_ground_fire.gd")
 const DODGE_SECONDS := 0.12
 const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
 const MAGIC_PRACTICE := {"일반 마법": "normal_magic", "화염 마법": "fire_magic", "얼음 마법": "ice_magic", "전기 마법": "electric_magic"}
@@ -16,6 +17,7 @@ var dodge_until := 0.0
 var dash_direction := Vector2.ZERO
 var visuals: Array[Dictionary] = []
 var scheduled: Array[Dictionary] = []
+var ground_fire := GroundFire.new()
 var missiles: Array[Dictionary] = []
 
 
@@ -31,6 +33,7 @@ func reset() -> void:
 	visuals.clear()
 	scheduled.clear()
 	missiles.clear()
+	ground_fire.points.clear()
 
 
 func cursor() -> Vector2:
@@ -112,6 +115,8 @@ func cast(id: String, point: Vector2) -> bool:
 			return false
 	if skill.castType == "area" and skill.category == "무기":
 		point = melee_center(point, skill.castDistance)
+	if id == "firestorm" and not Rect2(Vector2.ZERO, field.world_size).has_point(point):
+		return false
 	if skill.castType == "area" and (origin.distance_to(point) > skill.castDistance + 0.001 or not field._clear_line(origin, point)):
 		Toast.post("사거리와 시야 안의 지점을 선택하세요.")
 		return false
@@ -217,6 +222,8 @@ func cast(id: String, point: Vector2) -> bool:
 				"area":
 					var fx := effect(id, point, skill.get("effectDuration", 480) / 1000.0)
 					fx.from = field._weapon_center()
+					if id == "firestorm":
+						ground_fire.ignite(field, point, skill.radius)
 					if skill.has("impactDelay"):
 						scheduled.append({"id": id, "point": point, "damage": damage, "due": field.clock + skill.impactDelay / 1000.0})
 					else:
@@ -359,6 +366,7 @@ func advance(delta: float) -> void:
 			advance_breath(visuals[i])
 		if field.clock - visuals[i].start >= visuals[i].duration:
 			visuals.remove_at(i)
+	ground_fire.advance(field)
 	if held_slot >= 0:
 		var id: String = field._slot_skill(held_slot)
 		if Game.data.active.get(id, {}).get("castType") == "projectile" and field.cooldowns.get(id, 0) <= 0:
@@ -502,6 +510,7 @@ func draw_great_flame(fx: Dictionary, path: String) -> void:
 
 
 func draw_ground() -> void:
+	ground_fire.draw(field.world_view, field.clock, true)
 	for fx: Dictionary in visuals:
 		if fx.id == "firestorm":
 			draw_great_flame(fx, Game.data.active.firestorm.groundSheet)
@@ -574,6 +583,7 @@ func draw_fireball(shot: Dictionary, skill: Dictionary) -> void:
 
 
 func draw() -> void:
+	ground_fire.draw(field.world_view, field.clock, false)
 	for shot: Dictionary in missiles:
 		if shot.id == "magic_arrow":
 			draw_magic_arrow(shot)

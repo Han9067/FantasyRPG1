@@ -45338,7 +45338,7 @@
       "description": "지정된 범위에 매우 큰 불이 일어나 범위에 있는 모든 적에게 화염피해.",
       "icon": "assets/skills/firestorm.png",
       "sheet": "assets/skills/great_flame.png",
-      "frames": 38,
+      "frames": 19,
       "castType": "area",
       "castDistance": 640,
       "radius": 128,

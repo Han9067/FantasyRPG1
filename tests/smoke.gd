@@ -2410,6 +2410,58 @@ func test_fire_books() -> void:
 	game.player = snapshot
 
 
+func test_ground_fire(field: Control, center: Vector2) -> void:
+	var fire = field.skills.ground_fire
+	check(fire.FLAME.get_size() == Vector2(20 * 8, 32) and fire.BASE.get_size() == fire.FLAME.get_size(), "eight-frame ground fire strips")
+	check(fire.points.size() == 5, "Great Flame leaves five fires")
+	for p: Vector2 in fire.points:
+		check(p.distance_to(center) + 30 <= 128 and field._passable(p), "ground fire stays inside the spell on open terrain")
+	var saved: Array = field.enemies.duplicate()
+	var victim: Dictionary = field._spawn("slime", fire.points[0])
+	var other: Dictionary = field._spawn("slime", fire.points[1])
+	field.enemies.assign([victim, other])
+	var hp: float = victim.hp
+	field.clock = fire.start - 0.01
+	field.skills.advance(0)
+	check(victim.hp == hp, "no contact damage before flames appear")
+	field.clock = fire.start + 0.01
+	field.skills.advance(0)
+	check(victim.hp == hp - 5 and other.hp == hp - 5, "separate targets take immediate damage")
+	victim.at = fire.points[2]
+	other.at = center + Vector2(150, 0)
+	field.clock += 0.49
+	field.skills.advance(0)
+	check(victim.hp == hp - 5, "switching patches cannot double tick")
+	field.clock += 0.01
+	field.skills.advance(0)
+	check(victim.hp == hp - 10 and other.hp == hp - 5, "half-second ticks only while standing in flames")
+	victim.at = fire.points[fire.lifetimes.find(2.6)]
+	other.at = fire.points[fire.lifetimes.find(3.5)]
+	field.clock = fire.start + 2.7
+	field.skills.advance(0)
+	check(victim.hp == hp - 10 and other.hp == hp - 10, "only unexpired fires harm enemies")
+	field.clock = fire.start + 3.51
+	field.skills.advance(0)
+	check(fire.points.is_empty() and other.hp == hp - 10, "all fires expire without a final tick")
+	field.enemies.assign(saved)
+	var trees: Array = field.floor_data.trees
+	field.floor_data.trees = []
+	var open: Vector2 = field.world_size / 2
+	for attempt in 32:
+		fire.ignite(field, open, 128)
+		check(fire.points.size() == 5, "all five fires placed")
+		for i in fire.points.size():
+			for j in i:
+				check(fire.points[i].distance_to(fire.points[j]) >= 80, "open ground keeps fires apart")
+	fire.ignite(field, Vector2(1, 1), 128)
+	check(fire.points.size() == 5, "five fires at the meadow corner")
+	for p: Vector2 in fire.points:
+		check(Rect2(Vector2.ZERO, field.world_size).has_point(p), "corner fires stay on the map")
+	field.floor_data.trees = trees
+	field.skills.reset()
+	check(fire.points.is_empty(), "clear fire on floor change")
+
+
 func test_active_skills() -> void:
 	test_fire_books()
 	var snapshot: Dictionary = game.player.duplicate(true)
@@ -2654,7 +2706,7 @@ func test_active_skills() -> void:
 		check(enemy.hp < before, "area damage " + id)
 	var flame: Dictionary = game.data.active.firestorm
 	check(flame.name == "대화염" and flame.englishName == "Great Flame" and game.data.items.book_firestorm.name == "스킬북 : 대화염", "updated Great Flame sheet names")
-	check(flame.frames == 38 and flame.effectDuration == 1250 and flame.impactDelay == 250, "Great Flame animation timing")
+	check(flame.frames == 19 and flame.effectDuration == 1250 and flame.impactDelay == 250, "Great Flame animation timing")
 	for strip: String in [flame.sheet, flame.groundSheet]:
 		check(game.texture(strip).get_size() == Vector2(72 * flame.frames, 80), "Great Flame layer strip " + strip)
 	check(flame.castDistance == 640 and flame.radius == 128 and flame.statusEffect == "화상" and flame.statusChance == 0.4, "firestorm range and burn chance")
@@ -2674,6 +2726,7 @@ func test_active_skills() -> void:
 	skills.advance(0.02)
 	check(enemy.hp < before and near.hp < near_hp and distant.hp == distant_hp, "firestorm affects only enemies within two tiles of center")
 	field.enemies.erase(distant)
+	test_ground_fire(field, point)
 	var breath: Dictionary = game.data.active.flamethrowing
 	check(skills.breath_outline(breath) == PackedVector2Array([Vector2(0,-16), Vector2(192,-48), Vector2(192,48), Vector2(0,16)]), "breath telegraph widens from half a tile to 1.5 across three tiles")
 	check(breath.statusChance == 0.4 and breath.frames == 20 and breath.effectDuration == 800, "breath sheet tuning and animation")
