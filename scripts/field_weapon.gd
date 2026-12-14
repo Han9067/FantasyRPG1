@@ -20,7 +20,7 @@ static var visible_rects: Dictionary[Texture2D, Rect2] = {}
 
 
 # Player attacks use seconds for the gesture, independent of the item cooldown.
-# Keep the legacy phase range for unarmed attacks and monster animations.
+# Keep the legacy phase range for monster animations.
 class Swing:
 	var heavy: bool
 	var start: float

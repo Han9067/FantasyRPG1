@@ -60,6 +60,28 @@ func melee_hit(at: Vector2, aim: Vector2, now: float, thrust: bool) -> void:
 			"life": THRUST_SPARK_TIME if thrust else SPARK_TIME})
 
 
+static func draw_jab_streaks(canvas: Node2D, at: Vector2, aim: Vector2) -> void:
+	var normal := aim.orthogonal() * Weapon.SCALE
+	canvas.draw_line(at - aim * 16 - normal, at - aim * 6 - normal, Color("#ffe4b2"), 2)
+	canvas.draw_line(at - aim * 12 + normal, at - aim * 6 + normal, Color("#ffc289"), 2)
+
+
+func jab_hit(at: Vector2, aim: Vector2, now: float) -> void:
+	sparks.append({"at": at, "aim": aim, "start": now, "jab": true, "life": 0.17})
+
+
+func _jab_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
+	var center: Vector2 = hit.at.round()
+	if t < 0.31:
+		canvas.draw_rect(Rect2(center - Vector2(7, 1), Vector2(14, 2)), Color("#fff4c4"))
+		canvas.draw_rect(Rect2(center - Vector2(1, 7), Vector2(2, 14)), Color("#fff4c4"))
+	for angle: float in [0.84, -1.22, 2.15, -2.18, 0.10]:
+		var ray: Vector2 = hit.aim.rotated(angle)
+		var point := center + ray * (7 + 10 * t)
+		var color := Color("#ffdd75") if angle < 0 else Color("#fff9da")
+		canvas.draw_line((point - ray * (5 - 4 * t)).round(), point.round(), color, 2)
+
+
 func _thrust_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
 	canvas.draw_set_transform(hit.at, hit.aim.angle())
 	var tint := Color("#fffce3")
@@ -79,6 +101,9 @@ func _thrust_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
 func draw_sparks(canvas: Node2D, now: float) -> void:
 	for hit in sparks:
 		var t: float = clampf((now - hit.start) / hit.life, 0, 1)
+		if hit.get("jab", false):
+			_jab_flash(canvas, hit, t)
+			continue
 		if hit.thrust:
 			_thrust_flash(canvas, hit, t)
 			continue

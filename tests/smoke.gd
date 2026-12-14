@@ -207,6 +207,7 @@ func run() -> void:
 	await test_world_menu()
 	await test_city_travel(starting_sidebar_width)
 	test_helmets()
+	await test_unarmed()
 	test_field_attack()
 	test_active_skills()
 	await test_rescue()
@@ -1514,6 +1515,94 @@ func test_hobgoblin_skills() -> void:
 	check(close.technique.phase == field.HobgoblinSkills.Phase.FLURRY, "melee player can still trigger the low HP pattern")
 	field.free()
 	game.player.hp = old_hp
+
+
+func test_unarmed() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var sword: Dictionary = game.item_at_slot("left")
+	check(game.unequip(sword) and game.unarmed(), "empty hands after unequipping sword")
+	game.player.city = 1
+	game.player.attributes.str = 9
+	game.player.sp = 20
+	game.player.spRecovering = false
+	check(game.stats().attack == 1, "unarmed base power")
+	adventure.show_city("explore")
+	await process_frame
+	var explore: PopupPanel = adventure._top_modal()
+	var entry: Button = explore.find_children("*", "Button", true, false).filter(func(b): return b.text == "이동")[0]
+	for choice in ["돌아가기", "escape", "outside", "탐험하기"]:
+		entry.pressed.emit()
+		await process_frame
+		await process_frame
+		var warning: PopupPanel = adventure._top_modal()
+		check(warning != explore and warning.get_meta("section") == "unarmed" and not adventure.fading, "warn before entering with no weapon")
+		check(warning.size == Vector2i(670, 334) and warning.get_meta("scrim").color.a == 0.75, "warning layout and dim")
+		if choice == "escape":
+			movement_key(KEY_ESCAPE, true)
+			movement_key(KEY_ESCAPE, false)
+		elif choice == "outside":
+			await click_window(Vector2(30, 150))
+		else:
+			for b: Button in warning.find_children("*", "Button", true, false):
+				if b.text == choice:
+					b.pressed.emit()
+		await process_frame
+		await process_frame
+		if choice != "탐험하기":
+			check(adventure._top_modal() == explore and not adventure.fading, "cancel returns to exploration list: " + choice)
+		if choice == "outside":
+			check(game.add_item("shield"), "shield added to bag")
+			var shield: Dictionary = game.player.items.back()
+			check(game.equip(shield) and shield.slot == "right" and game.unarmed(), "shield is defensive only")
+	check(adventure.fading, "explicit confirmation enters field")
+	while adventure.fading:
+		await process_frame
+	var field: Control = adventure.field
+	field.set_process(false)
+	check(field.region.name == "카엘그라드 초원", "confirmation keeps selected region")
+	field.enemies.clear()
+	var origin: Vector2 = field.position_on_map
+	var near: Dictionary = field._spawn("slime", origin + Vector2(58, 0))
+	var far: Dictionary = field._spawn("slime", origin + Vector2(61, 0))
+	field.enemies.append(far)
+	field.enemies.append(near)
+	var hp: int = near.hp
+	field._basic_attack(true)
+	check(field.attack_kind == "unarmed" and field.swing == null and field.pending_offhand.is_empty(), "shield never swings")
+	check(field.attack_delay == 0.6 and game.player.sp == 19 and field.attack_damage == 1, "jab power, cost and cooldown")
+	field._tick_basic_attack(0.12)
+	check(near.hp == hp and far.hp == hp, "no early hit")
+	field._tick_basic_attack(0.02)
+	check(field._jab_palm().distance_to(field._jab_origin() + field.attack_direction * field.JAB_REACH) <= 1, "palm follows aimed contact")
+	check(near.hp == hp - 1 and far.hp == hp and field.action_fx.sparks.size() == 1, "one spark, one nearest hit")
+	field._tick_basic_attack(0.25)
+	field._basic_attack(true)
+	check(game.player.sp == 19 and field.attack_duration == 0, "jab recovers before repeat")
+	field._tick_basic_attack(0.22)
+	check(near.hp == hp - 1 and field.attack_duration == 0, "shield does not follow up")
+	game.unequip(game.item_at_slot("right"))
+	game.player.attributes.str = 20
+	near.at = origin + Vector2(0, -49)
+	far.at = origin + Vector2(110, 0)
+	field._basic_attack(true)
+	check(field.attack_damage == 3 and field.attack_direction.y < -0.99, "bare hands scale every ten STR and aim vertically")
+	field._tick_basic_attack(0.65)
+	check(near.hp < hp - 1 and far.hp == hp, "long frame resolves a single directional hit")
+	near.at = origin + Vector2(96, 0)
+	var before: int = near.hp
+	field._basic_attack(true)
+	field._tick_basic_attack(0.65)
+	check(near.hp == before and game.player.sp == 17, "whiff costs stamina and does not reach distant enemies")
+	game.player.sp = 0
+	field._basic_attack(true)
+	check(field.attack_duration == 0 and game.player.sp == 0, "exhaustion blocks jab")
+	game.player.sp = 20
+	sword.slot = "right"
+	check(not game.unarmed(), "offhand weapon alone is armed")
+	field._basic_attack(true)
+	check(field.attack_slot == "right" and field.swing != null, "right-hand sword keeps normal swing")
+	game.player = saved
+	adventure.show_city()
 
 
 func test_field_attack() -> void:

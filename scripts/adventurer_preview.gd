@@ -22,7 +22,16 @@ func _ready() -> void:
 func use_equipped_appearance() -> void:
 	appearance = Game.player.appearance
 	var type: String = Game.item_at_slot("right").get("type", "")
-	offhand_weapon = {} if type == "arrow" else Game.weapon_sprites.get(type, {})
+	offhand_weapon = offhand_sprite(type)
+
+
+static func offhand_sprite(type: String) -> Dictionary:
+	if type == "arrow":
+		return {}
+	if Game.data.items.get(type, {}).get("shield", false):
+		# Saved shields can predate sheet IDs. This visual fallback doesn't add shop stock.
+		return Game.weapon_sprites.get(type, {"family": "one_shield", "path": "Weapons/one_shield/2001"})
+	return Game.weapon_sprites.get(type, {})
 
 
 func set_walking(value: bool) -> void:
@@ -118,6 +127,9 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 		if weapon.is_empty():
 			draw_hand(canvas, look.skin, {}, free_palm(offhand, step, moving), offhand)
 			continue
+		if weapon.get("family") == "one_shield":
+			draw_shield(canvas, look.skin, weapon, step, moving)
+			continue
 		var at := preview_weapon_center(weapon, offhand) + Vector2(0, body_bob(step, moving) + int(moving and step in [1, 2]))
 		var palm := at + palm_offset(weapon)
 		at += weapon_art_offset(weapon)
@@ -133,6 +145,12 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 		if int(weapon.get("equip_type", 0)) > 0:
 			draw_hand(canvas, look.skin, weapon, palm + support_offset(weapon))
 			break
+
+
+static func draw_shield(canvas: CanvasItem, skin: int, weapon: Dictionary, step: int, moving: bool, tint := Color.WHITE) -> void:
+	var palm := free_palm(true, step, moving) + Vector2.RIGHT
+	draw_hand(canvas, skin, {}, palm, true, tint)
+	_layer(canvas, weapon.path + ".png", palm - palm_offset(weapon), true, tint)
 
 
 static func _body_layers(look: Dictionary, armor_frame: int) -> Array[String]:

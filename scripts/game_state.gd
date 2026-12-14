@@ -79,6 +79,10 @@ func sync_equipment(weapons: Dictionary, armors: Dictionary, helmets: Dictionary
 		if definition.category != "ammo":
 			definition.hands = 1 if row.equip_type == 0 else 2
 			definition.slots = ["left", "right"] if definition.hands == 1 else ["left"]
+			if row.family == "one_shield" or definition.get("shield", false):
+				definition.shield = true
+				definition.slots = ["right"]
+				definition.melee = false
 		for key: String in row.get("trade", {}):
 			definition[key] = row.trade[key]
 		data.items[type] = definition
@@ -188,6 +192,21 @@ func field_walk_speed(agility: float, rating_bonus := 0.0) -> float:
 	return (rating + rating_bonus) * 1.5
 
 
+func attack_weapon(slot: String) -> Dictionary:
+	var item := item_at_slot(slot)
+	var type: String = item.get("type", "")
+	if type.is_empty() or not weapon_sprites.has(type):
+		return {}
+	var definition: Dictionary = data.items[type]
+	if definition.get("category") == "ammo" or definition.get("shield", false) or weapon_sprites[type].family == "one_shield":
+		return {}
+	return item
+
+
+func unarmed() -> bool:
+	return attack_weapon("left").is_empty() and attack_weapon("right").is_empty()
+
+
 func stats() -> Dictionary:
 	var a: Dictionary = player.attributes
 	var bonuses := {"agi": 0.0, "movementSpeed": 0.0, "runCost": 0.0, "end": 0.0, "spRegen": 0.0}
@@ -208,6 +227,8 @@ func stats() -> Dictionary:
 			result[key] += int(definition.get(key, 0))
 		for pair: Array in [["hp", "hpFlat"], ["sp", "spFlat"], ["mp", "mpFlat"]]:
 			result[pair[0]] += int(definition.get(pair[1], 0))
+	if unarmed():
+		result.attack = 1 + floori(float(a.str) / 10)
 	result.walkSpeed = field_walk_speed(a.agi + bonuses.agi, bonuses.movementSpeed)
 	result.runSpCost = 12 * maxf(0, 1 - bonuses.runCost / 100)
 	result.sp += int(bonuses.end * 4)

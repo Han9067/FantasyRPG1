@@ -55,6 +55,7 @@ const FIXED_POPUP_SIZES := {
 	"explore": EXPLORATION_SIZE,
 	"guild_registration": Vector2i(608, 234),
 	"rescue": Vector2i(614, 311),
+	"unarmed": Vector2i(670, 334),
 }
 const MODAL_SCRIM := Color(0, 0, 0, 0.25) # 75% transparent.
 const FIELD := Color("#21342a")
@@ -682,7 +683,7 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 			_close_modal_on_escape(event, popup)
 			return
 		var shortcut := _personal_shortcut(event)
-		if shortcut.is_empty() or section.is_empty() or section == "rescue":
+		if shortcut.is_empty() or section.is_empty() or section in ["rescue", "unarmed"]:
 			return
 		popup.set_input_as_handled()
 		if shortcut == popup.get_meta("section"):
@@ -1030,7 +1031,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 		popup.theme.set_constant("h_separation", "GridContainer", 12)
 		popup.theme.set_constant("v_separation", "GridContainer", 12)
 		popup.theme.set_font_size("font_size", "Button", 33)
-	elif section in ["guild_registration", "rescue"]:
+	elif section in ["guild_registration", "rescue", "unarmed"]:
 		layout = DIALOG_LAYOUT
 		popup.theme.set_constant("separation", "VBoxContainer", 11)
 		popup.theme.set_constant("separation", "HBoxContainer", 11)
@@ -1038,7 +1039,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, layout.frame))
 	root_box.add_theme_constant_override("separation", 0)
 	var band := _title_band(root_box, title, layout.title_height, layout.title_font, layout.inset)
-	if section != "inn":
+	if section not in ["inn", "unarmed"]:
 		var close := _button(band, "X", popup.hide)
 		close.tooltip_text = "닫기"
 		close.custom_minimum_size = Vector2(layout.close_size, layout.close_size)
@@ -1690,7 +1691,41 @@ func start_field(region: Dictionary) -> void:
 		if region.id != Expedition.BOSS_TEST.id:
 			show_city("explore")
 		return
+	if Game.unarmed():
+		_warn_unarmed(region)
+		return
 	_transition(_enter_field.bind(region))
+
+
+func _warn_unarmed(region: Dictionary) -> void:
+	var owner_popup := _top_modal() as PopupPanel
+	if owner_popup and owner_popup.get_meta("section") == "unarmed":
+		return
+	var popup := _modal("unarmed", owner_popup)
+	_modal_scrim(owner_popup if owner_popup else screen, popup, Color(0, 0, 0, 0.75))
+	var body := _service_popup_body(popup, "무기 미착용")
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	_label(body, "현재 공격 가능한 무기를 착용하지 않았습니다.", 25).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(body, "맨손으로는 몬스터와의 전투가 매우 위험합니다.", 25, Color("#942e22")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var prompt := _label(body, "그래도 탐험을 진행하시겠습니까?", 27)
+	prompt.custom_minimum_size.y = 70
+	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var buttons := _row(body)
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	var proceed := _button(buttons, "탐험하기", func():
+		if popup.visible and not fading:
+			popup.hide()
+			_transition(_enter_field.bind(region))
+	, true)
+	var cancel := _button(buttons, "돌아가기", popup.hide)
+	cancel.theme_type_variation = "CreatorChoice"
+	for button: Button in [proceed, cancel]:
+		button.custom_minimum_size = Vector2(226, 60)
+		button.add_theme_font_size_override("font_size", 25)
+	popup.popup_hide.connect(popup.queue_free)
+	_fit_service(popup)
+	cancel.grab_focus()
 
 
 func _enter_field(region: Dictionary) -> void:

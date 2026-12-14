@@ -50,6 +50,14 @@ const FieldWeapon := preload("res://scripts/field_weapon.gd")
 const OBJECT_SCALE := FieldWeapon.SCALE
 const FieldSkills := preload("res://scripts/field_skills.gd")
 const GAUGE_FRAME := preload("res://resource/UI/field_gauge.png")
+const JAB := {"kind": "unarmed", "attackInterval": 0.6, "spCost": 1}
+const JAB_WINDUP := 0.070
+const JAB_CONTACT := 0.130
+const JAB_RELEASE := 0.167
+const JAB_END := 0.327
+const JAB_REACH := 21.0 * OBJECT_SCALE
+const JAB_SOUND := preload("res://assets/audio/jab.wav")
+const JAB_HIT_SOUND := preload("res://assets/audio/jab_hit.wav")
 const SLOT_SIZE := 44
 const SLOT_GAP := 4
 const SLOT_COUNT := 10
@@ -79,6 +87,7 @@ var action_fx := FieldActionFx.new()
 var cooldown_labels: Array[Label] = []
 var field_companions: Array[Dictionary] = []
 var companion_hp := {}  # Roster index to HP for this expedition, including floor changes.
+var jab_audio := AudioStreamPlayer.new()
 var attack_delay := 0.0
 var attack_held := false
 var attack_elapsed := 0.0
@@ -137,6 +146,7 @@ func _ready() -> void:
 	adventurers = Game.texture("assets/adventurers.png")
 	tree_art = Game.texture("assets/field-trees.png")
 	cooldowns = Game.player.get_or_add("skillCooldowns", {})
+	add_child(jab_audio)
 	add_child(world_view)
 	world_view.draw.connect(_draw_world)
 	resized.connect(_update_camera)
@@ -927,19 +937,17 @@ func _track_aim(target: Vector2) -> void:
 func _basic_attack(auto_target := false) -> void:
 	if closed or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
-	var left := Game.item_at_slot("left")
-	var right := Game.item_at_slot("right")
-	var offhand_type: String = right.get("type", "")
-	var offhand_weapon := Game.weapon_sprites.has(offhand_type) and offhand_type != "arrow"
-	if left.is_empty() and offhand_weapon:
+	var left := Game.attack_weapon("left")
+	var right := Game.attack_weapon("right")
+	if left.is_empty() and not right.is_empty():
 		_start_swing("right", auto_target)
-	elif _start_swing("left", auto_target) and offhand_weapon:
+	elif _start_swing("left", auto_target) and not right.is_empty():
 		pending_offhand = right
 
 
 func _start_swing(slot: String, auto_target: bool) -> bool:
-	var item := Game.item_at_slot(slot)
-	var weapon: Dictionary = Game.data.items.get(item.get("type", ""), {})
+	var item := Game.attack_weapon(slot)
+	var weapon: Dictionary = JAB if item.is_empty() else Game.data.items[item.type]
 	var cost := int(weapon.get("spCost", 0))
 	if exhausted() or Game.player.sp < cost:
 		Toast.post("공격에 필요한 SP가 부족합니다.")
@@ -982,6 +990,14 @@ func _begin_weapon_motion(slot: String, aim_at: Vector2, kind: String, duration:
 	attack_elapsed = 0.0
 	attack_slot = slot
 	attack_kind = kind
+	if kind == "unarmed":
+		attack_sprite = {}
+		swing = null
+		attack_duration = JAB_END
+		jab_audio.stream = JAB_SOUND
+		jab_audio.play()
+		world_view.queue_redraw()
+		return
 	attack_sprite = Game.weapon_sprites.get(Game.item_at_slot(slot).get("type", ""), {})
 	var thrust: bool = attack_sprite.get("family") == "two_spear"
 	var gesture := FieldWeapon.Thrust.DURATION if thrust else 0.6
@@ -996,19 +1012,22 @@ func _begin_weapon_motion(slot: String, aim_at: Vector2, kind: String, duration:
 func _tick_basic_attack(delta: float) -> void:
 	attack_delay = maxf(0.0, attack_delay - delta)
 	if attack_duration > 0:
-		var previous := attack_elapsed / attack_duration
+		var previous := attack_elapsed
 		attack_elapsed = minf(attack_elapsed + delta, attack_duration)
 		var phase := attack_elapsed / attack_duration
 		# Skill hits come from the confirmed circle, never from the blade sweep.
-		if not skill_swing:
-			_sweep_melee(previous, phase)
+		if attack_kind == "unarmed":
+			if previous < JAB_CONTACT and attack_elapsed >= JAB_CONTACT:
+				_resolve_jab()
+		elif not skill_swing:
+			_sweep_melee(previous / attack_duration, phase)
 			cut_center = _weapon_center(attack_sprite)
 		if phase >= 1.0:
 			attack_duration = 0.0
 	if attack_delay == 0 and not pending_offhand.is_empty():
 		var queued := pending_offhand
 		pending_offhand = {}
-		if is_same(queued, Game.item_at_slot("right")):
+		if is_same(queued, Game.attack_weapon("right")):
 			_start_swing("right", false)
 	if attack_held:
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -1020,6 +1039,33 @@ func _tick_basic_attack(delta: float) -> void:
 func _field_body_transform(feet: Vector2) -> Transform2D:
 	var scale_xy := Vector2(-facing, 1) * OBJECT_SCALE
 	return Transform2D(0, scale_xy, 0, feet - AdventurerPreview.FEET * scale_xy)
+
+
+func _jab_origin() -> Vector2:
+	return position_on_map.round() + Vector2.UP * (8 * OBJECT_SCALE)
+
+
+func _resolve_jab() -> void:
+	var origin := _jab_origin()
+	var end := origin + attack_direction * JAB_REACH
+	var nearest := Vector2.INF
+	var target: Dictionary = {}
+	for enemy: Dictionary in enemies:
+		var delta: Vector2 = enemy.at - position_on_map
+		if enemy.hp <= 0 or delta.dot(attack_direction) < 0:
+			continue
+		var bounds := _enemy_bounds(enemy).grow(2.5 * OBJECT_SCALE)
+		var contact := FieldWeapon.bounds_entry(origin, end, bounds)
+		if not contact.is_finite() or not _clear_line(position_on_map, enemy.at):
+			continue
+		var distance := origin.distance_squared_to(contact)
+		if distance < origin.distance_squared_to(nearest) or (contact == nearest and delta.length_squared() < position_on_map.distance_squared_to(target.at)):
+			nearest = contact
+			target = enemy
+	if not target.is_empty() and _hit(target, attack_damage, false) > 0:
+		action_fx.jab_hit(nearest + attack_direction * (3 * OBJECT_SCALE), attack_direction, clock)
+		jab_audio.stream = JAB_HIT_SOUND
+		jab_audio.play()
 
 
 func _sweep_melee(previous: float, phase: float) -> void:
@@ -1478,7 +1524,10 @@ func _draw_adventurer() -> void:
 	var lean := Vector2.ZERO
 	if attack_duration > 0:
 		var phase := attack_elapsed / attack_duration
-		if swing:
+		if attack_kind == "unarmed":
+			var offset := _jab_pull() - 3 * _jab_extension()
+			lean = Vector2(roundf(offset * absf(attack_direction.x)), roundf(-offset * attack_direction.y))
+		elif swing:
 			lean = swing.lean(phase)
 		elif attack_sprite.get("family") == "two_spear":
 			lean = FieldWeapon.Thrust.lean(phase)
@@ -1487,14 +1536,44 @@ func _draw_adventurer() -> void:
 	_draw_field_weapons(true, tint)
 
 
+func _jab_pull() -> float:
+	return smoothstep(0.0, JAB_WINDUP, attack_elapsed) - smoothstep(JAB_RELEASE, JAB_END, attack_elapsed)
+
+
+func _jab_extension() -> float:
+	return smoothstep(JAB_WINDUP, JAB_CONTACT, attack_elapsed) - smoothstep(JAB_RELEASE, JAB_END, attack_elapsed)
+
+
+func _jab_palm() -> Vector2:
+	var body := _field_body_transform(position_on_map.round())
+	var rest := body * AdventurerPreview.free_palm(false, int(locomotion_time), walking)
+	rest.x -= facing * 2 * OBJECT_SCALE * _jab_pull()
+	return rest.lerp(_jab_origin() + attack_direction * JAB_REACH, _jab_extension()).round()
+
+
 func _draw_field_weapons(foreground: bool, tint: Color) -> void:
 	for slot: String in ["left", "right"]:
 		var active := attack_duration > 0.0 and attack_slot == slot
 		var type: String = Game.item_at_slot(slot).get("type", "")
+		if active and attack_kind == "unarmed":
+			if foreground:
+				var fist := _jab_palm()
+				if attack_elapsed >= 0.099 and attack_elapsed < 0.148:
+					FieldActionFx.draw_jab_streaks(world_view, fist, attack_direction)
+				_draw_free_hand(fist, false, tint)
+			continue
+		var offhand := slot == "right"
 		var sprite: Dictionary = attack_sprite if active else Game.weapon_sprites.get(type, {})
+		if offhand and not active:
+			sprite = AdventurerPreview.offhand_sprite(type)
+			if sprite.get("family") == "one_shield":
+				if foreground:
+					world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round()))
+					AdventurerPreview.draw_shield(world_view, Game.player.appearance.skin, sprite, int(locomotion_time), walking, tint)
+					world_view.draw_set_transform(Vector2.ZERO)
+				continue
 		var center := _weapon_center(sprite)
 		var image := _weapon_image(sprite)
-		var offhand := slot == "right"
 		var phase := attack_elapsed / attack_duration if active else -1.0
 		var ranged: bool = sprite.get("family") == "two_bow"
 		var thrust: bool = sprite.get("family") == "two_spear"
