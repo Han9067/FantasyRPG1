@@ -88,6 +88,26 @@ func _metric(parent: Control, title: String, value: Variant, hint := "") -> void
 		number.tooltip_text = hint
 
 
+func _magic_resistance(parent: VBoxContainer) -> void:
+	var stack: VBoxContainer = ui._panel(parent, 4)
+	stack.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stack.add_theme_constant_override("separation", 0)
+	ui._title_band(stack, "마법 저항", 44, 28, 4)
+	var inset := MarginContainer.new()
+	stack.add_child(inset)
+	for side in ["left", "right", "top", "bottom"]:
+		inset.add_theme_constant_override("margin_" + side, 11 if side in ["left", "right"] else 8)
+	var rows: VBoxContainer = ui._column(inset)
+	rows.add_theme_constant_override("separation", 7)
+	# Resistance rules are pending. All four types are neutral for now.
+	for element in ["일반", "화염", "얼음", "전기"]:
+		var row := _lined_row(rows)
+		ui._label(row, element, 26, ui.MUTED)
+		var number: Label = ui._label(row, "0%", 28, ui.INK)
+		number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
 func _overview(body: VBoxContainer) -> void:
 	var p := Game.player
 	var summary: VBoxContainer = ui._panel(body, 12)
@@ -146,12 +166,15 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(pairs, "MP 재생", "1/초")
 	_metric(pairs, "마법 방어력", magic_defense + gear_bonuses.get("magicDefense", 0), reference)
 	_metric(pairs, "SP 재생", "%s SP/초" % str(snappedf(stats.spRecoveryPerSecond, 0.01)).trim_suffix(".0"))
-	var growth: VBoxContainer = ui._panel(columns, 15)
+	var center: VBoxContainer = ui._column(columns)
+	center.add_theme_constant_override("separation", 12)
+	var growth: VBoxContainer = ui._panel(center, 15)
 	growth.custom_minimum_size.x = 205
 	growth.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_metric(growth, "레벨", Game.level())
 	_metric(growth, "현재 경험치", p.experience)
 	_metric(growth, "다음 경험치", Game.level_cost())
+	_magic_resistance(center)
 	var attributes: VBoxContainer = ui._panel(columns, 12)
 	attributes.add_theme_constant_override("separation", 3)
 	for entry: Array in Game.data.attributes:
