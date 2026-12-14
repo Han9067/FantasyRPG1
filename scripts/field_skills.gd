@@ -159,6 +159,14 @@ func cast(id: String, point: Vector2) -> bool:
 			field.pending_offhand = {}
 		"taming":
 			tame(selected, level)
+		"flamethrowing":
+			var shape := melee_shape(point)
+			var fx := effect(id, shape.origin, skill.effectDuration / 1000.0)
+			fx.angle = shape.get_rotation()
+			fx.origin = origin
+			fx.damage = damage
+			fx.front = 0.0
+			fx.struck = []
 		"double_slash", "chop", "smash":
 			var duration: float = skill.get("effectDuration", 350) / 1000.0
 			field.play_weapon_skill(equipped_slot(skill.requiredWeapon), skill.requiredWeapon, point, duration)
@@ -245,6 +253,39 @@ func melee_shape(point: Vector2) -> Transform2D:
 	return Transform2D(ray.angle(), from + ray * 20)
 
 
+# The telegraph and each swept slice share the same taper in aim-local space.
+func breath_outline(skill: Dictionary, start := 0.0, end := 1.0) -> PackedVector2Array:
+	var near_half := lerpf(skill.startHeight, skill.height, start) * 0.5
+	var far_half := lerpf(skill.startHeight, skill.height, end) * 0.5
+	return PackedVector2Array([
+		Vector2(start * skill.width, -near_half), Vector2(end * skill.width, -far_half),
+		Vector2(end * skill.width, far_half), Vector2(start * skill.width, near_half)
+	])
+
+
+func advance_breath(fx: Dictionary) -> void:
+	var skill: Dictionary = Game.data.active[fx.id]
+	var front := clampf((field.clock - fx.start) * 1000.0 / skill.travelDuration, 0, 1)
+	if front <= fx.front:
+		return
+	var slice := Transform2D(fx.angle, fx.at) * breath_outline(skill, fx.front, front)
+	fx.front = front
+	var bounds := Rect2(slice[0], Vector2.ZERO)
+	for vertex in slice:
+		bounds = bounds.expand(vertex)
+	for enemy: Dictionary in field.enemies:
+		if enemy.hp <= 0 or enemy in fx.struck:
+			continue
+		var box: Rect2 = field._enemy_bounds(enemy)
+		if not bounds.intersects(box):
+			continue
+		var body := PackedVector2Array([box.position, Vector2(box.end.x, box.position.y),
+			box.end, Vector2(box.position.x, box.end.y)])
+		if not Geometry2D.intersect_polygons(slice, body).is_empty() and field._clear_line(fx.origin, enemy.at):
+			fx.struck.append(enemy)
+			hit(enemy, skill, fx.damage)
+
+
 # The X axis runs from the near edge to the far edge. Test all four separating axes.
 func overlaps(shape: Transform2D, dimensions: Vector2, box: Rect2) -> bool:
 	var half := dimensions / 2
@@ -283,7 +324,7 @@ func emit(skill: Dictionary, point: Vector2, damage: float) -> void:
 	var aim := direction(origin, point)
 	# Keep the ring ahead of the caster without moving the collision origin.
 	var launch := origin
-	if skill.id == "magic_arrow" and field._clear_line(origin, origin + aim * 32):
+	if skill.id in ["magic_arrow", "fireball"] and field._clear_line(origin, origin + aim * 32):
 		launch += aim * 32
 	if skill.has("castSheet"):
 		var flash := effect(skill.id, launch, skill.castDuration / 1000.0)
@@ -314,6 +355,8 @@ func advance(delta: float) -> void:
 		else:
 			emit(skill, cursor(), event.damage)
 	for i in range(visuals.size() - 1, -1, -1):
+		if visuals[i].id == "flamethrowing" and visuals[i].front < 1.0:
+			advance_breath(visuals[i])
 		if field.clock - visuals[i].start >= visuals[i].duration:
 			visuals.remove_at(i)
 	if held_slot >= 0:
@@ -506,6 +549,22 @@ func draw_magic_arrow(shot: Dictionary, fade := -1.0) -> void:
 			field.world_view.draw_rect(Rect2(pos, Vector2.ONE * scale), color)
 
 
+# Each 32x20 flight frame has its core at (22, 10). Reveal the short flame
+# as it moves away so the tail never extends behind the caster.
+func draw_fireball(shot: Dictionary, skill: Dictionary) -> void:
+	var art := Game.texture(skill.sheet)
+	if not art:
+		return
+	var frame := floori(shot.age * skill.animationFps) % int(skill.frames)
+	var travel := roundi(shot.age * skill.speed / field.OBJECT_SCALE)
+	var tail := clampi(travel - 4, 6, 22)
+	var src := Rect2(frame * 32 + 22 - tail, 0, tail + 10, 20)
+	var dest := Rect2(-tail, -10, tail + 10, 20)
+	field.world_view.draw_set_transform(shot.at.round(), shot.ray.angle(), Vector2.ONE * field.OBJECT_SCALE)
+	field.world_view.draw_texture_rect_region(art, dest, src)
+	field.world_view.draw_set_transform(Vector2.ZERO)
+
+
 func draw() -> void:
 	for shot: Dictionary in missiles:
 		if shot.id == "magic_arrow":
@@ -513,7 +572,9 @@ func draw() -> void:
 			continue
 		var skill: Dictionary = Game.data.active[shot.id]
 		var frames := int(skill.get("frames", 8))
-		if frames == 1:
+		if shot.id == "fireball":
+			draw_fireball(shot, skill)
+		elif frames == 1:
 			# Keep the shared round projectile aligned with the pixel grid at every angle.
 			draw_sheet(skill.sheet, 0, shot.at.round(), 0.0, Vector2(0.5, 0.5), 0, 1)
 		else:
@@ -578,9 +639,15 @@ func draw_aim(skill: Dictionary) -> void:
 	if skill.castType == "meleeArea":
 		var shape := melee_shape(point)
 		field.world_view.draw_set_transform(shape.origin, shape.get_rotation())
-		var rect := Rect2(0, -skill.height / 2.0, skill.width, skill.height)
-		field.world_view.draw_rect(rect, Color("#d943434d"))
-		field.world_view.draw_rect(rect, Color("#ff5a52cc"), false, 2)
+		if skill.id == "flamethrowing":
+			var outline := breath_outline(skill)
+			field.world_view.draw_colored_polygon(outline, Color("#d943434d"))
+			outline.append(outline[0])
+			field.world_view.draw_polyline(outline, Color("#ff5a52cc"), 2)
+		else:
+			var rect := Rect2(0, -skill.height / 2.0, skill.width, skill.height)
+			field.world_view.draw_rect(rect, Color("#d943434d"))
+			field.world_view.draw_rect(rect, Color("#ff5a52cc"), false, 2)
 		field.world_view.draw_set_transform(Vector2.ZERO)
 		return
 	var reach := float(skill.get("castDistance", skill.get("range", skill.get("distance", 0))))

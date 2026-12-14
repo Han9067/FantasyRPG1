@@ -2407,6 +2407,12 @@ func test_active_skills() -> void:
 		var further_hp: float = front2.hp
 		var previous_fx: int = skills.visuals.size()
 		check(skills.cast(id, point), "can cast " + id)
+		if id == "fireball":
+			var ball: Dictionary = game.data.active.fireball
+			var flash: Dictionary = skills.visuals.back()
+			check(ball.frames == 8 and game.texture(ball.sheet).get_size() == Vector2(256, 20), "compact fireball strip")
+			check(flash.sheet == ball.castSheet and flash.duration == 0.18 and ball.effectFrames == 12, "fireball launch flash")
+			check(is_equal_approx(flash.at.distance_to(field._weapon_center()), 32) and skills.missiles.front().at == field._weapon_center(), "flash is ahead of the body, projectile starts at the body")
 		if id == "magic_arrow":
 			var arrow: Dictionary = game.data.active[id]
 			var bolt: Dictionary = skills.missiles.front()
@@ -2431,6 +2437,10 @@ func test_active_skills() -> void:
 			check(skills.missiles.size() == 3, "third shot fires after interval")
 		skills.advance(0.30)
 		check(enemy.hp < before, "projectile hits " + id)
+		if id == "fireball":
+			var burst: Dictionary = skills.visuals.back()
+			check(front2.hp == further_hp and skills.missiles.is_empty(), "fireball stops on the first target")
+			check(burst.sheet == game.data.active.fireball.impactSheet and burst.duration == 0.4, "fireball burst at contact")
 		if id == "magic_arrow":
 			var impact: Dictionary = skills.visuals.back()
 			var tail: Dictionary = skills.visuals[-2]
@@ -2449,7 +2459,7 @@ func test_active_skills() -> void:
 	field.enemies.append(near)
 	before = near.hp
 	check(skills.cast("chain_lightning", point) and near.hp < before, "chain jumps to another monster")
-	for id: String in ["electric_shock", "frost_cloud", "lightning_bolt", "magic_cannon", "flamethrowing"]:
+	for id: String in ["electric_shock", "frost_cloud", "lightning_bolt", "magic_cannon"]:
 		before = enemy.hp
 		check(skills.cast(id, point), "area cast " + id)
 		var delay: float = game.data.active[id].get("impactDelay", 0) / 1000.0
@@ -2458,6 +2468,27 @@ func test_active_skills() -> void:
 			field.clock += delay + 0.001
 			skills.advance(delay + 0.001)
 		check(enemy.hp < before, "area damage " + id)
+	var breath: Dictionary = game.data.active.flamethrowing
+	check(skills.breath_outline(breath) == PackedVector2Array([Vector2(0,-16), Vector2(192,-48), Vector2(192,48), Vector2(0,16)]), "breath telegraph widens from half a tile to 1.5 across three tiles")
+	check(breath.statusChance == 0.4 and breath.frames == 20 and breath.effectDuration == 800, "breath sheet tuning and animation")
+	var aim := origin + Vector2(220, -12)
+	var shape: Transform2D = skills.melee_shape(aim)
+	var side: Dictionary = field._spawn("slime", shape * Vector2(24, 53))
+	var edge: Dictionary = field._spawn("slime", shape * Vector2(164, 53))
+	var beyond: Dictionary = field._spawn("slime", shape * Vector2(230, 12))
+	for target in [side, edge, beyond]:
+		target.hp = 10000
+		field.enemies.append(target)
+	before = enemy.hp
+	check(skills.cast("flamethrowing", aim) and enemy.hp == before, "breath waits for the flame front")
+	field.clock += 0.07
+	skills.advance(0.07)
+	check(enemy.hp < before and edge.hp == 10000, "breath hits nearby target first")
+	before = enemy.hp
+	field.clock += 0.15
+	skills.advance(0.15)
+	check(enemy.hp == before and edge.hp < 10000 and side.hp == 10000 and beyond.hp == 10000, "swept breath hits wide end once and misses narrow flank and distant target")
+	field.enemies.assign([enemy, near])
 	var xp: int = game.player.experience
 	game.player.attributes.cha = 999
 	check(skills.cast("taming", point) and game.player.companions.size() == 1 and not field.enemies.has(enemy) and game.player.experience == xp, "capture without kill reward")
