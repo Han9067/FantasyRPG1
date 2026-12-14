@@ -36,6 +36,7 @@ const SLIME_FPS := 4.0
 const CAMERA_ZOOM := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldSlimeKing := preload("res://scripts/field_slime_king.gd")
+const MonsterAttack := preload("res://scripts/monster_attack.gd")
 const FieldWolf := preload("res://scripts/field_wolf.gd")
 const HobgoblinSkills := preload("res://scripts/field_hobgoblin_skills.gd")
 const FieldHobgoblinDash := preload("res://scripts/field_hobgoblin_dash.gd")
@@ -357,9 +358,11 @@ func _enter_floor(index: int, right: bool) -> void:
 	if not enemies.is_empty():
 		# Discard pending telegraphs before this floor is cached.
 		for actor: Dictionary in enemies:
+			actor.erase("strike")
+			if actor.has("goblin"):
+				actor.goblin.stop_attack()
 			if actor.has("dash"):
 				_reset_behavior(actor)
-				actor.goblin.stop_attack()
 			elif actor.has("king"):
 				if actor.king.phase == FieldSlimeKing.Phase.JUMP:
 					actor.at = actor.king.origin
@@ -668,6 +671,7 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 
 
 func _reset_behavior(enemy: Dictionary) -> void:
+	enemy.erase("strike")
 	if enemy.kind == "hobgoblin":
 		enemy.dash = FieldHobgoblinDash.new()
 		enemy.technique = HobgoblinSkills.new()
@@ -833,10 +837,14 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			return
 	var status: String = enemy.get("status", {}).get("type", "")
 	if status == "기절":
+		enemy.erase("strike")
 		if enemy.has("goblin"):
 			enemy.goblin.stop_attack()
 		elif enemy.has("wolf"):
 			enemy.wolf.advance(Vector2.ZERO, delta)
+		return
+	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
+	if _advance_strike(enemy, delta):
 		return
 	var before: Vector2 = enemy.at
 	var distance := position_on_map.distance_to(enemy.at)
@@ -858,7 +866,6 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	if not chasing:
 		speed *= 0.5
 	var step := speed * delta * (0.7 if status == "동상" else 1.0)
-	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	if chasing:
 		if dash and visible:
 			if enemy.technique.try_skill(self, enemy, distance) or dash.approach(self, enemy, distance):
@@ -866,12 +873,13 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if king and visible and king.try_skill(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max):
 			enemy.cooldown = 0.0
 			return
-		var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else 18.0 * OBJECT_SCALE
-		if not visible or distance > stop:
+		var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else MonsterAttack.REACH
+		# Diagonal approaches can stop a fraction of a pixel outside the radius.
+		if not visible or (distance > stop and not is_equal_approx(distance, stop)):
 			_pursue_point(enemy, position_on_map, minf(step, distance - stop) if visible else step)
 		elif not enemy.has("goblin") and enemy.cooldown == 0:
 			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
-			_take_monster_hit(definition)
+			enemy.strike = MonsterAttack.new(enemy, position_on_map, _player_body_bounds().get_center(), clock)
 	else:
 		_patrol(enemy, step, delta)
 
@@ -886,6 +894,37 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			_take_monster_hit(definition)
 		if dash and swinging and enemy.goblin.duration == 0 and chasing and visible and not closed:
 			dash.sidestep(self, enemy)
+
+
+# Unarmed monsters and tamed allies share the same contact and recovery timing.
+func _advance_strike(actor: Dictionary, delta: float) -> bool:
+	var strike: MonsterAttack = actor.get("strike")
+	if not strike:
+		return false
+	var elapsed := clock - strike.started
+	if not strike.resolved and elapsed >= MonsterAttack.CONTACT - 0.000001:
+		strike.resolved = true
+		var victim := strike.target
+		var player := victim.is_empty()
+		var valid: bool = player or (victim.hp > 0 and enemies.has(victim))
+		var goal: Vector2 = position_on_map if player else victim.at
+		var distance: float = actor.at.distance_to(goal)
+		var in_range := distance <= MonsterAttack.REACH or is_equal_approx(distance, MonsterAttack.REACH)
+		if valid and in_range and _clear_line(actor.at, goal):
+			var definition: Dictionary = Game.data.monsters[actor.kind]
+			if player:
+				strike.center = _player_body_bounds().get_center()
+				_take_monster_hit(definition)
+			else:
+				strike.center = _enemy_bounds(victim).get_center()
+				_hit(victim, definition.damage, false)
+	if elapsed >= MonsterAttack.END:
+		actor.erase("strike")
+	if elapsed >= MonsterAttack.RETURNED:
+		return false
+	if actor.has("wolf"):
+		actor.wolf.advance(Vector2.ZERO, delta)
+	return true
 
 
 func _player_body_bounds() -> Rect2:
@@ -1150,6 +1189,7 @@ func _deal_damage(enemy: Dictionary, dealt: int) -> void:
 	last_combat = clock
 	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2")})
 	if enemy.hp <= 0:
+		enemy.erase("strike")
 		if enemy.has("technique"):
 			enemy.technique = HobgoblinSkills.new()
 		if enemy.has("king"):
@@ -1209,6 +1249,7 @@ func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float) -> 
 	if ally.get("roster_index", -1) >= 0:
 		companion_hp[ally.roster_index] = ally.hp
 	if ally.hp == 0:
+		ally.erase("strike")
 		Toast.post("%s 동료가 쓰러졌습니다." % Game.data.monsters[ally.kind].name)
 
 
@@ -1227,20 +1268,25 @@ func _tick_companions(delta: float) -> void:
 		var ally := field_companions[index]
 		if ally.hp <= 0:
 			continue
+		ally.cooldown = maxf(0, ally.cooldown - delta)
+		if _advance_strike(ally, delta):
+			continue
 		var before: Vector2 = ally.at
 		var bounds := Rect2()
 		var target := _nearest(ally.at, 145)
 		var goal := position_on_map + Vector2(-facing * (64 + index * 48), 0)
-		ally.cooldown = maxf(0, ally.cooldown - delta)
 		var in_combat := not target.is_empty() and position_on_map.distance_to(ally.at) < 240 and _clear_line(ally.at, target.at)
 		if in_combat:
 			goal = target.at
 			if ally.has("goblin"):
 				bounds = _enemy_bounds(target)
-			elif ally.at.distance_to(goal) < 36 and ally.cooldown <= 0:
+			elif ally.at.distance_to(goal) < MonsterAttack.REACH and ally.cooldown <= 0:
 				var monster: Dictionary = Game.data.monsters[ally.kind]
 				ally.cooldown = monster.attackInterval
-				_hit(target, monster.damage, false)
+				ally.strike = MonsterAttack.new(ally, goal, _enemy_bounds(target).get_center(), clock, target)
+				if ally.has("wolf"):
+					ally.wolf.advance(Vector2.ZERO, delta)
+				continue
 		var stop_distance := FieldGoblin.STOP_DISTANCE if ally.has("goblin") and bounds.has_area() else 28.0
 		if ally.at.distance_to(goal) > stop_distance:
 			var speed := Game.field_walk_speed(Game.data.monsters[ally.kind].attributes.agi)
@@ -1511,6 +1557,9 @@ func _draw_world() -> void:
 	skills.draw()
 	action_fx.draw_arrows(world_view, shots, clock)
 	action_fx.draw_sparks(world_view, clock)
+	for actor: Dictionary in order:
+		if actor.has("strike"):
+			actor.strike.draw(world_view, clock, OBJECT_SCALE)
 	for index in range(effects.size() - 1, -1, -1):
 		var effect := effects[index]
 		if effect.until < clock:
@@ -1635,6 +1684,8 @@ func _weapon_image(sprite: Dictionary) -> Texture2D:
 
 func _draw_enemy(enemy: Dictionary) -> void:
 	var at: Vector2 = enemy.at.round()
+	if enemy.hp > 0:
+		at += MonsterAttack.offset(enemy, clock, OBJECT_SCALE)
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var tint := Color.WHITE
 	match enemy.get("status", {}).get("type", ""):
@@ -1660,6 +1711,7 @@ func _draw_enemy(enemy: Dictionary) -> void:
 			enemy.king.volley.draw_charge(world_view, clock)
 	if enemy.hp <= 0:
 		return
+	at = enemy.at.round()
 	var width := 60.0
 	var head_y: float = enemy.wolf.label_top(at, OBJECT_SCALE) if enemy.has("wolf") else _enemy_bounds(enemy).position.y
 	var top := Vector2(at.x, floorf(head_y) - 5)

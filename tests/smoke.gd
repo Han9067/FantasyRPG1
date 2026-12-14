@@ -1290,6 +1290,76 @@ func test_grassland_spawns() -> void:
 		field.free()
 
 
+func test_monster_attacks() -> void:
+	var old_hp: int = game.player.hp
+	game.player.hp = 500
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions[0].duplicate(true)
+	root.add_child(field)
+	field.set_process(false)
+	field.enemies.clear()
+	field.field_companions.clear()
+	field.floor_data.trees = []
+	var origin := Vector2(1200, 900)
+	field.position_on_map = origin
+	for kind in ["slime", "slime_king", "wolf", "gray_wolf"]:
+		var start: float = field.clock + 2
+		field.clock = start
+		var feet := origin + Vector2(32, 0)
+		var actor: Dictionary = field._spawn(kind, feet, "", kind in ["slime_king", "gray_wolf"])
+		var hp: int = game.player.hp
+		field._tick_enemy(actor, 0)
+		check(actor.has("strike") and game.player.hp == hp, kind + " prepares contact")
+		var strike = actor.strike
+		var expected = field.MonsterAttack.CLAWS if actor.has("wolf") else field.MonsterAttack.WAVE
+		check(strike.texture == expected and strike.frame(start) == -1, kind + " selects the family effect")
+		field.clock = start + 0.08
+		field._tick_enemy(actor, 0.08)
+		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2(-6, 0) and actor.at == feet, kind + " visual lunge only")
+		check(strike.frame(field.clock) >= 0 and game.player.hp == hp, kind + " impact begins at full extension")
+		field.clock = start + 0.10
+		field._tick_enemy(actor, 0.02)
+		var after: int = game.player.hp
+		check(after < hp and strike.resolved, kind + " hits on contact")
+		field.clock = start + 0.25
+		field._tick_enemy(actor, 0.15)
+		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2.ZERO and actor.at == feet, kind + " returns in place")
+		field.clock = start + 0.32
+		field._tick_enemy(actor, 0.07)
+		check(not actor.has("strike") and game.player.hp == after, kind + " clears effect without a second hit")
+	for kind in ["goblin", "hobgoblin"]:
+		var actor: Dictionary = field._spawn(kind, origin + Vector2(48, 0), "axe", kind == "hobgoblin")
+		field._tick_enemy(actor, 0)
+		field._tick_enemy(actor, actor.goblin.duration * 0.42)
+		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE).x == -6 and not actor.has("strike"), kind + " lunges with the existing swing")
+		actor.goblin.stop_attack()
+		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2.ZERO, kind + " stops cleanly")
+	for action in ["leave", "dodge", "stun"]:
+		var actor: Dictionary = field._spawn("wolf", origin + Vector2(32, 0))
+		var hp: int = game.player.hp
+		field._tick_enemy(actor, 0)
+		match action:
+			"leave": field.position_on_map = origin - Vector2(50, 0)
+			"dodge": field.skills.dodge_until = field.clock + 0.2
+			"stun": actor.status = {"type": "기절", "damage": 0, "until": field.clock + 1}
+		field.clock += 0.11
+		field._tick_enemy(actor, 0.11)
+		field.position_on_map = origin
+		field.clock += 0.21
+		field._tick_enemy(actor, 0.21)
+		check(game.player.hp == hp and not actor.has("strike"), "avoids pending monster hit: " + action)
+	var foe: Dictionary = field._spawn("slime_king", origin + Vector2(30, 0))
+	field.enemies.append(foe)
+	field.add_field_companion({"kind": "wolf", "hp": 50}, origin)
+	field._tick_companions(0)
+	var hp: float = foe.hp
+	field.clock += 0.12
+	field._tick_companions(0.12)
+	check(foe.hp < hp and field.field_companions[0].strike.center == field._enemy_bounds(foe).get_center(), "tamed wolf strikes its target")
+	field.free()
+	game.player.hp = old_hp
+
+
 func test_slime_king_leap() -> void:
 	var old_hp: int = game.player.hp
 	game.player.hp = 500
@@ -1727,6 +1797,7 @@ func test_unarmed() -> void:
 
 func test_field_attack() -> void:
 	test_grassland_spawns()
+	test_monster_attacks()
 	test_slime_king_leap()
 	test_slime_king_volley()
 	test_hobgoblin_dash()
