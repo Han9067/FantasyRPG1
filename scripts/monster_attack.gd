@@ -25,10 +25,10 @@ func _init(actor: Dictionary, feet: Vector2, point: Vector2, now: float, victim:
 	center = point
 	var origin: Vector2 = actor.at
 	direction = origin.direction_to(feet)
-	if actor.has("wolf") and absf(direction.x) > 0.001:
-		actor.wolf.facing = 1 if direction.x > 0 else -1
+	if actor.has("animal") and absf(direction.x) > 0.001:
+		actor.animal.facing = 1 if direction.x > 0 else -1
 	if direction == Vector2.ZERO:
-		direction = Vector2(actor.wolf.facing, 0) if actor.has("wolf") else Vector2.LEFT
+		direction = Vector2(actor.animal.facing, 0) if actor.has("animal") else Vector2.LEFT
 	match actor.kind:
 		"slime", "slime_king":
 			texture = WAVE

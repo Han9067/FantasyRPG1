@@ -38,7 +38,7 @@ const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldSlimeKing := preload("res://scripts/field_slime_king.gd")
 const MonsterAttack := preload("res://scripts/monster_attack.gd")
 const RedWolfSkills := preload("res://scripts/field_red_wolf.gd")
-const FieldWolf := preload("res://scripts/field_wolf.gd")
+const FieldAnimal := preload("res://scripts/field_animal.gd")
 const HobgoblinSkills := preload("res://scripts/field_hobgoblin_skills.gd")
 const FieldHobgoblinDash := preload("res://scripts/field_hobgoblin_dash.gd")
 const FieldGoblin := preload("res://scripts/field_goblin.gd")
@@ -344,8 +344,8 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 	_reset_behavior(actor)
 	if type in ["goblin", "hobgoblin"]:
 		actor.goblin = FieldGoblin.new(type, weapon)
-	elif type in ["wolf", "gray_wolf"]:
-		actor.wolf = FieldWolf.new(type)
+	elif type in ["wolf", "gray_wolf", "boar"]:
+		actor.animal = FieldAnimal.new(type)
 	# Use the resting body to keep contact stable while the sprite bobs or walks.
 	var body := _enemy_bounds(actor, true)
 	actor.contact_offset = body.position + body.size * Vector2(0.5, 0.6) - at.round()
@@ -640,7 +640,7 @@ func _separate_monsters() -> void:
 
 func _contact_center(actor: Dictionary) -> Vector2:
 	var offset: Vector2 = actor.contact_offset
-	if (actor.has("wolf") and actor.wolf.facing > 0) or (actor.has("goblin") and actor.goblin.facing > 0):
+	if (actor.has("animal") and actor.animal.facing > 0) or (actor.has("goblin") and actor.goblin.facing > 0):
 		offset.x = -offset.x
 	return actor.at + offset
 
@@ -814,8 +814,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			enemy.cooldown = 0.0
 			if enemy.has("goblin"):
 				enemy.goblin = FieldGoblin.new(enemy.kind)
-			elif enemy.has("wolf"):
-				enemy.wolf = FieldWolf.new(enemy.kind)
+			elif enemy.has("animal"):
+				enemy.animal = FieldAnimal.new(enemy.kind)
 		return
 	var king: FieldSlimeKing = enemy.get("king")
 	if king and king.phase == FieldSlimeKing.Phase.VOLLEY:
@@ -857,8 +857,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		enemy.erase("strike")
 		if enemy.has("goblin"):
 			enemy.goblin.stop_attack()
-		elif enemy.has("wolf"):
-			enemy.wolf.advance(Vector2.ZERO, delta)
+		elif enemy.has("animal"):
+			enemy.animal.advance(Vector2.ZERO, delta)
 		return
 	if red and red.active():
 		red.advance(self, enemy, delta)
@@ -908,8 +908,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	else:
 		_patrol(enemy, step, delta)
 
-	if enemy.has("wolf"):
-		enemy.wolf.advance(enemy.at - before, delta)
+	if enemy.has("animal"):
+		enemy.animal.advance(enemy.at - before, delta)
 	elif enemy.has("goblin"):
 		var target := Rect2()
 		if chasing and visible:
@@ -949,8 +949,8 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 		actor.erase("strike")
 	if elapsed >= MonsterAttack.RETURNED:
 		return false
-	if actor.has("wolf"):
-		actor.wolf.advance(Vector2.ZERO, delta)
+	if actor.has("animal"):
+		actor.animal.advance(Vector2.ZERO, delta)
 	return true
 
 
@@ -1168,8 +1168,8 @@ func _sweep_melee(previous: float, phase: float) -> void:
 
 
 func _enemy_texture(enemy: Dictionary, resting := false) -> Texture2D:
-	if enemy.has("wolf"):
-		return enemy.wolf.body()
+	if enemy.has("animal"):
+		return enemy.animal.body()
 	if enemy.has("goblin"):
 		return enemy.goblin.body()
 	if enemy.kind in ["slime", "slime_king"]:
@@ -1182,8 +1182,8 @@ func _enemy_texture(enemy: Dictionary, resting := false) -> Texture2D:
 func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 	if not resting and enemy.has("king") and enemy.king.leaping():
 		return enemy.king.bounds(enemy.at, clock)
-	if enemy.has("wolf"):
-		return enemy.wolf.bounds(enemy.at, OBJECT_SCALE)
+	if enemy.has("animal"):
+		return enemy.animal.bounds(enemy.at, OBJECT_SCALE)
 	if enemy.has("goblin"):
 		return enemy.goblin.body_bounds(enemy.at)
 	var body := Transform2D(0, Vector2.ONE * OBJECT_SCALE, 0, enemy.at.round())
@@ -1369,8 +1369,8 @@ func _tick_companions(delta: float) -> void:
 				var monster: Dictionary = Game.data.monsters[ally.kind]
 				ally.cooldown = monster.attackInterval
 				ally.strike = MonsterAttack.new(ally, goal, _enemy_bounds(target).get_center(), clock, target)
-				if ally.has("wolf"):
-					ally.wolf.advance(Vector2.ZERO, delta)
+				if ally.has("animal"):
+					ally.animal.advance(Vector2.ZERO, delta)
 				continue
 		var stop_distance := FieldGoblin.STOP_DISTANCE if ally.has("goblin") and bounds.has_area() else 28.0
 		if ally.at.distance_to(goal) > stop_distance:
@@ -1381,8 +1381,8 @@ func _tick_companions(delta: float) -> void:
 			if ally.has("goblin") and bounds.has_area():
 				step = minf(step, ally.at.distance_to(goal) - stop_distance)
 			ally.at = _move(ally.at, (goal - ally.at).limit_length(step))
-		if ally.has("wolf"):
-			ally.wolf.advance(ally.at - before, delta)
+		if ally.has("animal"):
+			ally.animal.advance(ally.at - before, delta)
 		elif ally.has("goblin") and ally.goblin.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldGoblin.ATTACK_DISTANCE, delta):
 			action_fx.melee_hit(ally.goblin.contact, ally.goblin.aim, clock, false)
 			_hit(target, Game.data.monsters[ally.kind].damage, false)
@@ -1785,7 +1785,7 @@ func _weapon_image(sprite: Dictionary) -> Texture2D:
 
 func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
 	var at: Vector2 = enemy.at.round()
-	var head_y: float = enemy.wolf.label_top(at, OBJECT_SCALE) if enemy.has("wolf") else _enemy_bounds(enemy).position.y
+	var head_y: float = enemy.animal.label_top(at, OBJECT_SCALE) if enemy.has("animal") else _enemy_bounds(enemy).position.y
 	var top := Vector2(at.x, floorf(head_y) - 5)
 	if enemy.has("king"):
 		top.y -= 5
@@ -1819,8 +1819,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		enemy.technique.draw_body(world_view, enemy, clock, tint)
 	elif enemy.has("goblin"):
 		enemy.goblin.draw(world_view, at, tint)
-	elif enemy.has("wolf"):
-		enemy.wolf.draw(world_view, at, OBJECT_SCALE, tint)
+	elif enemy.has("animal"):
+		enemy.animal.draw(world_view, at, OBJECT_SCALE, tint)
 	else:
 		world_view.draw_set_transform(at, 0, Vector2.ONE * OBJECT_SCALE)
 		_draw_monster_sprite(enemy, tint)

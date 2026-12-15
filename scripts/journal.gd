@@ -1,7 +1,7 @@
 extends VBoxContainer
 
 const TABS := ["퀘스트", "평판", "몬스터 도감", "통계"]
-const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf"]
+const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar"]
 const PAPER := Color("#e3cca6")
 var ui: Control
 var tabs: HBoxContainer
@@ -253,9 +253,9 @@ class Portrait extends Control:
 			"goblin", "hobgoblin": goblin = Field.FieldGoblin.new(kind, "mace")
 			"slime": frames = Field.SLIME_FRAMES
 			"slime_king": frames = Field.SLIME_KING_FRAMES
-			"wolf", "gray_wolf":
-				frames = Field.FieldWolf.frames_for(kind)
-				fps = Field.FieldWolf.IDLE_FPS
+			"wolf", "gray_wolf", "boar":
+				frames = Field.FieldAnimal.frames_for(kind)
+				fps = Field.FieldAnimal.IDLE_FPS
 
 	func _process(delta: float) -> void:
 		if goblin:

@@ -32,33 +32,64 @@ const RED_RUN_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Red Wolf/11.png"),
 	preload("res://resource/Sprites/Monster/Red Wolf/12.png"),
 ]
+const BOAR_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/Monster/Boar/1.png"),
+	preload("res://resource/Sprites/Monster/Boar/2.png"),
+	preload("res://resource/Sprites/Monster/Boar/3.png"),
+	preload("res://resource/Sprites/Monster/Boar/4.png"),
+]
+const BOAR_RUN_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/Monster/Boar/5.png"),
+	preload("res://resource/Sprites/Monster/Boar/6.png"),
+	preload("res://resource/Sprites/Monster/Boar/7.png"),
+	preload("res://resource/Sprites/Monster/Boar/8.png"),
+	preload("res://resource/Sprites/Monster/Boar/9.png"),
+	preload("res://resource/Sprites/Monster/Boar/10.png"),
+	preload("res://resource/Sprites/Monster/Boar/11.png"),
+	preload("res://resource/Sprites/Monster/Boar/12.png"),
+]
 const IDLE_FPS := 4.0
 # World pixels per running cycle at the field's 2x sprite size.
 const STRIDE := 82.5
 const RED_STRIDE := 96.0
+const BOAR_STRIDE := 72.0
 static var body_rects: Dictionary[Texture2D, Rect2] = {}
 var frames: Array[Texture2D]
 var run_frames: Array[Texture2D]
 var stride_length: float
 var run_offset: Vector2
 var feet: Vector2
+var top_offset: float
 var moving := false
 var facing := -1
 var phase := 0.0
 
 
 func _init(kind: String) -> void:
-	var red := kind == "gray_wolf"
 	frames = frames_for(kind)
-	run_frames = RED_RUN_FRAMES if red else RUN_FRAMES
-	stride_length = RED_STRIDE if red else STRIDE
-	# The gray run frames use the left margin for the outstretched rear paw.
-	run_offset = Vector2.ZERO if red else Vector2.RIGHT
+	match kind:
+		"boar":
+			run_frames = BOAR_RUN_FRAMES
+			stride_length = BOAR_STRIDE
+		"gray_wolf":
+			run_frames = RED_RUN_FRAMES
+			stride_length = RED_STRIDE
+		"wolf":
+			run_frames = RUN_FRAMES
+			stride_length = STRIDE
+			# The gray run frames use the left margin for the outstretched rear paw.
+			run_offset = Vector2.RIGHT
 	feet = Vector2(frames[0].get_width() * 0.5, _body_rect(frames[0]).end.y)
+	# The highest pose varies by species. Keep the nameplate fixed throughout a stride.
+	for frame in frames + run_frames:
+		top_offset = minf(top_offset, _body_rect(frame).position.y - feet.y)
 
 
 static func frames_for(kind: String) -> Array[Texture2D]:
-	return RED_FRAMES if kind == "gray_wolf" else FRAMES
+	match kind:
+		"boar": return BOAR_FRAMES
+		"gray_wolf": return RED_FRAMES
+		_: return FRAMES
 
 
 func advance(displacement: Vector2, delta: float) -> void:
@@ -97,8 +128,7 @@ func bounds(at: Vector2, scale_factor: float) -> Rect2:
 
 
 func label_top(at: Vector2, scale_factor: float) -> float:
-	# Reserve room for the highest pose so the health bar never covers the ears.
-	return at.round().y + (_body_rect(run_frames[0]).position.y - feet.y) * scale_factor
+	return at.round().y + top_offset * scale_factor
 
 
 static func _body_rect(art: Texture2D) -> Rect2:

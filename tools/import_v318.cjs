@@ -94,7 +94,7 @@ const terrainFiles = [
   "volcanic-ground-bridge.png", "mountain-triples.png",
 ];
 const monsters = {
-  wolf: ["wolf-meadow.png"], boar: ["boar.png"], warg: ["warg-218.png"],
+  wolf: ["wolf-meadow.png"], warg: ["warg-218.png"],
   corrupted_golem: ["corrupted_golem-218.png"], wasteland_troll: ["wasteland_troll-288.png"],
   chimera: ["chimera-288.png"], manticore: ["manticore-288.png"],
   bear: ["bear-306.png"], dire_wolf: ["dire_wolf-306.png"], red_bear: ["red_bear-306.png"],
@@ -207,6 +207,7 @@ const dataset = {
   merchants: core.SHOP_LOCATIONS, monsters: monsterDefinitions, monster_art: { ...monsters,
     slime_king: "resource/Sprites/Monster/SlimeKing/1.png", hobgoblin: "resource/Sprites/Monster/Hobgoblin/1.png",
     gray_wolf: "resource/Sprites/Monster/Red Wolf/1.png",
+    boar: "resource/Sprites/Monster/Boar/1.png",
     wolf: "resource/Sprites/Monster/Wolf/1.png", goblin: "resource/Sprites/Monster/Goblin/1.png", slime: "resource/Sprites/Monster/Slime/1.png" },
   drops: {}, recipes: original("craft-data.js"), npcs: [],
   skills: core.SKILL_DATA, active, templates,

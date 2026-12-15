@@ -81,8 +81,8 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	facing = 1 if player.x > origin.x else -1
 	actor.route.clear()
 	actor.repath_at = 0.0
-	actor.wolf.advance(Vector2.ZERO, 0.0)
-	actor.wolf.facing = facing
+	actor.animal.advance(Vector2.ZERO, 0.0)
+	actor.animal.facing = facing
 	return true
 
 
@@ -116,18 +116,18 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	var before: Vector2 = actor.at
 	if phase == Phase.CHARGE:
 		actor.at = origin.lerp(target, clampf(elapsed / charge.duration, 0, 1))
-		actor.wolf.advance(actor.at - before, delta)
-		if actor.wolf.moving:
-			actor.wolf.phase = fposmod(elapsed * Charge.RUN_CYCLES, 1.0)
-		actor.wolf.facing = -facing if elapsed >= charge.duration + 0.39 else facing
+		actor.animal.advance(actor.at - before, delta)
+		if actor.animal.moving:
+			actor.animal.phase = fposmod(elapsed * Charge.RUN_CYCLES, 1.0)
+		actor.animal.facing = -facing if elapsed >= charge.duration + 0.39 else facing
 		charge.advance(field, elapsed)
 		if elapsed >= charge.duration + RECOVERY:
 			cancel()
 		return
 	if phase == Phase.CLAWS:
 		actor.at = origin.lerp(target, clampf(1.0 + elapsed / RUN_TIME, 0, 1))
-	actor.wolf.advance(actor.at - before, delta)
-	actor.wolf.facing = -facing if phase == Phase.CLAWS and elapsed >= 0.17 and elapsed < 0.37 else facing
+	actor.animal.advance(actor.at - before, delta)
+	actor.animal.facing = -facing if phase == Phase.CLAWS and elapsed >= 0.17 and elapsed < 0.37 else facing
 	if phase == Phase.BITE and elapsed >= -0.38 and elapsed < -0.000001:
 		_victims(field, impact, false)
 	# Resolve each slash independently. Leaving the circle avoids later hits.

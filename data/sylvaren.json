@@ -43889,7 +43889,7 @@
   "monster_art": {
     "wolf": "resource/Sprites/Monster/Wolf/1.png",
     "gray_wolf": "resource/Sprites/Monster/Red Wolf/1.png",
-    "boar": "assets/monsters/boar.png",
+    "boar": "resource/Sprites/Monster/Boar/1.png",
     "warg": "assets/monsters/warg-218.png",
     "corrupted_golem": "assets/monsters/corrupted_golem-218.png",
     "wasteland_troll": "assets/monsters/wasteland_troll-288.png",

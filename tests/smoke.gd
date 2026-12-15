@@ -678,7 +678,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 		else:
 			check(card.get_child_count() == 0 and card.text == game.data.monsters[kinds[i]].name, "text only for " + kinds[i])
@@ -778,7 +778,7 @@ func test_boss_arena() -> void:
 		button.pressed.emit()
 	summons[0].pressed.emit()
 	check(arena.enemies.size() == 4 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
-	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("wolf"), "red wolf summon uses the wolf animator")
+	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("animal"), "red wolf summon uses the wolf animator")
 	check(arena.enemies[0].at == Vector2(900, 900), "first summon at arena center")
 	for enemy: Dictionary in arena.enemies:
 		check(enemy.boss and enemy.hp == game.data.monsters[enemy.kind].max, "summon at full HP")
@@ -1340,7 +1340,7 @@ func test_monster_attacks() -> void:
 	field.floor_data.trees = []
 	var origin := Vector2(1200, 900)
 	field.position_on_map = origin
-	for kind in ["slime", "slime_king", "wolf", "gray_wolf"]:
+	for kind in ["slime", "slime_king", "wolf", "gray_wolf", "boar"]:
 		var start: float = field.clock + 2
 		field.clock = start
 		var feet := origin + Vector2(32, 0)
@@ -1349,12 +1349,16 @@ func test_monster_attacks() -> void:
 		field._tick_enemy(actor, 0)
 		check(actor.has("strike") and game.player.hp == hp, kind + " prepares contact")
 		var strike = actor.strike
-		var expected = field.MonsterAttack.CLAWS if actor.has("wolf") else field.MonsterAttack.WAVE
+		var expected: Texture2D
+		if kind in ["wolf", "gray_wolf"]:
+			expected = field.MonsterAttack.CLAWS
+		elif kind in ["slime", "slime_king"]:
+			expected = field.MonsterAttack.WAVE
 		check(strike.texture == expected and strike.frame(start) == -1, kind + " selects the family effect")
 		field.clock = start + 0.08
 		field._tick_enemy(actor, 0.08)
 		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2(-6, 0) and actor.at == feet, kind + " visual lunge only")
-		check(strike.frame(field.clock) >= 0 and game.player.hp == hp, kind + " impact begins at full extension")
+		check((strike.frame(field.clock) >= 0) == (expected != null) and game.player.hp == hp, kind + " impact begins at full extension")
 		field.clock = start + 0.10
 		field._tick_enemy(actor, 0.02)
 		var after: int = game.player.hp
@@ -1659,7 +1663,7 @@ func test_red_wolf_charge() -> void:
 	field.position_on_map += ray.orthogonal() * 32
 	field.clock = skills.impact
 	field._tick_enemy(wolf, 1.05)
-	check(wolf.at == origin and not wolf.wolf.moving and game.player.hp == 500, "windup stays still and deals no damage")
+	check(wolf.at == origin and not wolf.animal.moving and game.player.hp == 500, "windup stays still and deals no damage")
 	field.clock += 0.45
 	field._tick_enemy(wolf, 0.45)
 	check(wolf.at.is_equal_approx(end) and game.player.hp == 500 and ally.hp < 200, "sidestep avoids a fixed rush, companion hit even on skipped frames")
@@ -1677,7 +1681,7 @@ func test_red_wolf_charge() -> void:
 		field.skills.dodge_until = skills.impact + 0.21 if dodge else 0.0
 		field.clock = skills.impact + 0.19
 		field._tick_enemy(wolf, 1.24)
-		check(game.player.hp == 500 and wolf.wolf.moving, "no damage ahead of the wolf")
+		check(game.player.hp == 500 and wolf.animal.moving, "no damage ahead of the wolf")
 		field.clock += 0.05
 		field._tick_enemy(wolf, 0.05)
 		check((game.player.hp == 500) == dodge, "rush checks dodge at the actual crossing time")
@@ -1746,7 +1750,7 @@ func test_red_wolf_skills() -> void:
 	field.position_on_map = landing + Vector2.UP * 150
 	field.clock = skills.impact - 0.15
 	field._tick_enemy(wolf, 0.15)
-	check(wolf.at.is_equal_approx(origin.lerp(landing, 0.5)) and wolf.wolf.moving, "claw rush follows its telegraph")
+	check(wolf.at.is_equal_approx(origin.lerp(landing, 0.5)) and wolf.animal.moving, "claw rush follows its telegraph")
 	hp = game.player.hp
 	ally_hp = ally.hp
 	field.clock = skills.impact
@@ -2010,8 +2014,9 @@ func test_field_attack() -> void:
 	test_sp_recovery(field)
 	test_monster_behavior(field)
 	test_monster_spacing(field)
-	test_wolf_frames(field, "wolf", "Wolf")
-	test_wolf_frames(field, "gray_wolf", "Red Wolf")
+	test_animal_frames(field, "wolf", "Wolf", Vector2(40, 32), 82.5)
+	test_animal_frames(field, "boar", "Boar", Vector2(52, 36), 72.0)
+	test_animal_frames(field, "gray_wolf", "Red Wolf", Vector2(48, 40), 96.0)
 	test_goblins(field)
 	test_monster_variants(field)
 	field.enemies.clear()
@@ -2174,11 +2179,11 @@ func test_field_speeds(field: Control) -> void:
 	check(game.stats().walkSpeed == 169.5 and game.stats().runSpCost == 9, "equipped agility, speed and sprint-cost options")
 	check(game.field_walk_speed(220, 8) == 312, "agility caps before accessory speed")
 	game.player = saved
-	var expected := {"slime": 150.0, "goblin": 157.5, "wolf": 165.0}
+	var expected := {"slime": 150.0, "goblin": 157.5, "wolf": 165.0, "boar": 157.5}
 	for hz in [30, 60]:
 		for kind: String in expected:
 			var foe: Dictionary = field._spawn(kind, origin + Vector2.RIGHT * 260)
-			# Start mid-chase so all three monsters have a full second of running room.
+			# Start mid-chase so all monsters have a full second of running room.
 			foe.behavior = field.Behavior.CHASE
 			var start: Vector2 = foe.at
 			for frame in hz:
@@ -2378,7 +2383,7 @@ func test_monster_spacing(field: Control) -> void:
 		check(field._contact_center(actor).is_equal_approx(expected_center), "contact is below the visible body midpoint")
 		check(is_equal_approx(2.0 * actor.contact_half_size.y, body.size.y * 0.44), "body contact covers 44 percent of height")
 	var initial_center: Vector2 = field._contact_center(wolf)
-	wolf.wolf.advance(Vector2.RIGHT, 0.2)
+	wolf.animal.advance(Vector2.RIGHT, 0.2)
 	var mirrored_center: Vector2 = field._contact_center(wolf)
 	check(mirrored_center.is_equal_approx(Vector2(2 * feet.x - initial_center.x, initial_center.y)), "turning mirrors the body contact horizontally")
 	for tick in 10:
@@ -2425,46 +2430,47 @@ func test_monster_spacing(field: Control) -> void:
 	field.field_companions.assign(allies)
 
 
-func test_wolf_frames(field: Control, kind: String, folder: String) -> void:
+func test_animal_frames(field: Control, kind: String, folder: String, size: Vector2, stride: float) -> void:
 	var feet: Vector2 = field.position_on_map
-	var wolf: Dictionary = field._spawn(kind, feet - Vector2(100, 0), "", kind == "gray_wolf")
-	check(game.texture(game.data.monster_art[kind]) == field._enemy_texture(wolf), "wolf portrait matches the idle sprite")
+	var actor: Dictionary = field._spawn(kind, feet - Vector2(100, 0), "", kind == "gray_wolf")
+	check(game.texture(game.data.monster_art[kind]) == field._enemy_texture(actor), "actor portrait matches the idle sprite")
 	for step in 4:
-		check(field._enemy_texture(wolf).resource_path.ends_with("/%s/%d.png" % [folder, step + 1]), "wolf cycles its idle frames in order")
-		wolf.wolf.advance(Vector2.ZERO, 0.25)
-	field._tick_enemy(wolf, 0.01)
-	check(wolf.wolf.moving and wolf.wolf.facing == 1, "chasing wolf turns toward movement")
-	var ground_bounds: Rect2 = field._enemy_bounds(wolf)
-	var first: Texture2D = wolf.wolf.frames[0]
+		check(field._enemy_texture(actor).resource_path.ends_with("/%s/%d.png" % [folder, step + 1]), "actor cycles its idle frames in order")
+		actor.animal.advance(Vector2.ZERO, 0.25)
+	field._tick_enemy(actor, 0.01)
+	check(actor.animal.moving and actor.animal.facing == 1, "chasing actor turns toward movement")
+	var ground_bounds: Rect2 = field._enemy_bounds(actor)
+	var first: Texture2D = actor.animal.frames[0]
 	var red := kind == "gray_wolf"
-	var size := Vector2(48, 40) if red else Vector2(40, 32)
-	check(first.get_size() == size, "wolf idle size " + kind)
+	check(first.get_size() == size, "actor idle size " + kind)
 	if red:
 		check(ground_bounds.size == Vector2(94, 60), "red wolf uses its own silhouette at 2x")
-	var stride := 96.0 if red else 82.5
-	var label_y: float = wolf.wolf.label_top(wolf.at, field.OBJECT_SCALE)
+	if kind == "boar":
+		check(ground_bounds.size == Vector2(92, 56) and actor.animal.feet == Vector2(26, 33), "boar hitbox excludes baked shadow")
+		check(not actor.has("red_skills"), "boar uses ordinary melee behavior")
+	var label_y: float = actor.animal.label_top(actor.at, field.OBJECT_SCALE)
 	for cycle in 2:
 		for step in 8:
-			var art: Texture2D = field._enemy_texture(wolf)
-			check(art.resource_path.ends_with("/%s/%d.png" % [folder, step + 5]), "wolf run frame %s %d" % [folder, step + 5])
+			var art: Texture2D = field._enemy_texture(actor)
+			check(art.resource_path.ends_with("/%s/%d.png" % [folder, step + 5]), "actor run frame %s %d" % [folder, step + 5])
 			check(art.get_size() == size, "run frame matches idle dimensions " + kind)
-			check(field._enemy_bounds(wolf) == ground_bounds, "running leaves combat bounds grounded")
-			var visible: Rect2 = wolf.wolf.pose(wolf.at, field.OBJECT_SCALE) * field.FieldWolf._body_rect(art)
-			check(visible.position.y >= label_y and visible.end.y <= wolf.at.round().y, "running stays below label and above ground")
-			wolf.wolf.advance(Vector2.RIGHT * (stride / 8.0), 0.0625 if cycle == 0 else 0.125)
-	wolf.wolf.advance(Vector2.UP * (stride / 4.0), 0.1)
-	check(wolf.wolf.facing == 1 and field._enemy_texture(wolf).resource_path.ends_with("/7.png"), "vertical movement retains facing and advances by distance")
-	wolf.wolf.advance(Vector2.ZERO, 0.1)
-	var box: Rect2 = field._enemy_bounds(wolf)
-	check(field._enemy_texture(wolf).resource_path.ends_with("/%s/1.png" % folder) and box.end.y == wolf.at.round().y, "resting wolf bounds exclude the shadow")
-	wolf.wolf.advance(Vector2.LEFT, 0.01)
-	check(wolf.wolf.facing == -1 and is_equal_approx(field._enemy_bounds(wolf).position.x, 2 * wolf.at.round().x - box.end.x), "wolf bounds mirror around the feet")
-	check(field._enemy_texture(wolf).resource_path.ends_with("/5.png"), "wolf starts a new stride after stopping")
-	wolf.hp = 0
-	wolf.home = feet + Vector2(330, 0)
-	wolf.respawn = field.clock - 1
-	field._tick_enemy(wolf, 0.01)
-	check(wolf.hp > 0 and field._enemy_texture(wolf) == first, "wolf variant survives respawn " + kind)
+			check(field._enemy_bounds(actor) == ground_bounds, "running leaves combat bounds grounded")
+			var visible: Rect2 = actor.animal.pose(actor.at, field.OBJECT_SCALE) * field.FieldAnimal._body_rect(art)
+			check(visible.position.y >= label_y and visible.end.y <= actor.at.round().y, "running stays below label and above ground")
+			actor.animal.advance(Vector2.RIGHT * (stride / 8.0), 0.0625 if cycle == 0 else 0.125)
+	actor.animal.advance(Vector2.UP * (stride / 4.0), 0.1)
+	check(actor.animal.facing == 1 and field._enemy_texture(actor).resource_path.ends_with("/7.png"), "vertical movement retains facing and advances by distance")
+	actor.animal.advance(Vector2.ZERO, 0.1)
+	var box: Rect2 = field._enemy_bounds(actor)
+	check(field._enemy_texture(actor).resource_path.ends_with("/%s/1.png" % folder) and box.end.y == actor.at.round().y, "resting actor bounds exclude the shadow")
+	actor.animal.advance(Vector2.LEFT, 0.01)
+	check(actor.animal.facing == -1 and is_equal_approx(field._enemy_bounds(actor).position.x, 2 * actor.at.round().x - box.end.x), "actor bounds mirror around the feet")
+	check(field._enemy_texture(actor).resource_path.ends_with("/5.png"), "actor starts a new stride after stopping")
+	actor.hp = 0
+	actor.home = feet + Vector2(330, 0)
+	actor.respawn = field.clock - 1
+	field._tick_enemy(actor, 0.01)
+	check(actor.hp > 0 and field._enemy_texture(actor) == first, "actor variant survives respawn " + kind)
 
 
 func test_goblins(field: Control) -> void:

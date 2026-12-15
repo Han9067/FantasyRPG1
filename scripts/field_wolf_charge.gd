@@ -1,6 +1,6 @@
 extends RefCounted
 
-const Wolf := preload("res://scripts/field_wolf.gd")
+const Animal := preload("res://scripts/field_animal.gd")
 const WINDUP := 1.05
 const COOLDOWN := 6.0
 const MIN_RANGE := 150.0
@@ -132,7 +132,7 @@ func draw_echoes(canvas: Node2D, elapsed: float, facing: int) -> void:
 		if t < 0 or t >= duration:
 			continue
 		var at := origin + direction * SPEED * t
-		var frames := Wolf.RED_RUN_FRAMES
+		var frames := Animal.RED_RUN_FRAMES
 		var frame := frames[roundi(t * RUN_CYCLES * frames.size()) % frames.size()]
 		canvas.draw_set_transform(at.round(), 0, Vector2(-facing, 1) * PIXEL)
 		canvas.draw_texture(frame, -Vector2(24, 39), Color("ff493a", 0.41 - 0.092 * i))
