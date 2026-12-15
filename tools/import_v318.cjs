@@ -32,6 +32,30 @@ const fieldBuilders = {
   madris_grassland: field.madrisGrasslandMap, orc_forest: field.orcForestMap,
 };
 
+// Four permanent slots per species and four more for the rolled boss's species.
+// Keep each group in its own band even while patrolling up to 160px from home.
+function configureGrassland(region) {
+  if (!/^grassland(?:_\d+)?$/.test(region.id)) return;
+  region.grasslandBosses = ["slime_king", "hobgoblin", "gray_wolf"];
+  const [field, arena] = region.floors;
+  const offsets = [[-95, 0], [85, -450], [95, 260], [-90, 545],
+                   [100, -40], [-90, -270], [-95, 260], [90, 555]];
+  let seed = region.city;
+  const jitter = (amount) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.round((seed / 2**31 - 1) * amount);
+  };
+  field.monsters = ["slime", "goblin", "wolf"].flatMap((kind, zone) =>
+    offsets.map(([dx, dy], index) => ({
+      kind, x: field.width * (zone + 1) / 4 + dx + jitter(30),
+      y: field.height / 2 + dy + jitter(48),
+      ...(index >= 4 && { dominantOnly: true }),
+    })));
+  arena.width = Math.round(field.width * 0.7);
+  arena.height = Math.round(field.height * 0.7);
+  arena.monsters = [{kind: "slime_king", x: arena.width / 2, y: arena.height / 2, boss: true}];
+}
+
 for (const region of regions) {
   let seed = [...region.id].reduce((value, letter) => (31 * value + letter.charCodeAt(0)) >>> 0, 17);
   const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2**32);
@@ -58,7 +82,7 @@ for (const region of regions) {
       no_respawn: Boolean(area.noRespawn || area.dungeon),
     };
   });
-  if (region.id === "grassland") region.grasslandBosses = ["slime_king", "hobgoblin", "gray_wolf"];
+  configureGrassland(region);
   if (region.id.split("_").includes("grassland")) region.terrain = "grassland";
 }
 const templates = Object.fromEntries(core.WEAPONS.starters.map((id) => [

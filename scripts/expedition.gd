@@ -83,7 +83,8 @@ var loot: Array[Dictionary] = []
 var shots: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
 var visited: Dictionary = {}
-var spawn_overrides: Dictionary[String, String] = {}
+var grassland_boss := ""
+var dominant_species := ""
 var cooldowns: Dictionary
 var skills := FieldSkills.new(self)
 var action_fx := FieldActionFx.new()
@@ -134,14 +135,10 @@ var exits: Button
 
 
 func _ready() -> void:
-	# v318 chooses a dominant species once per outing. Swap its group with
-	# the imported slime group, preserving both floors' spawn coordinates.
+	# Roll once per outing. Bonus monsters stay inside their own species' zone.
 	if region.has("grasslandBosses"):
-		var boss: String = region.grasslandBosses.pick_random()
-		var dominant: String = Game.data.monsters[boss].baseKind
-		spawn_overrides["slime_king"] = boss
-		spawn_overrides["slime"] = dominant
-		spawn_overrides[dominant] = "slime"
+		grassland_boss = region.grasslandBosses.pick_random()
+		dominant_species = Game.data.monsters[grassland_boss].baseKind
 	testing = region.id == BOSS_TEST.id
 	if testing:
 		# Keep normal combat, equipment and skill behavior on an expendable copy.
@@ -413,8 +410,11 @@ func _enter_floor(index: int, right: bool) -> void:
 		loot = visited[index].loot
 	else:
 		for spawn: Dictionary in floor_data.monsters:
-			var kind: String = spawn_overrides.get(spawn.kind, spawn.kind)
-			var enemy := _spawn(kind, Vector2(spawn.x, spawn.y), "", spawn.get("boss", false))
+			if spawn.get("dominantOnly", false) and spawn.kind != dominant_species:
+				continue
+			var boss: bool = spawn.get("boss", false)
+			var kind: String = grassland_boss if boss and not grassland_boss.is_empty() else spawn.kind
+			var enemy := _spawn(kind, Vector2(spawn.x, spawn.y), "", boss)
 			enemy.spawn_index = spawn.get("spawn", -1)
 			enemies.append(enemy)
 

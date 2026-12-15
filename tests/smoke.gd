@@ -1267,48 +1267,57 @@ func test_new_weapons(sheet: Node) -> void:
 	field.free()
 
 
-func test_capital_bosses() -> void:
-	var capital: Dictionary = game.data.regions[0]
-	var original := capital.duplicate(true)
-	check(capital.grasslandBosses == ["slime_king", "hobgoblin", "gray_wolf"], "three equally weighted capital bosses")
-	for kind: String in capital.grasslandBosses:
+func test_grassland_bosses(region: Dictionary) -> void:
+	var original := region.duplicate(true)
+	check(region.grasslandBosses == ["slime_king", "hobgoblin", "gray_wolf"], "three equally weighted bosses in " + region.id)
+	for kind: String in region.grasslandBosses:
 		var field: Control = load("res://scripts/expedition.gd").new()
-		field.region = capital.duplicate(true)
+		field.region = region.duplicate(true)
 		field.region.grasslandBosses = [kind]
 		root.add_child(field)
 		field.set_process(false)
 		var dominant: String = game.data.monsters[kind].baseKind
 		var groups := {"slime": 0, "goblin": 0, "wolf": 0}
+		var centers := {"slime": 600, "goblin": 1200, "wolf": 1800}
 		for enemy: Dictionary in field.enemies:
 			groups[enemy.kind] += 1
+			check(not enemy.boss and absf(enemy.home.x - centers[enemy.kind]) <= 130, "ordered spawn zones in " + region.id)
 		for species: String in groups:
 			check(groups[species] == (8 if species == dominant else 4), "first floor population " + kind)
 		field._enter_floor(1, false)
-		var bosses: Array = field.enemies.filter(func(e): return e.boss)
-		check(bosses.size() == 1 and bosses[0].kind == kind and bosses[0].home == Vector2(1800, 900), "one matching grassland boss " + kind)
-		check(field.enemies.size() == 13 and field.enemies.all(func(e): return e.boss or e.kind == dominant), "matching second floor pack " + kind)
-		var boss: Dictionary = bosses[0]
+		check(field.world_size == Vector2(1680, 1260) and field.position_on_map == Vector2(145, 630), "smaller arena and aligned entry")
+		check(field.enemies.size() == 1, "boss alone in " + region.id)
+		var boss: Dictionary = field.enemies[0]
+		check(boss.boss and boss.kind == kind and boss.home == field.world_size / 2 and boss.at == boss.home, "centered boss " + kind)
 		boss.hp -= 1
 		field._enter_floor(0, true)
+		check(field.enemies.size() == 16 and field.position_on_map == Vector2(2255, 900), "return to the wolf side of the first floor")
 		field._enter_floor(1, false)
-		check(field.enemies.any(func(e): return is_same(e, boss)) and boss.hp == game.data.monsters[kind].max - 1, "boss retained on revisit " + kind)
+		check(field.enemies.size() == 1 and is_same(field.enemies[0], boss) and boss.hp == game.data.monsters[kind].max - 1, "boss retained on revisit " + kind)
 		field.free()
-	check(capital == original, "expeditions never rewrite shared grassland data")
+	check(region == original, "expeditions never rewrite shared grassland data")
 
 
 func test_grassland_spawns() -> void:
-	test_capital_bosses()
+	var count := 0
 	for region: Dictionary in game.data.regions:
 		if region.get("terrain") != "grassland":
 			continue
+		var brown: bool = region.id == "madris_grassland"
+		if not brown:
+			count += 1
+			test_grassland_bosses(region)
 		var field: Control = load("res://scripts/expedition.gd").new()
 		field.region = region
 		root.add_child(field)
-		check(field.spawn_overrides.is_empty() == (region.id != "grassland"), "only the capital grassland rolls a boss")
+		check(field.grassland_boss.is_empty() == brown, "only brown grassland keeps its fixed boss")
 		for index in region.floors.size():
 			field._enter_floor(index, false)
 			var playable := Rect2(Vector2.ZERO, field.world_size)
-			check(playable.size == Vector2(2400, 1800), "grassland floor dimensions")
+			var arena: bool = not brown and index == 1
+			check(playable.size == (Vector2(1680, 1260) if arena else Vector2(2400, 1800)), "grassland floor dimensions")
+			if brown:
+				check(field.enemies.size() == 16 and field.enemies.all(func(e): return e.kind == ("giant_warg" if e.boss else "warg")), "brown grassland population unchanged")
 			var left_entry: Vector2 = field.position_on_map
 			var right_entry := Vector2(playable.size.x - left_entry.x, left_entry.y)
 			for enemy: Dictionary in field.enemies:
@@ -1316,6 +1325,7 @@ func test_grassland_spawns() -> void:
 				check(enemy.home.distance_to(left_entry) > radius and enemy.home.distance_to(right_entry) > radius, "safe grassland entrances in " + region.id)
 				check(playable.has_point(enemy.home) and playable.encloses(field._enemy_bounds(enemy)), "spawn and respawn inside " + region.id)
 		field.free()
+	check(count == 9, "nine grasslands use the two-map progression")
 
 
 func test_monster_attacks() -> void:
