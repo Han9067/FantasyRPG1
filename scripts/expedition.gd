@@ -41,7 +41,7 @@ const RedWolfSkills := preload("res://scripts/field_red_wolf.gd")
 const FieldAnimal := preload("res://scripts/field_animal.gd")
 const HobgoblinSkills := preload("res://scripts/field_hobgoblin_skills.gd")
 const FieldHobgoblinDash := preload("res://scripts/field_hobgoblin_dash.gd")
-const FieldGoblin := preload("res://scripts/field_goblin.gd")
+const FieldHumanoid := preload("res://scripts/field_humanoid.gd")
 # Both goblin sprites already include their ground shadow.
 const HUMANOIDS_WITH_GROUND_SHADOW := [
 	"bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "orc",
@@ -342,8 +342,8 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 	var monster: Dictionary = Game.data.monsters[type]
 	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_flash_until": 0.0, "respawn": 0.0, "boss": boss}
 	_reset_behavior(actor)
-	if type in ["goblin", "hobgoblin"]:
-		actor.goblin = FieldGoblin.new(type, weapon)
+	if type in ["goblin", "hobgoblin"] or type in FieldHumanoid.BANDITS:
+		actor.humanoid = FieldHumanoid.new(type, weapon)
 	elif type in ["wolf", "gray_wolf", "boar"]:
 		actor.animal = FieldAnimal.new(type)
 	# Use the resting body to keep contact stable while the sprite bobs or walks.
@@ -358,8 +358,8 @@ func _enter_floor(index: int, right: bool) -> void:
 		# Discard pending telegraphs before this floor is cached.
 		for actor: Dictionary in enemies:
 			actor.erase("strike")
-			if actor.has("goblin"):
-				actor.goblin.stop_attack()
+			if actor.has("humanoid"):
+				actor.humanoid.stop_attack()
 			if actor.has("dash") or actor.has("red_skills"):
 				_reset_behavior(actor)
 			elif actor.has("king"):
@@ -502,6 +502,8 @@ func _process(delta: float) -> void:
 		if closed:
 			return
 	_tick_shots(delta)
+	if closed:
+		return
 	skills.advance(delta)
 	_tick_companions(delta)
 	_separate_monsters()
@@ -640,7 +642,7 @@ func _separate_monsters() -> void:
 
 func _contact_center(actor: Dictionary) -> Vector2:
 	var offset: Vector2 = actor.contact_offset
-	if (actor.has("animal") and actor.animal.facing > 0) or (actor.has("goblin") and actor.goblin.facing > 0):
+	if (actor.has("animal") and actor.animal.facing > 0) or (actor.has("humanoid") and actor.humanoid.facing > 0):
 		offset.x = -offset.x
 	return actor.at + offset
 
@@ -812,8 +814,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			_reset_behavior(enemy)
 			enemy.erase("status")
 			enemy.cooldown = 0.0
-			if enemy.has("goblin"):
-				enemy.goblin = FieldGoblin.new(enemy.kind)
+			if enemy.has("humanoid"):
+				enemy.humanoid = FieldHumanoid.new(enemy.kind)
 			elif enemy.has("animal"):
 				enemy.animal = FieldAnimal.new(enemy.kind)
 		return
@@ -855,8 +857,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if red:
 			red.cancel()
 		enemy.erase("strike")
-		if enemy.has("goblin"):
-			enemy.goblin.stop_attack()
+		if enemy.has("humanoid"):
+			enemy.humanoid.stop_attack()
 		elif enemy.has("animal"):
 			enemy.animal.advance(Vector2.ZERO, delta)
 		return
@@ -898,11 +900,13 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if king and visible and king.try_skill(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max):
 			enemy.cooldown = 0.0
 			return
-		var stop := FieldGoblin.STOP_DISTANCE if enemy.has("goblin") else MonsterAttack.REACH
+		var stop := FieldHumanoid.STOP_DISTANCE if enemy.has("humanoid") else MonsterAttack.REACH
 		# Diagonal approaches can stop a fraction of a pixel outside the radius.
+		if enemy.has("humanoid") and enemy.humanoid.ranged:
+			stop = FieldHumanoid.BOW_RANGE
 		if not visible or (distance > stop and not is_equal_approx(distance, stop)):
 			_pursue_point(enemy, position_on_map, minf(step, distance - stop) if visible else step)
-		elif not enemy.has("goblin") and enemy.cooldown == 0:
+		elif not enemy.has("humanoid") and enemy.cooldown == 0:
 			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
 			enemy.strike = MonsterAttack.new(enemy, position_on_map, _player_body_bounds().get_center(), clock)
 	else:
@@ -910,16 +914,20 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 
 	if enemy.has("animal"):
 		enemy.animal.advance(enemy.at - before, delta)
-	elif enemy.has("goblin"):
+	elif enemy.has("humanoid"):
 		var target := Rect2()
 		if chasing and visible:
 			target = _player_body_bounds()
-		var swinging: bool = enemy.goblin.duration > 0
-		if enemy.goblin.advance(before, enemy.at, target, enemy.at.distance_to(position_on_map) <= FieldGoblin.ATTACK_DISTANCE, delta):
+		var swinging: bool = enemy.humanoid.duration > 0
+		var reach := FieldHumanoid.BOW_RANGE if enemy.humanoid.ranged else FieldHumanoid.ATTACK_DISTANCE
+		if enemy.humanoid.advance(before, enemy.at, target, enemy.at.distance_to(position_on_map) <= reach + 0.001, delta):
+			if enemy.humanoid.ranged:
+				_fire_bandit_arrow(enemy)
+				return
 			if clock >= skills.dodge_until:
-				action_fx.melee_hit(enemy.goblin.contact, enemy.goblin.aim, clock, false)
+				action_fx.melee_hit(enemy.humanoid.contact, enemy.humanoid.aim, clock, false)
 			_take_monster_hit(definition)
-		if dash and swinging and enemy.goblin.duration == 0 and chasing and visible and not closed:
+		if dash and swinging and enemy.humanoid.duration == 0 and chasing and visible and not closed:
 			dash.sidestep(self, enemy)
 
 
@@ -1170,8 +1178,8 @@ func _sweep_melee(previous: float, phase: float) -> void:
 func _enemy_texture(enemy: Dictionary, resting := false) -> Texture2D:
 	if enemy.has("animal"):
 		return enemy.animal.body()
-	if enemy.has("goblin"):
-		return enemy.goblin.body()
+	if enemy.has("humanoid"):
+		return enemy.humanoid.body()
 	if enemy.kind in ["slime", "slime_king"]:
 		var frames := SLIME_KING_FRAMES if enemy.kind == "slime_king" else SLIME_FRAMES
 		var charging: bool = enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY
@@ -1184,8 +1192,8 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 		return enemy.king.bounds(enemy.at, clock)
 	if enemy.has("animal"):
 		return enemy.animal.bounds(enemy.at, OBJECT_SCALE)
-	if enemy.has("goblin"):
-		return enemy.goblin.body_bounds(enemy.at)
+	if enemy.has("humanoid"):
+		return enemy.humanoid.body_bounds(enemy.at)
 	var body := Transform2D(0, Vector2.ONE * OBJECT_SCALE, 0, enemy.at.round())
 	var art := _enemy_texture(enemy, resting)
 	if art:
@@ -1240,13 +1248,34 @@ func _release_arrow() -> void:
 		shots.append({"at": origin, "origin": origin, "direction": aim_direction, "damage": attack_damage, "left": 600.0})
 
 
+func _fire_bandit_arrow(enemy: Dictionary) -> void:
+	var archer: FieldHumanoid = enemy.humanoid
+	var center := archer.center(enemy.at)
+	var origin := center + archer.aim * FieldWeapon.BOW_ORBIT_RADIUS
+	# Include the distance to the bow when a target is already within arm's reach.
+	shots.append({"at":origin, "origin":origin, "launch":center, "direction":archer.aim, "enemy_kind":enemy.kind, "left":600.0})
+
+
 func _tick_shots(delta: float) -> void:
 	for index in range(shots.size() - 1, -1, -1):
 		var shot := shots[index]
 		var step := minf(530.0 * delta, shot.left)
-		var previous: Vector2 = shot.at
+		var previous: Vector2 = shot.get("launch", shot.at)
+		shot.erase("launch")
 		shot.at += shot.direction * step
 		shot.left -= step
+		if shot.has("enemy_kind"):
+			var entry := FieldWeapon.bounds_entry(previous, shot.at, _player_body_bounds())
+			if entry.is_finite() and _clear_line(previous, entry):
+				shots.remove_at(index)
+				if clock >= skills.dodge_until:
+					action_fx.impact(entry, shot.direction, shot.origin.distance_to(entry), clock)
+					_take_monster_hit(Game.data.monsters[shot.enemy_kind])
+					if closed:
+						return
+			elif shot.left <= 0 or not _clear_line(previous, shot.at):
+				shots.remove_at(index)
+			continue
 		var target := {}
 		var nearest := INF
 		var contact := Vector2.ZERO
@@ -1338,8 +1367,8 @@ func _hurt_companion(ally: Dictionary, damage: int) -> void:
 
 func add_field_companion(record: Dictionary, at: Vector2, index := -1) -> void:
 	var ally := _spawn(record.kind, at, record.get("weapon", ""))
-	if ally.has("goblin"):
-		record.weapon = ally.goblin.weapon
+	if ally.has("humanoid"):
+		record.weapon = ally.humanoid.weapon
 	ally.roster_index = index
 	ally.hp = companion_hp.get(index, record.hp)
 	ally.companion = true
@@ -1363,7 +1392,7 @@ func _tick_companions(delta: float) -> void:
 		var in_combat := not target.is_empty() and position_on_map.distance_to(ally.at) < 240 and _clear_line(ally.at, target.at)
 		if in_combat:
 			goal = target.at
-			if ally.has("goblin"):
+			if ally.has("humanoid"):
 				bounds = _enemy_bounds(target)
 			elif ally.at.distance_to(goal) < MonsterAttack.REACH and ally.cooldown <= 0:
 				var monster: Dictionary = Game.data.monsters[ally.kind]
@@ -1372,19 +1401,19 @@ func _tick_companions(delta: float) -> void:
 				if ally.has("animal"):
 					ally.animal.advance(Vector2.ZERO, delta)
 				continue
-		var stop_distance := FieldGoblin.STOP_DISTANCE if ally.has("goblin") and bounds.has_area() else 28.0
+		var stop_distance := FieldHumanoid.STOP_DISTANCE if ally.has("humanoid") and bounds.has_area() else 28.0
 		if ally.at.distance_to(goal) > stop_distance:
 			var speed := Game.field_walk_speed(Game.data.monsters[ally.kind].attributes.agi)
 			if not in_combat and ally.at.distance_to(goal) > 100:
 				speed = maxf(speed, Game.stats().walkSpeed * 1.6)
 			var step := speed * delta
-			if ally.has("goblin") and bounds.has_area():
+			if ally.has("humanoid") and bounds.has_area():
 				step = minf(step, ally.at.distance_to(goal) - stop_distance)
 			ally.at = _move(ally.at, (goal - ally.at).limit_length(step))
 		if ally.has("animal"):
 			ally.animal.advance(ally.at - before, delta)
-		elif ally.has("goblin") and ally.goblin.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldGoblin.ATTACK_DISTANCE, delta):
-			action_fx.melee_hit(ally.goblin.contact, ally.goblin.aim, clock, false)
+		elif ally.has("humanoid") and ally.humanoid.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldHumanoid.ATTACK_DISTANCE, delta):
+			action_fx.melee_hit(ally.humanoid.contact, ally.humanoid.aim, clock, false)
 			_hit(target, Game.data.monsters[ally.kind].damage, false)
 
 
@@ -1610,7 +1639,7 @@ func _draw_world() -> void:
 	order.append({"at": position_on_map, "kind": ""})
 	for entity: Dictionary in order:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
-			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" else Vector2.ZERO
+			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" or entity.kind in FieldHumanoid.BANDITS else Vector2.ZERO
 			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
 		if entity.has("dash") and entity.hp > 0:
 			entity.dash.fx.draw_dash(world_view, clock)
@@ -1792,7 +1821,7 @@ func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
 	elif enemy.has("technique"):
 		# Keep the name clear of the raised blade and its charge flash.
 		top.y -= 60
-	elif enemy.has("goblin"):
+	elif enemy.has("humanoid"):
 		# Leave the raised hand axe and club visible throughout the cut.
 		top.y -= 28
 	return top
@@ -1817,8 +1846,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		enemy.king.draw_body(world_view, at, clock, tint)
 	elif enemy.has("technique") and enemy.technique.active():
 		enemy.technique.draw_body(world_view, enemy, clock, tint)
-	elif enemy.has("goblin"):
-		enemy.goblin.draw(world_view, at, tint)
+	elif enemy.has("humanoid"):
+		enemy.humanoid.draw(world_view, at, tint)
 	elif enemy.has("animal"):
 		enemy.animal.draw(world_view, at, OBJECT_SCALE, tint)
 	else:

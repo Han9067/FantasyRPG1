@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Fx := preload("res://scripts/field_action_fx.gd")
-const Goblin := preload("res://scripts/field_goblin.gd")
+const Humanoid := preload("res://scripts/field_humanoid.gd")
 const Skills := preload("res://scripts/field_skills.gd")
 const MIN_RANGE := 180.0
 const MAX_RANGE := 400.0
@@ -25,7 +25,7 @@ func _begin(field: Control, actor: Dictionary, offset: Vector2) -> bool:
 	if at.distance_to(goal) < SIDE_DISTANCE * 0.5 or not field._open_segment(at, goal):
 		return false
 	var dir := at.direction_to(goal)
-	var body: Goblin = actor.goblin
+	var body: Humanoid = actor.humanoid
 	body.aim = dir
 	if absf(dir.x) > 0.01:
 		body.facing = 1 if dir.x > 0 else -1
@@ -41,9 +41,9 @@ func _begin(field: Control, actor: Dictionary, offset: Vector2) -> bool:
 
 
 func approach(field: Control, actor: Dictionary, distance: float) -> bool:
-	if field.clock < ready_at or actor.goblin.duration > 0 or distance < MIN_RANGE or distance > MAX_RANGE:
+	if field.clock < ready_at or actor.humanoid.duration > 0 or distance < MIN_RANGE or distance > MAX_RANGE:
 		return false
-	var travel := minf(Game.data.active.dash.distance, distance - Goblin.STOP_DISTANCE)
+	var travel := minf(Game.data.active.dash.distance, distance - Humanoid.STOP_DISTANCE)
 	return _begin(field, actor, actor.at.direction_to(field.position_on_map) * travel)
 
 
@@ -65,10 +65,10 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	var before: Vector2 = actor.at
 	actor.at = goal
 	fx.dash_distance = traveled
-	actor.goblin.advance(before, goal, Rect2(), false, delta)
+	actor.humanoid.advance(before, goal, Rect2(), false, delta)
 	if traveled >= length:
 		length = 0
-		actor.goblin.cooldown = maxf(actor.goblin.cooldown, RECOVERY)
+		actor.humanoid.cooldown = maxf(actor.humanoid.cooldown, RECOVERY)
 
 
 # Create room for the telegraphed rush when the player stays in melee range.

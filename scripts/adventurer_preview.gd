@@ -121,11 +121,12 @@ static func free_palm(offhand: bool, step: int, moving: bool) -> Vector2:
 	return Vector2(FEET.x + (9 if offhand else -9), 73 + body_bob(step, moving) + (-swing if offhand else swing))
 
 
-static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second: Dictionary, step: int, moving: bool) -> void:
+static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second: Dictionary, step: int, moving: bool,
+		tint := Color.WHITE, hand_override: Texture2D = null) -> void:
 	for offhand: bool in [false, true]:
 		var weapon: Dictionary = second if offhand else look.weapon
 		if weapon.is_empty():
-			draw_hand(canvas, look.skin, {}, free_palm(offhand, step, moving), offhand)
+			draw_hand(canvas, look.skin, {}, free_palm(offhand, step, moving), offhand, tint)
 			continue
 		if weapon.get("family") == "one_shield":
 			draw_shield(canvas, look.skin, weapon, step, moving)
@@ -138,12 +139,16 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 			palm.x = 2 * FEET.x - palm.x
 			var image := Game.texture(ROOT + weapon.path + ".png")
 			if image:
-				draw_centered(canvas, image, at, true)
+				draw_centered(canvas, image, at, true, tint)
 		else:
-			_layer(canvas, weapon.path, at, true)
-		draw_hand(canvas, look.skin, weapon, palm, offhand)
+			_layer(canvas, weapon.path, at, true, tint)
+		for i in (2 if int(weapon.get("equip_type", 0)) > 0 else 1):
+			var grip := palm + support_offset(weapon) * i
+			if hand_override:
+				draw_centered(canvas, hand_override, grip, offhand, tint)
+			else:
+				draw_hand(canvas, look.skin, weapon, grip, offhand, tint)
 		if int(weapon.get("equip_type", 0)) > 0:
-			draw_hand(canvas, look.skin, weapon, palm + support_offset(weapon))
 			break
 
 

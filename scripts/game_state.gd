@@ -779,6 +779,8 @@ func load_slot(slot: int) -> bool:
 	for item: Variant in saved.items:
 		if item is Dictionary and item.get("type") == "book_head_splitter":
 			item.type = "book_chop"
+		if item is Dictionary and item.get("type") == "nasal_helmet":
+			item.type = "bandit_leader_spangenhelm"
 		if not item is Dictionary or not data.items.has(item.get("type", "")):
 			return false
 		if item.has("slot"):

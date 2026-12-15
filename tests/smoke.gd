@@ -678,7 +678,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "bandit", "bandit_leader"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 		else:
 			check(card.get_child_count() == 0 and card.text == game.data.monsters[kinds[i]].name, "text only for " + kinds[i])
@@ -1079,7 +1079,7 @@ func test_helmets() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var log_copy: Array = game.log_entries.duplicate()
 	var expected := ["Hood", "FarmerHat", "GambesonCoif", "ChainmailCoif", "Spangenhelm",
-		"NasalHelmet", "KettleHat", "Bascinet", "BlueMageHat"]
+		"BanditLeaderSpangenhelm", "KettleHat", "Bascinet", "BlueMageHat"]
 	check(game.helmet_ids.size() == expected.size(), "sheet and sprite helmet count")
 	for id: String in expected:
 		var type: Variant = game.helmet_ids.find_key(id)
@@ -1095,6 +1095,11 @@ func test_helmets() -> void:
 	game.player.city = 1
 	game.player.cityReputation["1"] = 600
 	check("farmer_hat" not in game.stock("tailor") and "spangenhelm" in game.stock("smith"), "helmet sale cities")
+	var helm := "bandit_leader_spangenhelm"
+	check(helm in game.stock("smith") and game.data.items[helm].defense == 4 and game.data.items[helm].price == 900, "leader helm sheet values and availability")
+	game.player.items.append({"type":"nasal_helmet", "slot":"head", "quantity":1, "durability":32})
+	check(game.save_slot(3) == OK and game.load_slot(3), "old nasal helmet save still loads")
+	check(game.item_at_slot("head").type == helm and game.item_at_slot("head").durability == 32 and game.player.appearance.helmet == "BanditLeaderSpangenhelm", "worn helmet migration preserves condition")
 	check("great_helm" not in game.stock("smith"), "no new stock for helmets without sheet IDs")
 	game.player = saved
 	game.log_entries.assign(log_copy)
@@ -1369,19 +1374,41 @@ func test_monster_attacks() -> void:
 		field.clock = start + 0.32
 		field._tick_enemy(actor, 0.07)
 		check(not actor.has("strike") and game.player.hp == after, kind + " clears effect without a second hit")
-	for kind in ["goblin", "hobgoblin"]:
-		var actor: Dictionary = field._spawn(kind, origin + Vector2(48, 0), "axe", kind == "hobgoblin")
+	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader"]:
+		var heavy: bool = kind in ["hobgoblin", "bandit_leader"]
+		var actor: Dictionary = field._spawn(kind, origin + Vector2(48, 0), "bandit_sword" if kind == "bandit" else "axe", heavy)
+		if kind in ["bandit", "bandit_leader"]:
+			var fighter = actor.humanoid
+			check(fighter.look.helmet == ("BanditLeaderSpangenhelm" if heavy else "GambesonCoif"), kind + " helmet")
+			check(fighter.look.armor == ("ChainMail" if heavy else "BanditLeatherArmor"), kind + " armor")
+			check(fighter.weapon == ("bandit_longsword" if heavy else "bandit_sword"), kind + " sword")
+			check(fighter.frames.size() == 8 and fighter.hand == field.FieldHumanoid.BANDIT_HAND, kind + " player parts")
 		field._tick_enemy(actor, 0)
-		var attack = actor.goblin.swing
-		var heavy: bool = kind == "hobgoblin"
+		var attack = actor.humanoid.swing
 		check(attack.heavy == heavy, kind + " matches the player weapon class")
-		check(is_equal_approx(attack.start * actor.goblin.duration, 0.15 if heavy else 0.06), kind + " matches player windup")
-		check(is_equal_approx((attack.end - attack.start) * actor.goblin.duration, 0.075 if heavy else 0.05), kind + " matches player cut")
-		field._tick_enemy(actor, actor.goblin.duration * 0.42)
-		check(actor.goblin.landed and actor.goblin.contact.is_finite(), kind + " hits during the player cut")
+		check(is_equal_approx(attack.start * actor.humanoid.duration, 0.15 if heavy else 0.06), kind + " matches player windup")
+		check(is_equal_approx((attack.end - attack.start) * actor.humanoid.duration, 0.075 if heavy else 0.05), kind + " matches player cut")
+		field._tick_enemy(actor, actor.humanoid.duration * 0.42)
+		check(actor.humanoid.landed and actor.humanoid.contact.is_finite(), kind + " hits during the player cut")
 		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2.ZERO and not actor.has("strike"), kind + " uses only the player swing")
-		actor.goblin.stop_attack()
+		actor.humanoid.stop_attack()
 		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2.ZERO, kind + " stops cleanly")
+	var archer: Dictionary = field._spawn("bandit", origin - Vector2(140, 0), "bow")
+	var before_arrow: int = game.player.hp
+	field._tick_enemy(archer, 0.16)
+	check(archer.humanoid.ranged and archer.humanoid.duration > 0 and field.shots.is_empty(), "bandit draws shortbow")
+	field._tick_enemy(archer, 0.17)
+	check(field.shots.size() == 1 and game.player.hp == before_arrow and not archer.has("strike"), "bandit releases one arrow")
+	field._tick_shots(0.4)
+	check(field.shots.is_empty() and game.player.hp < before_arrow, "bandit arrow hits the player in flight")
+	field._tick_enemy(archer, 0.4)
+	check(field.shots.is_empty(), "bandit respects shortbow cooldown")
+	before_arrow = game.player.hp
+	field._fire_bandit_arrow(archer)
+	field.skills.dodge_until = field.clock + 1
+	field._tick_shots(0.4)
+	check(field.shots.is_empty() and game.player.hp == before_arrow, "bandit arrow can be dodged")
+	field.skills.dodge_until = 0
 	for action in ["leave", "dodge", "stun"]:
 		var actor: Dictionary = field._spawn("wolf", origin + Vector2(32, 0))
 		var hp: int = game.player.hp
@@ -1591,11 +1618,11 @@ func test_hobgoblin_dash() -> void:
 	var hp: int = game.player.hp
 	field.position_on_map = origin - Vector2(200, 0)
 	field._tick_enemy(hob, 0)
-	check(hob.dash.active() and hob.dash.fx.silhouette == hob.goblin.body(), "hobgoblin starts dash with its own sprite in the den")
+	check(hob.dash.active() and hob.dash.fx.silhouette == hob.humanoid.body(), "hobgoblin starts dash with its own sprite in the den")
 	check(not field._spawn("goblin", origin).has("dash"), "regular goblins do not dash")
 	field.clock = 0.1
 	field._tick_enemy(hob, 0.1)
-	check(hob.at == origin - Vector2(96, 0) and hob.goblin.duration == 0, "dash travels at 960px/s without an attack")
+	check(hob.at == origin - Vector2(96, 0) and hob.humanoid.duration == 0, "dash travels at 960px/s without an attack")
 	check(field._hit(hob, 10, false) == 0 and field._hit(hob, 10, true) == 0, "physical and magic hits dodge")
 	field.skills.hit(hob, {"category": "마법", "statusEffect": "기절", "statusChance": 1.0}, 10)
 	check(not hob.has("status") and hob.hp == 340, "no status on an evaded hit")
@@ -1606,14 +1633,14 @@ func test_hobgoblin_dash() -> void:
 	check(hob.at == field.position_on_map + Vector2(48, 0) and not hob.dash.active() and game.player.hp == hp, "dash stops at melee reach even on late frames")
 	field.clock = 0.35
 	field._tick_enemy(hob, 0.1)
-	check(hob.goblin.duration == 0, "no instant attack after dash")
+	check(hob.humanoid.duration == 0, "no instant attack after dash")
 	field.clock = 0.45
 	field._tick_enemy(hob, 0.1)
-	check(hob.goblin.duration > 0, "normal attack after recovery")
+	check(hob.humanoid.duration > 0, "normal attack after recovery")
 	field.clock = 5.0
 	field.position_on_map = hob.at + Vector2(300, 0)
 	check(not hob.dash.approach(field, hob, 300), "sword swing cannot be interrupted by dash")
-	hob.goblin.stop_attack()
+	hob.humanoid.stop_attack()
 	field.clock = 4.99
 	check(not hob.dash.approach(field, hob, 300), "five second cooldown")
 	field.clock = 5.0
@@ -1871,7 +1898,7 @@ func test_hobgoblin_skills() -> void:
 	check(tech.hits == 5 and game.player.hp == after, "leaving early avoids remaining hits and long frame catches up")
 	field.clock = 13.44
 	field._tick_enemy(hob, 1.34)
-	check(tech.active() and hob.at == feet and hob.goblin.duration == 0, "recovery holds boss for 1.5 seconds")
+	check(tech.active() and hob.at == feet and hob.humanoid.duration == 0, "recovery holds boss for 1.5 seconds")
 	field.clock = 13.46
 	tech.advance(field, hob)
 	check(not tech.active(), "recovery ends")
@@ -2476,21 +2503,21 @@ func test_animal_frames(field: Control, kind: String, folder: String, size: Vect
 func test_goblins(field: Control) -> void:
 	var feet: Vector2 = field.position_on_map
 	var actor: Dictionary = field._spawn("goblin", feet)
-	check(actor.goblin.weapon in ["axe", "mace"], "wild goblin equips a melee weapon")
+	check(actor.humanoid.weapon in ["axe", "mace"], "wild goblin equips a melee weapon")
 	for moving: bool in [false, true]:
 		for frame in 4:
-			actor.goblin.walking = moving
-			actor.goblin.motion = frame
+			actor.humanoid.walking = moving
+			actor.humanoid.motion = frame
 			var path := "res://resource/Sprites/Monster/Goblin/%d.png" % (frame + (5 if moving else 1))
-			check(actor.goblin.body() == load(path), "original goblin body and shadow " + path)
+			check(actor.humanoid.body() == load(path), "original goblin body and shadow " + path)
 	for direction: int in [-1, 1]:
 		for weapon: String in ["axe", "mace"]:
 			var foe: Dictionary = field._spawn("goblin", feet + Vector2(56 * direction, 0), weapon)
 			var hp: int = game.player.hp
 			field._tick_enemy(foe, 0.01)
-			check(foe.goblin.duration > 0 and game.player.hp == hp, "goblin winds up without contact damage")
-			field._tick_enemy(foe, foe.goblin.duration * 0.63)
-			check(game.player.hp < hp and foe.goblin.landed, "goblin weapon hits during the cut " + weapon)
+			check(foe.humanoid.duration > 0 and game.player.hp == hp, "goblin winds up without contact damage")
+			field._tick_enemy(foe, foe.humanoid.duration * 0.63)
+			check(game.player.hp < hp and foe.humanoid.landed, "goblin weapon hits during the cut " + weapon)
 			check(field._hit_tint(field.player_hit_until).is_equal_approx(field.HIT_FLASH_COLOR), "goblin contact flashes the player")
 			var after: int = game.player.hp
 			field._tick_enemy(foe, 0.05)
@@ -2499,8 +2526,8 @@ func test_goblins(field: Control) -> void:
 	for weapon in ["axe", "mace", "footman_longsword_new"]:
 		var kind := "hobgoblin" if weapon == "footman_longsword_new" else "goblin"
 		for index in 8:
-			var from: Vector2 = feet + Vector2.from_angle(TAU * index / 8) * field.FieldGoblin.STOP_DISTANCE
-			var fighter = field.FieldGoblin.new(kind, weapon)
+			var from: Vector2 = feet + Vector2.from_angle(TAU * index / 8) * field.FieldHumanoid.STOP_DISTANCE
+			var fighter = field.FieldHumanoid.new(kind, weapon)
 			var hits := 0
 			for frame in 24:
 				if fighter.advance(from, from, field._player_body_bounds(), frame == 0, 1.0 / 60.0):
@@ -2524,20 +2551,20 @@ func test_monster_variants(field: Control) -> void:
 		check(field._enemy_texture(king) == frame, "slime king cycles through its own four frames")
 	field.clock = original_time
 	var hob: Dictionary = field._spawn("hobgoblin", field.position_on_map + Vector2(50, 0))
-	check(hob.goblin.weapon == "footman_longsword_new" and hob.goblin.sprite().path.ends_with("/FootmanLongsword"), "hobgoblin equips the footman longsword")
-	check(hob.goblin.hand.resource_path.ends_with("/Hobgoblin/Hand.png"), "hobgoblin uses its own hand")
-	check(hob.goblin.body_anchor() == Vector2(10, 22), "cropped goblin frames align to feet")
+	check(hob.humanoid.weapon == "footman_longsword_new" and hob.humanoid.sprite().path.ends_with("/FootmanLongsword"), "hobgoblin equips the footman longsword")
+	check(hob.humanoid.hand.resource_path.ends_with("/Hobgoblin/Hand.png"), "hobgoblin uses its own hand")
+	check(hob.humanoid.body_anchor() == Vector2(10, 22), "cropped goblin frames align to feet")
 	for moving: bool in [false, true]:
-		hob.goblin.walking = moving
+		hob.humanoid.walking = moving
 		for frame in 4:
-			hob.goblin.motion = frame
+			hob.humanoid.motion = frame
 			var path := "res://resource/Sprites/Monster/Hobgoblin/%d.png" % (frame + (5 if moving else 1))
 			check(field._enemy_texture(hob) == load(path), "hobgoblin idle and walk " + path)
 	var hp: int = game.player.hp
 	field._tick_enemy(hob, 0.01)
-	check(hob.goblin.duration > 0 and game.player.hp == hp, "hobgoblin winds up its sword")
-	field._tick_enemy(hob, hob.goblin.duration * 0.7)
-	check(hob.goblin.landed and game.player.hp < hp and "홉고블린" in root.get_node("Toast").caption.text, "hobgoblin lands its own attack")
+	check(hob.humanoid.duration > 0 and game.player.hp == hp, "hobgoblin winds up its sword")
+	field._tick_enemy(hob, hob.humanoid.duration * 0.7)
+	check(hob.humanoid.landed and game.player.hp < hp and "홉고블린" in root.get_node("Toast").caption.text, "hobgoblin lands its own attack")
 	game.player.hp = hp
 
 

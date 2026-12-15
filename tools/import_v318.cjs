@@ -148,7 +148,7 @@ bake("field-trees", 288, 120, ctx => {
     CampMap.tree(ctx,{x:48+id*96,y:103,variant:0.35,ash:id===1,swamp:id===2});
   }
 });
-for(const id of ["bandit","bandit_leader","red_hood_bandit","red_hood_bandit_leader"]) {
+for(const id of ["red_hood_bandit","red_hood_bandit_leader"]) {
   bake(id,32,36,ctx=>ctx.drawImage(humanMonsterFrame(id,200),0,0));
 }
 ({result,looks:looks.map(({name,desc})=>({name,desc}))});
@@ -170,6 +170,12 @@ const items = Object.fromEntries(Object.entries(core.TYPES).map(([id, item]) => 
   const { w, h, image, equippedImage, ...definition } = item;
   return [id, definition];
 }));
+if (items.nasal_helmet) {
+  items.bandit_leader_spangenhelm = {
+    ...items.nasal_helmet, name: "도적 두목의 스팡켄헬름", englishName: "Bandit Leader Spangenhelm", description: "도적 두목의 스팡켄헬름",
+  };
+  delete items.nasal_helmet;
+}
 const slots = [["left", "무기1"], ["head", "투구"], ["right", "무기2"], ["hands", "장갑"],
   ["body", "갑옷"], ["feet", "신발"], ["neck", "목걸이"], ["ring1", "반지1"], ["ring2", "반지2"]];
 // The five utility skills generate their hotbar icons on a canvas in v318.

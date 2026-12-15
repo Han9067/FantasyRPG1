@@ -40267,7 +40267,7 @@
       "saleCity": "0",
       "preferredLocation": "0"
     },
-    "nasal_helmet": {
+    "bandit_leader_spangenhelm": {
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -40275,8 +40275,8 @@
         "head"
       ],
       "iconType": "cap",
-      "name": "나살 헬멧",
-      "englishName": "Nasal Helmet",
+      "name": "도적 두목의 스팡켄헬름",
+      "englishName": "Bandit Leader Spangenhelm",
       "grade": "E",
       "maxDurability": 65,
       "price": 900,
@@ -40284,7 +40284,7 @@
       "requirement": "없음",
       "effect": "방어력 +4",
       "saleLocation": "대장간",
-      "description": "후드",
+      "description": "도적 두목의 스팡켄헬름",
       "appearanceChange": 0,
       "saleCity": "0",
       "preferredLocation": "대장간",
@@ -43914,8 +43914,6 @@
     "skeleton_elite": "assets/monsters/skeleton_elite.png",
     "skeleton_knight": "assets/monsters/skeleton_knight.png",
     "gnoll": "assets/monsters/gnoll.png",
-    "bandit": "assets/monsters/bandit.png",
-    "bandit_leader": "assets/monsters/bandit_leader.png",
     "red_hood_bandit": "assets/monsters/red_hood_bandit.png",
     "red_hood_bandit_leader": "assets/monsters/red_hood_bandit_leader.png"
   },

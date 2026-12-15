@@ -1,6 +1,6 @@
 extends RefCounted
 
-const Goblin := preload("res://scripts/field_goblin.gd")
+const Humanoid := preload("res://scripts/field_humanoid.gd")
 const Weapon := preload("res://scripts/field_weapon.gd")
 const Preview := preload("res://scripts/adventurer_preview.gd")
 static var blade: ImageTexture
@@ -16,7 +16,7 @@ static func _shine(c: Node2D, pos: Vector2, r: float, tint: Color) -> void:
 		c.draw_rect(Rect2(pos - Vector2(2, 2), Vector2(4, 4)), Color.WHITE)
 
 
-static func charge(c: Node2D, gob: Goblin, at: Vector2, cut: float, pct: float) -> void:
+static func charge(c: Node2D, gob: Humanoid, at: Vector2, cut: float, pct: float) -> void:
 	var pose := Weapon.pose(gob.center(at), gob.aim, gob.facing, cut, false, false)
 	var art := Game.texture(Preview.ROOT + gob.sprite().path + ".png")
 	var tip := pose * (Vector2.UP * Weapon.blade_length(art, gob.sprite()))
@@ -76,7 +76,7 @@ static func warning(c: Node2D, center: Vector2, radius: float, age: float, windu
 static func rush(c: Node2D, actor: Dictionary, origin: Vector2, target: Vector2, elapsed: float, duration: float) -> void:
 	if elapsed < 0 or elapsed > duration + 0.17:
 		return
-	var body: Goblin = actor.goblin
+	var body: Humanoid = actor.humanoid
 	for j in 6:
 		var age := elapsed - duration * j / 6.0
 		if age >= 0 and age < 0.17:

@@ -1,7 +1,7 @@
 extends VBoxContainer
 
 const TABS := ["퀘스트", "평판", "몬스터 도감", "통계"]
-const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar"]
+const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "bandit", "bandit_leader"]
 const PAPER := Color("#e3cca6")
 var ui: Control
 var tabs: HBoxContainer
@@ -241,7 +241,7 @@ func _monster_detail(kind: String) -> void:
 
 class Portrait extends Control:
 	const Field := preload("res://scripts/expedition.gd")
-	var goblin: Field.FieldGoblin
+	var humanoid: Field.FieldHumanoid
 	var frames: Array[Texture2D]
 	var time := 0.0
 	var fps := Field.SLIME_FPS
@@ -250,7 +250,8 @@ class Portrait extends Control:
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		match kind:
-			"goblin", "hobgoblin": goblin = Field.FieldGoblin.new(kind, "mace")
+			"goblin", "hobgoblin": humanoid = Field.FieldHumanoid.new(kind, "mace")
+			"bandit", "bandit_leader": humanoid = Field.FieldHumanoid.new(kind, "bandit_sword")
 			"slime": frames = Field.SLIME_FRAMES
 			"slime_king": frames = Field.SLIME_KING_FRAMES
 			"wolf", "gray_wolf", "boar":
@@ -258,16 +259,21 @@ class Portrait extends Control:
 				fps = Field.FieldAnimal.IDLE_FPS
 
 	func _process(delta: float) -> void:
-		if goblin:
-			goblin.advance(Vector2.ZERO, Vector2.ZERO, Rect2(), false, delta)
+		if humanoid:
+			humanoid.advance(Vector2.ZERO, Vector2.ZERO, Rect2(), false, delta)
 		else:
 			time = fmod(time + delta * fps, frames.size())
 		queue_redraw()
 
 	func _draw() -> void:
 		var center := (size / 2).round()
-		if goblin:
-			goblin.draw(self, center + Vector2(0, 22), Color.WHITE)
+		if humanoid:
+			if humanoid.look.is_empty():
+				humanoid.draw(self, center + Vector2(0, 22), Color.WHITE)
+			else:
+				var feet := center + Vector2(0, 25)
+				Field.AdventurerPreview.draw_ground_shadow(self, feet + Vector2.DOWN * Field.OBJECT_SCALE, Field.OBJECT_SCALE)
+				humanoid.draw_rest(self, feet, Color.WHITE, true)
 		else:
 			var image := frames[int(time)]
 			var dimensions := image.get_size() * Field.OBJECT_SCALE

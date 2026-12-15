@@ -2,6 +2,11 @@ extends RefCounted
 
 const Weapon := preload("res://scripts/field_weapon.gd")
 const Preview := preload("res://scripts/adventurer_preview.gd")
+const BANDITS := ["bandit", "bandit_leader"]
+const BOW_RANGE := 280.0
+const DRAW_TIME := 0.32
+const BANDIT_HAND := preload("res://resource/Sprites/Characters/hand/1.png")
+static var bandit_frames := {}
 const HAND := preload("res://resource/Sprites/Monster/Goblin/Hand.png")
 const FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Goblin/1.png"),
@@ -28,6 +33,9 @@ const ATTACK_DISTANCE := 28.0 * Weapon.SCALE
 const STOP_DISTANCE := 24.0 * Weapon.SCALE
 const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {
+	"bandit_sword": {"family":"one_sword", "path":"Weapons/one_sword/BanditSword", "y":8, "equip_type":0},
+	"bandit_longsword": {"family":"two_sword", "path":"Weapons/two_sword/BanditLongsword", "y":10, "equip_type":1},
+	"bow": {"family":"two_bow", "path":"Weapons/two_bow/Shortbow", "y":0, "equip_type":3},
 	"footman_longsword_new": {"path": "Weapons/two_sword/FootmanLongsword", "y": 10, "equip_type": 1},
 	"axe": {"family": "one_axe", "path": "Weapons/one_axe/HandAxe", "y": 4, "equip_type": 0},
 	"mace": {"path": "Weapons/one_blunt/WoodenClub", "y": 5, "equip_type": 0},
@@ -35,6 +43,9 @@ const DEFAULT_SPRITES := {
 var frames: Array[Texture2D] = FRAMES
 var hand: Texture2D = HAND
 var weapon: String
+var look: Dictionary
+var ranged := false
+var aiming := false
 var walking := false
 var motion := 0.0
 var facing := -1
@@ -48,12 +59,41 @@ var swing: Weapon.Swing
 
 
 func _init(kind: String, equipped := "") -> void:
-	if kind == "hobgoblin":
+	if kind in BANDITS:
+		var leader := kind == "bandit_leader"
+		var definition: Dictionary = Game.data.monsters[kind]
+		if leader:
+			weapon = definition.defaultWeapon
+		else:
+			weapon = equipped if equipped in definition.weaponPool else definition.weaponPool.pick_random()
+		ranged = weapon == "bow"
+		hand = BANDIT_HAND
+		look = {"gender":0, "skin":1, "eye":1, "hair":0,
+			"armor":"ChainMail" if leader else "BanditLeatherArmor",
+			"helmet":"BanditLeaderSpangenhelm" if leader else "GambesonCoif"}
+		frames = _bandit_frames(kind, look)
+	elif kind == "hobgoblin":
 		frames = HOBGOBLIN_FRAMES
 		hand = HOBGOBLIN_HAND
 		weapon = Game.data.monsters[kind].defaultWeapon
 	else:
 		weapon = equipped if equipped in WEAPONS else WEAPONS.pick_random()
+
+
+# One shared set of body textures per outfit. Equipment and hands move independently.
+static func _bandit_frames(kind: String, appearance: Dictionary) -> Array[Texture2D]:
+	if not bandit_frames.has(kind):
+		var images: Array[Texture2D] = []
+		for index in 8:
+			var image := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
+			var layers := Preview._body_layers(appearance, index + 1)
+			for i in layers.size():
+				var art := Game.texture(Preview.ROOT + layers[i] + ".png").get_image()
+				var bob := 0 if i == 0 else Preview.body_bob(index % 4, index >= 4)
+				image.blend_rect(art, Rect2i(Vector2i.ZERO, art.get_size()), Vector2i(0, bob))
+			images.append(ImageTexture.create_from_image(image))
+		bandit_frames[kind] = images
+	return bandit_frames[kind]
 
 
 func body() -> Texture2D:
@@ -82,12 +122,13 @@ func center(feet: Vector2) -> Vector2:
 
 
 func stop_attack() -> void:
+	aiming = false
 	duration = 0
 	elapsed = 0
 	swing = null
 
 
-# Target geometry is passed in world coordinates for both wild and tamed goblins.
+# Target geometry is passed in world coordinates for both wild and tamed fighters.
 func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, delta: float) -> bool:
 	var previous_center := center(before)
 	var moving := not before.is_equal_approx(feet)
@@ -97,16 +138,17 @@ func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, del
 	else:
 		motion = fmod(motion + delta * (12 if moving else 6), 4.0)
 	cooldown = maxf(0, cooldown - delta)
+	aiming = ranged and target.has_area()
 	if duration <= 0:
-		var look := target.get_center() - center(feet) if target.has_area() else feet - before
-		if look.length_squared() > 0.01:
-			aim = look.normalized()
-			if absf(look.x) >= 0.5:
-				facing = 1 if look.x > 0 else -1
+		var direction := target.get_center() - center(feet) if target.has_area() else feet - before
+		if direction.length_squared() > 0.01:
+			aim = direction.normalized()
+			if absf(direction.x) >= 0.5:
+				facing = 1 if direction.x > 0 else -1
 		if not can_start or cooldown > 0 or not target.has_area():
 			return false
 		cooldown = maxf(0.001, Game.data.items[weapon].get("attackInterval", 0.42))
-		duration = Weapon.motion_duration(sprite(), cooldown)
+		duration = DRAW_TIME if ranged else Weapon.motion_duration(sprite(), cooldown)
 		swing = Weapon.basic_swing(sprite(), duration)
 		contact = Vector2.INF
 		previous_center = center(feet)
@@ -115,6 +157,13 @@ func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, del
 	var previous := elapsed / duration
 	elapsed = minf(duration, elapsed + delta)
 	var phase := elapsed / duration
+	if ranged:
+		# Lock aim during the draw. The field resolves damage on arrow contact.
+		if phase < 1:
+			return false
+		stop_attack()
+		aiming = true
+		return true
 	var hit := false
 	if not landed and target.has_area():
 		var equipment := sprite()
@@ -139,20 +188,33 @@ func _draw_body(canvas: CanvasItem, tint: Color, lean: Vector2) -> void:
 		return
 	# Each frame includes the shadow. Move only the head above the collar.
 	var size := body().get_size()
-	var split := 14 + Preview.body_bob(int(motion), walking)
+	var split := (14 if look.is_empty() else 22) + Preview.body_bob(int(motion), walking)
 	var lower := Rect2(0, split, size.x, size.y - split)
 	var upper := Rect2(0, 0, size.x, split)
 	canvas.draw_texture_rect_region(body(), Rect2(lower.position - body_anchor(), lower.size), lower, tint)
 	canvas.draw_texture_rect_region(body(), Rect2(lean - body_anchor(), upper.size), upper, tint)
 
 
+func draw_rest(canvas: CanvasItem, feet: Vector2, tint: Color, unarmed := false) -> void:
+	var basis := Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, feet)
+	canvas.draw_set_transform_matrix(basis)
+	canvas.draw_texture(body(), -body_anchor(), tint)
+	canvas.draw_set_transform_matrix(basis.translated_local(-Preview.FEET))
+	var equipped := {} if unarmed else sprite()
+	Preview.draw_resting_equipment(canvas, {"skin":1, "weapon":equipped}, {}, int(motion), walking, tint, hand)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
 func draw(canvas: CanvasItem, feet: Vector2, tint: Color, skill_pose := -1.0) -> void:
+	if not look.is_empty() and duration == 0 and not aiming:
+		draw_rest(canvas, feet, tint)
+		return
 	var equipment := sprite()
 	var art := Game.texture(Preview.ROOT + equipment.path + ".png")
 	var phase := elapsed / duration if duration > 0 else skill_pose
 	var point := center(feet)
-	var pose := Weapon.pose(point, aim, facing, phase, false, false, true, 0, false, swing)
-	var in_front := phase >= 0 and -pose.y.y > 0
+	var pose := Weapon.pose(point, aim, facing, phase, false, ranged, true, 0, false, swing)
+	var in_front := ranged or (phase >= 0 and -pose.y.y > 0)
 	var basis := Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, feet)
 	for front: bool in [false, true]:
 		if front:
@@ -164,11 +226,15 @@ func draw(canvas: CanvasItem, feet: Vector2, tint: Color, skill_pose := -1.0) ->
 				Preview.draw_centered(canvas, hand, free, true, tint)
 			canvas.draw_set_transform(Vector2.ZERO)
 		if front == in_front:
-			if phase >= 0:
+			if phase >= 0 and not ranged:
 				Weapon.draw_trail(canvas, pose, point, aim, facing, false, phase, Weapon.blade_length(art, equipment), false, swing)
 			canvas.draw_set_transform_matrix(pose)
-			canvas.draw_texture_rect(art, Weapon.held_rect(art, equipment), false, tint)
-			Preview.draw_centered(canvas, hand, Vector2.ZERO, false, tint)
+			var rect := Weapon.held_rect(art, equipment)
+			rect.position += Preview.weapon_art_offset(equipment)
+			canvas.draw_texture_rect(art, rect, false, tint)
+			var palm := Preview.palm_offset(equipment) if ranged else Vector2.ZERO
+			Preview.draw_centered(canvas, hand, palm, false, tint)
 			if int(equipment.equip_type) > 0:
-				Preview.draw_centered(canvas, hand, Preview.support_offset(equipment), false, tint)
+				var draw_back := Vector2.RIGHT * roundf(maxf(phase, 0) * 3.0) if ranged else Vector2.ZERO
+				Preview.draw_centered(canvas, hand, palm + Preview.support_offset(equipment) + draw_back, false, tint)
 			canvas.draw_set_transform(Vector2.ZERO)

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const Goblin := preload("res://scripts/field_goblin.gd")
+const Humanoid := preload("res://scripts/field_humanoid.gd")
 const Visuals := preload("res://scripts/field_hobgoblin_fx.gd")
 const Dash := preload("res://scripts/field_hobgoblin_dash.gd")
 const MOON_WINDUP := 0.65
@@ -44,7 +44,7 @@ func _watch(field: Control) -> void:
 
 func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	var now: float = field.clock
-	if active() or wave or actor.goblin.duration > 0 or actor.dash.active():
+	if active() or wave or actor.humanoid.duration > 0 or actor.dash.active():
 		return false
 	if now < actor.dash.dodge_until + Dash.RECOVERY and actor.dash.dodge_until > 0:
 		return false
@@ -71,10 +71,10 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	previous_time = now
 	actor.route.clear()
 	actor.repath_at = 0.0
-	actor.goblin.walking = false
-	actor.goblin.motion = 0
-	actor.goblin.aim = direction
-	actor.goblin.facing = 1 if direction.x >= 0 else -1
+	actor.humanoid.walking = false
+	actor.humanoid.motion = 0
+	actor.humanoid.aim = direction
+	actor.humanoid.facing = 1 if direction.x >= 0 else -1
 	_watch(field)
 	return true
 
@@ -101,7 +101,7 @@ func _hold(age: float) -> float:
 
 func _advance_flurry(field: Control, actor: Dictionary, age: float) -> void:
 	actor.at = origin.lerp(target, clampf((age - WARNING) / RUSH, 0, 1))
-	actor.goblin.aim = direction.rotated(actor.goblin.facing * 0.576 * _hold(age))
+	actor.humanoid.aim = direction.rotated(actor.humanoid.facing * 0.576 * _hold(age))
 	# The 15 visible cuts share five damage instants. Check all crossed instants
 	# independently so a late frame cannot skip hits or trap someone who has left.
 	while hits < STRIKES:
@@ -178,7 +178,7 @@ func draw_ground(canvas: Node2D, actor: Dictionary, now: float) -> void:
 
 
 func draw_body(canvas: Node2D, actor: Dictionary, now: float, tint: Color) -> void:
-	var gob: Goblin = actor.goblin
+	var gob: Humanoid = actor.humanoid
 	var age := now - started
 	var pose := -1.0
 	if phase == Phase.CRESCENT:
