@@ -1626,6 +1626,85 @@ func test_hobgoblin_dash() -> void:
 	field.free()
 
 
+func test_red_wolf_skills() -> void:
+	var field: Control = adventure.Expedition.new()
+	field.region = adventure.Expedition.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	field.field_companions.clear()
+	game.player.hp = 500
+	var origin := Vector2(900, 900)
+	field.position_on_map = origin + Vector2(90, 0)
+	field._summon_test_boss("gray_wolf")
+	var wolf: Dictionary = field.enemies[0]
+	var skills = wolf.red_skills
+	field.add_field_companion({"kind": "wolf", "hp": 200}, origin + Vector2(-100, 0), 0)
+	var ally: Dictionary = field.field_companions[0]
+	field._tick_enemy(wolf, 0)
+	field.clock = 0.5
+	field._tick_enemy(wolf, 0.5)
+	check(skills.phase == skills.Phase.BITE and skills.target == origin, "red wolf locks a bite around its feet")
+	field.clock = skills.impact - 0.1
+	field._tick_enemy(wolf, 0.1)
+	check(skills.bite_points.size() == 2 and game.player.hp == 500 and ally.hp == 200, "bite telegraphs both targets before dealing damage")
+	field.clock = skills.impact
+	field._tick_enemy(wolf, 0.1)
+	check(game.player.hp < 500 and ally.hp < 200 and not field.player_bleed.is_empty() and ally.has("bleed"), "bite applies party damage and bleeding")
+	var hp: int = game.player.hp
+	var ally_hp: int = ally.hp
+	field.clock += 0.5
+	field._tick_bleed(field.player_bleed, {})
+	field._tick_bleed(ally.bleed, ally)
+	check(game.player.hp < hp and ally.hp < ally_hp and ally.hp == field.companion_hp[0], "bleed ticks and persists on the companion")
+	field.clock += 0.5
+	field._tick_enemy(wolf, 0.5)
+	check(not skills.active() and not skills.try_skill(field, wolf, 90), "bite recovers but remains on cooldown")
+	field.clock += 3.1
+	field._tick_bleed(field.player_bleed, {})
+	field._tick_bleed(ally.bleed, ally)
+	check(field.player_bleed.is_empty() and ally.bleed.is_empty(), "party bleeds expire after four seconds")
+	field.position_on_map = origin + Vector2(320, 0)
+	field._tick_enemy(wolf, 0)
+	var landing: Vector2 = skills.target
+	check(skills.phase == skills.Phase.CLAWS and landing != origin, "red wolf selects a fixed remote claw target")
+	ally.at = landing + Vector2(0, 80)
+	field.position_on_map = landing + Vector2.UP * 150
+	field.clock = skills.impact - 0.15
+	field._tick_enemy(wolf, 0.15)
+	check(wolf.at.is_equal_approx(origin.lerp(landing, 0.5)) and wolf.wolf.moving, "claw rush follows its telegraph")
+	hp = game.player.hp
+	ally_hp = ally.hp
+	field.clock = skills.impact
+	field._tick_enemy(wolf, 0.15)
+	check(wolf.at == landing and game.player.hp == hp and ally.hp < ally_hp and skills.hits == 1, "only the companion remained inside the first slash")
+	ally.at = landing + Vector2.DOWN * 145
+	ally_hp = ally.hp
+	field.position_on_map = landing
+	field.skills.dodge_until = skills.impact + 0.25
+	field.clock = skills.impact + 0.195
+	field._tick_enemy(wolf, 0.195)
+	check(game.player.hp == hp and ally.hp == ally_hp and skills.hits == 2, "second slash respects dodge and leaving the area")
+	field.clock = skills.impact + 0.5
+	field._tick_enemy(wolf, 0.305)
+	check(game.player.hp < hp and ally.hp == ally_hp and skills.hits == 3 and field.player_bleed.has("next"), "last claw checks range independently")
+	var next: float = field.player_bleed.next
+	field.clock += 0.1
+	field._wolf_hit({}, 0.55)
+	check(field.player_bleed.next == next, "repeat hits refresh without stacking or postponing bleed")
+	field.clock += 11
+	field._tick_enemy(wolf, 0.2)
+	field.position_on_map = landing + Vector2(200, 0)
+	field._tick_enemy(wolf, 0)
+	check(skills.active(), "claws available again after cooldown")
+	field._deal_damage(wolf, 9999)
+	check(not skills.active(), "red wolf death cancels pending hits")
+	game.player.hp = 1
+	field.clock += 0.6
+	field._tick_bleed(field.player_bleed, {})
+	check(field.closed, "a fatal bleed ends a boss test")
+	field.free()
+
+
 func test_hobgoblin_skills() -> void:
 	var old_hp: int = game.player.hp
 	game.player.hp = 500
@@ -1836,6 +1915,7 @@ func test_field_attack() -> void:
 	test_slime_king_volley()
 	test_hobgoblin_dash()
 	test_hobgoblin_skills()
+	test_red_wolf_skills()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field

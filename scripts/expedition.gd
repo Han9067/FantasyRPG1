@@ -37,6 +37,7 @@ const CAMERA_ZOOM := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldSlimeKing := preload("res://scripts/field_slime_king.gd")
 const MonsterAttack := preload("res://scripts/monster_attack.gd")
+const RedWolfSkills := preload("res://scripts/field_red_wolf.gd")
 const FieldWolf := preload("res://scripts/field_wolf.gd")
 const HobgoblinSkills := preload("res://scripts/field_hobgoblin_skills.gd")
 const FieldHobgoblinDash := preload("res://scripts/field_hobgoblin_dash.gd")
@@ -88,6 +89,7 @@ var skills := FieldSkills.new(self)
 var action_fx := FieldActionFx.new()
 var cooldown_labels: Array[Label] = []
 var field_companions: Array[Dictionary] = []
+var player_bleed: Dictionary = {}
 var companion_hp := {}  # Roster index to HP for this expedition, including floor changes.
 var jab_audio := AudioStreamPlayer.new()
 var attack_delay := 0.0
@@ -361,7 +363,7 @@ func _enter_floor(index: int, right: bool) -> void:
 			actor.erase("strike")
 			if actor.has("goblin"):
 				actor.goblin.stop_attack()
-			if actor.has("dash"):
+			if actor.has("dash") or actor.has("red_skills"):
 				_reset_behavior(actor)
 			elif actor.has("king"):
 				if actor.king.phase == FieldSlimeKing.Phase.JUMP:
@@ -375,6 +377,7 @@ func _enter_floor(index: int, right: bool) -> void:
 	enemies = []
 	loot = []
 	skills.reset()
+	player_bleed.clear()
 	action_fx.reset()
 	shots.clear()
 	effects.clear()
@@ -445,6 +448,9 @@ func _process(delta: float) -> void:
 	if closed or region.is_empty():
 		return
 	clock += delta
+	_tick_bleed(player_bleed, {})
+	if closed:
+		return
 	action_fx.advance(clock)
 	action_clock += delta
 	if action_clock >= 24:
@@ -639,14 +645,20 @@ func _contact_center(actor: Dictionary) -> Vector2:
 	return actor.at + offset
 
 
+func _locked_in_skill(actor: Dictionary) -> bool:
+	return (actor.has("king") and actor.king.active()) \
+		or (actor.has("dash") and (actor.dash.active() or actor.technique.active())) \
+		or (actor.has("red_skills") and actor.red_skills.active())
+
+
 func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 	var offset := _contact_center(b) - _contact_center(a)
 	var overlap: Vector2 = a.contact_half_size + b.contact_half_size - offset.abs()
 	if overlap.x <= 0.01 or overlap.y <= 0.01:
 		return false
 	# Keep the warning and landing location fixed when other monsters crowd the boss.
-	var fixed_a: bool = (a.has("king") and a.king.active()) or (a.has("dash") and (a.dash.active() or a.technique.active()))
-	var fixed_b: bool = (b.has("king") and b.king.active()) or (b.has("dash") and (b.dash.active() or b.technique.active()))
+	var fixed_a := _locked_in_skill(a)
+	var fixed_b := _locked_in_skill(b)
 	if fixed_a and fixed_b:
 		return false
 	var axis := Vector2.AXIS_X if overlap.x < overlap.y else Vector2.AXIS_Y
@@ -675,6 +687,8 @@ func _reset_behavior(enemy: Dictionary) -> void:
 	if enemy.kind == "hobgoblin":
 		enemy.dash = FieldHobgoblinDash.new()
 		enemy.technique = HobgoblinSkills.new()
+	elif enemy.kind == "gray_wolf":
+		enemy.red_skills = RedWolfSkills.new()
 	elif enemy.kind == "slime_king":
 		enemy.king = FieldSlimeKing.new(SLIME_KING_FRAMES[0])
 	enemy.behavior = Behavior.IDLE
@@ -836,12 +850,18 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			dash.advance(self, enemy, delta)
 			return
 	var status: String = enemy.get("status", {}).get("type", "")
+	var red: RedWolfSkills = enemy.get("red_skills")
 	if status == "기절":
+		if red:
+			red.cancel()
 		enemy.erase("strike")
 		if enemy.has("goblin"):
 			enemy.goblin.stop_attack()
 		elif enemy.has("wolf"):
 			enemy.wolf.advance(Vector2.ZERO, delta)
+		return
+	if red and red.active():
+		red.advance(self, enemy, delta)
 		return
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	if _advance_strike(enemy, delta):
@@ -858,6 +878,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if distance <= detect or provoked:
 			enemy.behavior = Behavior.CHASE
 			enemy.notice_until = clock + NOTICE_DURATION
+			if red:
+				red.first_ready = clock + 0.4
 			if king:
 				king.next_skill = clock + FieldSlimeKing.FIRST_DELAY
 	var chasing: bool = enemy.behavior == Behavior.CHASE
@@ -870,6 +892,9 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if dash and visible:
 			if enemy.technique.try_skill(self, enemy, distance) or dash.approach(self, enemy, distance):
 				return
+		if red and visible and red.try_skill(self, enemy, distance):
+			enemy.cooldown = 0.35
+			return
 		if king and visible and king.try_skill(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max):
 			enemy.cooldown = 0.0
 			return
@@ -949,10 +974,14 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0) -> void:
 	last_combat = clock
 	var taken := _damage(float(definition.damage), float(Game.stats().defense))
 	taken = maxi(1, roundi(taken * damage_fraction))
+	Toast.post("%s의 공격, HP -%d" % [definition.name, taken])
+	_hurt_player(taken)
+
+
+func _hurt_player(taken: int) -> void:
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
 	world_view.queue_redraw()
-	Toast.post("%s의 공격, HP -%d" % [definition.name, taken])
 	if int(Game.player.hp) == 0:
 		_rescue(RescueCause.DEFEAT)
 
@@ -1188,6 +1217,8 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false) -> void:
 	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2"), "ground_fire": ground_fire})
 	if enemy.hp <= 0:
 		enemy.erase("strike")
+		if enemy.has("red_skills"):
+			enemy.red_skills.cancel()
 		if enemy.has("technique"):
 			enemy.technique = HobgoblinSkills.new()
 		if enemy.has("king"):
@@ -1239,9 +1270,63 @@ func _tick_shots(delta: float) -> void:
 			shots.remove_at(index)
 
 
+# Store party bleeds only on the expedition, never in the save or on the boss.
+func _wolf_hit(ally: Dictionary, fraction: float) -> void:
+	var player := ally.is_empty()
+	var attacker: Dictionary = Game.data.monsters.gray_wolf
+	if player:
+		if clock < skills.dodge_until:
+			return
+		_take_monster_hit(attacker, fraction)
+		if closed:
+			return
+	else:
+		_hit_companion(ally, attacker, fraction)
+		if ally.hp <= 0:
+			return
+	var bleed: Dictionary = player_bleed if player else ally.get_or_add("bleed", {})
+	# Refresh duration without stacking ticks or delaying the next one.
+	if bleed.is_empty():
+		var maximum: float = Game.stats().hp if player else Game.data.monsters[ally.kind].max
+		bleed.damage = maxi(1, floori(maximum * 0.01))
+		bleed.next = clock + 0.5
+	if clock >= bleed.get("notice_ready", 0.0):
+		bleed.notice_ready = clock + 0.6
+		var at: Vector2 = position_on_map if player else ally.at
+		effects.append({"at": at + Vector2.UP * 62, "until": clock + 0.6, "label": "출혈", "bleeding": true,
+			"color": Color("#ffb59a"), "outline": Color("#401722")})
+	bleed.until = clock + FieldSkills.STATUS_SECONDS["출혈"]
+
+
+func _tick_bleed(bleed: Dictionary, ally: Dictionary) -> void:
+	if bleed.is_empty():
+		return
+	while bleed.next <= minf(clock, bleed.until):
+		bleed.next += 0.5
+		last_combat = clock
+		var at: Vector2 = position_on_map if ally.is_empty() else ally.at
+		effects.append({"at": at + Vector2.UP * 23, "until": clock + 0.45, "label": "-%d" % bleed.damage,
+			"color": Color("#ff9282"), "outline": Color("#401722")})
+		if ally.is_empty():
+			_hurt_player(bleed.damage)
+			if closed:
+				return
+		else:
+			_hurt_companion(ally, bleed.damage)
+			if ally.hp <= 0:
+				bleed.clear()
+				return
+	if clock >= bleed.until:
+		bleed.clear()
+
+
 func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float) -> void:
 	var defense: float = Game.data.monsters[ally.kind].defense
 	var damage := maxi(1, roundi(_damage(attacker.damage, defense) * fraction))
+	_hurt_companion(ally, damage)
+
+
+func _hurt_companion(ally: Dictionary, damage: int) -> void:
 	ally.hp = maxi(0, int(ally.hp) - damage)
 	ally.hit_until = clock + HIT_FLASH_DURATION
 	if ally.get("roster_index", -1) >= 0:
@@ -1264,6 +1349,8 @@ func add_field_companion(record: Dictionary, at: Vector2, index := -1) -> void:
 func _tick_companions(delta: float) -> void:
 	for index in field_companions.size():
 		var ally := field_companions[index]
+		if ally.has("bleed") and ally.hp > 0:
+			_tick_bleed(ally.bleed, ally)
 		if ally.hp <= 0:
 			continue
 		ally.cooldown = maxf(0, ally.cooldown - delta)
@@ -1528,6 +1615,8 @@ func _draw_world() -> void:
 		if entity.has("dash") and entity.hp > 0:
 			entity.dash.fx.draw_dash(world_view, clock)
 			entity.technique.draw_ground(world_view, entity, clock)
+		if entity.has("red_skills") and entity.hp > 0:
+			entity.red_skills.draw_ground(world_view, clock)
 		if entity.has("king") and entity.hp > 0:
 			entity.king.draw_ground(world_view, entity.at, clock)
 	action_fx.draw_dash(world_view, clock)
@@ -1549,6 +1638,8 @@ func _draw_world() -> void:
 			entity.king.draw_front(world_view, clock)
 	# A shot can still be on screen while the mouth is outside the camera.
 	for enemy: Dictionary in enemies:
+		if enemy.has("red_skills") and enemy.hp > 0:
+			enemy.red_skills.draw_front(world_view, clock)
 		if enemy.has("technique") and enemy.hp > 0:
 			enemy.technique.draw_front(world_view, clock)
 		if enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY:
@@ -1569,12 +1660,15 @@ func _draw_world() -> void:
 			world_view.draw_string_outline(FONT, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, 6, Color("#492213"))
 			world_view.draw_string(FONT, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, Color("#ffc049"))
 		else:
+			if effect.get("bleeding", false):
+				RedWolfSkills.draw_drops(world_view, effect.at + Vector2.DOWN * 36, clock + 0.6 - effect.until)
 			world_view.draw_set_transform(effect.at, 0, Vector2.ONE / CAMERA_ZOOM)
 			var rise: float = 62 + (0.6 - (effect.until - clock)) * 28
 			if effect.has("outline"):
-				var pos := Vector2(-13, -rise)
-				world_view.draw_string_outline(FONT, pos, effect.label, HORIZONTAL_ALIGNMENT_CENTER, 26, 22, 5, effect.outline)
-				world_view.draw_string(FONT, pos, effect.label, HORIZONTAL_ALIGNMENT_CENTER, 26, 22, effect.color)
+				var width := FONT.get_string_size(effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+				var pos := Vector2(-roundf(width * 0.5), -rise)
+				world_view.draw_string_outline(FONT, pos, effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, effect.outline)
+				world_view.draw_string(FONT, pos, effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, effect.color)
 			else:
 				world_view.draw_string(FONT, Vector2(-4, -rise), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, effect.color)
 			world_view.draw_set_transform(Vector2.ZERO)
@@ -1708,6 +1802,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	var at: Vector2 = enemy.at.round()
 	if enemy.hp > 0:
 		at += MonsterAttack.offset(enemy, clock, OBJECT_SCALE)
+		if enemy.has("red_skills"):
+			at += enemy.red_skills.offset(clock)
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var tint := Color.WHITE
 	match enemy.get("status", {}).get("type", ""):
