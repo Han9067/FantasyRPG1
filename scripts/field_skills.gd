@@ -431,10 +431,12 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1) -> void
 	var dealt: int = field._hit(enemy, damage, skill.category == "마법", critical_multiplier)
 	if dealt == 0:
 		return
-	if skill.get("id") in ["electric_shock", "chain_lightning"]:
+	if skill.get("id") in ["electric_shock", "chain_lightning", "lightning_bolt"]:
 		var popup: Dictionary = field.effects.back()
 		# Damage labels rise 62px from their origin. Keep them above the enemy name.
 		popup.at.y = minf(popup.at.y - 10, field._enemy_label_anchor(enemy).y + 30)
+		if skill.id == "lightning_bolt":
+			popup.at.x += 44
 		popup.color = Color("#fff6aa")
 		popup.outline = Color("#392448")
 	if skill.get("id") == "iceball":
@@ -524,11 +526,26 @@ func draw_electric_shock(fx: Dictionary, path: String) -> void:
 	draw_sheet(path, effect_frame(fx, count), fx.at.round(), 0, Vector2(0.5, 62.0 / 112.0), count)
 
 
+# The first seven frames contain only airborne sparks and the descending leader.
+# Start the strike and its ground layer on the same tick as the scheduled hit.
+func lightning_frame(fx: Dictionary) -> int:
+	var skill: Dictionary = Game.data.active.lightning_bolt
+	var frame := effect_frame(fx, skill.frames)
+	if field.clock < fx.start + skill.impactDelay / 1000.0:
+		return mini(frame, int(skill.impactFrame) - 1)
+	return maxi(frame, skill.impactFrame)
+
+
 func draw_ground() -> void:
 	ground_fire.draw(field.world_view, field.clock, true)
 	for fx: Dictionary in visuals:
 		if fx.id == "firestorm":
 			draw_great_flame(fx, Game.data.active.firestorm.groundSheet)
+		elif fx.id == "lightning_bolt":
+			var bolt: Dictionary = Game.data.active.lightning_bolt
+			var index := lightning_frame(fx) - int(bolt.impactFrame)
+			if index >= 0:
+				draw_sheet(bolt.groundSheet, index, fx.at.round(), 0, Vector2(0.5, 0.5), bolt.frames - bolt.impactFrame)
 		elif fx.id == "electric_shock":
 			draw_electric_shock(fx, Game.data.active.electric_shock.groundSheet)
 		elif fx.id == "frost_cloud":
@@ -679,7 +696,9 @@ func draw_effect(fx: Dictionary) -> void:
 			fx.link.draw(field, age / fx.duration, frame)
 			return
 		"lightning_bolt":
-			anchor.y = 8.0 / 9.0
+			frame = lightning_frame(fx)
+			at = at.round()
+			anchor.y = 200.0 / 232.0
 		"magic_cannon":
 			var flight_time: float = skill.impactDelay / 1000.0
 			if age < flight_time:

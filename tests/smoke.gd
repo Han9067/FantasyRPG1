@@ -2720,9 +2720,23 @@ func test_active_skills() -> void:
 		var delay: float = game.data.active[id].get("impactDelay", 0) / 1000.0
 		if delay > 0:
 			check(enemy.hp == before, "waits before impact " + id)
-			field.clock += delay + 0.001
-			skills.advance(delay + 0.001)
+			if id == "lightning_bolt":
+				field.clock += delay - 0.001
+				skills.advance(delay - 0.001)
+				check(enemy.hp == before and skills.lightning_frame(skills.visuals.back()) == 6, "no Lightning Bolt ground effect or damage before impact")
+				field.clock += 0.002
+				skills.advance(0.002)
+			else:
+				field.clock += delay + 0.001
+				skills.advance(delay + 0.001)
 		check(enemy.hp < before, "area damage " + id)
+		if id == "lightning_bolt":
+			var bolt: Dictionary = game.data.active[id]
+			var strike: Dictionary = skills.visuals.back()
+			check(bolt.frames == 18 and bolt.impactFrame == 7 and strike.duration == 0.64 and delay == 0.24, "Lightning Bolt timing")
+			check(game.texture(bolt.sheet).get_size() == Vector2(112 * bolt.frames, 232), "Lightning Bolt foreground strip")
+			check(game.texture(bolt.groundSheet).get_size() == Vector2(80 * (bolt.frames - bolt.impactFrame), 48), "Lightning Bolt ground frames start at impact")
+			check(skills.lightning_frame(strike) == bolt.impactFrame, "Lightning Bolt lands on the damage tick")
 		if id == "electric_shock":
 			var shock: Dictionary = game.data.active[id]
 			check(near.hp == chain_hp and shock.radius == 64, "electric shock excludes the distant target")
