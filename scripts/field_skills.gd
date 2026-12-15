@@ -3,6 +3,7 @@ extends RefCounted
 # v318 field.js, spell-geometry.js and utility-skills.js use map pixels and milliseconds.
 # Store elapsed time in seconds throughout the Godot simulation.
 const ActionFx := preload("res://scripts/field_action_fx.gd")
+const ChainLightning := preload("res://scripts/chain_lightning.gd")
 const GroundFire := preload("res://scripts/field_ground_fire.gd")
 const DODGE_SECONDS := 0.12
 const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
@@ -190,13 +191,12 @@ func cast(id: String, point: Vector2) -> bool:
 		"chain_lightning":
 			var struck: Array[Dictionary] = []
 			var enemy := selected
-			var from: Vector2 = field._weapon_center()
 			while not enemy.is_empty() and struck.size() < int(skill.chainCount):
-				var to: Vector2 = field._enemy_bounds(enemy).get_center()
-				effect(id, from, skill.effectDuration / 1000.0).to = to
+				var previous: Dictionary = {} if struck.is_empty() else struck.back()
+				var link := ChainLightning.new(struck.size(), previous, enemy)
+				effect(id, enemy.at, skill.effectDuration / 1000.0).link = link
 				hit(enemy, skill, damage)
 				struck.append(enemy)
-				from = to
 				var next := {}
 				var nearest := INF
 				for other: Dictionary in field.enemies:
@@ -431,6 +431,12 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1) -> void
 	var dealt: int = field._hit(enemy, damage, skill.category == "마법", critical_multiplier)
 	if dealt == 0:
 		return
+	if skill.get("id") in ["electric_shock", "chain_lightning"]:
+		var popup: Dictionary = field.effects.back()
+		# Damage labels rise 62px from their origin. Keep them above the enemy name.
+		popup.at.y = minf(popup.at.y - 10, field._enemy_label_anchor(enemy).y + 30)
+		popup.color = Color("#fff6aa")
+		popup.outline = Color("#392448")
 	if skill.get("id") == "iceball":
 		# Clear the target's health bar and the shatter animation.
 		var number: Dictionary = field.effects.back()
@@ -489,7 +495,7 @@ func tame(enemy: Dictionary, level: int) -> void:
 
 
 # Horizontal sprite strips share the native scale of the caster.
-func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := Vector2(0.5, 0.5), beam_length := 0.0, frames := 8, pixel_scale := 1.0) -> void:
+func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := Vector2(0.5, 0.5), frames := 8, pixel_scale := 1.0) -> void:
 	var art := Game.texture(path)
 	if not art:
 		return
@@ -497,29 +503,25 @@ func draw_sheet(path: String, frame: int, at: Vector2, angle := 0.0, anchor := V
 	var source := Rect2(Vector2(cell.x * frame, 0), cell)
 	var dest := Rect2(-cell * anchor * pixel_scale, cell * pixel_scale)
 	field.world_view.draw_set_transform(at, angle, Vector2.ONE * field.OBJECT_SCALE)
-	if beam_length > 0:
-		# Repeat native pixels between the two targets, cropping the last segment.
-		var local_length: float = beam_length / field.OBJECT_SCALE
-		for x in range(0, ceili(local_length), int(cell.x)):
-			dest.position.x = x
-			dest.size.x = minf(cell.x, local_length - x)
-			source.size.x = dest.size.x
-			field.world_view.draw_texture_rect_region(art, dest, source)
-	else:
-		field.world_view.draw_texture_rect_region(art, dest, source)
+	field.world_view.draw_texture_rect_region(art, dest, source)
 	field.world_view.draw_set_transform(Vector2.ZERO)
 
 
 # Both layers share the same ground contact and timeline, behind and in front of actors.
 func draw_great_flame(fx: Dictionary, path: String) -> void:
 	var count := int(Game.data.active.firestorm.frames)
-	draw_sheet(path, effect_frame(fx, count), fx.at.round(), 0, Vector2(0.5, 0.8), 0, count, 2.0)
+	draw_sheet(path, effect_frame(fx, count), fx.at.round(), 0, Vector2(0.5, 0.8), count, 2.0)
 
 
 # The cast point is pixel (40, 56) in both 80 x 88 frost cloud layers.
 func draw_frost_cloud(fx: Dictionary, path: String) -> void:
 	var count := int(Game.data.active.frost_cloud.frames)
-	draw_sheet(path, effect_frame(fx, count), fx.at.round(), 0, Vector2(0.5, 56.0 / 88.0), 0, count)
+	draw_sheet(path, effect_frame(fx, count), fx.at.round(), 0, Vector2(0.5, 56.0 / 88.0), count)
+
+
+func draw_electric_shock(fx: Dictionary, path: String) -> void:
+	var count := int(Game.data.active.electric_shock.frames)
+	draw_sheet(path, effect_frame(fx, count), fx.at.round(), 0, Vector2(0.5, 62.0 / 112.0), count)
 
 
 func draw_ground() -> void:
@@ -527,11 +529,13 @@ func draw_ground() -> void:
 	for fx: Dictionary in visuals:
 		if fx.id == "firestorm":
 			draw_great_flame(fx, Game.data.active.firestorm.groundSheet)
+		elif fx.id == "electric_shock":
+			draw_electric_shock(fx, Game.data.active.electric_shock.groundSheet)
 		elif fx.id == "frost_cloud":
 			draw_frost_cloud(fx, Game.data.active.frost_cloud.groundSheet)
 		elif fx.id == "meditation":
 			var skill: Dictionary = Game.data.active[fx.id]
-			draw_sheet(skill.groundSheet, effect_frame(fx, skill.frames), field.position_on_map.round(), 0, Vector2(0.5, 0.5), 0, skill.frames)
+			draw_sheet(skill.groundSheet, effect_frame(fx, skill.frames), field.position_on_map.round(), 0, Vector2(0.5, 0.5), skill.frames)
 
 
 func effect_frame(fx: Dictionary, count: int) -> int:
@@ -599,7 +603,7 @@ func draw_iceball(shot: Dictionary, skill: Dictionary) -> void:
 			field.world_view.draw_rect(Rect2(pos + Vector2(1, -2), Vector2(2, 8)), Color.WHITE)
 			field.world_view.draw_rect(Rect2(pos + Vector2(-2, 1), Vector2(8, 2)), Color.WHITE)
 	var frame := floori(shot.age * skill.animationFps) % int(skill.frames)
-	draw_sheet(skill.sheet, frame, at, 0, Vector2(0.5, 0.5), 0, skill.frames)
+	draw_sheet(skill.sheet, frame, at, 0, Vector2(0.5, 0.5), skill.frames)
 
 
 # Each 32x20 flight frame has its core at (22, 10). Reveal the short flame
@@ -632,10 +636,10 @@ func draw() -> void:
 			draw_fireball(shot, skill)
 		elif frames == 1:
 			# Keep the shared round projectile aligned with the pixel grid at every angle.
-			draw_sheet(skill.sheet, 0, shot.at.round(), 0.0, Vector2(0.5, 0.5), 0, 1)
+			draw_sheet(skill.sheet, 0, shot.at.round(), 0.0, Vector2(0.5, 0.5), 1)
 		else:
 			var frame := floori(shot.age * skill.get("animationFps", 24)) % frames
-			draw_sheet(skill.sheet, frame, shot.at, shot.ray.angle(), Vector2(0.5, 0.5), 0, frames)
+			draw_sheet(skill.sheet, frame, shot.at, shot.ray.angle(), Vector2(0.5, 0.5), frames)
 	for fx: Dictionary in visuals:
 		draw_effect(fx)
 	if aiming != "":
@@ -646,13 +650,16 @@ func draw_effect(fx: Dictionary) -> void:
 	var skill: Dictionary = Game.data.active[fx.id]
 	if fx.has("sheet"):
 		var count := int(fx.get("frames", skill.get("effectFrames", 8)))
-		draw_sheet(fx.sheet, effect_frame(fx, count), fx.at.round(), fx.get("angle", 0.0), Vector2(0.5, 0.5), 0, count)
+		draw_sheet(fx.sheet, effect_frame(fx, count), fx.at.round(), fx.get("angle", 0.0), Vector2(0.5, 0.5), count)
 		return
 	if fx.id == "firestorm":
 		draw_great_flame(fx, skill.sheet)
 		return
 	if fx.id == "frost_cloud":
 		draw_frost_cloud(fx, skill.sheet)
+		return
+	if fx.id == "electric_shock":
+		draw_electric_shock(fx, skill.sheet)
 		return
 	if fx.id == "magic_arrow":
 		draw_magic_arrow(fx, field.clock - fx.start)
@@ -669,9 +676,7 @@ func draw_effect(fx: Dictionary) -> void:
 		"wide_slash", "flamethrowing":
 			anchor.x = 40.0 / skill.width if fx.id == "wide_slash" else 0.0
 		"chain_lightning":
-			var length := at.distance_to(fx.to)
-			if length > 0:
-				draw_sheet(skill.sheet, frame, at, at.angle_to_point(fx.to), Vector2(0, 0.5), length)
+			fx.link.draw(field, age / fx.duration, frame)
 			return
 		"lightning_bolt":
 			anchor.y = 8.0 / 9.0
@@ -684,7 +689,7 @@ func draw_effect(fx: Dictionary) -> void:
 				draw_sheet(skill.flightSheet, floori(age * 24) % 8, point, tangent.angle())
 				return
 			frame = clampi(floori(8 * (age - flight_time) / (fx.duration - flight_time)), 0, 7)
-	draw_sheet(skill.sheet, frame, at, angle, anchor, 0, frames)
+	draw_sheet(skill.sheet, frame, at, angle, anchor, frames)
 
 
 func draw_aim(skill: Dictionary) -> void:

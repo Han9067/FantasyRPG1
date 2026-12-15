@@ -1689,6 +1689,21 @@ func _weapon_image(sprite: Dictionary) -> Texture2D:
 	return Game.texture(AdventurerPreview.ROOT + sprite.path + ".png")
 
 
+func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
+	var at: Vector2 = enemy.at.round()
+	var head_y: float = enemy.wolf.label_top(at, OBJECT_SCALE) if enemy.has("wolf") else _enemy_bounds(enemy).position.y
+	var top := Vector2(at.x, floorf(head_y) - 5)
+	if enemy.has("king"):
+		top.y -= 5
+	elif enemy.has("technique"):
+		# Keep the name clear of the raised blade and its charge flash.
+		top.y -= 60
+	elif enemy.has("goblin"):
+		# Leave the raised hand axe and club visible throughout the cut.
+		top.y -= 28
+	return top
+
+
 func _draw_enemy(enemy: Dictionary) -> void:
 	var at: Vector2 = enemy.at.round()
 	if enemy.hp > 0:
@@ -1718,18 +1733,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 			enemy.king.volley.draw_charge(world_view, clock)
 	if enemy.hp <= 0:
 		return
-	at = enemy.at.round()
 	var width := 60.0
-	var head_y: float = enemy.wolf.label_top(at, OBJECT_SCALE) if enemy.has("wolf") else _enemy_bounds(enemy).position.y
-	var top := Vector2(at.x, floorf(head_y) - 5)
-	if enemy.has("king"):
-		top.y -= 5
-	elif enemy.has("technique"):
-		# Keep the name clear of the raised blade and its charge flash.
-		top.y -= 60
-	elif enemy.has("goblin"):
-		# Leave the raised hand axe and club visible throughout the cut.
-		top.y -= 28
+	var top := _enemy_label_anchor(enemy)
 	world_view.draw_set_transform(top, 0, Vector2.ONE / CAMERA_ZOOM)
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width, 5)), Color("#15251f"))
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))

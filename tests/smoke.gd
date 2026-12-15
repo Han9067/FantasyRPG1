@@ -2707,6 +2707,13 @@ func test_active_skills() -> void:
 	field.enemies.append(near)
 	before = near.hp
 	check(skills.cast("chain_lightning", point) and near.hp < before, "chain jumps to another monster")
+	var links: Array = skills.visuals.filter(func(v): return v.id == "chain_lightning")
+	check(links.size() == 2 and links[0].duration == 0.36 and links[1].link.hop == 1, "two simultaneous chain links in hit order")
+	var chain_hp: float = near.hp
+	near.at.y += 24
+	var ends: PackedVector2Array = links[1].link.endpoints(field)
+	check(ends[0] == links[0].link.endpoints(field)[1] and ends[1] == field._enemy_bounds(near).get_center(), "lightning follows moving targets")
+	near.at.y -= 24
 	for id: String in ["electric_shock", "frost_cloud", "lightning_bolt", "magic_cannon"]:
 		before = enemy.hp
 		check(skills.cast(id, point), "area cast " + id)
@@ -2716,6 +2723,12 @@ func test_active_skills() -> void:
 			field.clock += delay + 0.001
 			skills.advance(delay + 0.001)
 		check(enemy.hp < before, "area damage " + id)
+		if id == "electric_shock":
+			var shock: Dictionary = game.data.active[id]
+			check(near.hp == chain_hp and shock.radius == 64, "electric shock excludes the distant target")
+			check(skills.visuals.back().duration == 0.48 and shock.frames == 12, "electric shock timing")
+			for strip: String in [shock.sheet, shock.groundSheet]:
+				check(game.texture(strip).get_size() == Vector2(112 * shock.frames, 112), "electric shock layer " + strip)
 		if id == "frost_cloud":
 			var cloud_skill: Dictionary = game.data.active[id]
 			var cloud: Dictionary = skills.visuals.back()

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d0vr88t187nt2"
-path="res://.godot/imported/electric_shock_sheet-8f-189.png-e0afefaf40a3a793540f8991ccedfa85.ctex"
+uid="uid://d158k2a2dobvr"
+path="res://.godot/imported/electric_shock_back.png-30519287f7321481e8cf0814d5b0bc9f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/skills/electric_shock_sheet-8f-189.png"
-dest_files=["res://.godot/imported/electric_shock_sheet-8f-189.png-e0afefaf40a3a793540f8991ccedfa85.ctex"]
+source_file="res://assets/skills/electric_shock_back.png"
+dest_files=["res://.godot/imported/electric_shock_back.png-30519287f7321481e8cf0814d5b0bc9f.ctex"]
 
 [params]
 
