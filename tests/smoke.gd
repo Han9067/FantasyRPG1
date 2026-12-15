@@ -274,7 +274,7 @@ func run() -> void:
 	check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "shop popup opens")
 	adventure.show_menu()
 	sheet.updated.emit()
-	check(game.data.npcs.is_empty() and game.data.drops.is_empty(), "NPC and drop tables disabled")
+	check(game.data.npcs.is_empty() and game.data.drops.has("slime"), "NPCs disabled and loot enabled")
 	check(game.save_slot(1) == OK, "save active journey")
 	var saved_gold := int(game.player.gold)
 	var saved_name := str(game.player.name)
@@ -290,7 +290,8 @@ func run() -> void:
 	game.player = {"experience": 0, "items": [], "gold": 17}
 	for kind: String in game.data.monsters:
 		var before := int(game.player.experience)
-		check(game.defeat(kind).is_empty() and game.player.experience > before, "XP-only kill " + kind)
+		var rewards: Array = game.defeat(kind)
+		check(game.player.experience > before and rewards.all(func(id): return game.data.items.has(id)), "valid rewards " + kind)
 	check(game.player.items.is_empty() and game.player.gold == 17, "kill preserves inventory and gold")
 	check(not game.load_slot(0), "invalid slot cannot replace the active game")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
@@ -301,7 +302,7 @@ func run() -> void:
 func test_monster_resistances() -> void:
 	var packaged: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_resistances.json"))
 	for monster: Dictionary in game.data.monsters.values():
-		var code: String = game.RESISTANCE_CODES.get(monster.monsterCode, monster.monsterCode)
+		var code: String = game.MONSTER_CODES.get(monster.monsterCode, monster.monsterCode)
 		check(packaged.has(code) and monster.magicResistance == packaged.get(code), "sheet resistance coverage " + code)
 	var csv := "전기,몬스터 코드,화염,일반,얼음,특징\n-5,SlimeKing,20%,1,2.5,\"first\nsecond\"\n3,RedWolf,4,5,6,\n0,WhiteMane,7,0,0,\n8,CursedGolem,0,0,0,\n1,Unknown,2,3,4,"
 	var sheet: Node = adventure.sheet
@@ -309,9 +310,9 @@ func test_monster_resistances() -> void:
 	check(game.data.monsters.slime_king.magicResistance == {"normal": 1.0, "fire": 20.0, "ice": 2.5, "electric": -5.0}, "match resistance headers and signed percentages by code")
 	check(game.data.monsters.gray_wolf.magicResistance.ice == 6 and game.data.monsters.redmane_boar.magicResistance.fire == 7 and game.data.monsters.corrupted_golem.magicResistance.electric == 8, "legacy monster code aliases")
 	check(game.data.monsters.slime.magicResistance == packaged.Slime and not game.data.monsters.has("Unknown"), "partial sheet preserves other monsters")
-	game.sync_monster_resistances(sheet._parse_resistances("몬스터 코드,일반,화염,얼음,전기\nSlimeKing,0,invalid,,"))
+	game.sync_monster_resistances(sheet._parse_monsters("몬스터 코드,일반,화염,얼음,전기\nSlimeKing,0,invalid,,").resistances)
 	check(game.data.monsters.slime_king.magicResistance == {"normal": 0.0, "fire": 20.0, "ice": 2.5, "electric": -5.0}, "zero is valid, missing or invalid cells keep prior values")
-	check(sheet._parse_resistances("몬스터 코드,화염\nSlime,9").is_empty(), "incomplete headers ignored")
+	check(sheet._parse_monsters("몬스터 코드,화염\nSlime,9").is_empty(), "incomplete headers ignored")
 	game.sync_monster_resistances(packaged)
 
 
@@ -2014,7 +2015,60 @@ func test_unarmed() -> void:
 	adventure.show_city()
 
 
+func test_field_loot() -> void:
+	var saved: Dictionary = game.player
+	game.player = saved.duplicate(true)
+	var rules: Dictionary = game.monster_drop_rows.duplicate()
+	check(game.data.drops.slime.size() == 2 and game.data.drops.slime[0].percent == 20 and game.data.drops.slime[1].percent == 6, "slime sheet rolls")
+	check(game.data.drops.slime_king.size() == 4 and game.data.drops.gray_wolf.size() == 2, "keep repeated rolls and monster aliases")
+	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
+	var csv := "몬스터 코드,일반,화염,얼음,전기,드랍아이템\nBandit,0,0,0,0,\"슬라임 젤 100%, 슬라임 젤 100%,\n자신이 착용한 무기 100%, 슬라임 핵 0%, 미등록 100%\""
+	adventure.sheet._monster_completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), csv.to_utf8_buffer())
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions[0].duplicate(true)
+	root.add_child(field)
+	field.set_process(false)
+	var origin := Vector2(1200, 900)
+	field.position_on_map = origin
+	var bandit: Dictionary = field._spawn("bandit", origin, "bow")
+	field._deal_damage(bandit, 99999)
+	field._deal_damage(bandit, 99999)
+	field._refresh_loot()
+	check(not field.loot_panel.visible and field.loot.size() == 1, "one pouch, no pickup before landing")
+	field.clock += 0.6
+	field._refresh_loot()
+	check(field.loot_panel.visible and field.loot_panel.pouch.items == {"slime_gel":2, "bow":1}, "group stacks and use equipped weapon")
+	field.position_on_map += Vector2(86,0)
+	field._pickup()
+	check(field.loot.size() == 1 and not field.loot_panel.visible, "out of range loot is preserved")
+	field.position_on_map = origin
+	field._refresh_loot()
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = Vector2(70,75)
+	var bows: int = game.quantity("bow")
+	field.loot_panel._gui_input(click)
+	check(game.quantity("bow") == bows + 1 and field.loot_panel.pouch.items == {"slime_gel":2} and not field.attack_held, "left click collects only one row")
+	game.player.items.clear()
+	game.add_item("slime_gel")
+	game.player.items[0].quantity = 9998
+	for i in 63:
+		game.add_item("bow")
+	field._pickup()
+	check(game.quantity("slime_gel") == 9999 and field.loot_panel.pouch.items == {"slime_gel":1}, "only uncollected quantity stays behind")
+	field._pickup()
+	check(field.loot_panel.visible and game.quantity("slime_gel") == 9999, "full bag cannot duplicate or erase loot")
+	game.player.items.pop_back()
+	field._pickup()
+	check(game.quantity("slime_gel") == 10000 and field.loot.is_empty() and not field.loot_panel.visible, "last stack closes the pouch")
+	field.free()
+	game.player = saved
+	game.sync_monster_drops(rules)
+
+
 func test_field_attack() -> void:
+	test_field_loot()
 	test_grassland_spawns()
 	test_monster_attacks()
 	test_slime_king_leap()

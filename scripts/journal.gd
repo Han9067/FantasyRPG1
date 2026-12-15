@@ -232,7 +232,12 @@ func _monster_detail(kind: String) -> void:
 		_row(attributes, stat[1], a[stat[0]])
 	if not monster.trait.is_empty():
 		_row(body, "특성", monster.trait, 150, true)
-	_row(body, "드랍 아이템", "없음", 150)
+	var drops := PackedStringArray()
+	for rule: Dictionary in Game.data.drops.get(kind, []):
+		var item_name: String = "착용한 무기" if rule.type == Game.EQUIPPED_DROP else Game.data.items[rule.type].name
+		if not drops.has(item_name):
+			drops.append(item_name)
+	_row(body, "드랍 아이템", ", ".join(drops) if not drops.is_empty() else "없음", 150, true)
 	popup.popup_hide.connect(popup.queue_free)
 	popup.wrap_controls = false
 	popup.min_size = Vector2i(1078, 760)

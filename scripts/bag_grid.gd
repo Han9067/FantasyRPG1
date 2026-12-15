@@ -90,45 +90,51 @@ func _text(box: Rect2, caption: String) -> void:
 	draw_string(FONT, box.position + Vector2(0, baseline), caption, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, font_size, INK)
 
 
-func _draw_item(box: Rect2, item: Dictionary) -> void:
-	var large := merchant.is_empty()
-	var def: Dictionary = Game.data.items[item.type]
+static func draw_icon(canvas: CanvasItem, box: Rect2, type: String, large: bool) -> bool:
+	var def: Dictionary = Game.data.items[type]
 	var art := Game.texture(def.get("image", ""))
 	if art and def.has("armorIconRegion"):
 		var region: Rect2 = def.armorIconRegion
 		var size_on_slot := region.size * (3 if large else 2)
-		draw_texture_rect_region(art, Rect2((box.get_center() - size_on_slot / 2).round(), size_on_slot), region)
+		canvas.draw_texture_rect_region(art, Rect2((box.get_center() - size_on_slot / 2).round(), size_on_slot), region)
 	elif art:
 		var dimensions := art.get_size()
-		var diagonal: bool = def.get("melee", false) or Game.weapon_sprites.get(item.type, {}).get("family") == "two_bow"
+		var diagonal: bool = def.get("melee", false) or Game.weapon_sprites.get(type, {}).get("family") == "two_bow"
 		var enlarged: bool = diagonal or def.get("equipmentClass") == "투구"
 		var zoom := 1.5 if large else 1.0
 		if enlarged:
 			zoom *= 1.5
 		else:
 			zoom = minf(zoom, (box.size.x - (12 if large else 8)) / maxf(dimensions.x, dimensions.y))
-		draw_set_transform(box.get_center(), PI / 4 if diagonal else 0.0, Vector2.ONE * zoom)
-		draw_texture(art, -dimensions / 2)
-		draw_set_transform(Vector2.ZERO)
-	elif def.has("heal"):
-		draw_set_transform(box.get_center().round(), 0, Vector2.ONE * (1.5 if large else 1.0))
-		var liquid: Color = {"hp": Color("#bd5148"), "mp": Color("#598ac1"), "sp": Color("#689563")}.get(def.heal, Color("#e2b45a"))
-		draw_rect(Rect2(Vector2(-5,-15), Vector2(10,10)), INK)
-		draw_rect(Rect2(Vector2(-11,-6), Vector2(22,19)), INK)
-		draw_rect(Rect2(Vector2(-8,-4), Vector2(16,14)), liquid)
-		draw_rect(Rect2(Vector2(-3,-15), Vector2(6,4)), Color("#bd9167"))
-		draw_rect(Rect2(Vector2(-6,-3), Vector2(3,6)), PAPER)
-		draw_set_transform(Vector2.ZERO)
-	else:
-		var caption := str(def.name)
-		if caption.length() <= 4:
-			_text(box, caption)
+		canvas.draw_set_transform(box.get_center(), PI / 4 if diagonal else 0.0, Vector2.ONE * zoom)
+		canvas.draw_texture(art, -dimensions / 2)
+		canvas.draw_set_transform(Vector2.ZERO)
+	return art != null
+
+
+func _draw_item(box: Rect2, item: Dictionary) -> void:
+	var large := merchant.is_empty()
+	var def: Dictionary = Game.data.items[item.type]
+	if not draw_icon(self, box, item.type, large):
+		if def.has("heal"):
+			draw_set_transform(box.get_center().round(), 0, Vector2.ONE * (1.5 if large else 1.0))
+			var liquid: Color = {"hp": Color("#bd5148"), "mp": Color("#598ac1"), "sp": Color("#689563")}.get(def.heal, Color("#e2b45a"))
+			draw_rect(Rect2(Vector2(-5,-15), Vector2(10,10)), INK)
+			draw_rect(Rect2(Vector2(-11,-6), Vector2(22,19)), INK)
+			draw_rect(Rect2(Vector2(-8,-4), Vector2(16,14)), liquid)
+			draw_rect(Rect2(Vector2(-3,-15), Vector2(6,4)), Color("#bd9167"))
+			draw_rect(Rect2(Vector2(-6,-3), Vector2(3,6)), PAPER)
+			draw_set_transform(Vector2.ZERO)
 		else:
-			var offset := Vector2(0, 12 if large else 8)
-			var top := Rect2(box.position - offset, box.size)
-			_text(top, caption.left(4).strip_edges())
-			var rest := caption.substr(4).strip_edges()
-			_text(Rect2(box.position + offset, box.size), rest if rest.length() <= 4 else rest.left(3) + "…")
+			var caption := str(def.name)
+			if caption.length() <= 4:
+				_text(box, caption)
+			else:
+				var offset := Vector2(0, 12 if large else 8)
+				var top := Rect2(box.position - offset, box.size)
+				_text(top, caption.left(4).strip_edges())
+				var rest := caption.substr(4).strip_edges()
+				_text(Rect2(box.position + offset, box.size), rest if rest.length() <= 4 else rest.left(3) + "…")
 	if int(item.get("quantity", 1)) > 1:
 		var count := str(int(item.quantity))
 		var font_size := 24 if large else 16

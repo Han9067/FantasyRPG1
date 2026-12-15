@@ -5,6 +5,7 @@ signal returned(rescue_message: String)
 enum RescueCause { DEFEAT, EXHAUSTION }
 
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
+const FieldLoot := preload("res://scripts/field_loot.gd")
 const FieldActionFx := preload("res://scripts/field_action_fx.gd")
 # A direct city shortcut, never part of the normal expedition or journal lists.
 const BOSS_TEST := {
@@ -80,6 +81,7 @@ var world_view := Node2D.new()
 var camera := Vector2.ZERO
 var enemies: Array[Dictionary] = []
 var loot: Array[Dictionary] = []
+var loot_panel := FieldLoot.new()
 var shots: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
 var visited: Dictionary = {}
@@ -160,6 +162,8 @@ func _ready() -> void:
 	world_view.draw.connect(_draw_world)
 	resized.connect(_update_camera)
 	_hud()
+	add_child(loot_panel)
+	loot_panel.take_requested.connect(_pickup)
 	_enter_floor(0, false)
 
 
@@ -428,6 +432,7 @@ func _enter_floor(index: int, right: bool) -> void:
 	title_label.text = region.name
 	exits.visible = _is_exit()
 	_update_camera()
+	_refresh_loot()
 	world_view.queue_redraw()
 
 
@@ -515,6 +520,7 @@ func _process(delta: float) -> void:
 			Game.player.hp = mini(maximum.hp, int(Game.player.hp) + 1)
 			Game.player.mp = mini(maximum.mp, int(Game.player.mp) + 1)
 	_update_hud()
+	_refresh_loot()
 	world_view.queue_redraw()
 
 
@@ -1236,8 +1242,10 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false) -> void:
 			Toast.post("%s 처치" % TEST_BOSSES[enemy.kind])
 			return
 		enemy.respawn = clock + 20
-		for type: String in Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1)):
-			loot.append({"at": enemy.at, "type": type})
+		var equipped: String = enemy.humanoid.weapon if enemy.has("humanoid") else ""
+		var drops := Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1), equipped)
+		if not drops.is_empty():
+			loot.append(FieldLoot.drop(enemy.at, drops, clock))
 		Toast.post(Game.log_entries.front())
 
 
@@ -1446,25 +1454,47 @@ func _potion() -> void:
 	Toast.post("사용할 물약이 없거나 체력이 가득 찼습니다.")
 
 
-func _pickup() -> void:
-	var closest := -1
-	var distance := 85.0
-	for i in range(loot.size()):
-		var delta := position_on_map.distance_to(loot[i].at)
-		if delta < distance:
-			closest = i
-			distance = delta
-	if closest < 0:
+func _refresh_loot() -> void:
+	loot_panel.refresh(loot, position_on_map, clock, world_view.transform, size)
+
+
+func _pickup(selected := "") -> void:
+	if closed:
+		return
+	var displayed := loot_panel.pouch
+	_refresh_loot()
+	var pouch := loot_panel.pouch
+	if pouch.is_empty():
 		Toast.post("가까운 전리품이 없습니다.")
 		return
-	var type: String = loot[closest].type
-	if Game.add_item(type):
-		loot.remove_at(closest)
-		var message := "%s 획득" % Game.data.items[type].name
-		Toast.post(message)
-		Game.record(message)
-	else:
+	if not selected.is_empty() and (not is_same(displayed, pouch) or not pouch.items.has(selected)):
+		return
+	var received := PackedStringArray()
+	var full := false
+	for type: String in pouch.items.keys():
+		if not selected.is_empty() and selected != type:
+			continue
+		var taken := 0
+		while pouch.items[type] > 0:
+			if not Game.add_item(type):
+				full = true
+				break
+			pouch.items[type] -= 1
+			taken += 1
+		if taken > 0:
+			received.append("%s x%d" % [Game.data.items[type].name, taken])
+		if pouch.items[type] == 0:
+			pouch.items.erase(type)
+	if pouch.items.is_empty():
+		loot.erase(pouch)
+	if not received.is_empty():
+		Game.record("%s 획득" % ", ".join(received))
+		Toast.post(Game.log_entries.front())
+	if full:
 		Toast.post("가방에 빈 공간이 부족합니다.")
+	_refresh_loot()
+	loot_panel.queue_redraw()
+	world_view.queue_redraw()
 
 
 func _city_exit_area() -> Rect2:
@@ -1621,10 +1651,8 @@ func _draw_world() -> void:
 	if floor_index + 1 < int(region.maps):
 		world_view.draw_rect(Rect2(Vector2(world_size.x - 74, world_size.y / 2 - 70), Vector2(74, 114)), Color("#a6dfc099"))
 	for entry: Dictionary in loot:
-		world_view.draw_set_transform(entry.at, 0, Vector2.ONE * OBJECT_SCALE)
-		world_view.draw_rect(Rect2(Vector2(-8, -7), Vector2(16, 12)), Color("#442d20"))
-		world_view.draw_rect(Rect2(Vector2(-7, -6), Vector2(14, 6)), Color("#bc8d51"))
-		world_view.draw_set_transform(Vector2.ZERO)
+		if visible_area.grow(64).has_point(entry.at):
+			FieldLoot.draw_bag(world_view, entry, clock)
 	var order: Array[Dictionary] = []
 	for enemy: Dictionary in enemies:
 		if (enemy.hp > 0 or enemy.hit_until > clock) and visible_area.grow(160 * OBJECT_SCALE).has_point(enemy.at):

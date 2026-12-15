@@ -53,10 +53,13 @@ func _completed(result: int, status: int, _headers: PackedStringArray, body: Pac
 
 func _monster_completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result == HTTPRequest.RESULT_SUCCESS and status == 200:
-		Game.sync_monster_resistances(_parse_resistances(body.get_string_from_utf8()))
+		var table := _parse_monsters(body.get_string_from_utf8())
+		if not table.is_empty():
+			Game.sync_monster_resistances(table.resistances)
+			Game.sync_monster_drops(table.drops)
 
 
-func _parse_resistances(table: String) -> Dictionary:
+func _parse_monsters(table: String) -> Dictionary:
 	var input := FileAccess.create_temp(FileAccess.READ_WRITE)
 	if input == null or table.is_empty():
 		return {}
@@ -65,10 +68,14 @@ func _parse_resistances(table: String) -> Dictionary:
 	var headers := input.get_csv_line()
 	var columns := {}
 	var code_col := -1
+	var drop_col := -1
+	var drops := {}
 	for i in headers.size():
 		var label := headers[i].strip_edges().trim_prefix("[").trim_suffix("]")
 		if label == "몬스터 코드":
 			code_col = i
+		elif label == "드랍아이템":
+			drop_col = i
 		elif Game.MAGIC_ELEMENTS.has(label):
 			columns[Game.MAGIC_ELEMENTS[label]] = i
 	if code_col < 0 or columns.size() != Game.MAGIC_ELEMENTS.size():
@@ -78,6 +85,8 @@ func _parse_resistances(table: String) -> Dictionary:
 		var row := input.get_csv_line()
 		if code_col >= row.size() or row[code_col].strip_edges().is_empty():
 			continue
+		if drop_col >= 0 and drop_col < row.size():
+			drops[row[code_col].strip_edges()] = row[drop_col].strip_edges()
 		var values := {}
 		for key: String in columns:
 			var index: int = columns[key]
@@ -88,7 +97,7 @@ func _parse_resistances(table: String) -> Dictionary:
 				values[key] = value.to_float()
 		if not values.is_empty():
 			rows[row[code_col].strip_edges()] = values
-	return rows
+	return {"resistances":rows, "drops":drops}
 
 
 func _armor_completed(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:

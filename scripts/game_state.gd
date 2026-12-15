@@ -10,10 +10,11 @@ const STACK_LIMIT := 9999
 const TEST_DASH := true
 const MAGIC_ELEMENTS := {"일반": "normal", "화염": "fire", "얼음": "ice", "전기": "electric"}
 # Map remaining v318 codes to current sheet codes.
-const RESISTANCE_CODES := {"RedmaneBoar": "WhiteMane", "CorruptedGolem": "CursedGolem"}
+const MONSTER_CODES := {"RedmaneBoar": "WhiteMane", "CorruptedGolem": "CursedGolem"}
 const ARMOR_ICONS := "resource/Sprites/Inventory/Armor/"
 
 var save_path := "user://sylvaren-slots.cfg"
+var monster_drop_rows: Dictionary
 var weapon_types: Dictionary = {}
 var armor_types: Dictionary = {}
 var helmet_ids: Dictionary = {}
@@ -28,6 +29,7 @@ var _textures: Dictionary = {}
 func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/sylvaren.json"))
 	sync_monster_resistances(JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_resistances.json")))
+	monster_drop_rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_drops.json"))
 	var item_ids: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/inventory_item_ids.json"))
 	for type: String in item_ids:
 		data.items[type].inventoryId = item_ids[type]
@@ -70,7 +72,7 @@ func city(id: int) -> Dictionary:
 func sync_monster_resistances(rows: Dictionary) -> void:
 	for monster: Dictionary in data.monsters.values():
 		var code: String = monster.monsterCode
-		var values: Dictionary = rows.get(code, rows.get(RESISTANCE_CODES.get(code, ""), {}))
+		var values: Dictionary = rows.get(code, rows.get(MONSTER_CODES.get(code, ""), {}))
 		var resistance: Dictionary = monster.get_or_add("magicResistance", {})
 		for key: String in MAGIC_ELEMENTS.values():
 			resistance[key] = values.get(key, resistance.get(key, 0))
@@ -132,6 +134,7 @@ func sync_equipment(weapons: Dictionary, armors: Dictionary, helmets: Dictionary
 				definition.armorIconRegion = Rect2(art.get_image().get_used_rect())
 	_sync_worn_helmet()
 	_sync_worn_armor()
+	sync_monster_drops({})
 
 
 func _sync_worn_armor() -> void:
@@ -679,12 +682,54 @@ func kill_xp(type: String) -> int:
 	return int((float(monster.max) + float(attributes.end) * 4 + float(attributes["for"]) * 4 + sum * 0.6) * 4)
 
 
-func defeat(type: String, mission := "", spawn := -1) -> Array[String]:
+# Resolve sheet labels against the same enabled inventory and equipment IDs as the UI.
+# Keep repeated entries separate because each percentage is an independent roll.
+const EQUIPPED_DROP := "@equipped"
+
+
+func sync_monster_drops(rows: Dictionary) -> void:
+	monster_drop_rows.merge(rows, true)
+	var available := {}
+	var armor_ids := armor_types.values()
+	for type: String in data.items:
+		var item: Dictionary = data.items[type]
+		if item.has("inventoryId") or weapon_sprites.has(type) or helmet_ids.has(type) or armor_ids.has(type):
+			available[item.name.replace(" ", "")] = type
+	data.drops.clear()
+	for kind: String in data.monsters:
+		var monster: Dictionary = data.monsters[kind]
+		var code: String = MONSTER_CODES.get(monster.monsterCode, monster.monsterCode)
+		var cell: String = monster_drop_rows.get(code, "")
+		for entry in cell.split(",", false):
+			var parts := entry.strip_edges().rsplit(" ", false, 1)
+			if parts.size() != 2 or not parts[1].ends_with("%"):
+				continue
+			var rate := parts[1].trim_suffix("%")
+			if not rate.is_valid_float() or rate.to_float() <= 0 or rate.to_float() > 100:
+				continue
+			var name := parts[0].replace(" ", "").trim_prefix("투구는")
+			var type: String = available.get(name, "")
+			if name == "자신이착용한무기" and kind in ["bandit", "goblin"]:
+				type = EQUIPPED_DROP
+			if not type.is_empty():
+				data.drops.get_or_add(kind, []).append({"type":type, "percent":rate.to_float()})
+
+
+func defeat(type: String, mission := "", spawn := -1, equipped := "") -> Array[String]:
 	var xp := kill_xp(type)
 	player.experience += xp
 	Guild.on_kill(type, mission, spawn)
 	record("%s 처치, 경험치 +%d" % [data.monsters[type].name, xp])
-	return []
+	var result: Array[String] = []
+	for rule: Dictionary in data.drops.get(type, []):
+		var item: String = rule.type
+		if item == EQUIPPED_DROP:
+			if not weapon_sprites.has(equipped):
+				continue
+			item = equipped
+		if rule.percent >= 100 or randf() * 100 < rule.percent:
+			result.append(item)
+	return result
 
 
 # Normalize imported labels and old journal separators before displaying or parsing them.

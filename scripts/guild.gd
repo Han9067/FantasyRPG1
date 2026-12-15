@@ -102,7 +102,7 @@ func _offers(city: int, month: String) -> Array:
 			var kind: String = kinds[rng.randi_range(0, kinds.size()-1)]
 			var trophy: String = TROPHIES[kind]
 			var stars := Game.GRADES.find(Game.data.monsters[kind].grade) + 1
-			# Monster drops are disabled. Only offer deliveries the player can actually supply.
+			# Only offer deliveries the player can actually supply.
 			var owned := Game.quantity(trophy)
 			var loot := i % 3 == 2 and owned > 0
 			var count := rng.randi_range(1, mini(16,owned)) if loot else rng.randi_range(10,40)
