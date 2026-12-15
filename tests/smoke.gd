@@ -1626,6 +1626,70 @@ func test_hobgoblin_dash() -> void:
 	field.free()
 
 
+func test_red_wolf_charge() -> void:
+	var field: Control = adventure.Expedition.new()
+	field.region = adventure.Expedition.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	field.field_companions.clear()
+	game.player.hp = 500
+	var origin := Vector2(900, 900)
+	var ray := Vector2(0.8, 0.6)
+	var end := origin + ray * 500
+	field.position_on_map = origin + ray * 220
+	field._summon_test_boss("gray_wolf")
+	var wolf: Dictionary = field.enemies[0]
+	var skills = wolf.red_skills
+	field.add_field_companion({"kind": "wolf", "hp": 200}, origin + ray * 360, 0)
+	var ally: Dictionary = field.field_companions[0]
+	field._tick_enemy(wolf, 0)
+	field.clock = 0.5
+	field._tick_enemy(wolf, 0.5)
+	check(skills.phase == skills.Phase.CHARGE and skills.target.is_equal_approx(end), "red wolf locks a diagonal 500px rush")
+	field.position_on_map += ray.orthogonal() * 32
+	field.clock = skills.impact
+	field._tick_enemy(wolf, 1.05)
+	check(wolf.at == origin and not wolf.wolf.moving and game.player.hp == 500, "windup stays still and deals no damage")
+	field.clock += 0.45
+	field._tick_enemy(wolf, 0.45)
+	check(wolf.at.is_equal_approx(end) and game.player.hp == 500 and ally.hp < 200, "sidestep avoids a fixed rush, companion hit even on skipped frames")
+	var hp: int = ally.hp
+	field.clock += 0.7
+	field._tick_enemy(wolf, 0.7)
+	check(ally.hp == hp and not ally.has("bleed") and not skills.active(), "charge hits only once without bleed")
+	check(skills.try_skill(field, wolf, wolf.at.distance_to(field.position_on_map)) and skills.phase == skills.Phase.CLAWS, "claws available during charge cooldown")
+	skills.cancel()
+	for dodge in [true, false]:
+		wolf.at = origin
+		field.position_on_map = origin + Vector2(250, 0)
+		field.clock = skills.charge_ready
+		check(skills.try_skill(field, wolf, 250) and skills.phase == skills.Phase.CHARGE, "charge ready after six seconds")
+		field.skills.dodge_until = skills.impact + 0.21 if dodge else 0.0
+		field.clock = skills.impact + 0.19
+		field._tick_enemy(wolf, 1.24)
+		check(game.player.hp == 500 and wolf.wolf.moving, "no damage ahead of the wolf")
+		field.clock += 0.05
+		field._tick_enemy(wolf, 0.05)
+		check((game.player.hp == 500) == dodge, "rush checks dodge at the actual crossing time")
+		hp = game.player.hp
+		field.clock += 1
+		field._tick_enemy(wolf, 1)
+		check(game.player.hp == hp and field.player_bleed.is_empty(), "no repeated damage in recovery")
+	wolf.at = Vector2(1500, 900)
+	field.position_on_map = Vector2(1700, 900)
+	field.clock = skills.charge_ready
+	skills.try_skill(field, wolf, 200)
+	check(skills.target == Vector2(1770, 900), "rush telegraph ends before the map edge")
+	wolf.status = {"type": "기절", "until": field.clock + 1.0, "damage": 0}
+	field._tick_enemy(wolf, 0.01)
+	check(not skills.active() and skills.charge == null, "stun cancels the rush and its warning")
+	field.floor_data = field.floor_data.duplicate(true)
+	field.floor_data.trees.append({"x": 1200, "y": 900})
+	var stop: Vector2 = skills.Charge.endpoint(field, origin, Vector2(1110, 900))
+	check(stop == Vector2(1170, 900), "rush stops before a tree")
+	field.free()
+
+
 func test_red_wolf_skills() -> void:
 	var field: Control = adventure.Expedition.new()
 	field.region = adventure.Expedition.BOSS_TEST
@@ -1663,6 +1727,7 @@ func test_red_wolf_skills() -> void:
 	field._tick_bleed(field.player_bleed, {})
 	field._tick_bleed(ally.bleed, ally)
 	check(field.player_bleed.is_empty() and ally.bleed.is_empty(), "party bleeds expire after four seconds")
+	skills.charge_ready = INF # Isolate the claw sequence.
 	field.position_on_map = origin + Vector2(320, 0)
 	field._tick_enemy(wolf, 0)
 	var landing: Vector2 = skills.target
@@ -1916,6 +1981,7 @@ func test_field_attack() -> void:
 	test_hobgoblin_dash()
 	test_hobgoblin_skills()
 	test_red_wolf_skills()
+	test_red_wolf_charge()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field
