@@ -353,7 +353,7 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 	var monster: Dictionary = Game.data.monsters[type]
 	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_flash_until": 0.0, "respawn": 0.0, "boss": boss}
 	_reset_behavior(actor)
-	if type in ["goblin", "hobgoblin"] or type in FieldHumanoid.BANDITS:
+	if type in ["goblin", "hobgoblin", "skeleton"] or type in FieldHumanoid.BANDITS:
 		actor.humanoid = FieldHumanoid.new(type, weapon)
 	elif type in ["wolf", "gray_wolf", "boar", "redmane_boar"]:
 		actor.animal = FieldAnimal.new(type)
@@ -1713,7 +1713,7 @@ func _draw_world() -> void:
 	order.append({"at": position_on_map, "kind": ""})
 	for entity: Dictionary in order:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
-			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" or entity.kind in FieldHumanoid.BANDITS else Vector2.ZERO
+			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind in ["", "skeleton"] or entity.kind in FieldHumanoid.BANDITS else Vector2.ZERO
 			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
 		elif entity.has("animal"):
 			var ground: Vector2 = entity.at

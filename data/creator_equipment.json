@@ -129,6 +129,26 @@
       "label": "단궁",
       "y": 0,
       "equip_type": 3
+    },
+    "RoundShield": {
+      "label": "원형 방패",
+      "y": 0,
+      "equip_type": 0
+    },
+    "Buckler": {
+      "label": "버클러",
+      "y": 0,
+      "equip_type": 0
+    },
+    "KiteShield": {
+      "label": "카이트 실드",
+      "y": 0,
+      "equip_type": 0
+    },
+    "HeaterShield": {
+      "label": "히터 실드",
+      "y": 0,
+      "equip_type": 0
     }
   },
   "armor": {

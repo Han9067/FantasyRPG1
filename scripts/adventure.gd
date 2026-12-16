@@ -1030,11 +1030,14 @@ func _outfit_preview(body: VBoxContainer) -> void:
 	var preview := AdventurerPreview.new()
 	preview.custom_minimum_size.x = 320
 	preview.appearance = look
+	var right := AdventurerPreview.offhand_sprite(Game.item_at_slot("right").get("type", ""))
+	if right.get("family") == "one_shield":
+		preview.offhand_weapon = right
 	frame.add_child(preview)
 	var choices := _column(row)
 	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	choices.alignment = BoxContainer.ALIGNMENT_CENTER
-	choices.add_theme_constant_override("separation", 14)
+	choices.add_theme_constant_override("separation", 6)
 	_label(choices, "복장", 24).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var armor_text := _choice_arrows(choices, "복장", func(step: int, value: Label):
 		var ids := sheet.armor.keys()
@@ -1046,22 +1049,50 @@ func _outfit_preview(body: VBoxContainer) -> void:
 	)
 	_separator(choices)
 	_label(choices, "무기", 24).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var weapons := [""]
+	var shields := [""]
 	var weapon_text := _choice_arrows(choices, "무기", func(step: int, value: Label):
-		var ids := sheet.weapons.keys()
-		ids.append("")
 		var current := str(look.weapon.get("path", "")).get_file()
-		var id: String = ids[posmod(ids.find(current) + step, ids.size())]
+		var id: String = weapons[posmod(weapons.find(current) + step, weapons.size())]
 		look.weapon = sheet.weapons.get(id, {})
 		value.text = look.weapon.get("label", "미착용")
 		preview.queue_redraw()
 	)
+	_separator(choices)
+	_label(choices, "방패", 24).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var shield_text := _choice_arrows(choices, "방패", func(step: int, value: Label):
+		var current := str(preview.offhand_weapon.get("path", "")).get_file()
+		var id: String = shields[posmod(shields.find(current) + step, shields.size())]
+		preview.offhand_weapon = sheet.weapons.get(id, {})
+		value.text = preview.offhand_weapon.get("label", "미착용")
+		preview.queue_redraw()
+	)
+	var update_shield := func():
+		var two_handed := int(look.weapon.get("equip_type", 0)) > 0
+		shield_text.text = "양손 무기 사용 중" if two_handed else preview.offhand_weapon.get("label", "미착용")
+		for child in shield_text.get_parent().get_children():
+			if child is Button:
+				child.disabled = two_handed
+	for child in weapon_text.get_parent().get_children():
+		if child is Button:
+			child.pressed.connect(update_shield, CONNECT_DEFERRED)
 	var populate := func():
+		weapons.assign([""])
+		shields.assign([""])
+		for id: String in sheet.weapons:
+			if sheet.weapons[id].family == "one_shield":
+				shields.append(id)
+			else:
+				weapons.append(id)
+		var secondary := str(preview.offhand_weapon.get("path", "")).get_file()
+		preview.offhand_weapon = sheet.weapons.get(secondary, {})
 		if not sheet.armor.has(look.armor):
 			look.armor = "Shirt"
 		armor_text.text = sheet.armor.get(look.armor, "셔츠")
 		var id := str(look.weapon.get("path", "")).get_file()
 		look.weapon = sheet.weapons.get(id, {})
 		weapon_text.text = look.weapon.get("label", "미착용")
+		update_shield.call()
 		preview.queue_redraw()
 	populate.call()
 	sheet.updated.connect(populate)

@@ -751,7 +751,7 @@ func sync_monster_drops(rows: Dictionary) -> void:
 				continue
 			var name := parts[0].replace(" ", "").trim_prefix("투구는")
 			var type: String = available.get(name, "")
-			if name == "자신이착용한무기" and kind in ["bandit", "goblin"]:
+			if name == "자신이착용한무기" and kind in ["bandit", "goblin", "skeleton"]:
 				type = EQUIPPED_DROP
 			if not type.is_empty():
 				data.drops.get_or_add(kind, []).append({"type":type, "percent":rate.to_float()})

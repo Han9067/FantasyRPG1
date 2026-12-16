@@ -6,7 +6,8 @@ const BANDITS := ["bandit", "bandit_leader"]
 const BOW_RANGE := 280.0
 const DRAW_TIME := 0.32
 const BANDIT_HAND := preload("res://resource/Sprites/Characters/hand/1.png")
-static var bandit_frames := {}
+const SKELETON_HAND := preload("res://resource/Sprites/Monster/SkeletonSoldier/Hand.png")
+static var layered_frames := {}
 const HAND := preload("res://resource/Sprites/Monster/Goblin/Hand.png")
 const FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Goblin/1.png"),
@@ -33,6 +34,7 @@ const ATTACK_DISTANCE := 28.0 * Weapon.SCALE
 const STOP_DISTANCE := 24.0 * Weapon.SCALE
 const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {
+	"footman_sword": {"family":"one_sword", "path":"Weapons/one_sword/FootmanSword", "y":8, "equip_type":0},
 	"bandit_sword": {"family":"one_sword", "path":"Weapons/one_sword/BanditSword", "y":8, "equip_type":0},
 	"bandit_longsword": {"family":"two_sword", "path":"Weapons/two_sword/BanditLongsword", "y":10, "equip_type":1},
 	"bow": {"family":"two_bow", "path":"Weapons/two_bow/Shortbow", "y":0, "equip_type":3},
@@ -43,6 +45,7 @@ const DEFAULT_SPRITES := {
 var frames: Array[Texture2D] = FRAMES
 var hand: Texture2D = HAND
 var weapon: String
+var offhand := ""
 var look: Dictionary
 var ranged := false
 var aiming := false
@@ -71,29 +74,40 @@ func _init(kind: String, equipped := "") -> void:
 		look = {"gender":0, "skin":1, "eye":1, "hair":0,
 			"armor":"ChainMail" if leader else "BanditLeatherArmor",
 			"helmet":"BanditLeaderSpangenhelm" if leader else "GambesonCoif"}
-		frames = _bandit_frames(kind, look)
+	elif kind == "skeleton":
+		var definition: Dictionary = Game.data.monsters[kind]
+		weapon = definition.defaultWeapon
+		offhand = definition.offhand
+		hand = SKELETON_HAND
+		look = {"armor":"ChainMail", "head":"Monster/SkeletonSoldier/Head"}
 	elif kind == "hobgoblin":
 		frames = HOBGOBLIN_FRAMES
 		hand = HOBGOBLIN_HAND
 		weapon = Game.data.monsters[kind].defaultWeapon
 	else:
 		weapon = equipped if equipped in WEAPONS else WEAPONS.pick_random()
+	if not look.is_empty():
+		frames = _layered_frames(kind, look)
 
 
 # One shared set of body textures per outfit. Equipment and hands move independently.
-static func _bandit_frames(kind: String, appearance: Dictionary) -> Array[Texture2D]:
-	if not bandit_frames.has(kind):
+static func _layered_frames(kind: String, appearance: Dictionary) -> Array[Texture2D]:
+	if not layered_frames.has(kind):
 		var images: Array[Texture2D] = []
 		for index in 8:
 			var image := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
-			var layers := Preview._body_layers(appearance, index + 1)
+			var layers: Array[String]
+			if appearance.has("head"):
+				layers = ["Armor/%s/%d" % [appearance.armor, index + 1], appearance.head]
+			else:
+				layers = Preview._body_layers(appearance, index + 1)
 			for i in layers.size():
 				var art := Game.texture(Preview.ROOT + layers[i] + ".png").get_image()
 				var bob := 0 if i == 0 else Preview.body_bob(index % 4, index >= 4)
 				image.blend_rect(art, Rect2i(Vector2i.ZERO, art.get_size()), Vector2i(0, bob))
 			images.append(ImageTexture.create_from_image(image))
-		bandit_frames[kind] = images
-	return bandit_frames[kind]
+		layered_frames[kind] = images
+	return layered_frames[kind]
 
 
 func body() -> Texture2D:
@@ -186,7 +200,14 @@ func _draw_body(canvas: CanvasItem, tint: Color, lean: Vector2) -> void:
 	if lean == Vector2.ZERO:
 		canvas.draw_texture(body(), -body_anchor(), tint)
 		return
-	# Each frame includes the shadow. Move only the head above the collar.
+	if look.has("head"):
+		# Move the whole skull, including its jaw, without shifting the armor.
+		var frame := int(motion) + (5 if walking else 1)
+		Preview._layer(canvas, "Armor/%s/%d" % [look.armor, frame], -body_anchor(), false, tint)
+		var offset := Vector2(0, Preview.body_bob(int(motion), walking))
+		Preview._layer(canvas, look.head, lean + offset - body_anchor(), false, tint)
+		return
+	# Move only the head above the collar.
 	var size := body().get_size()
 	var split := (14 if look.is_empty() else 22) + Preview.body_bob(int(motion), walking)
 	var lower := Rect2(0, split, size.x, size.y - split)
@@ -201,7 +222,8 @@ func draw_rest(canvas: CanvasItem, feet: Vector2, tint: Color, unarmed := false)
 	canvas.draw_texture(body(), -body_anchor(), tint)
 	canvas.draw_set_transform_matrix(basis.translated_local(-Preview.FEET))
 	var equipped := {} if unarmed else sprite()
-	Preview.draw_resting_equipment(canvas, {"skin":1, "weapon":equipped}, {}, int(motion), walking, tint, hand)
+	var second := {} if unarmed else Preview.offhand_sprite(offhand)
+	Preview.draw_resting_equipment(canvas, {"skin":1, "weapon":equipped}, second, int(motion), walking, tint, hand)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
@@ -221,7 +243,11 @@ func draw(canvas: CanvasItem, feet: Vector2, tint: Color, skill_pose := -1.0) ->
 			canvas.draw_set_transform_matrix(basis)
 			var lean := swing.lean(phase) if swing else Vector2.ZERO
 			_draw_body(canvas, tint, lean)
-			if int(equipment.equip_type) == 0:
+			var shield := Preview.offhand_sprite(offhand)
+			if not shield.is_empty():
+				canvas.draw_set_transform_matrix(basis.translated_local(-Preview.FEET))
+				Preview.draw_shield(canvas, 1, shield, int(motion), walking, tint, hand)
+			elif int(equipment.equip_type) == 0:
 				var free := Preview.free_palm(true, int(motion), walking) - Preview.FEET
 				Preview.draw_centered(canvas, hand, free, true, tint)
 			canvas.draw_set_transform(Vector2.ZERO)

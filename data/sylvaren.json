@@ -42723,9 +42723,11 @@
       "tameable": true,
       "englishName": "Skeleton Soldier",
       "monsterCode": "SkeletonSoldier",
-      "features": "",
+      "features": "무기1 : 보병의 한손검, 무기2: 카이트 실드",
       "sheetOrder": 10,
-      "skills": []
+      "skills": [],
+      "defaultWeapon": "footman_sword",
+      "offhand": "kite_shield"
     },
     "skeleton_elite": {
       "name": "해골 정예 병사",

@@ -28,9 +28,6 @@ func use_equipped_appearance() -> void:
 static func offhand_sprite(type: String) -> Dictionary:
 	if type == "arrow":
 		return {}
-	if Game.data.items.get(type, {}).get("shield", false):
-		# Saved shields can predate sheet IDs. This visual fallback doesn't add shop stock.
-		return Game.weapon_sprites.get(type, {"family": "one_shield", "path": "Weapons/one_shield/2001"})
 	return Game.weapon_sprites.get(type, {})
 
 
@@ -126,10 +123,14 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 	for offhand: bool in [false, true]:
 		var weapon: Dictionary = second if offhand else look.weapon
 		if weapon.is_empty():
-			draw_hand(canvas, look.skin, {}, free_palm(offhand, step, moving), offhand, tint)
+			var free := free_palm(offhand, step, moving)
+			if hand_override:
+				draw_centered(canvas, hand_override, free, offhand, tint)
+			else:
+				draw_hand(canvas, look.skin, {}, free, offhand, tint)
 			continue
 		if weapon.get("family") == "one_shield":
-			draw_shield(canvas, look.skin, weapon, step, moving)
+			draw_shield(canvas, look.skin, weapon, step, moving, tint, hand_override)
 			continue
 		var at := preview_weapon_center(weapon, offhand) + Vector2(0, body_bob(step, moving) + int(moving and step in [1, 2]))
 		var palm := at + palm_offset(weapon)
@@ -152,10 +153,14 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 			break
 
 
-static func draw_shield(canvas: CanvasItem, skin: int, weapon: Dictionary, step: int, moving: bool, tint := Color.WHITE) -> void:
+static func draw_shield(canvas: CanvasItem, skin: int, weapon: Dictionary, step: int, moving: bool,
+		tint := Color.WHITE, hand_override: Texture2D = null) -> void:
 	var palm := free_palm(true, step, moving) + Vector2.RIGHT
-	draw_hand(canvas, skin, {}, palm, true, tint)
-	_layer(canvas, weapon.path + ".png", palm - palm_offset(weapon), true, tint)
+	if hand_override:
+		draw_centered(canvas, hand_override, palm, true, tint)
+	else:
+		draw_hand(canvas, skin, {}, palm, true, tint)
+	_layer(canvas, weapon.path, palm - palm_offset(weapon), true, tint)
 
 
 static func _body_layers(look: Dictionary, armor_frame: int) -> Array[String]:
