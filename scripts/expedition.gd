@@ -1676,6 +1676,8 @@ func _draw_world() -> void:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" or entity.kind in FieldHumanoid.BANDITS else Vector2.ZERO
 			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
+		elif entity.has("animal"):
+			entity.animal.draw_shadow(world_view, entity.at, OBJECT_SCALE)
 		if entity.has("dash") and entity.hp > 0:
 			entity.dash.fx.draw_dash(world_view, clock)
 			entity.technique.draw_ground(world_view, entity, clock)

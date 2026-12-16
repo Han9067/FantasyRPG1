@@ -2681,6 +2681,11 @@ func test_animal_frames(field: Control, kind: String, folder: String, size: Vect
 	var first: Texture2D = actor.animal.frames[0]
 	var red := kind == "gray_wolf"
 	check(first.get_size() == size, "actor idle size " + kind)
+	check((actor.animal.ground_shadow != null) == (kind == "redmane_boar"), "separate animal shadow " + kind)
+	if kind == "redmane_boar":
+		check(actor.animal.ground_shadow.get_size() == size and actor.animal.feet == Vector2(34, 44), "WhiteMane shadow and feet align")
+		for texture: Texture2D in actor.animal.frames + actor.animal.run_frames:
+			check(texture.get_image().detect_alpha() != Image.ALPHA_BLEND, "no baked shadow in " + texture.resource_path)
 	if red:
 		check(ground_bounds.size == Vector2(94, 60), "red wolf uses its own silhouette at 2x")
 	if kind == "boar":

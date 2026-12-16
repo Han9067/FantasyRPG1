@@ -248,6 +248,7 @@ class Portrait extends Control:
 	const Field := preload("res://scripts/expedition.gd")
 	var humanoid: Field.FieldHumanoid
 	var frames: Array[Texture2D]
+	var ground_shadow: Texture2D
 	var time := 0.0
 	var fps := Field.SLIME_FPS
 
@@ -261,6 +262,7 @@ class Portrait extends Control:
 			"slime_king": frames = Field.SLIME_KING_FRAMES
 			"wolf", "gray_wolf", "boar", "redmane_boar":
 				frames = Field.FieldAnimal.frames_for(kind)
+				ground_shadow = Field.FieldAnimal.shadow_for(kind)
 				fps = Field.FieldAnimal.IDLE_FPS
 
 	func _process(delta: float) -> void:
@@ -282,4 +284,7 @@ class Portrait extends Control:
 		else:
 			var image := frames[int(time)]
 			var dimensions := image.get_size() * Field.OBJECT_SCALE
-			draw_texture_rect(image, Rect2(center - dimensions / 2, dimensions), false)
+			var frame_rect := Rect2(center - dimensions / 2, dimensions)
+			if ground_shadow:
+				draw_texture_rect(ground_shadow, frame_rect, false)
+			draw_texture_rect(image, frame_rect, false)

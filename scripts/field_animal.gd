@@ -48,6 +48,7 @@ const BOAR_RUN_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Boar/11.png"),
 	preload("res://resource/Sprites/Monster/Boar/12.png"),
 ]
+const WHITE_MANE_SHADOW := preload("res://resource/Sprites/Monster/WhiteMane/shadow.png")
 const WHITE_MANE_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/WhiteMane/1.png"),
 	preload("res://resource/Sprites/Monster/WhiteMane/2.png"),
@@ -71,6 +72,7 @@ const RED_STRIDE := 96.0
 const BOAR_STRIDE := 72.0
 const WHITE_MANE_STRIDE := 96.0
 static var body_rects: Dictionary[Texture2D, Rect2] = {}
+var ground_shadow: Texture2D
 var frames: Array[Texture2D]
 var run_frames: Array[Texture2D]
 var stride_length: float
@@ -84,6 +86,7 @@ var phase := 0.0
 
 func _init(kind: String) -> void:
 	frames = frames_for(kind)
+	ground_shadow = shadow_for(kind)
 	match kind:
 		"redmane_boar":
 			run_frames = WHITE_MANE_RUN_FRAMES
@@ -103,6 +106,10 @@ func _init(kind: String) -> void:
 	# The highest pose varies by species. Keep the nameplate fixed throughout a stride.
 	for frame in frames + run_frames:
 		top_offset = minf(top_offset, _body_rect(frame).position.y - feet.y)
+
+
+static func shadow_for(kind: String) -> Texture2D:
+	return WHITE_MANE_SHADOW if kind == "redmane_boar" else null
 
 
 static func frames_for(kind: String) -> Array[Texture2D]:
@@ -137,6 +144,12 @@ func pose(at: Vector2, scale_factor: float) -> Transform2D:
 	return Transform2D(0, scale_xy, 0, at.round() - feet * scale_xy)
 
 
+func draw_shadow(canvas: CanvasItem, at: Vector2, scale_factor: float) -> void:
+	if ground_shadow:
+		var origin := at.round() - feet * scale_factor
+		canvas.draw_texture_rect(ground_shadow, Rect2(origin, ground_shadow.get_size() * scale_factor), false)
+
+
 func draw(canvas: CanvasItem, at: Vector2, scale_factor: float, tint: Color) -> void:
 	canvas.draw_set_transform_matrix(pose(at, scale_factor))
 	canvas.draw_texture(body(), run_offset if moving else Vector2.ZERO, tint)
@@ -154,7 +167,7 @@ func label_top(at: Vector2, scale_factor: float) -> float:
 
 static func _body_rect(art: Texture2D) -> Rect2:
 	if not body_rects.has(art):
-		# The shadow is baked into the frame at half opacity. Only the opaque body can be hit.
+		# Other animals still have half-opacity shadows baked into their frames. Only the opaque body can be hit.
 		var img := art.get_image()
 		var minimum := img.get_size()
 		var end := Vector2i.ZERO
