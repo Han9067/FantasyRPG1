@@ -53,6 +53,7 @@ const IDLE_FPS := 4.0
 const STRIDE := 82.5
 const RED_STRIDE := 96.0
 const BOAR_STRIDE := 72.0
+static var white_mane := {}
 static var body_rects: Dictionary[Texture2D, Rect2] = {}
 var frames: Array[Texture2D]
 var run_frames: Array[Texture2D]
@@ -68,6 +69,9 @@ var phase := 0.0
 func _init(kind: String) -> void:
 	frames = frames_for(kind)
 	match kind:
+		"redmane_boar":
+			run_frames = _white_mane_frames(true)
+			stride_length = BOAR_STRIDE
 		"boar":
 			run_frames = BOAR_RUN_FRAMES
 			stride_length = BOAR_STRIDE
@@ -85,9 +89,44 @@ func _init(kind: String) -> void:
 		top_offset = minf(top_offset, _body_rect(frame).position.y - feet.y)
 
 
+# Prefer the numbered boss sprites. A four-frame set also works on its own.
+static func _white_mane_frames(running: bool) -> Array[Texture2D]:
+	if white_mane.is_empty():
+		var idle: Array[Texture2D] = []
+		var run: Array[Texture2D] = []
+		for folder in ["WhiteMane", "White Mane"]:
+			if not ResourceLoader.exists("res://resource/Sprites/Monster/%s/1.png" % folder):
+				continue
+			for index in range(1, 13):
+				var path := "res://resource/Sprites/Monster/%s/%d.png" % [folder, index]
+				if not ResourceLoader.exists(path):
+					break
+				if index <= 4:
+					idle.append(load(path))
+				else:
+					run.append(load(path))
+			break
+		if idle.is_empty():
+			# Keep the normal boar animation and layer the mane at the shoulder.
+			var mane := preload("res://resource/Sprites/Monster/Boar/Mane.png").get_image()
+			for frame in BOAR_FRAMES + BOAR_RUN_FRAMES:
+				var image := frame.get_image().duplicate() as Image
+				var top := 0
+				while top < image.get_height() and image.get_pixel(25, top).a < 0.5:
+					top += 1
+				image.blend_rect(mane, Rect2i(Vector2i.ZERO, mane.get_size()), Vector2i(17, top - 6))
+				if idle.size() < BOAR_FRAMES.size():
+					idle.append(ImageTexture.create_from_image(image))
+				else:
+					run.append(ImageTexture.create_from_image(image))
+		white_mane = {"idle": idle, "run": run if not run.is_empty() else idle}
+	return white_mane.run if running else white_mane.idle
+
+
 static func frames_for(kind: String) -> Array[Texture2D]:
 	match kind:
 		"boar": return BOAR_FRAMES
+		"redmane_boar": return _white_mane_frames(false)
 		"gray_wolf": return RED_FRAMES
 		_: return FRAMES
 

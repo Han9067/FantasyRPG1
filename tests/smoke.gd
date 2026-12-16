@@ -679,7 +679,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "bandit", "bandit_leader"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 		else:
 			check(card.get_child_count() == 0 and card.text == game.data.monsters[kinds[i]].name, "text only for " + kinds[i])
@@ -772,7 +772,7 @@ func test_boss_arena() -> void:
 	check(arena.testing and arena.world_size == Vector2(1800, 1800) and arena.enemies.is_empty(), "empty v318 boss test field")
 	check(arena.position_on_map == Vector2(112, 900) and not arena.exits.visible, "test starts beside west exit")
 	var summons: Array = arena.title_label.get_parent().find_children("*", "Button", true, false)
-	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목"], "all supported bosses are offered")
+	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목", "흰색 갈기"], "all supported bosses are offered")
 	arena._summon_test_boss("wolf")
 	check(arena.enemies.is_empty(), "non-test boss rejected")
 	for button: Button in summons:
@@ -780,6 +780,11 @@ func test_boss_arena() -> void:
 	summons[0].pressed.emit()
 	check(arena.enemies.size() == summons.size() + 1 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
 	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("animal"), "red wolf summon uses the wolf animator")
+	var mane: Dictionary = arena.enemies[4]
+	check(mane.kind == "redmane_boar" and mane.has("animal") and mane.hp == 388, "WhiteMane uses the sheet boss and animal rig")
+	check(mane.animal.frames.size() == 4 and mane.animal.body() != arena.FieldAnimal.BOAR_FRAMES[0], "WhiteMane has its own idle art")
+	mane.animal.advance(Vector2.RIGHT * 12, 0.1)
+	check(mane.animal.moving and mane.animal.body() != null, "WhiteMane can run")
 	var leader: Dictionary = arena.enemies[3]
 	check(leader.kind == "bandit_leader" and leader.humanoid.weapon == "bandit_longsword"
 		and leader.humanoid.look.helmet == "BanditLeaderSpangenhelm" and leader.humanoid.look.armor == "ChainMail",
@@ -1356,11 +1361,11 @@ func test_monster_attacks() -> void:
 	field.floor_data.trees = []
 	var origin := Vector2(1200, 900)
 	field.position_on_map = origin
-	for kind in ["slime", "slime_king", "wolf", "gray_wolf", "boar"]:
+	for kind in ["slime", "slime_king", "wolf", "gray_wolf", "boar", "redmane_boar"]:
 		var start: float = field.clock + 2
 		field.clock = start
 		var feet := origin + Vector2(32, 0)
-		var actor: Dictionary = field._spawn(kind, feet, "", kind in ["slime_king", "gray_wolf"])
+		var actor: Dictionary = field._spawn(kind, feet, "", kind in ["slime_king", "gray_wolf", "redmane_boar"])
 		var hp: int = game.player.hp
 		field._tick_enemy(actor, 0)
 		check(actor.has("strike") and game.player.hp == hp, kind + " prepares contact")
@@ -2096,10 +2101,14 @@ func test_field_loot() -> void:
 	var rules: Dictionary = game.monster_drop_rows.duplicate()
 	check(game.data.drops.slime.size() == 2 and game.data.drops.slime[0].percent == 20 and game.data.drops.slime[1].percent == 6, "slime sheet rolls")
 	check(game.data.drops.slime_king.size() == 4 and game.data.drops.gray_wolf.size() == 2, "keep repeated rolls and monster aliases")
+	check(game.data.monsters.redmane_boar.monsterCode == "WhiteMane" and game.data.monsters.redmane_boar.name == "흰색 갈기", "WhiteMane sheet identity")
+	var mane_drops: Array = game.data.drops.redmane_boar
+	check(mane_drops.size() == 2 and mane_drops[0].type == "redmane_boar_tusk" and mane_drops[0].percent == 60
+		and mane_drops[1].type == "redmane_boar_skin" and mane_drops[1].percent == 35, "WhiteMane independent trophy and hide rolls")
 	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
 	check(game.data.drops.bandit_leader.size() == 3 and not game.data.drops.bandit_leader.any(
 		func(rule): return rule.type == "chain_boots"), "bandit leader no longer drops boots")
-	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "bandit", "bandit_leader"]:
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader"]:
 		var code: String = game.data.monsters[kind].monsterCode
 		var expected: PackedStringArray = rules[code].split(",", false)
 		var drops: Array = game.data.drops.get(kind, [])

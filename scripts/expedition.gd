@@ -14,6 +14,7 @@ const BOSS_TEST := {
 }
 const TEST_BOSSES := {
 	"slime_king": "대왕슬라임", "hobgoblin": "홉고블린", "gray_wolf": "붉은 늑대", "bandit_leader": "도적 두목",
+	"redmane_boar": "흰색 갈기",
 }
 const TILE := 64
 const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
@@ -209,7 +210,7 @@ func _hud() -> void:
 		for kind: String in TEST_BOSSES:
 			var summon := _button(heading, TEST_BOSSES[kind], _summon_test_boss.bind(kind))
 			summon.theme_type_variation = &"CreatorChoice"
-			summon.custom_minimum_size = Vector2(144, 46)
+			summon.custom_minimum_size = Vector2(124, 46)
 	else:
 		title_label = _hud_label(self, 28)
 		title_label.position = Vector2(16, 10)
@@ -351,7 +352,7 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 	_reset_behavior(actor)
 	if type in ["goblin", "hobgoblin"] or type in FieldHumanoid.BANDITS:
 		actor.humanoid = FieldHumanoid.new(type, weapon)
-	elif type in ["wolf", "gray_wolf", "boar"]:
+	elif type in ["wolf", "gray_wolf", "boar", "redmane_boar"]:
 		actor.animal = FieldAnimal.new(type)
 	# Use the resting body to keep contact stable while the sprite bobs or walks.
 	var body := _enemy_bounds(actor, true)

@@ -1,7 +1,7 @@
 extends VBoxContainer
 
 const TABS := ["퀘스트", "평판", "몬스터 도감", "통계"]
-const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "bandit", "bandit_leader"]
+const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader"]
 const PAPER := Color("#e3cca6")
 var ui: Control
 var tabs: HBoxContainer
@@ -259,7 +259,7 @@ class Portrait extends Control:
 			"bandit", "bandit_leader": humanoid = Field.FieldHumanoid.new(kind, "bandit_sword")
 			"slime": frames = Field.SLIME_FRAMES
 			"slime_king": frames = Field.SLIME_KING_FRAMES
-			"wolf", "gray_wolf", "boar":
+			"wolf", "gray_wolf", "boar", "redmane_boar":
 				frames = Field.FieldAnimal.frames_for(kind)
 				fps = Field.FieldAnimal.IDLE_FPS
 
