@@ -215,6 +215,7 @@ func run() -> void:
 	await test_world_menu()
 	await test_city_travel(starting_sidebar_width)
 	test_helmets()
+	test_inventory_gear()
 	await test_unarmed()
 	test_field_attack()
 	test_active_skills()
@@ -1119,6 +1120,47 @@ func test_helmets() -> void:
 	check("great_helm" not in game.stock("smith"), "no new stock for helmets without sheet IDs")
 	game.player = saved
 	game.log_entries.assign(log_copy)
+
+
+func test_inventory_gear() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var counts := {"신발": 0, "장갑": 0, "목걸이": 0, "반지": 0}
+	for item: Dictionary in game.data.items.values():
+		var kind: String = item.get("equipmentClass", "")
+		if not counts.has(kind) or not item.has("inventoryId"):
+			continue
+		counts[kind] += 1
+		var path := "resource/Sprites/Inventory/%s/%s.png" % [game.INVENTORY_GEAR[kind], item.inventoryId]
+		var art: Texture2D = game.texture(path)
+		check(item.image == path and art != null and art.get_size() == Vector2(32, 32), path)
+	check(counts == {"신발": 5, "장갑": 6, "목걸이": 4, "반지": 4}, "packaged gear IDs")
+	check("footman_boots" in game.stock("smith") and "hunter_gloves" not in game.stock("tailor"), "city 2 gear")
+	game.player.city = 9
+	game.player.cityReputation["9"] = 600
+	check("footman_boots" not in game.stock("smith") and "hunter_gloves" in game.stock("tailor")
+		and "blue_mage_gloves" not in game.stock("tailor"), "gear sale city and ID filters")
+	var defense: int = game.stats().defense
+	for type in ["footman_boots", "footman_gloves", "jade_necklace", "copper_ring", "gold_ring"]:
+		check(game.add_item(type), "add gear " + type)
+		var piece: Dictionary = game.player.items.back()
+		if type.begins_with("footman_"):
+			game.player.attributes.str = 9
+			game.player.attributes.agi = 6
+			check(not game.equip(piece), type + " requires strength")
+			game.player.attributes.str = 10
+			game.player.attributes.agi = 5
+			check(not game.equip(piece), type + " requires agility")
+			game.player.attributes.agi = 6
+		check(game.equip(piece), "equip " + type)
+	check(game.item_at_slot("ring1").type == "copper_ring" and game.item_at_slot("ring2").type == "gold_ring", "independent ring slots")
+	check(game.stats().defense == defense + 8 and game.player.appearance == saved.appearance, "gear changes defense only")
+	var original: Dictionary = game.data.items.greave.duplicate(true)
+	var csv := "ID,종류,착용 조건,효과,가격\nGreave,신발,근력 20,\"방어력 +12\n마법 방어력 +6\",8300"
+	game.sync_inventory_gear(adventure.sheet._parse_table(csv).items)
+	var greave: Dictionary = game.data.items.greave
+	check(greave.defense == 12 and greave.magicDefense == 6 and greave.price == 8300 and greave.requirement == "근력 20", "live gear data and multiline effects")
+	game.data.items.greave = original
+	game.player = saved
 
 
 func test_thrust_geometry() -> void:

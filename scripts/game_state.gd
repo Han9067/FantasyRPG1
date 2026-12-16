@@ -12,6 +12,7 @@ const MAGIC_ELEMENTS := {"일반": "normal", "화염": "fire", "얼음": "ice", 
 # Map remaining v318 codes to current sheet codes.
 const MONSTER_CODES := {"CorruptedGolem": "CursedGolem"}
 const ARMOR_ICONS := "resource/Sprites/Inventory/Armor/"
+const INVENTORY_GEAR := {"신발": "Shoes", "장갑": "Gloves", "목걸이": "Accessories", "반지": "Accessories"}
 
 var save_path := "user://sylvaren-slots.cfg"
 var monster_drop_rows: Dictionary
@@ -32,9 +33,11 @@ func _ready() -> void:
 	monster_drop_rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_drops.json"))
 	var item_ids: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/inventory_item_ids.json"))
 	for type: String in item_ids:
-		data.items[type].inventoryId = item_ids[type]
-		var icon: String = "SkillBook" if data.items[type].has("learnSkill") else item_ids[type]
-		data.items[type].image = "resource/Sprites/Inventory/Item/%s.png" % icon
+		var item: Dictionary = data.items[type]
+		item.inventoryId = item_ids[type]
+		var folder: String = INVENTORY_GEAR.get(item.get("equipmentClass", ""), "Item")
+		var icon: String = "SkillBook" if item.has("learnSkill") else item.inventoryId
+		item.image = "resource/Sprites/Inventory/%s/%s.png" % [folder, icon]
 	data.items.arrow.image = "resource/Sprites/Weapons/Arrow1.png"
 	assert(data.map.cities.size() == 14 and data.looks.size() == 64)
 
@@ -78,6 +81,41 @@ func sync_monster_resistances(rows: Dictionary) -> void:
 			resistance[key] = values.get(key, resistance.get(key, 0))
 
 
+func sync_inventory_gear(rows: Dictionary) -> void:
+	# Keep stable save IDs and slot assignments. Only refresh gear with packaged icons.
+	var defense_pattern := RegEx.create_from_string("^(마법\\s*)?방어력\\s*\\+\\s*(\\d+)$")
+	for item: Dictionary in data.items.values():
+		var kind: String = item.get("equipmentClass", "")
+		if not INVENTORY_GEAR.has(kind) or not item.has("inventoryId"):
+			continue
+		var row: Dictionary = rows.get(item.inventoryId, {})
+		if row.get("kind") != kind:
+			continue
+		if not row.label.is_empty():
+			item.name = row.label
+		item.merge(row.trade, true)
+		if row.has("requirement"):
+			item.requirement = row.requirement
+		if not row.has("effect"):
+			continue
+		var bonuses := {"defense": 0, "magicDefense": 0}
+		var effects := PackedStringArray()
+		for part in str(row.effect).replace("\n", ",").split(",", false):
+			var effect := part.strip_edges()
+			if effect.is_empty() or effect == "없음":
+				continue
+			var parsed := defense_pattern.search(effect)
+			if parsed == null:
+				bonuses.clear()
+				break
+			var key := "defense" if parsed.get_string(1).is_empty() else "magicDefense"
+			bonuses[key] += int(parsed.get_string(2))
+			effects.append(effect)
+		if not bonuses.is_empty():
+			item.merge(bonuses, true)
+			item.effect = "없음" if effects.is_empty() else ", ".join(effects)
+
+
 func sync_equipment(weapons: Dictionary, armors: Dictionary, helmets: Dictionary) -> void:
 	var types_by_id := {}
 	for type: String in data.items:
@@ -108,6 +146,8 @@ func sync_equipment(weapons: Dictionary, armors: Dictionary, helmets: Dictionary
 	for type: String in data.items:
 		var definition: Dictionary = data.items[type]
 		if not definition.get("equipmentSheet", false):
+			continue
+		if INVENTORY_GEAR.has(definition.get("equipmentClass", "")):
 			continue
 		var id := str(definition.englishName).replace(" ", "")
 		if definition.get("equipmentClass") == "투구":
@@ -533,6 +573,8 @@ func stock(merchant: String) -> Array[String]:
 	var result: Array[String] = []
 	for id: String in data.items:
 		var definition: Dictionary = data.items[id]
+		if INVENTORY_GEAR.has(definition.get("equipmentClass", "")) and not definition.has("inventoryId"):
+			continue
 		if definition.get("equipmentClass") == "투구" and not helmet_ids.has(id):
 			continue
 		if definition.get("weaponSheet", false) and not weapon_types.values().has(id):

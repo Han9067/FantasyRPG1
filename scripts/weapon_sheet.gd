@@ -113,6 +113,7 @@ func _armor_completed(result: int, status: int, _headers: PackedStringArray, bod
 			_apply_armor(names)
 			if table.has_kind:
 				_apply_helmets(helmet_names)
+				Game.sync_inventory_gear(table.items)
 			updated.emit()
 
 
@@ -175,6 +176,7 @@ func _parse_table(table: String) -> Dictionary:
 	var kind_col := -1
 	var interval_col := -1
 	var trade_columns := {}
+	var gear_columns := {}
 	var trade_fields := {"가격": "price", "등급": "grade", "판매 장소": "saleLocation", "판매 도시": "saleCity", "선호 장소": "preferredLocation", "내구도": "maxDurability"}
 	var items := {}
 	while input.get_position() < input.get_length():
@@ -190,6 +192,8 @@ func _parse_table(table: String) -> Dictionary:
 				if trade_fields.has(header):
 					trade_columns[trade_fields[header]] = i
 				match header.to_lower():
+					"착용 조건": gear_columns.requirement = i
+					"효과": gear_columns.effect = i
 					"id": id_col = i
 					"이름", "이름(한글)", "이름(한국어)", "한글 이름", "무기명", "무기 이름", "name": label_col = i
 					"y": y_col = i
@@ -204,6 +208,11 @@ func _parse_table(table: String) -> Dictionary:
 		var item := {"label": Game.comma_separated(row[label_col].strip_edges()) if label_col >= 0 and label_col < row.size() else ""}
 		if kind_col >= 0 and kind_col < row.size():
 			item.kind = row[kind_col].strip_edges()
+			if Game.INVENTORY_GEAR.has(item.kind):
+				for key: String in gear_columns:
+					var col: int = gear_columns[key]
+					if col < row.size() and not row[col].strip_edges().is_empty():
+						item[key] = row[col].strip_edges()
 		if y_col >= 0 and y_col < row.size() and row[y_col].strip_edges().is_valid_int():
 			item.y = int(row[y_col])
 		if type_col >= 0 and type_col < row.size() and row[type_col].strip_edges() in ["0", "1", "2", "3"]:
