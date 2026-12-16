@@ -42838,7 +42838,10 @@
       "monsterCode": "BanditLeader",
       "features": "도적 장검 착용",
       "sheetOrder": 5,
-      "skills": [],
+      "skills": [
+        "질주",
+        "회전베기"
+      ],
       "defaultWeapon": "bandit_longsword"
     },
     "orc": {

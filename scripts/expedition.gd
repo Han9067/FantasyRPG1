@@ -42,6 +42,7 @@ const FieldSlimeKing := preload("res://scripts/field_slime_king.gd")
 const MonsterAttack := preload("res://scripts/monster_attack.gd")
 const RedWolfSkills := preload("res://scripts/field_red_wolf.gd")
 const FieldAnimal := preload("res://scripts/field_animal.gd")
+const BanditLeaderSkills := preload("res://scripts/field_bandit_leader.gd")
 const HobgoblinSkills := preload("res://scripts/field_hobgoblin_skills.gd")
 const FieldHobgoblinDash := preload("res://scripts/field_hobgoblin_dash.gd")
 const FieldHumanoid := preload("res://scripts/field_humanoid.gd")
@@ -694,9 +695,9 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 
 func _reset_behavior(enemy: Dictionary) -> void:
 	enemy.erase("strike")
-	if enemy.kind == "hobgoblin":
+	if enemy.kind in ["hobgoblin", "bandit_leader"]:
 		enemy.dash = FieldHobgoblinDash.new()
-		enemy.technique = HobgoblinSkills.new()
+		enemy.technique = BanditLeaderSkills.new() if enemy.kind == "bandit_leader" else HobgoblinSkills.new()
 	elif enemy.kind == "gray_wolf":
 		enemy.red_skills = RedWolfSkills.new()
 	elif enemy.kind == "slime_king":
@@ -851,11 +852,11 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var dash: FieldHobgoblinDash = enemy.get("dash")
 	if dash:
 		dash.fx.advance(clock)
-		var technique: HobgoblinSkills = enemy.technique
-		if technique.active() or technique.wave:
-			technique.advance(self, enemy)
-			if closed or technique.active():
-				return
+		# A released projectile can still be travelling after its caster recovers.
+		var was_spinning: bool = enemy.kind == "bandit_leader" and enemy.technique.active()
+		enemy.technique.advance(self, enemy)
+		if closed or was_spinning or enemy.technique.active():
+			return
 		if dash.active():
 			dash.advance(self, enemy, delta)
 			return
@@ -1236,7 +1237,7 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false) -> void:
 		if enemy.has("red_skills"):
 			enemy.red_skills.cancel()
 		if enemy.has("technique"):
-			enemy.technique = HobgoblinSkills.new()
+			enemy.technique = enemy.technique.get_script().new()
 		if enemy.has("king"):
 			enemy.king.phase = FieldSlimeKing.Phase.READY
 			enemy.king.volley.shots.clear()
@@ -1853,7 +1854,7 @@ func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
 		top.y -= 5
 	elif enemy.has("technique"):
 		# Keep the name clear of the raised blade and its charge flash.
-		top.y -= 60
+		top.y -= 76 if enemy.kind == "bandit_leader" else 60
 	elif enemy.has("humanoid"):
 		# Leave the raised hand axe and club visible throughout the cut.
 		top.y -= 28

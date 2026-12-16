@@ -13,6 +13,7 @@ var fx := Fx.new()
 var length := 0.0
 var ready_at := 0.0
 var dodge_until := 0.0
+var recovery_until := 0.0
 
 
 func active() -> bool:
@@ -68,6 +69,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	actor.humanoid.advance(before, goal, Rect2(), false, delta)
 	if traveled >= length:
 		length = 0
+		recovery_until = field.clock + RECOVERY
 		actor.humanoid.cooldown = maxf(actor.humanoid.cooldown, RECOVERY)
 
 

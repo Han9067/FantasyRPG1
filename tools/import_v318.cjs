@@ -204,6 +204,7 @@ const monsterDefinitions = { ...field.definitions,
   gray_wolf: { ...field.definitions.gray_wolf, name: "붉은 늑대", englishName: "Red Wolf", monsterCode: "RedWolf",
     trait: field.definitions.gray_wolf.trait.replace("회색 늑대", "붉은 늑대") },
   slime_king: { ...field.definitions.slime_king, skills: ["도약 공격", "점액 발사"] },
+  bandit_leader: { ...field.definitions.bandit_leader, skills: ["질주", "회전베기"] },
   hobgoblin: { ...field.definitions.hobgoblin, skills: ["질주", "반월참", "질풍난무"], defaultWeapon: "footman_longsword_new", features: "보병 장검 착용" },
 };
 const dataset = {

@@ -1394,6 +1394,8 @@ func test_monster_attacks() -> void:
 			check(fighter.look.armor == ("ChainMail" if heavy else "BanditLeatherArmor"), kind + " armor")
 			check(fighter.weapon == ("bandit_longsword" if heavy else "bandit_sword"), kind + " sword")
 			check(fighter.frames.size() == 8 and fighter.hand == field.FieldHumanoid.BANDIT_HAND, kind + " player parts")
+		if kind == "bandit_leader":
+			actor.technique.ready_at = field.clock + 8.0  # Exercise the regular attack between spins.
 		field._tick_enemy(actor, 0)
 		var attack = actor.humanoid.swing
 		check(attack.heavy == heavy, kind + " matches the player weapon class")
@@ -1822,6 +1824,69 @@ func test_red_wolf_skills() -> void:
 	field.free()
 
 
+func test_bandit_leader_skills() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = field.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	game.player.hp = 500
+	var origin := Vector2(900, 900)
+	field.position_on_map = origin + Vector2.RIGHT * 232
+	var boss: Dictionary = field._spawn("bandit_leader", origin, "", true)
+	check(not field._spawn("bandit", origin).has("dash"), "no boss skills on regular bandits")
+	field._tick_enemy(boss, 0)
+	check(boss.dash.active() and not boss.technique.active(), "leader closes distance with dash")
+	field.clock = 0.1
+	field._tick_enemy(boss, 0.1)
+	check(field._hit(boss, 20, false) == 0 and boss.at.x == origin.x + 96, "leader dodges during the dash")
+	field.clock = 0.2
+	field._tick_enemy(boss, 0.1)
+	var center: Vector2 = boss.at
+	check(center.distance_to(field.position_on_map) == 48 and not boss.dash.active(), "dash stops short")
+	field.clock = 0.3
+	field._tick_enemy(boss, 0.1)
+	check(not boss.technique.active() and boss.humanoid.duration == 0, "dash recovery delays attacks")
+	field.clock = 0.4
+	field._tick_enemy(boss, 0.1)
+	check(boss.technique.active() and boss.technique.origin == center, "full HP spin after dash")
+	field.add_field_companion({"kind": "wolf", "hp": 100}, center - Vector2.RIGHT * 80)
+	var ally: Dictionary = field.field_companions.back()
+	field.clock = 1.81
+	field._tick_enemy(boss, 1.41)
+	check(boss.at == center and game.player.hp == 500 and ally.hp == 100, "spin warning stays fixed without damage")
+	field.clock = 1.85
+	field._tick_enemy(boss, 0.04)
+	var after: int = game.player.hp
+	var wolf_hp: int = ally.hp
+	check(after < 500 and wolf_hp < 100, "spin hits both sides")
+	field.clock = 2.5
+	field._tick_enemy(boss, 0.65)
+	check(game.player.hp == after and wolf_hp == ally.hp and boss.at == center, "one hit per target and recovery")
+	check(is_equal_approx(field.position_on_map.x - center.x, 124) and is_equal_approx(center.x - ally.at.x, 156), "spin knocks targets outwards")
+	field.clock = 3.0
+	field._tick_enemy(boss, 0.5)
+	check(game.player.hp == after and boss.at == center, "recovery frame cannot double as a chase and melee hit")
+	check(not boss.technique.active() and not boss.technique.try_skill(field, boss, 80), "spin cooldown after recovery")
+	for action in ["leave", "dodge", "stun"]:
+		field.clock += 10.0
+		boss = field._spawn("bandit_leader", origin, "", true)
+		field.position_on_map = origin - Vector2.RIGHT * 100
+		field._tick_enemy(boss, 0)
+		check(boss.technique.active() and boss.humanoid.facing == -1, "leader faces left for spin")
+		field.clock += 1.3
+		match action:
+			"leave": field.position_on_map = origin - Vector2.RIGHT * 121
+			"dodge": field.skills.dodge_until = field.clock + 0.2
+			"stun": boss.status = {"type": "기절", "damage": 0, "until": field.clock + 2}
+		var feet: Vector2 = field.position_on_map
+		field.clock += 0.15
+		field._tick_enemy(boss, 1.45)
+		field.clock += 0.4
+		field._tick_enemy(boss, 0.4)
+		check(game.player.hp == after and field.position_on_map == feet, action + " avoids spin damage and knockback")
+	field.free()
+
+
 func test_hobgoblin_skills() -> void:
 	var old_hp: int = game.player.hp
 	game.player.hp = 500
@@ -2098,6 +2163,7 @@ func test_field_attack() -> void:
 	test_slime_king_volley()
 	test_hobgoblin_dash()
 	test_hobgoblin_skills()
+	test_bandit_leader_skills()
 	test_red_wolf_skills()
 	test_red_wolf_charge()
 	var snapshot: Dictionary = game.player.duplicate(true)
