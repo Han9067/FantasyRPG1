@@ -1048,10 +1048,10 @@ func _outfit_preview(body: VBoxContainer) -> void:
 		preview.queue_redraw()
 	)
 	_separator(choices)
-	_label(choices, "무기", 24).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(choices, "무기1", 24).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var weapons := [""]
 	var shields := [""]
-	var weapon_text := _choice_arrows(choices, "무기", func(step: int, value: Label):
+	var weapon_text := _choice_arrows(choices, "무기1", func(step: int, value: Label):
 		var current := str(look.weapon.get("path", "")).get_file()
 		var id: String = weapons[posmod(weapons.find(current) + step, weapons.size())]
 		look.weapon = sheet.weapons.get(id, {})
@@ -1059,8 +1059,8 @@ func _outfit_preview(body: VBoxContainer) -> void:
 		preview.queue_redraw()
 	)
 	_separator(choices)
-	_label(choices, "방패", 24).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var shield_text := _choice_arrows(choices, "방패", func(step: int, value: Label):
+	_label(choices, "무기2", 24).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var shield_text := _choice_arrows(choices, "무기2", func(step: int, value: Label):
 		var current := str(preview.offhand_weapon.get("path", "")).get_file()
 		var id: String = shields[posmod(shields.find(current) + step, shields.size())]
 		preview.offhand_weapon = sheet.weapons.get(id, {})

@@ -363,7 +363,7 @@ func test_outfit_preview() -> void:
 	var preview: Control = popup.find_children("*", "Control", true, false).filter(func(c): return c.get_script() == adventure.AdventurerPreview)[0]
 	var buttons := popup.find_children("*", "Button", true, false)
 	var armor: Button = buttons.filter(func(b): return b.tooltip_text == "복장 다음")[0]
-	var weapon: Button = buttons.filter(func(b): return b.tooltip_text == "무기 다음")[0]
+	var weapon: Button = buttons.filter(func(b): return b.tooltip_text == "무기1 다음")[0]
 	check(preview.appearance.armor == "Shirt" and preview.appearance.weapon.label == "훈련용 검", "preview begins with worn gear")
 	armor.pressed.emit()
 	for i in 3:
@@ -371,7 +371,7 @@ func test_outfit_preview() -> void:
 	await process_frame
 	await process_frame
 	check(preview.appearance.armor == "PeasantTunic" and preview.appearance.weapon == sheet.weapons.FootmanSword, "can preview nonstarter combinations")
-	var shield: Button = buttons.filter(func(b): return b.tooltip_text == "방패 다음")[0]
+	var shield: Button = buttons.filter(func(b): return b.tooltip_text == "무기2 다음")[0]
 	for id in ["RoundShield", "Buckler", "KiteShield", "HeaterShield"]:
 		shield.pressed.emit()
 		await process_frame
