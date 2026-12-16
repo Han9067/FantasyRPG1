@@ -42643,7 +42643,10 @@
       "monsterCode": "WhiteMane",
       "features": "",
       "sheetOrder": 9,
-      "skills": []
+      "skills": [
+        "돌진",
+        "올려치기"
+      ]
     },
     "bandit": {
       "name": "도적",

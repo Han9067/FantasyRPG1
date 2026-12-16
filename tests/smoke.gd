@@ -1685,6 +1685,80 @@ func test_hobgoblin_dash() -> void:
 	field.free()
 
 
+func test_white_mane_skills() -> void:
+	var field: Control = adventure.Expedition.new()
+	field.region = adventure.Expedition.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	field.field_companions.clear()
+	game.player.hp = 500
+	var origin := Vector2(900, 900)
+	var ray := Vector2(0.8, 0.6)
+	field.position_on_map = origin + ray * 230
+	field._summon_test_boss("redmane_boar")
+	var boss: Dictionary = field.enemies[0]
+	var skills = boss.animal_skills
+	field._tick_enemy(boss, 0)
+	field.clock = 0.26
+	field._tick_enemy(boss, 0.26)
+	check(skills.phase == skills.Phase.CHARGE and is_equal_approx(skills.distance, 428), "WhiteMane locks a charge on detection")
+	var start: float = field.clock
+	field.clock += 1.1
+	field._tick_enemy(boss, 1.1)
+	check(boss.at == origin and not boss.animal.moving and game.player.hp == 500, "WhiteMane stays idle during charge warning")
+	field.position_on_map += ray.orthogonal() * 75
+	field.clock = start + 1.3
+	field._tick_enemy(boss, 0.2)
+	check(boss.animal.moving and boss.at.is_equal_approx(origin + ray * 82.4), "WhiteMane runs in the original direction")
+	field.clock = start + 2.5
+	field._tick_enemy(boss, 1.2)
+	check(skills.active() and game.player.hp == 500 and boss.at.is_equal_approx(origin + ray * 428), "missed rush pauses on open ground")
+	field.clock += 0.1
+	field._tick_enemy(boss, 0.1)
+	check(not skills.active(), "WhiteMane resumes after 0.8s")
+	boss.at = origin
+	field.position_on_map = origin + Vector2(300, 0)
+	check(not skills.try_skill(field, boss, 300), "WhiteMane charge respects cooldown")
+	for dodge in [true, false]:
+		boss.at = origin
+		field.clock = skills.charge_ready
+		check(skills.try_skill(field, boss, 300), "WhiteMane reuses charge at nine seconds")
+		field.skills.dodge_until = skills.impact + 0.31 if dodge else 0.0
+		field.clock = skills.impact + 0.7
+		field._tick_enemy(boss, 1.9)
+		check((game.player.hp == 500) == dodge, "charge checks dodge at crossing on slow frame")
+		var hp: int = game.player.hp
+		check(is_equal_approx(field.position_on_map.x, 1200.0 if dodge else 1336.0), "WhiteMane charge pushes only on hit")
+		field.clock += 1
+		field._tick_enemy(boss, 1)
+		check(game.player.hp == hp and field.player_bleed.is_empty(), "no extra damage or bleed after rush")
+	boss.at = origin
+	field.position_on_map = origin + Vector2(175, 0)
+	field.add_field_companion({"kind": "wolf", "hp": 200}, origin + Vector2.from_angle(deg_to_rad(59)) * 178)
+	field.add_field_companion({"kind": "wolf", "hp": 200}, origin + Vector2.from_angle(deg_to_rad(61)) * 120)
+	check(skills.try_skill(field, boss, 175) and skills.phase == skills.Phase.TUSK, "uppercut within 180px")
+	var before: int = game.player.hp
+	field.clock = skills.impact
+	field._tick_enemy(boss, 0.8)
+	check(boss.animal.body() == boss.animal.frames[0] and game.player.hp == before, "uppercut starts with the first idle frame")
+	field.clock += 0.10
+	field._tick_enemy(boss, 0.1)
+	check(game.player.hp < before and field.field_companions[0].hp < 200 and field.field_companions[1].hp == 200, "120 degree uppercut hits only the sector")
+	check(field.WhiteMane.lift_offset(field.player_lift, field.clock).y < 0, "uppercut lifts player")
+	before = game.player.hp
+	field.clock += 0.8
+	field._tick_enemy(boss, 0.8)
+	check(field.position_on_map.distance_to(origin + Vector2(228, 0)) < 0.001 and game.player.hp == before, "uppercut resolves once and pushes 53px")
+	check(not skills.try_skill(field, boss, 175), "uppercut respects cooldown")
+	field.position_on_map = origin + Vector2(150, 0)
+	field.clock = skills.tusk_ready
+	skills.try_skill(field, boss, 150)
+	boss.status = {"type": "기절", "until": field.clock + 1.0, "damage": 0}
+	field._tick_enemy(boss, 0.01)
+	check(not skills.active() and skills.offset(field.clock) == Vector2.ZERO, "stun cancels an uppercut")
+	field.free()
+
+
 func test_red_wolf_charge() -> void:
 	var field: Control = adventure.Expedition.new()
 	field.region = adventure.Expedition.BOSS_TEST
@@ -1698,7 +1772,7 @@ func test_red_wolf_charge() -> void:
 	field.position_on_map = origin + ray * 220
 	field._summon_test_boss("gray_wolf")
 	var wolf: Dictionary = field.enemies[0]
-	var skills = wolf.red_skills
+	var skills = wolf.animal_skills
 	field.add_field_companion({"kind": "wolf", "hp": 200}, origin + ray * 360, 0)
 	var ally: Dictionary = field.field_companions[0]
 	field._tick_enemy(wolf, 0)
@@ -1760,7 +1834,7 @@ func test_red_wolf_skills() -> void:
 	field.position_on_map = origin + Vector2(90, 0)
 	field._summon_test_boss("gray_wolf")
 	var wolf: Dictionary = field.enemies[0]
-	var skills = wolf.red_skills
+	var skills = wolf.animal_skills
 	field.add_field_companion({"kind": "wolf", "hp": 200}, origin + Vector2(-100, 0), 0)
 	var ally: Dictionary = field.field_companions[0]
 	field._tick_enemy(wolf, 0)
@@ -2233,6 +2307,7 @@ func test_field_attack() -> void:
 	test_triple_slash()
 	test_red_wolf_skills()
 	test_red_wolf_charge()
+	test_white_mane_skills()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field
@@ -2690,7 +2765,7 @@ func test_animal_frames(field: Control, kind: String, folder: String, size: Vect
 		check(ground_bounds.size == Vector2(94, 60), "red wolf uses its own silhouette at 2x")
 	if kind == "boar":
 		check(ground_bounds.size == Vector2(92, 56) and actor.animal.feet == Vector2(26, 33), "boar hitbox excludes baked shadow")
-		check(not actor.has("red_skills"), "boar uses ordinary melee behavior")
+		check(not actor.has("animal_skills"), "boar uses ordinary melee behavior")
 	var label_y: float = actor.animal.label_top(actor.at, field.OBJECT_SCALE)
 	for cycle in 2:
 		for step in 8:

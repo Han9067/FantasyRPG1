@@ -41,6 +41,7 @@ const CAMERA_ZOOM := 1.0
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const FieldSlimeKing := preload("res://scripts/field_slime_king.gd")
 const MonsterAttack := preload("res://scripts/monster_attack.gd")
+const WhiteMane := preload("res://scripts/field_white_mane.gd")
 const RedWolfSkills := preload("res://scripts/field_red_wolf.gd")
 const FieldAnimal := preload("res://scripts/field_animal.gd")
 const BanditLeaderSkills := preload("res://scripts/field_bandit_leader.gd")
@@ -97,6 +98,7 @@ var action_fx := FieldActionFx.new()
 var cooldown_labels: Array[Label] = []
 var field_companions: Array[Dictionary] = []
 var player_bleed: Dictionary = {}
+var player_lift: Dictionary = {}
 var companion_hp := {}  # Roster index to HP for this expedition, including floor changes.
 var jab_audio := AudioStreamPlayer.new()
 var attack_delay := 0.0
@@ -368,7 +370,7 @@ func _enter_floor(index: int, right: bool) -> void:
 			actor.erase("strike")
 			if actor.has("humanoid"):
 				actor.humanoid.stop_attack()
-			if actor.has("dash") or actor.has("red_skills"):
+			if actor.has("dash") or actor.has("animal_skills"):
 				_reset_behavior(actor)
 			elif actor.has("king"):
 				if actor.king.phase == FieldSlimeKing.Phase.JUMP:
@@ -383,6 +385,7 @@ func _enter_floor(index: int, right: bool) -> void:
 	loot = []
 	skills.reset()
 	player_bleed.clear()
+	player_lift.clear()
 	action_fx.reset()
 	shots.clear()
 	effects.clear()
@@ -660,7 +663,7 @@ func _contact_center(actor: Dictionary) -> Vector2:
 func _locked_in_skill(actor: Dictionary) -> bool:
 	return (actor.has("king") and actor.king.active()) \
 		or (actor.has("dash") and (actor.dash.active() or actor.technique.active())) \
-		or (actor.has("red_skills") and actor.red_skills.active())
+		or (actor.has("animal_skills") and actor.animal_skills.active())
 
 
 func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
@@ -699,8 +702,10 @@ func _reset_behavior(enemy: Dictionary) -> void:
 	if enemy.kind in ["hobgoblin", "bandit_leader"]:
 		enemy.dash = FieldHobgoblinDash.new()
 		enemy.technique = BanditLeaderSkills.new() if enemy.kind == "bandit_leader" else HobgoblinSkills.new()
+	elif enemy.kind == "redmane_boar":
+		enemy.animal_skills = WhiteMane.new()
 	elif enemy.kind == "gray_wolf":
-		enemy.red_skills = RedWolfSkills.new()
+		enemy.animal_skills = RedWolfSkills.new()
 	elif enemy.kind == "slime_king":
 		enemy.king = FieldSlimeKing.new(SLIME_KING_FRAMES[0])
 	enemy.behavior = Behavior.IDLE
@@ -862,18 +867,18 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			dash.advance(self, enemy, delta)
 			return
 	var status: String = enemy.get("status", {}).get("type", "")
-	var red: RedWolfSkills = enemy.get("red_skills")
+	var special = enemy.get("animal_skills")
 	if status == "기절":
-		if red:
-			red.cancel()
+		if special:
+			special.cancel()
 		enemy.erase("strike")
 		if enemy.has("humanoid"):
 			enemy.humanoid.stop_attack()
 		elif enemy.has("animal"):
 			enemy.animal.advance(Vector2.ZERO, delta)
 		return
-	if red and red.active():
-		red.advance(self, enemy, delta)
+	if special and special.active():
+		special.advance(self, enemy, delta)
 		return
 	enemy.cooldown = maxf(0, float(enemy.cooldown) - delta)
 	if _advance_strike(enemy, delta):
@@ -890,8 +895,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if distance <= detect or provoked:
 			enemy.behavior = Behavior.CHASE
 			enemy.notice_until = clock + NOTICE_DURATION
-			if red:
-				red.first_ready = clock + 0.4
+			if special:
+				special.first_ready = clock + (0.25 if enemy.kind == "redmane_boar" else 0.4)
 			if king:
 				king.next_skill = clock + FieldSlimeKing.FIRST_DELAY
 	var chasing: bool = enemy.behavior == Behavior.CHASE
@@ -904,7 +909,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if dash and visible:
 			if enemy.technique.try_skill(self, enemy, distance) or dash.approach(self, enemy, distance):
 				return
-		if red and visible and red.try_skill(self, enemy, distance):
+		if special and visible and special.try_skill(self, enemy, distance):
 			enemy.cooldown = 0.35
 			return
 		if king and visible and king.try_skill(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max):
@@ -1201,7 +1206,7 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 	if not resting and enemy.has("king") and enemy.king.leaping():
 		return enemy.king.bounds(enemy.at, clock)
 	if enemy.has("animal"):
-		return enemy.animal.bounds(enemy.at, OBJECT_SCALE)
+		return enemy.animal.bounds(enemy.at if resting else _visual_feet(enemy), OBJECT_SCALE)
 	if enemy.has("humanoid"):
 		return enemy.humanoid.body_bounds(enemy.at)
 	var body := Transform2D(0, Vector2.ONE * OBJECT_SCALE, 0, enemy.at.round())
@@ -1235,8 +1240,8 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false) -> void:
 	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2"), "ground_fire": ground_fire})
 	if enemy.hp <= 0:
 		enemy.erase("strike")
-		if enemy.has("red_skills"):
-			enemy.red_skills.cancel()
+		if enemy.has("animal_skills"):
+			enemy.animal_skills.cancel()
 		if enemy.has("technique"):
 			enemy.technique = enemy.technique.get_script().new()
 		if enemy.has("king"):
@@ -1328,6 +1333,11 @@ func _wolf_hit(ally: Dictionary, fraction: float) -> void:
 		_hit_companion(ally, attacker, fraction)
 		if ally.hp <= 0:
 			return
+	_apply_bleed(ally)
+
+
+func _apply_bleed(ally: Dictionary) -> void:
+	var player := ally.is_empty()
 	var bleed: Dictionary = player_bleed if player else ally.get_or_add("bleed", {})
 	# Refresh duration without stacking ticks or delaying the next one.
 	if bleed.is_empty():
@@ -1677,12 +1687,15 @@ func _draw_world() -> void:
 			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" or entity.kind in FieldHumanoid.BANDITS else Vector2.ZERO
 			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
 		elif entity.has("animal"):
-			entity.animal.draw_shadow(world_view, entity.at, OBJECT_SCALE)
+			var ground: Vector2 = entity.at
+			if entity.kind == "redmane_boar" and entity.hp > 0:
+				ground += entity.animal_skills.lunge(clock)
+			entity.animal.draw_shadow(world_view, ground, OBJECT_SCALE)
 		if entity.has("dash") and entity.hp > 0:
 			entity.dash.fx.draw_dash(world_view, clock)
 			entity.technique.draw_ground(world_view, entity, clock)
-		if entity.has("red_skills") and entity.hp > 0:
-			entity.red_skills.draw_ground(world_view, clock)
+		if entity.has("animal_skills") and entity.hp > 0:
+			entity.animal_skills.draw_ground(world_view, clock)
 		if entity.has("king") and entity.hp > 0:
 			entity.king.draw_ground(world_view, entity.at, clock)
 	action_fx.draw_dash(world_view, clock)
@@ -1704,8 +1717,8 @@ func _draw_world() -> void:
 			entity.king.draw_front(world_view, clock)
 	# A shot can still be on screen while the mouth is outside the camera.
 	for enemy: Dictionary in enemies:
-		if enemy.has("red_skills") and enemy.hp > 0:
-			enemy.red_skills.draw_front(world_view, clock)
+		if enemy.has("animal_skills") and enemy.hp > 0:
+			enemy.animal_skills.draw_front(world_view, clock)
 		if enemy.has("technique") and enemy.hp > 0:
 			enemy.technique.draw_front(world_view, clock)
 		if enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY:
@@ -1747,9 +1760,10 @@ func _hit_tint(until: float, base := Color.WHITE) -> Color:
 
 
 func _draw_adventurer() -> void:
+	var lift := WhiteMane.lift_offset(player_lift, clock)
 	var tint := _hit_tint(player_hit_until)
-	_draw_field_weapons(false, tint)
-	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round()))
+	_draw_field_weapons(false, tint, lift)
+	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
 	var lean := Vector2.ZERO
 	if attack_duration > 0:
 		var phase := attack_elapsed / attack_duration
@@ -1762,7 +1776,7 @@ func _draw_adventurer() -> void:
 			lean = FieldWeapon.Thrust.lean(phase)
 	AdventurerPreview.draw_body(world_view, Game.player.appearance, int(locomotion_time), walking, tint, lean)
 	world_view.draw_set_transform(Vector2.ZERO)
-	_draw_field_weapons(true, tint)
+	_draw_field_weapons(true, tint, lift)
 
 
 func _jab_pull() -> float:
@@ -1780,13 +1794,13 @@ func _jab_palm() -> Vector2:
 	return rest.lerp(_jab_origin() + attack_direction * JAB_REACH, _jab_extension()).round()
 
 
-func _draw_field_weapons(foreground: bool, tint: Color) -> void:
+func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2) -> void:
 	for slot: String in ["left", "right"]:
 		var active := attack_duration > 0.0 and attack_slot == slot
 		var type: String = Game.item_at_slot(slot).get("type", "")
 		if active and attack_kind == "unarmed":
 			if foreground:
-				var fist := _jab_palm()
+				var fist := _jab_palm() + lift
 				if attack_elapsed >= 0.099 and attack_elapsed < 0.148:
 					FieldActionFx.draw_jab_streaks(world_view, fist, attack_direction)
 				_draw_free_hand(fist, false, tint)
@@ -1797,11 +1811,11 @@ func _draw_field_weapons(foreground: bool, tint: Color) -> void:
 			sprite = AdventurerPreview.offhand_sprite(type)
 			if sprite.get("family") == "one_shield":
 				if foreground:
-					world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round()))
+					world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
 					AdventurerPreview.draw_shield(world_view, Game.player.appearance.skin, sprite, int(locomotion_time), walking, tint)
 					world_view.draw_set_transform(Vector2.ZERO)
 				continue
-		var center := _weapon_center(sprite)
+		var center := _weapon_center(sprite) + lift
 		var image := _weapon_image(sprite)
 		var phase := attack_elapsed / attack_duration if active else -1.0
 		var ranged: bool = sprite.get("family") == "two_bow"
@@ -1830,7 +1844,7 @@ func _draw_field_weapons(foreground: bool, tint: Color) -> void:
 		elif active and foreground == in_front:
 			_draw_free_hand(pose.origin, offhand, tint)
 		elif not active and foreground:
-			var body := _field_body_transform(position_on_map.round())
+			var body := _field_body_transform(position_on_map.round() + lift)
 			var palm := AdventurerPreview.free_palm(offhand, int(locomotion_time), walking)
 			_draw_free_hand(body * palm, offhand, tint)
 		if two_handed:
@@ -1849,8 +1863,17 @@ func _weapon_image(sprite: Dictionary) -> Texture2D:
 	return Game.texture(AdventurerPreview.ROOT + sprite.path + ".png")
 
 
-func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
+func _visual_feet(enemy: Dictionary) -> Vector2:
 	var at: Vector2 = enemy.at.round()
+	if enemy.has("lift"):
+		at += WhiteMane.lift_offset(enemy.lift, clock)
+	if enemy.kind == "redmane_boar" and enemy.hp > 0:
+		at += enemy.animal_skills.offset(clock)
+	return at.round()
+
+
+func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
+	var at := _visual_feet(enemy)
 	var head_y: float = enemy.animal.label_top(at, OBJECT_SCALE) if enemy.has("animal") else _enemy_bounds(enemy).position.y
 	var top := Vector2(at.x, floorf(head_y) - 5)
 	if enemy.has("king"):
@@ -1865,11 +1888,11 @@ func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
 
 
 func _draw_enemy(enemy: Dictionary) -> void:
-	var at: Vector2 = enemy.at.round()
+	var at := _visual_feet(enemy)
 	if enemy.hp > 0:
 		at += MonsterAttack.offset(enemy, clock, OBJECT_SCALE)
-		if enemy.has("red_skills"):
-			at += enemy.red_skills.offset(clock)
+		if enemy.kind == "gray_wolf":
+			at += enemy.animal_skills.offset(clock)
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var tint := Color.WHITE
 	match enemy.get("status", {}).get("type", ""):
