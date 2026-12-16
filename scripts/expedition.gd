@@ -1238,15 +1238,18 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false) -> void:
 		if enemy.has("king"):
 			enemy.king.phase = FieldSlimeKing.Phase.READY
 			enemy.king.volley.shots.clear()
-		if testing:
-			Toast.post("%s 처치" % TEST_BOSSES[enemy.kind])
-			return
-		enemy.respawn = clock + 20
 		var equipped: String = enemy.humanoid.weapon if enemy.has("humanoid") else ""
-		var drops := Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1), equipped)
+		var drops: Array[String]
+		if testing:
+			# Test loot only lives in the arena's temporary player inventory.
+			drops = Game.roll_monster_drops(enemy.kind, equipped)
+			Toast.post("%s 처치" % TEST_BOSSES[enemy.kind])
+		else:
+			enemy.respawn = clock + 20
+			drops = Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1), equipped)
+			Toast.post(Game.log_entries.front())
 		if not drops.is_empty():
 			loot.append(FieldLoot.drop(enemy.at, drops, clock))
-		Toast.post(Game.log_entries.front())
 
 
 func _release_arrow() -> void:

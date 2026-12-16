@@ -785,8 +785,15 @@ func test_boss_arena() -> void:
 		check(enemy.boss and enemy.hp == game.data.monsters[enemy.kind].max, "summon at full HP")
 		for other: Dictionary in arena.enemies:
 			check(is_same(enemy, other) or enemy.at.distance_to(other.at) >= 112, "repeated summons leave space between bosses")
+	var king_drops: String = game.monster_drop_rows.SlimeKing
+	var gels: int = game.quantity("slime_gel")
+	game.sync_monster_drops({"SlimeKing": "슬라임 젤 100%"})
 	arena._deal_damage(arena.enemies[0], 999)
+	game.sync_monster_drops({"SlimeKing": king_drops})
 	arena.clock = 30
+	arena.position_on_map = arena.enemies[0].at
+	arena._pickup()
+	check(game.quantity("slime_gel") == gels + 1 and arena.loot.is_empty(), "arena allows temporary boss loot")
 	arena._tick_enemy(arena.enemies[0], 0.1)
 	check(arena.enemies[0].hp <= 0 and arena.enemies[3].hp > 0 and game.player.experience == saved.experience, "no automatic respawn, shared HP or XP reward")
 	summons[1].pressed.emit()
@@ -794,7 +801,6 @@ func test_boss_arena() -> void:
 	arena.position_on_map = Vector2(50, 900)
 	arena._process(0)
 	check(arena.exits.visible, "test exit appears at the west portal")
-	game.player.items.clear()
 	game.player.hp = 1
 	game.record("test-only log")
 	arena.exits.pressed.emit()
@@ -2022,6 +2028,19 @@ func test_field_loot() -> void:
 	check(game.data.drops.slime.size() == 2 and game.data.drops.slime[0].percent == 20 and game.data.drops.slime[1].percent == 6, "slime sheet rolls")
 	check(game.data.drops.slime_king.size() == 4 and game.data.drops.gray_wolf.size() == 2, "keep repeated rolls and monster aliases")
 	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
+	check(game.data.drops.bandit_leader.size() == 3 and not game.data.drops.bandit_leader.any(
+		func(rule): return rule.type == "chain_boots"), "bandit leader no longer drops boots")
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "bandit", "bandit_leader"]:
+		var code: String = game.data.monsters[kind].monsterCode
+		var expected: PackedStringArray = rules[code].split(",", false)
+		var drops: Array = game.data.drops.get(kind, [])
+		check(drops.size() == expected.size(), kind + " has no missing drop entries")
+		for i in mini(expected.size(), drops.size()):
+			var parts := expected[i].strip_edges().rsplit(" ", false, 1)
+			var id: String = drops[i].type
+			var name: String = "자신이 착용한 무기" if id == game.EQUIPPED_DROP else game.data.items[id].name
+			check(name.replace(" ", "") == parts[0].trim_prefix("투구는 ").replace(" ", ""), kind + " drop name " + name)
+			check(drops[i].percent == parts[1].trim_suffix("%").to_float(), kind + " drop rate " + name)
 	var csv := "몬스터 코드,일반,화염,얼음,전기,드랍아이템\nBandit,0,0,0,0,\"슬라임 젤 100%, 슬라임 젤 100%,\n자신이 착용한 무기 100%, 슬라임 핵 0%, 미등록 100%\""
 	adventure.sheet._monster_completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), csv.to_utf8_buffer())
 	var field: Control = load("res://scripts/expedition.gd").new()

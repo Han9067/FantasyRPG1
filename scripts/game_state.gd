@@ -720,6 +720,10 @@ func defeat(type: String, mission := "", spawn := -1, equipped := "") -> Array[S
 	player.experience += xp
 	Guild.on_kill(type, mission, spawn)
 	record("%s 처치, 경험치 +%d" % [data.monsters[type].name, xp])
+	return roll_monster_drops(type, equipped)
+
+
+func roll_monster_drops(type: String, equipped := "") -> Array[String]:
 	var result: Array[String] = []
 	for rule: Dictionary in data.drops.get(type, []):
 		var item: String = rule.type
