@@ -772,14 +772,18 @@ func test_boss_arena() -> void:
 	check(arena.testing and arena.world_size == Vector2(1800, 1800) and arena.enemies.is_empty(), "empty v318 boss test field")
 	check(arena.position_on_map == Vector2(112, 900) and not arena.exits.visible, "test starts beside west exit")
 	var summons: Array = arena.title_label.get_parent().find_children("*", "Button", true, false)
-	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대"], "all supported bosses are offered")
+	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목"], "all supported bosses are offered")
 	arena._summon_test_boss("wolf")
 	check(arena.enemies.is_empty(), "non-test boss rejected")
 	for button: Button in summons:
 		button.pressed.emit()
 	summons[0].pressed.emit()
-	check(arena.enemies.size() == 4 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
+	check(arena.enemies.size() == summons.size() + 1 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
 	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("animal"), "red wolf summon uses the wolf animator")
+	var leader: Dictionary = arena.enemies[3]
+	check(leader.kind == "bandit_leader" and leader.humanoid.weapon == "bandit_longsword"
+		and leader.humanoid.look.helmet == "BanditLeaderSpangenhelm" and leader.humanoid.look.armor == "ChainMail",
+		"bandit leader summon uses fortress gear")
 	check(arena.enemies[0].at == Vector2(900, 900), "first summon at arena center")
 	for enemy: Dictionary in arena.enemies:
 		check(enemy.boss and enemy.hp == game.data.monsters[enemy.kind].max, "summon at full HP")
@@ -795,9 +799,9 @@ func test_boss_arena() -> void:
 	arena._pickup()
 	check(game.quantity("slime_gel") == gels + 1 and arena.loot.is_empty(), "arena allows temporary boss loot")
 	arena._tick_enemy(arena.enemies[0], 0.1)
-	check(arena.enemies[0].hp <= 0 and arena.enemies[3].hp > 0 and game.player.experience == saved.experience, "no automatic respawn, shared HP or XP reward")
+	check(arena.enemies[0].hp <= 0 and arena.enemies.back().hp > 0 and game.player.experience == saved.experience, "no automatic respawn, shared HP or XP reward")
 	summons[1].pressed.emit()
-	check(arena.enemies.size() == 4 and arena.enemies.all(func(e): return e.hp > 0), "resummon cleans up defeated bosses only")
+	check(arena.enemies.size() == summons.size() + 1 and arena.enemies.all(func(e): return e.hp > 0), "resummon cleans up defeated bosses only")
 	arena.position_on_map = Vector2(50, 900)
 	arena._process(0)
 	check(arena.exits.visible, "test exit appears at the west portal")

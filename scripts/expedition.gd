@@ -12,7 +12,9 @@ const BOSS_TEST := {
 	"id": "boss_test", "name": "보스 테스트", "type": "테스트", "maps": 1, "terrain": "grassland",
 	"floors": [{"width": 1800, "height": 1800, "monsters": [], "trees": [], "walls": [], "no_respawn": true}]
 }
-const TEST_BOSSES := {"slime_king": "대왕슬라임", "hobgoblin": "홉고블린", "gray_wolf": "붉은 늑대"}
+const TEST_BOSSES := {
+	"slime_king": "대왕슬라임", "hobgoblin": "홉고블린", "gray_wolf": "붉은 늑대", "bandit_leader": "도적 두목",
+}
 const TILE := 64
 const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
 const HIT_FLASH_DURATION := 0.20
