@@ -43,12 +43,12 @@ static func _make_blade() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-static func crescent(c: Node2D, origin: Vector2, direction: Vector2, distance: float, age: float) -> void:
+static func crescent(c: Node2D, origin: Vector2, direction: Vector2, distance: float, age: float, size := 1.0, opacity := 1.0) -> void:
 	if not blade:
 		blade = _make_blade()
 	var mid := origin + Vector2.UP * 21 + direction * (28 + distance)
-	c.draw_set_transform(mid.round(), direction.angle())
-	var op := 1.0 - smoothstep(1.0, 1.25, age)
+	c.draw_set_transform(mid.round(), direction.angle(), Vector2.ONE * size)
+	var op := opacity * (1.0 - smoothstep(1.0, 1.25, age))
 	c.draw_texture_rect(blade, Rect2(0, -64, 64, 128), false, Color(Color.WHITE, op))
 	for i in 14:
 		var p := fposmod(i * 0.187 + age * 3.3, 1)

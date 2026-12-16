@@ -208,7 +208,7 @@ const monsterDefinitions = { ...field.definitions,
     attributes: { vit:72, end:40, str:28, agi:22, for:8, int:8, cha:8, luk:8 }, level:145, grade:"D", attackInterval:0.8,
     max:388, damage:41, defense:18, magicDefense:11, traitBonus:{hp:100, attack:34, defense:18, magicDefense:11},
     trait:"흰색 갈기 : HP +100, 공격력 +34, 방어력 +18, 마법 방어력 +11" },
-  bandit_leader: { ...field.definitions.bandit_leader, skills: ["질주", "회전베기"] },
+  bandit_leader: { ...field.definitions.bandit_leader, skills: ["질주", "회전베기", "삼중참격"] },
   hobgoblin: { ...field.definitions.hobgoblin, skills: ["질주", "반월참", "질풍난무"], defaultWeapon: "footman_longsword_new", features: "보병 장검 착용" },
 };
 const dataset = {
@@ -219,6 +219,7 @@ const dataset = {
     slime_king: "resource/Sprites/Monster/SlimeKing/1.png", hobgoblin: "resource/Sprites/Monster/Hobgoblin/1.png",
     gray_wolf: "resource/Sprites/Monster/Red Wolf/1.png",
     boar: "resource/Sprites/Monster/Boar/1.png",
+    redmane_boar: "resource/Sprites/Monster/WhiteMane/1.png",
     wolf: "resource/Sprites/Monster/Wolf/1.png", goblin: "resource/Sprites/Monster/Goblin/1.png", slime: "resource/Sprites/Monster/Slime/1.png" },
   drops: {}, recipes: original("craft-data.js"), npcs: [],
   skills: core.SKILL_DATA, active, templates,

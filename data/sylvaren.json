@@ -42840,7 +42840,8 @@
       "sheetOrder": 5,
       "skills": [
         "질주",
-        "회전베기"
+        "회전베기",
+        "삼중참격"
       ],
       "defaultWeapon": "bandit_longsword"
     },
@@ -43893,6 +43894,7 @@
     "wolf": "resource/Sprites/Monster/Wolf/1.png",
     "gray_wolf": "resource/Sprites/Monster/Red Wolf/1.png",
     "boar": "resource/Sprites/Monster/Boar/1.png",
+    "redmane_boar": "resource/Sprites/Monster/WhiteMane/1.png",
     "warg": "assets/monsters/warg-218.png",
     "corrupted_golem": "assets/monsters/corrupted_golem-218.png",
     "wasteland_troll": "assets/monsters/wasteland_troll-288.png",

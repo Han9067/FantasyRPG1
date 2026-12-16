@@ -854,9 +854,9 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	if dash:
 		dash.fx.advance(clock)
 		# A released projectile can still be travelling after its caster recovers.
-		var was_spinning: bool = enemy.kind == "bandit_leader" and enemy.technique.active()
+		var was_casting: bool = enemy.kind == "bandit_leader" and enemy.technique.active()
 		enemy.technique.advance(self, enemy)
-		if closed or was_spinning or enemy.technique.active():
+		if closed or was_casting or enemy.technique.active():
 			return
 		if dash.active():
 			dash.advance(self, enemy, delta)

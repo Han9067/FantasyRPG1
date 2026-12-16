@@ -26,11 +26,14 @@ static func draw_spin(canvas: Node2D, body: Humanoid, feet: Vector2, time: float
 	var angle := -PI * 0.5 * (1 + lift - reset) + turn
 	var hand := Vector2(22, -20).lerp(Vector2(-24 * cos(turn), -20 - 17 * sin(turn)), lift - reset)
 	hand.y += 13 * sin(PI * reset) + 12 * sin(PI * lift)
+	draw_pose(canvas, body, feet, hand, angle, hand.x < -3, sin(turn) > 0.23, time, tint, Color("#ffe7a1"))
+
+
+static func draw_pose(canvas: Node2D, body: Humanoid, feet: Vector2, hand: Vector2, angle: float,
+		reverse: bool, behind: bool, time: float, tint: Color, glint: Color) -> void:
 	var mirror := Transform2D(0, Vector2(body.facing, 1), 0, feet)
-	var facing := -1 if hand.x < -3 else 1
-	var torso := mirror * Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, Vector2.ZERO)
+	var torso := mirror * Transform2D(0, Vector2(1 if reverse else -1, 1) * Weapon.SCALE, 0, Vector2.ZERO)
 	var grip := mirror * Transform2D(angle + PI * 0.5, Vector2.ONE * Weapon.SCALE, 0, hand.round())
-	var behind := sin(turn) > 0.23
 	var item := body.sprite()
 	var art := Game.texture(Preview.ROOT + item.path + ".png")
 	for front: bool in [false, true]:
@@ -46,11 +49,11 @@ static func draw_spin(canvas: Node2D, body: Humanoid, feet: Vector2, time: float
 	if time > -0.25 and time < 0.02:
 		var tip := (grip * (Vector2.UP * Weapon.blade_length(art, item))).round()
 		var r := roundf(10 * sin(PI * (time + 0.25) / 0.27))
-		canvas.draw_rect(Rect2(tip - Vector2(r, 1), Vector2(2 * r, 2)), Color("#ffe7a1"))
+		canvas.draw_rect(Rect2(tip - Vector2(r, 1), Vector2(2 * r, 2)), glint)
 		canvas.draw_rect(Rect2(tip - Vector2(1, r), Vector2(2, 2 * r)), Color("#fffdeb"))
 
 
-static func _ribbon(canvas: Node2D, radii: Vector2, start: float, end: float, width: float, color: Color) -> void:
+static func ribbon(canvas: Node2D, radii: Vector2, start: float, end: float, width: float, color: Color) -> void:
 	var steps := maxi(4, ceili((end - start) * 15))
 	var points := PackedVector2Array()
 	points.resize(steps * 2)
@@ -74,12 +77,12 @@ static func trail(canvas: Node2D, feet: Vector2, time: float, duration: float, r
 	var alpha := clampf((duration + 0.22 - time) / 0.22, 0, 1)
 	var radii := Vector2(radius, radius * 0.825)
 	canvas.draw_set_transform(feet + Vector2.UP * 13, 0, Vector2(facing, 1))
-	_ribbon(canvas, radii, start, end, 45, Color("#dc6e2f", 0.4 * alpha))
-	_ribbon(canvas, radii, start, end, 25, Color("#b14a1c", alpha))
-	_ribbon(canvas, radii * 0.987, start, end, 23, Color("#ffb238", alpha))
-	_ribbon(canvas, radii * 0.97, start, end, 15, Color("#fff5be", alpha))
-	_ribbon(canvas, radii * 0.96, start, end, 7, Color("#ffffef", alpha))
-	_ribbon(canvas, radii * 1.058, start - 0.11, end - 0.11, 3, Color("#ffe6a0", alpha))
-	_ribbon(canvas, radii * 0.78, start - 0.06, end - 0.06, 10, Color("#ffb238", 0.65 * alpha))
-	_ribbon(canvas, radii * 0.76, start - 0.06, end - 0.06, 5, Color("#fff5be", 0.7 * alpha))
+	ribbon(canvas, radii, start, end, 45, Color("#dc6e2f", 0.4 * alpha))
+	ribbon(canvas, radii, start, end, 25, Color("#b14a1c", alpha))
+	ribbon(canvas, radii * 0.987, start, end, 23, Color("#ffb238", alpha))
+	ribbon(canvas, radii * 0.97, start, end, 15, Color("#fff5be", alpha))
+	ribbon(canvas, radii * 0.96, start, end, 7, Color("#ffffef", alpha))
+	ribbon(canvas, radii * 1.058, start - 0.11, end - 0.11, 3, Color("#ffe6a0", alpha))
+	ribbon(canvas, radii * 0.78, start - 0.06, end - 0.06, 10, Color("#ffb238", 0.65 * alpha))
+	ribbon(canvas, radii * 0.76, start - 0.06, end - 0.06, 5, Color("#fff5be", 0.7 * alpha))
 	canvas.draw_set_transform(Vector2.ZERO)

@@ -1829,6 +1829,63 @@ func test_red_wolf_skills() -> void:
 	field.free()
 
 
+func test_triple_slash() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = field.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	var center := Vector2(900, 900)
+	game.player.hp = 500
+	for scenario in ["far", "near", "evade", "stun", "miss", "wall"]:
+		field.clock += 10
+		field.field_companions.clear()
+		field.navigation = null
+		var leader: Dictionary = field._spawn("bandit_leader", center, "", true)
+		leader.behavior = field.Behavior.CHASE
+		leader.technique.ready_at = field.clock + 8
+		var slash = leader.technique.triple
+		var hp: int = game.player.hp
+		field.position_on_map = center + Vector2.RIGHT * (101 if scenario == "near" else 400)
+		if scenario == "far":
+			for side in [-1, 1]:
+				field.add_field_companion({"kind":"wolf", "hp":100}, center + Vector2.RIGHT * 15 + Vector2.from_angle(side * slash.SPREAD) * 380)
+		field._tick_enemy(leader, 0)
+		check(slash.casting and slash.direction == Vector2.RIGHT and slash.waves.is_empty(), "telegraph locks the slash direction")
+		if scenario == "miss":
+			field.position_on_map = center + Vector2.UP * 200
+		elif scenario == "stun":
+			leader.status = {"type":"기절", "damage":0, "until":field.clock + 4}
+		elif scenario == "wall":
+			field.navigation = AStarGrid2D.new()
+			field.navigation.region = Rect2i(0, 0, 30, 30)
+			field.navigation.update()
+			field.navigation.set_point_solid(field._tile_at(center + Vector2.RIGHT * 190))
+		elif scenario == "evade":
+			field.skills.dodge_until = field.clock + 1.7
+		field.clock += 1.0
+		field._tick_enemy(leader, 1.0)
+		check(game.player.hp == hp and not slash.released, "no damage before release")
+		field.clock += 0.05
+		field._tick_enemy(leader, 0.05)
+		if scenario == "stun":
+			check(not slash.pending(), "stun cancels the telegraph")
+			continue
+		check(slash.waves.size() == 3 and slash._size(0) < 0.25 and slash._size(380) == 1, "three growing blades")
+		var after_cut: int = game.player.hp
+		field.clock += 0.8
+		field._tick_enemy(leader, 0.8)
+		match scenario:
+			"near": check(after_cut < hp and game.player.hp == after_cut, "no double hit at melee range")
+			"far":
+				check(after_cut == hp and game.player.hp < hp, "swept central arc hits across skipped frames")
+				check(field.field_companions.all(func(ally): return ally.hp < 100), "both side arcs hit companions")
+			_: check(game.player.hp == hp, scenario + " avoids the slash")
+		field.clock += 0.5
+		field._tick_enemy(leader, 0.5)
+		check(not slash.pending() and not slash.try_skill(field, leader, 400), "waves expire and cooldown is enforced")
+	field.free()
+
+
 func test_bandit_leader_skills() -> void:
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = field.BOSS_TEST
@@ -2173,6 +2230,7 @@ func test_field_attack() -> void:
 	test_hobgoblin_dash()
 	test_hobgoblin_skills()
 	test_bandit_leader_skills()
+	test_triple_slash()
 	test_red_wolf_skills()
 	test_red_wolf_charge()
 	var snapshot: Dictionary = game.player.duplicate(true)
@@ -2195,6 +2253,7 @@ func test_field_attack() -> void:
 	test_monster_spacing(field)
 	test_animal_frames(field, "wolf", "Wolf", Vector2(40, 32), 82.5)
 	test_animal_frames(field, "boar", "Boar", Vector2(52, 36), 72.0)
+	test_animal_frames(field, "redmane_boar", "WhiteMane", Vector2(68, 48), 96.0)
 	test_animal_frames(field, "gray_wolf", "Red Wolf", Vector2(48, 40), 96.0)
 	test_goblins(field)
 	test_monster_variants(field)
@@ -2611,7 +2670,7 @@ func test_monster_spacing(field: Control) -> void:
 
 func test_animal_frames(field: Control, kind: String, folder: String, size: Vector2, stride: float) -> void:
 	var feet: Vector2 = field.position_on_map
-	var actor: Dictionary = field._spawn(kind, feet - Vector2(100, 0), "", kind == "gray_wolf")
+	var actor: Dictionary = field._spawn(kind, feet - Vector2(100, 0), "", kind in ["gray_wolf", "redmane_boar"])
 	check(game.texture(game.data.monster_art[kind]) == field._enemy_texture(actor), "actor portrait matches the idle sprite")
 	for step in 4:
 		check(field._enemy_texture(actor).resource_path.ends_with("/%s/%d.png" % [folder, step + 1]), "actor cycles its idle frames in order")
