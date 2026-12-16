@@ -1685,6 +1685,86 @@ func test_hobgoblin_dash() -> void:
 	field.free()
 
 
+func test_white_mane_stomp() -> void:
+	var field: Control = adventure.Expedition.new()
+	field.region = adventure.Expedition.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	field.field_companions.clear()
+	game.player.hp = 500
+	var origin := Vector2(900, 900)
+	field.position_on_map = origin + Vector2.LEFT * 100
+	field._summon_test_boss("redmane_boar")
+	var boss: Dictionary = field.enemies[0]
+	var skills = boss.animal_skills
+	var threshold: float = game.data.monsters.redmane_boar.max * 0.4
+	boss.hp = threshold + 1
+	boss.behavior = field.Behavior.CHASE
+	field._tick_enemy(boss, 0)
+	check(skills.phase == skills.Phase.STOMP and skills.stomp.landings.size() == 1, "one stomp above 40%")
+	var center: Vector2 = skills.stomp.center
+	field.add_field_companion({"kind": "wolf", "hp": 200}, center + Vector2(142, 0))
+	field.add_field_companion({"kind": "wolf", "hp": 200}, center + Vector2(0, 143))
+	var inside: Dictionary = field.field_companions[0]
+	var outside: Dictionary = field.field_companions[1]
+	field.clock = skills.impact - 0.18
+	field._tick_enemy(boss, 1.12)
+	check(skills.offset(field.clock) == Vector2.UP * 18 and skills.lunge(field.clock) == Vector2.ZERO
+		and boss.at == origin and boss.animal.body() == boss.animal.frames[0], "hop lifts the body alone by 18 pixels")
+	check(game.player.hp == 500 and inside.hp == 200, "no damage in flight")
+	field.clock = skills.impact
+	field._tick_enemy(boss, 0.18)
+	check(game.player.hp < 500 and inside.hp < 200 and outside.hp == 200 and inside.stun_until > field.clock,
+		"stomp hits the player and companions up to the warned radius")
+	var after: int = game.player.hp
+	var feet: Vector2 = field.position_on_map
+	field._move_adventurer(Vector2.RIGHT, false, 0.1)
+	field._basic_attack()
+	check(field.position_on_map == feet and field.attack_duration == 0 and not field.skills.can_use("dash"), "stun blocks movement, attack and skills")
+	field.clock += 0.7
+	field._tick_enemy(boss, 0.7)
+	check(field.clock > field.player_stun_until and game.player.hp == after and is_equal_approx(feet.distance_to(field.position_on_map), 14.0),
+		"short stun ends and stomp damage only resolves once")
+	field.clock += 0.6
+	field._tick_enemy(boss, 0.6)
+	check(not skills.active() and is_equal_approx(skills.stomp_ready, 12.0), "stomp recovers and keeps its cooldown")
+	boss.hp = threshold
+	field.clock = skills.stomp_ready
+	check(skills.try_skill(field, boss, 110) and skills.stomp.landings.size() == 2, "exactly 40% enables double stomp")
+	field.clock = skills.impact
+	field.skills.dodge_until = field.clock + 0.1
+	field._tick_enemy(boss, 1.3)
+	check(game.player.hp == after and field.clock > field.player_stun_until, "dodge avoids the first landing")
+	field.clock = skills.impact + 1.09 - 0.18
+	field._tick_enemy(boss, 0.91)
+	check(skills.offset(field.clock) == Vector2.UP * 18, "repeat has its own hop")
+	field.clock = skills.impact + 1.09
+	field._tick_enemy(boss, 0.18)
+	check(game.player.hp < after and skills.stomp.resolved == 2, "second landing independently checks dodge")
+	field.clock += 1.5
+	field._tick_enemy(boss, 1.5)
+	field.clock = skills.stomp_ready
+	field.position_on_map = origin + Vector2.LEFT * 90
+	skills.try_skill(field, boss, 90)
+	field.clock = skills.impact
+	field._tick_enemy(boss, 1.3)
+	after = game.player.hp
+	field.clock += 0.75
+	field._tick_enemy(boss, 0.75)
+	field.position_on_map = center + Vector2.LEFT * 150
+	field.clock += 0.35
+	field._tick_enemy(boss, 0.35)
+	check(game.player.hp == after, "stepping out after first landing avoids the repeat")
+	skills.cancel()
+	field.position_on_map = origin + Vector2.LEFT * 90
+	field.clock = skills.stomp_ready
+	skills.try_skill(field, boss, 90)
+	boss.status = {"type": "기절", "until": field.clock + 1.0, "damage": 0}
+	field._tick_enemy(boss, 0)
+	check(not skills.active() and skills.stomp == null, "stun cancels both scheduled landings")
+	field.free()
+
+
 func test_white_mane_skills() -> void:
 	var field: Control = adventure.Expedition.new()
 	field.region = adventure.Expedition.BOSS_TEST
@@ -2308,6 +2388,7 @@ func test_field_attack() -> void:
 	test_red_wolf_skills()
 	test_red_wolf_charge()
 	test_white_mane_skills()
+	test_white_mane_stomp()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field

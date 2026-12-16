@@ -1,6 +1,7 @@
 extends RefCounted
 
 const WarningStrip := preload("res://scripts/field_charge_warning.gd")
+const Stomp := preload("res://scripts/field_white_mane_stomp.gd")
 const Fx := preload("res://scripts/field_white_mane_fx.gd")
 const CHARGE_WINDUP := 1.2
 const CHARGE_COOLDOWN := 9.0
@@ -15,7 +16,9 @@ const RADIUS := 180.0
 const HALF_ANGLE := PI / 3
 const BLEED_CHANCE := 0.5
 
-enum Phase { READY, CHARGE, TUSK }
+enum Phase { READY, CHARGE, TUSK, STOMP }
+var stomp: Stomp
+var stomp_ready := 0.0
 var phase := Phase.READY
 var first_ready := 0.0
 var charge_ready := 0.0
@@ -36,6 +39,7 @@ func active() -> bool:
 
 func cancel() -> void:
 	phase = Phase.READY
+	stomp = null
 	warning = null
 	victims.clear()
 	pushes.clear()
@@ -49,7 +53,10 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	direction = origin.direction_to(field.position_on_map)
 	if direction.is_zero_approx():
 		direction = Vector2(actor.animal.facing, 0)
-	if gap <= RADIUS and now >= tusk_ready:
+	if gap <= Stomp.TRIGGER and now >= stomp_ready:
+		phase = Phase.STOMP
+		stomp_ready = now + Stomp.COOLDOWN
+	elif gap <= RADIUS and now >= tusk_ready:
 		phase = Phase.TUSK
 		impact = now + TUSK_WINDUP
 		tusk_ready = now + TUSK_COOLDOWN
@@ -75,6 +82,10 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	actor.animal.advance(Vector2.ZERO, 0)
 	actor.animal.facing = 1 if direction.x > 0 else -1
 	previous = now
+	if phase == Phase.STOMP:
+		stomp = Stomp.new(actor, now)
+		impact = stomp.landings[0]
+		return true
 	victims.append({"ally": {}, "feet": field.position_on_map})
 	for ally: Dictionary in field.field_companions:
 		if ally.hp > 0:
@@ -87,7 +98,7 @@ func _hit(field: Control, ally: Dictionary, point: Vector2, when: float) -> void
 	if player and (when < field.skills.dodge_until or field.clock < field.skills.dodge_until):
 		return
 	var charging := phase == Phase.CHARGE
-	var damage := 1.5 if charging else 1.3
+	var damage := Stomp.DAMAGE if stomp else (1.5 if charging else 1.3)
 	var attacker: Dictionary = Game.data.monsters.redmane_boar
 	if player:
 		field._take_monster_hit(attacker, damage)
@@ -97,15 +108,44 @@ func _hit(field: Control, ally: Dictionary, point: Vector2, when: float) -> void
 		field._hit_companion(ally, attacker, damage)
 		if ally.hp <= 0:
 			return
+	if stomp:
+		var ray := stomp.center.direction_to(point)
+		if ray.is_zero_approx():
+			ray = direction
+		field.stun_party_member(ally, when + Stomp.STUN)
+		pushes.append({"ally": ally, "start": when, "moved": 0.0, "ray": ray,
+			"distance": 14.0 if stomp.resolved == 0 else 22.0, "duration": 0.29})
+		_lift(field, ally, {"start": when, "duration": 0.26, "height": 12})
+		return
 	field.action_fx.melee_hit(point + Vector2.UP * 28, direction, field.clock, false)
 	if not charging and randf() < BLEED_CHANCE:
 		field._apply_bleed(ally)
-	var lift := {"start": when, "duration": 0.36 if charging else 0.4, "height": 26 if charging else 41}
-	if player:
+	_lift(field, ally, {"start": when, "duration": 0.36 if charging else 0.4, "height": 26 if charging else 41})
+	pushes.append({"ally": ally, "start": when, "moved": 0.0, "ray": direction,
+		"distance": 136.0 if charging else 53.0, "duration": 0.36 if charging else 0.38})
+
+
+func _lift(field: Control, ally: Dictionary, lift: Dictionary) -> void:
+	if ally.is_empty():
 		field.player_lift = lift
 	else:
 		ally.lift = lift
-	pushes.append({"ally": ally, "start": when, "moved": 0.0})
+
+
+func _resolve_stomp(field: Control) -> void:
+	# Sample the live party independently on each landing, even if a frame crosses both.
+	while stomp.resolved < stomp.landings.size() and field.clock >= stomp.landings[stomp.resolved]:
+		var when := stomp.landings[stomp.resolved]
+		_move_targets(field, when)
+		for ally: Dictionary in [{}] + field.field_companions:
+			if not ally.is_empty() and ally.hp <= 0:
+				continue
+			var point: Vector2 = field.position_on_map if ally.is_empty() else ally.at
+			if point.distance_squared_to(stomp.center) <= Stomp.RADIUS * Stomp.RADIUS and field._clear_line(stomp.center, point):
+				_hit(field, ally, point, when)
+				if field.closed:
+					return
+		stomp.resolved += 1
 
 
 func _resolve(field: Control, elapsed: float) -> void:
@@ -163,23 +203,36 @@ func _fraction(when: float, now: float) -> float:
 	return clampf((when - previous) / maxf(now - previous, 0.000001), 0, 1)
 
 
-func advance(field: Control, actor: Dictionary, delta: float) -> void:
-	var elapsed: float = field.clock - impact
-	_resolve(field, elapsed)
-	if field.closed:
-		return
-	previous = field.clock
-	var charging := phase == Phase.CHARGE
+func _move_targets(field: Control, now: float) -> void:
 	for push in pushes:
-		var t := clampf((field.clock - push.start) / (0.36 if charging else 0.38), 0, 1)
-		var travel := (136.0 if charging else 53.0) * (1 - pow(1 - t, 3))
-		var step := direction * (travel - float(push.moved))
+		var t := clampf((now - push.start) / push.duration, 0, 1)
+		var travel: float = push.distance * (1 - pow(1 - t, 3))
+		var step: Vector2 = push.ray * (travel - float(push.moved))
 		push.moved = travel
+		if step.is_zero_approx():
+			continue
 		if push.ally.is_empty():
 			field.position_on_map = field._move(field.position_on_map, step)
 		elif push.ally.hp > 0:
 			push.ally.at = field._move(push.ally.at, step)
-	if charging:
+
+
+func advance(field: Control, actor: Dictionary, delta: float) -> void:
+	var elapsed: float = field.clock - impact
+	if stomp:
+		stomp.advance(field, actor, delta)
+		_resolve_stomp(field)
+	else:
+		_resolve(field, elapsed)
+	if field.closed:
+		return
+	previous = field.clock
+	_move_targets(field, field.clock)
+	if stomp:
+		if field.clock >= stomp.landings.back() + Stomp.FADE:
+			cancel()
+		return
+	if phase == Phase.CHARGE:
 		var before: Vector2 = actor.at
 		actor.at = origin + direction * clampf(elapsed * SPEED, 0, distance)
 		actor.animal.advance(actor.at - before, delta)
@@ -214,12 +267,16 @@ func lunge(now: float) -> Vector2:
 
 
 func offset(now: float) -> Vector2:
+	if stomp:
+		return stomp.offset(now)
 	return (direction * 58 + Vector2.UP * 4) * _extension(now)
 
 
 func draw_ground(canvas: Node2D, now: float) -> void:
 	var age := now - impact
-	if phase == Phase.CHARGE:
+	if stomp:
+		stomp.draw_ground(canvas, now)
+	elif phase == Phase.CHARGE:
 		if age < 0:
 			warning.draw_warning(canvas, age)
 		else:
@@ -231,5 +288,7 @@ func draw_ground(canvas: Node2D, now: float) -> void:
 
 
 func draw_front(canvas: Node2D, now: float) -> void:
-	if phase == Phase.TUSK:
+	if stomp:
+		stomp.draw_front(canvas, now)
+	elif phase == Phase.TUSK:
 		Fx.tusk(canvas, origin, direction, now - impact)

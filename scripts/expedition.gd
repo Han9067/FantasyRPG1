@@ -99,6 +99,7 @@ var cooldown_labels: Array[Label] = []
 var field_companions: Array[Dictionary] = []
 var player_bleed: Dictionary = {}
 var player_lift: Dictionary = {}
+var player_stun_until := 0.0
 var companion_hp := {}  # Roster index to HP for this expedition, including floor changes.
 var jab_audio := AudioStreamPlayer.new()
 var attack_delay := 0.0
@@ -386,6 +387,7 @@ func _enter_floor(index: int, right: bool) -> void:
 	skills.reset()
 	player_bleed.clear()
 	player_lift.clear()
+	player_stun_until = 0.0
 	action_fx.reset()
 	shots.clear()
 	effects.clear()
@@ -535,7 +537,28 @@ func exhausted() -> bool:
 	return Game.player.sp <= 0 or (Game.player.get("spRecovering", false) and Game.player.sp < Game.stats().spExhaustionThreshold)
 
 
+func stun_party_member(ally: Dictionary, until: float) -> void:
+	if until <= clock:
+		return
+	if not ally.is_empty():
+		ally.stun_until = maxf(ally.get("stun_until", 0.0), until)
+		ally.erase("strike")
+		if ally.has("humanoid"):
+			ally.humanoid.stop_attack()
+		return
+	player_stun_until = maxf(player_stun_until, until)
+	attack_duration = 0.0
+	pending_offhand = {}
+	skills.dash_left = 0.0
+	skills.aiming = ""
+	skills.held_slot = -1
+	walk_target = Vector2(-1, -1)
+	waypoints.clear()
+
+
 func _move_adventurer(movement: Vector2, sprint: bool, delta: float) -> void:
+	if clock < player_stun_until:
+		movement = Vector2.ZERO
 	var stats := Game.stats()
 	var maximum: float = stats.sp
 	var recovering := exhausted()
@@ -1038,7 +1061,7 @@ func _track_aim(target: Vector2) -> void:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
+	if closed or clock < player_stun_until or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
 	var left := Game.attack_weapon("left")
 	var right := Game.attack_weapon("right")
@@ -1408,6 +1431,12 @@ func _tick_companions(delta: float) -> void:
 		if ally.hp <= 0:
 			continue
 		ally.cooldown = maxf(0, ally.cooldown - delta)
+		if clock < ally.get("stun_until", 0.0):
+			if ally.has("animal"):
+				ally.animal.advance(Vector2.ZERO, delta)
+			elif ally.has("humanoid"):
+				ally.humanoid.advance(ally.at, ally.at, Rect2(), false, delta)
+			continue
 		if _advance_strike(ally, delta):
 			continue
 		var before: Vector2 = ally.at
@@ -1448,7 +1477,7 @@ func _update_cooldown_slots() -> void:
 		var left := float(cooldowns.get(id, 0))
 		var label := cooldown_labels[index]
 		label.visible = left > 0
-		quick_buttons[index].disabled = id.is_empty() or left > 0
+		quick_buttons[index].disabled = clock < player_stun_until or id.is_empty() or left > 0
 		if left > 0:
 			label.text = "%.1f" % (ceilf(left * 10) / 10)
 
@@ -1611,7 +1640,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			else:
 				_return_to_city()
 		_:
-			if event.keycode >= KEY_0 and event.keycode <= KEY_9:
+			if clock >= player_stun_until and event.keycode >= KEY_0 and event.keycode <= KEY_9:
 				var index := (int(event.keycode) - int(KEY_0) + 9) % 10
 				_use_slot(index)
 				if Game.data.active.get(_slot_skill(index), {}).get("castType") == "projectile":
@@ -1726,6 +1755,10 @@ func _draw_world() -> void:
 	skills.draw()
 	action_fx.draw_arrows(world_view, shots, clock)
 	action_fx.draw_sparks(world_view, clock)
+	WhiteMane.Stomp.draw_stun(world_view, position_on_map, player_stun_until - clock)
+	for ally: Dictionary in field_companions:
+		if ally.hp > 0 and ally.has("stun_until"):
+			WhiteMane.Stomp.draw_stun(world_view, ally.at, ally.stun_until - clock)
 	for actor: Dictionary in order:
 		if actor.has("strike"):
 			actor.strike.draw(world_view, clock, OBJECT_SCALE)
