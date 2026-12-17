@@ -832,7 +832,7 @@ func test_boss_arena() -> void:
 	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("animal"), "red wolf summon uses the wolf animator")
 	var knight: Dictionary = arena.enemies[5]
 	check(knight.kind == "skeleton_knight" and knight.humanoid.look.armor == "PlateArmor"
-		and knight.humanoid.sprite().y == 12 and not knight.has("technique"), "knight test summon without boss skills")
+		and knight.humanoid.sprite().y == 12 and knight.has("dash") and not knight.has("technique"), "knight test summon with dash only")
 	var mane: Dictionary = arena.enemies[4]
 	check(mane.kind == "redmane_boar" and mane.has("animal") and mane.hp == 388, "WhiteMane uses the sheet boss and animal rig")
 	check(mane.animal.frames.size() == 4 and mane.animal.body() != arena.FieldAnimal.BOAR_FRAMES[0], "WhiteMane has its own idle art")
@@ -1837,6 +1837,39 @@ func test_slime_king_volley() -> void:
 	game.player.hp = old_hp
 
 
+func test_skeleton_knight_dash() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions.filter(func(r): return r.id == "crypt")[0]
+	root.add_child(field)
+	field.set_process(false)
+	field._enter_floor(2, false)
+	var knight: Dictionary = field.enemies.filter(func(e): return e.kind == "skeleton_knight")[0]
+	var start: Vector2 = knight.at
+	var hp: int = game.player.hp
+	field.position_on_map = start - Vector2(220, 0)
+	field._tick_enemy(knight, 0)
+	check(knight.dash.active() and field._locked_in_skill(knight), "crypt knight dashes on detection")
+	check(knight.dash.fx.silhouette == knight.humanoid.body(), "knight uses its plate armor for the dash echo")
+	for kind in ["skeleton", "skeleton_elite"]:
+		check(not field._spawn(kind, start).has("dash"), "dash limited to knight: " + kind)
+	field.clock = 0.1
+	field._tick_enemy(knight, 0.1)
+	check(knight.at == start - Vector2(96, 0) and field._hit(knight, 10, false) == 0, "moving knight evades during dash")
+	field.clock = 0.2
+	field._tick_enemy(knight, 0.1)
+	check(not field._locked_in_skill(knight) and knight.at == field.position_on_map + Vector2(48, 0)
+		and game.player.hp == hp, "knight stops short without contact damage")
+	field.clock = 0.3
+	field._tick_enemy(knight, 0.1)
+	check(knight.humanoid.duration == 0, "knight recovers before swinging")
+	field.clock = 0.4
+	field._tick_enemy(knight, 0.1)
+	check(knight.humanoid.duration > 0 and knight.humanoid.swing.heavy, "knight follows dash with greatsword")
+	field._enter_floor(1, true)
+	check(not knight.dash.active() and knight.dash.fx.silhouette == null, "floor change clears knight dash")
+	field.free()
+
+
 func test_hobgoblin_dash() -> void:
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions[2]
@@ -2612,6 +2645,7 @@ func test_field_attack() -> void:
 	test_slime_king_leap()
 	test_slime_king_volley()
 	test_hobgoblin_dash()
+	test_skeleton_knight_dash()
 	test_hobgoblin_skills()
 	test_bandit_leader_skills()
 	test_triple_slash()

@@ -46,7 +46,7 @@ const RedWolfSkills := preload("res://scripts/field_red_wolf.gd")
 const FieldAnimal := preload("res://scripts/field_animal.gd")
 const BanditLeaderSkills := preload("res://scripts/field_bandit_leader.gd")
 const HobgoblinSkills := preload("res://scripts/field_hobgoblin_skills.gd")
-const FieldHobgoblinDash := preload("res://scripts/field_hobgoblin_dash.gd")
+const HumanoidDash := preload("res://scripts/field_hobgoblin_dash.gd")
 const FieldHumanoid := preload("res://scripts/field_humanoid.gd")
 # Both goblin sprites already include their ground shadow.
 const HUMANOIDS_WITH_GROUND_SHADOW := [
@@ -688,7 +688,8 @@ func _contact_center(actor: Dictionary) -> Vector2:
 
 func _locked_in_skill(actor: Dictionary) -> bool:
 	return (actor.has("king") and actor.king.active()) \
-		or (actor.has("dash") and (actor.dash.active() or actor.technique.active())) \
+		or (actor.has("dash") and actor.dash.active()) \
+		or (actor.has("technique") and actor.technique.active()) \
 		or (actor.has("animal_skills") and actor.animal_skills.active())
 
 
@@ -725,8 +726,9 @@ func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
 
 func _reset_behavior(enemy: Dictionary) -> void:
 	enemy.erase("strike")
+	if "질주" in Game.data.monsters[enemy.kind].get("skills", []):
+		enemy.dash = HumanoidDash.new()
 	if enemy.kind in ["hobgoblin", "bandit_leader"]:
-		enemy.dash = FieldHobgoblinDash.new()
 		enemy.technique = BanditLeaderSkills.new() if enemy.kind == "bandit_leader" else HobgoblinSkills.new()
 	elif enemy.kind == "redmane_boar":
 		enemy.animal_skills = WhiteMane.new()
@@ -881,17 +883,19 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if king.active():
 			world_view.position += king.shake(clock)
 			return
-	var dash: FieldHobgoblinDash = enemy.get("dash")
+	var dash: HumanoidDash = enemy.get("dash")
 	if dash:
 		dash.fx.advance(clock)
+	var technique = enemy.get("technique")
+	if technique:
 		# A released projectile can still be travelling after its caster recovers.
-		var was_casting: bool = enemy.kind == "bandit_leader" and enemy.technique.active()
-		enemy.technique.advance(self, enemy)
-		if closed or was_casting or enemy.technique.active():
+		var was_casting: bool = enemy.kind == "bandit_leader" and technique.active()
+		technique.advance(self, enemy)
+		if closed or was_casting or technique.active():
 			return
-		if dash.active():
-			dash.advance(self, enemy, delta)
-			return
+	if dash and dash.active():
+		dash.advance(self, enemy, delta)
+		return
 	var status: String = enemy.get("status", {}).get("type", "")
 	var special = enemy.get("animal_skills")
 	if status == "기절":
@@ -932,9 +936,10 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		speed *= 0.5
 	var step := speed * delta * (0.7 if status == "동상" else 1.0)
 	if chasing:
-		if dash and visible:
-			if enemy.technique.try_skill(self, enemy, distance) or dash.approach(self, enemy, distance):
-				return
+		if technique and visible and technique.try_skill(self, enemy, distance):
+			return
+		if dash and visible and dash.approach(self, enemy, distance):
+			return
 		if special and visible and special.try_skill(self, enemy, distance):
 			enemy.cooldown = 0.35
 			return
@@ -1725,6 +1730,7 @@ func _draw_world() -> void:
 			entity.animal.draw_shadow(world_view, ground, OBJECT_SCALE)
 		if entity.has("dash") and entity.hp > 0:
 			entity.dash.fx.draw_dash(world_view, clock)
+		if entity.has("technique") and entity.hp > 0:
 			entity.technique.draw_ground(world_view, entity, clock)
 		if entity.has("animal_skills") and entity.hp > 0:
 			entity.animal_skills.draw_ground(world_view, clock)
