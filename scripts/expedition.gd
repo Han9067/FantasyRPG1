@@ -1918,7 +1918,7 @@ func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
 		top.y -= 76 if enemy.kind == "bandit_leader" else 60
 	elif enemy.kind == "skeleton_knight":
 		# Keep the label above the greatsword even during its overhead windup.
-		top.y -= 88
+		top.y -= 78
 	elif enemy.has("humanoid"):
 		# Leave the raised hand axe and club visible throughout the cut.
 		top.y -= 28

@@ -67,17 +67,17 @@
     },
     "Kriegsmesser": {
       "label": "크리그메서",
-      "y": 12,
+      "y": 11,
       "equip_type": 1
     },
     "OrcGreatsword": {
       "label": "오크의 대검",
-      "y": 16,
+      "y": 13,
       "equip_type": 1
     },
     "SkeletonKnightGreatsword": {
       "label": "해골기사의 대검",
-      "y": 16,
+      "y": 12,
       "equip_type": 1
     },
     "HandAxe": {

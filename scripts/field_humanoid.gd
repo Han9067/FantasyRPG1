@@ -38,7 +38,7 @@ const ATTACK_DISTANCE := 28.0 * Weapon.SCALE
 const STOP_DISTANCE := 24.0 * Weapon.SCALE
 const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {
-	"skeleton_knight_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/SkeletonKnightGreatsword", "y":16, "equip_type":1},
+	"skeleton_knight_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/SkeletonKnightGreatsword", "y":12, "equip_type":1},
 	"footman_sword": {"family":"one_sword", "path":"Weapons/one_sword/FootmanSword", "y":8, "equip_type":0},
 	"bandit_sword": {"family":"one_sword", "path":"Weapons/one_sword/BanditSword", "y":8, "equip_type":0},
 	"bandit_longsword": {"family":"two_sword", "path":"Weapons/two_sword/BanditLongsword", "y":10, "equip_type":1},

@@ -832,7 +832,7 @@ func test_boss_arena() -> void:
 	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("animal"), "red wolf summon uses the wolf animator")
 	var knight: Dictionary = arena.enemies[5]
 	check(knight.kind == "skeleton_knight" and knight.humanoid.look.armor == "PlateArmor"
-		and knight.humanoid.sprite().y == 16 and not knight.has("technique"), "knight test summon without boss skills")
+		and knight.humanoid.sprite().y == 12 and not knight.has("technique"), "knight test summon without boss skills")
 	var mane: Dictionary = arena.enemies[4]
 	check(mane.kind == "redmane_boar" and mane.has("animal") and mane.hp == 388, "WhiteMane uses the sheet boss and animal rig")
 	check(mane.animal.frames.size() == 4 and mane.animal.body() != arena.FieldAnimal.BOAR_FRAMES[0], "WhiteMane has its own idle art")
@@ -1355,12 +1355,12 @@ func test_new_weapons(sheet: Node) -> void:
 	test_shields(sheet)
 	test_one_handed_swords(sheet)
 	check(sheet.armor.ChainMail == "사슬 갑옷" and sheet.armor.PlateArmor == "판금 갑옷", "armor sheet spacing")
-	check(sheet.weapons.Kriegsmesser.y == 12, "Kriegsmesser grip")
+	check(sheet.weapons.Kriegsmesser.y == 11, "Kriegsmesser grip")
 	for type in ["orc_greatsword", "skeleton_knight_greatsword"]:
 		var item: Dictionary = game.data.items[type]
 		var sprite: Dictionary = game.weapon_sprites[type]
 		var orc: bool = type == "orc_greatsword"
-		check(sprite.family == "two_sword" and sprite.y == 16 and item.hands == 2, "greatsword grip " + type)
+		check(sprite.family == "two_sword" and sprite.y == (13 if orc else 12) and item.hands == 2, "greatsword grip " + type)
 		check(item.attack == (35 if orc else 52) and item.spCost == (12 if orc else 16)
 			and is_equal_approx(item.attackInterval, 1.2) and type not in game.stock("smith"), "greatsword stats " + type)
 	root.add_child(field)
