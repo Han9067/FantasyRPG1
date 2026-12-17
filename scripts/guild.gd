@@ -124,6 +124,7 @@ func accept(q: Dictionary) -> bool:
 	offers.erase(q)
 	q.deadline = int(Game.player.elapsedDays) + int(q.duration)
 	active()[q.id] = q
+	Game.mark_unread("journal")
 	Game.record("%s 의뢰를 수락했습니다." % title(q))
 	return true
 
@@ -167,6 +168,8 @@ func restore_kills(entries: Array[String]) -> void:
 func on_kill(kind: String, mission := "", spawn := -1) -> void:
 	var kills: Dictionary = ledger().get_or_add("kills", {})
 	kills[kind] = kills.get(kind, 0) + 1
+	if kills[kind] == 1:
+		Game.mark_unread("journal")
 	for q: Dictionary in active().values():
 		if q.type == "hunt" and q.kind == kind:
 			q.progress = mini(q.count, q.progress + 1)
@@ -195,7 +198,7 @@ func complete(q: Dictionary) -> bool:
 	Game.player.cityReputation[city] = mini(99999, int(Game.player.cityReputation.get(city, 0)) + int(q.points))
 	Game.player.fame += q.points
 	Game.player.gold += q.gold
-	Game.player.experience += q.xp
+	Game.gain_experience(q.xp)
 	Game.record("%s 완료, %d 실링" % [title(q), q.gold])
 	return true
 

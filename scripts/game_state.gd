@@ -1,5 +1,7 @@
 extends Node
 
+signal personal_notice_changed(section: String)
+
 const TITLE := "실바렌 모험기"
 const MALE := [0, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const FEMALE := [1, 2, 3, 13, 14, 15, 16, 17, 18, 19]
@@ -234,7 +236,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 			equipped.quantity = int(original.get("quantity", 1))
 			player.items.append(equipped)
 		else:
-			add_item(type)
+			_store_item(type)
 	_sync_worn_helmet()
 	player.city = city_id
 	player.start_city = city_id
@@ -369,7 +371,32 @@ func _new_item(type: String) -> Dictionary:
 	return item
 
 
+# Unread events belong to the current save. Character growth is a live condition.
+func has_personal_notice(section: String) -> bool:
+	if section == "character":
+		return player.has_all(["experience", "attributes"]) and int(player.experience) >= level_cost()
+	return player.get("unread", {}).has(section)
+
+
+func mark_unread(section: String) -> void:
+	if not has_personal_notice(section):
+		player.get_or_add("unread", {})[section] = true
+		personal_notice_changed.emit(section)
+
+
+func mark_read(section: String) -> void:
+	if player.get("unread", {}).erase(section):
+		personal_notice_changed.emit(section)
+
+
 func add_item(type: String) -> bool:
+	if not _store_item(type):
+		return false
+	mark_unread("inventory")
+	return true
+
+
+func _store_item(type: String) -> bool:
 	if not data.items.has(type):
 		return false
 	if data.items[type].category != "equipment":
@@ -717,7 +744,13 @@ func advance_attribute(key: String) -> bool:
 		return false
 	player.experience -= level_cost()
 	player.attributes[key] += 1
+	personal_notice_changed.emit("character")
 	return true
+
+
+func gain_experience(amount: int) -> void:
+	player.experience += amount
+	personal_notice_changed.emit("character")
 
 
 func kill_xp(type: String) -> int:
@@ -764,7 +797,7 @@ func sync_monster_drops(rows: Dictionary) -> void:
 
 func defeat(type: String, mission := "", spawn := -1, equipped := "") -> Array[String]:
 	var xp := kill_xp(type)
-	player.experience += xp
+	gain_experience(xp)
 	Guild.on_kill(type, mission, spawn)
 	record("%s 처치, 경험치 +%d" % [data.monsters[type].name, xp])
 	return roll_monster_drops(type, equipped)

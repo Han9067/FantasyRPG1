@@ -1570,6 +1570,7 @@ func _rescue(cause: RescueCause) -> void:
 	for index in range(Game.player.items.size() - 1, -1, -1):
 		if not Game.player.items[index].has("slot"):
 			Game.player.items.remove_at(index)
+	Game.mark_read("inventory")
 	var maximum := Game.stats()
 	for meter in ["hp", "mp", "sp"]:
 		Game.player[meter] = maximum[meter]
