@@ -42763,8 +42763,9 @@
       "tameable": true,
       "englishName": "Skeleton Elite",
       "monsterCode": "SkeletonElite",
+      "helmet": "KettleHat",
       "defaultWeapon": "footman_longsword_new",
-      "features": "무기1 : 보병 장검, 갑옷: 사슬 갑옷 착용",
+      "features": "무기1 : 보병 장검, 갑옷: 사슬 갑옷 착용, 투구: 케틀햇 착용",
       "sheetOrder": 11,
       "skills": []
     },

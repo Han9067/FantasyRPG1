@@ -86,6 +86,8 @@ func _init(kind: String, equipped := "") -> void:
 		hand = SKELETON_HAND
 		sword_hand = SKELETON_SWORD_HAND
 		look = {"armor":"ChainMail", "head":SKELETON_ROOT + "Head"}
+		if definition.has("helmet"):
+			look.helmet = definition.helmet
 	elif kind == "hobgoblin":
 		frames = HOBGOBLIN_FRAMES
 		hand = HOBGOBLIN_HAND
@@ -208,15 +210,20 @@ func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, del
 
 
 func _draw_body(canvas: CanvasItem, tint: Color, lean: Vector2) -> void:
+	if look.has("head"):
+		# Keep the helmet out of the cached body used for collision bounds.
+		var head_at := lean + Vector2(0, Preview.body_bob(int(motion), walking)) - body_anchor()
+		if lean == Vector2.ZERO:
+			canvas.draw_texture(body(), -body_anchor(), tint)
+		else:
+			var frame := int(motion) + (5 if walking else 1)
+			Preview._layer(canvas, "Armor/%s/%d" % [look.armor, frame], -body_anchor(), false, tint)
+			Preview._layer(canvas, look.head, head_at, false, tint)
+		if look.has("helmet"):
+			Preview._layer(canvas, "Helmet/" + look.helmet, head_at, false, tint)
+		return
 	if lean == Vector2.ZERO:
 		canvas.draw_texture(body(), -body_anchor(), tint)
-		return
-	if look.has("head"):
-		# Move the whole skull, including its jaw, without shifting the armor.
-		var frame := int(motion) + (5 if walking else 1)
-		Preview._layer(canvas, "Armor/%s/%d" % [look.armor, frame], -body_anchor(), false, tint)
-		var offset := Vector2(0, Preview.body_bob(int(motion), walking))
-		Preview._layer(canvas, look.head, lean + offset - body_anchor(), false, tint)
 		return
 	# Move only the head above the collar.
 	var size := body().get_size()
@@ -230,7 +237,7 @@ func _draw_body(canvas: CanvasItem, tint: Color, lean: Vector2) -> void:
 func draw_rest(canvas: CanvasItem, feet: Vector2, tint: Color, unarmed := false) -> void:
 	var basis := Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, feet)
 	canvas.draw_set_transform_matrix(basis)
-	canvas.draw_texture(body(), -body_anchor(), tint)
+	_draw_body(canvas, tint, Vector2.ZERO)
 	canvas.draw_set_transform_matrix(basis.translated_local(-Preview.FEET))
 	var equipped := {} if unarmed else sprite()
 	var second := {} if unarmed else Preview.offhand_sprite(offhand)

@@ -690,6 +690,9 @@ func test_journal() -> void:
 		var card := cards.get_child(i) as Button
 		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
+			if kinds[i] == "skeleton_elite":
+				var portrait = card.get_child(0).get_child(0)
+				check(portrait.humanoid.look.get("helmet") == "KettleHat", "elite keeps kettle hat in bestiary")
 		else:
 			check(card.get_child_count() == 0 and card.text == game.data.monsters[kinds[i]].name, "text only for " + kinds[i])
 	game.defeat("slime")
@@ -1503,7 +1506,8 @@ func test_monster_attacks() -> void:
 			else:
 				check(soldier.weapon == "footman_sword" and soldier.offhand == "kite_shield", "skeleton loadout")
 			check(soldier.frames.size() == 8 and soldier.hand == field.FieldHumanoid.SKELETON_HAND
-				and soldier.look == {"head":"Monster/Skeleton/Head", "armor":"ChainMail"}, "skeleton parts only")
+				and soldier.look.head == "Monster/Skeleton/Head" and soldier.look.armor == "ChainMail", "shared skeleton parts")
+			check(soldier.look.get("helmet", "") == ("KettleHat" if heavy else ""), "only the elite wears a kettle hat")
 		if kind == "bandit_leader":
 			actor.technique.ready_at = field.clock + 8.0  # Exercise the regular attack between spins.
 		field._tick_enemy(actor, 0)
