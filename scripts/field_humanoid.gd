@@ -6,7 +6,7 @@ const BANDITS := ["bandit", "bandit_leader"]
 const BOW_RANGE := 280.0
 const DRAW_TIME := 0.32
 const BANDIT_HAND := preload("res://resource/Sprites/Characters/hand/1.png")
-const SKELETONS := ["skeleton", "skeleton_elite"]
+const SKELETONS := ["skeleton", "skeleton_elite", "skeleton_knight"]
 const SKELETON_ROOT := "Monster/Skeleton/"
 const SKELETON_HAND := preload("res://" + Preview.ROOT + SKELETON_ROOT + "Hand1.png")
 const SKELETON_SWORD_HAND := preload("res://" + Preview.ROOT + SKELETON_ROOT + "Hand2.png")
@@ -38,6 +38,7 @@ const ATTACK_DISTANCE := 28.0 * Weapon.SCALE
 const STOP_DISTANCE := 24.0 * Weapon.SCALE
 const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {
+	"skeleton_knight_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/SkeletonKnightGreatsword", "y":16, "equip_type":1},
 	"footman_sword": {"family":"one_sword", "path":"Weapons/one_sword/FootmanSword", "y":8, "equip_type":0},
 	"bandit_sword": {"family":"one_sword", "path":"Weapons/one_sword/BanditSword", "y":8, "equip_type":0},
 	"bandit_longsword": {"family":"two_sword", "path":"Weapons/two_sword/BanditLongsword", "y":10, "equip_type":1},
@@ -85,7 +86,7 @@ func _init(kind: String, equipped := "") -> void:
 		offhand = definition.get("offhand", "")
 		hand = SKELETON_HAND
 		sword_hand = SKELETON_SWORD_HAND
-		look = {"armor":"ChainMail", "head":SKELETON_ROOT + "Head"}
+		look = {"armor":definition.get("armor", "ChainMail"), "head":SKELETON_ROOT + "Head"}
 		if definition.has("helmet"):
 			look.helmet = definition.helmet
 	elif kind == "hobgoblin":

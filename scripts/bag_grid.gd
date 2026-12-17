@@ -8,6 +8,7 @@ const ItemTooltip := preload("res://scripts/item_tooltip.gd")
 const FONT := preload("res://assets/fonts/game_font.tres")
 const PAPER := Color("#fff3d8")
 const INK := Color("#463226")
+static var sword_bounds: Dictionary[Texture2D, Rect2] = {}
 var layout := Layout.BAG
 var selected: Dictionary = {}
 var stock: Array[String] = []
@@ -90,6 +91,20 @@ func _text(box: Rect2, caption: String) -> void:
 	draw_string(FONT, box.position + Vector2(0, baseline), caption, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, font_size, INK)
 
 
+# The transparent corners of a 45-degree sword do not need space in the slot.
+static func _sword_bounds(art: Texture2D) -> Rect2:
+	if not sword_bounds.has(art):
+		var image := art.get_image()
+		var bounds := Rect2()
+		for y in image.get_height():
+			for x in image.get_width():
+				if image.get_pixel(x, y).a > 0:
+					var pixel := Vector2(x + 0.5, y + 0.5) - art.get_size() / 2
+					bounds = bounds.expand(pixel.rotated(PI / 4))
+		sword_bounds[art] = bounds.grow(sqrt(0.5))
+	return sword_bounds[art]
+
+
 static func draw_icon(canvas: CanvasItem, box: Rect2, type: String, large: bool) -> bool:
 	var def: Dictionary = Game.data.items[type]
 	var art := Game.texture(def.get("image", ""))
@@ -106,7 +121,15 @@ static func draw_icon(canvas: CanvasItem, box: Rect2, type: String, large: bool)
 			zoom *= 1.5
 		else:
 			zoom = minf(zoom, (box.size.x - (12 if large else 8)) / maxf(dimensions.x, dimensions.y))
-		canvas.draw_set_transform(box.get_center(), PI / 4 if diagonal else 0.0, Vector2.ONE * zoom)
+		var center := box.get_center()
+		if Game.weapon_sprites.get(type, {}).get("family") == "two_sword":
+			var bounds := _sword_bounds(art)
+			var limit := box.size.x - (10 if large else 6)
+			var extent := maxf(bounds.size.x, bounds.size.y)
+			if extent * zoom > limit:
+				zoom = limit / extent
+				center -= bounds.get_center() * zoom
+		canvas.draw_set_transform(center, PI / 4 if diagonal else 0.0, Vector2.ONE * zoom)
 		canvas.draw_texture(art, -dimensions / 2)
 		canvas.draw_set_transform(Vector2.ZERO)
 	return art != null

@@ -14,7 +14,7 @@ const BOSS_TEST := {
 }
 const TEST_BOSSES := {
 	"slime_king": "대왕슬라임", "hobgoblin": "홉고블린", "gray_wolf": "붉은 늑대", "bandit_leader": "도적 두목",
-	"redmane_boar": "흰색 갈기",
+	"redmane_boar": "흰색 갈기", "skeleton_knight": "해골 기사",
 }
 const TILE := 64
 const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
@@ -203,15 +203,18 @@ func _test_spawn_point() -> Vector2:
 
 func _hud() -> void:
 	if testing:
-		var heading := HBoxContainer.new()
+		var heading := VBoxContainer.new()
 		heading.position = Vector2(16, 10)
 		resized.connect(func(): heading.position.x = 16 + maxf(0, (size.x - world_size.x * CAMERA_ZOOM) / 2))
 		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(heading)
 		title_label = _hud_label(heading, 28)
 		title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var summons := HBoxContainer.new()
+		summons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		heading.add_child(summons)
 		for kind: String in TEST_BOSSES:
-			var summon := _button(heading, TEST_BOSSES[kind], _summon_test_boss.bind(kind))
+			var summon := _button(summons, TEST_BOSSES[kind], _summon_test_boss.bind(kind))
 			summon.theme_type_variation = &"CreatorChoice"
 			summon.custom_minimum_size = Vector2(124, 46)
 	else:
@@ -1913,6 +1916,9 @@ func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
 	elif enemy.has("technique"):
 		# Keep the name clear of the raised blade and its charge flash.
 		top.y -= 76 if enemy.kind == "bandit_leader" else 60
+	elif enemy.kind == "skeleton_knight":
+		# Keep the label above the greatsword even during its overhead windup.
+		top.y -= 88
 	elif enemy.has("humanoid"):
 		# Leave the raised hand axe and club visible throughout the cut.
 		top.y -= 28

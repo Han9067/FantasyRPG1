@@ -1,7 +1,7 @@
 extends VBoxContainer
 
 const TABS := ["퀘스트", "평판", "몬스터 도감", "통계"]
-const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite"]
+const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]
 const PAPER := Color("#e3cca6")
 var ui: Control
 var tabs: HBoxContainer
@@ -257,7 +257,7 @@ class Portrait extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		match kind:
 			"goblin", "hobgoblin": humanoid = Field.FieldHumanoid.new(kind, "mace")
-			"skeleton", "skeleton_elite": humanoid = Field.FieldHumanoid.new(kind)
+			"skeleton", "skeleton_elite", "skeleton_knight": humanoid = Field.FieldHumanoid.new(kind)
 			"bandit", "bandit_leader": humanoid = Field.FieldHumanoid.new(kind, "bandit_sword")
 			"slime": frames = Field.SLIME_FRAMES
 			"slime_king": frames = Field.SLIME_KING_FRAMES

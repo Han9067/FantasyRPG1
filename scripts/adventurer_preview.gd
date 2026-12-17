@@ -59,7 +59,17 @@ func _draw() -> void:
 		return
 	# Center the character's feet and keep each source pixel on the pixel grid.
 	var zoom := fixed_zoom if fixed_zoom > 0.0 else float(maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68)))))
-	draw_set_transform((size / 2 - Vector2(80, 63) * zoom).round(), 0, Vector2.ONE * zoom)
+	var center := Vector2(80, 63)
+	var weapon: Dictionary = appearance.get("weapon", {})
+	if weapon.get("family") == "two_sword":
+		var art := Game.texture(ROOT + weapon.path + ".png")
+		if art:
+			var tip := preview_weapon_center(weapon).y - art.get_height() / 2.0 + FieldWeapon.visible_rect(art).position.y
+			if (center.y - tip) * zoom > size.y / 2 - 2:
+				var bottom := FEET.y + 4
+				zoom = minf(zoom, maxf(1, (size.y - 4) / (bottom - tip)))
+				center.y = (bottom + tip) / 2
+	draw_set_transform((size / 2 - center * zoom).round(), 0, Vector2.ONE * zoom)
 	draw_ground_shadow(self, FEET + Vector2.DOWN, 1.0)
 	draw_body(self, appearance, frame, walking)
 	draw_resting_equipment(self, appearance, offhand_weapon, frame, walking)

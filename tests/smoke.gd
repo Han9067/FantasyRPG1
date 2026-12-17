@@ -87,7 +87,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 34 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
+	check(sheet.weapons.size() == 36 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 11, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
@@ -726,7 +726,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 			if kinds[i] == "skeleton_elite":
 				var portrait = card.get_child(0).get_child(0)
@@ -822,7 +822,7 @@ func test_boss_arena() -> void:
 	check(arena.testing and arena.world_size == Vector2(1800, 1800) and arena.enemies.is_empty(), "empty v318 boss test field")
 	check(arena.position_on_map == Vector2(112, 900) and not arena.exits.visible, "test starts beside west exit")
 	var summons: Array = arena.title_label.get_parent().find_children("*", "Button", true, false)
-	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목", "흰색 갈기"], "all supported bosses are offered")
+	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목", "흰색 갈기", "해골 기사"], "all supported bosses are offered")
 	arena._summon_test_boss("wolf")
 	check(arena.enemies.is_empty(), "non-test boss rejected")
 	for button: Button in summons:
@@ -830,6 +830,9 @@ func test_boss_arena() -> void:
 	summons[0].pressed.emit()
 	check(arena.enemies.size() == summons.size() + 1 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
 	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("animal"), "red wolf summon uses the wolf animator")
+	var knight: Dictionary = arena.enemies[5]
+	check(knight.kind == "skeleton_knight" and knight.humanoid.look.armor == "PlateArmor"
+		and knight.humanoid.sprite().y == 16 and not knight.has("technique"), "knight test summon without boss skills")
 	var mane: Dictionary = arena.enemies[4]
 	check(mane.kind == "redmane_boar" and mane.has("animal") and mane.hp == 388, "WhiteMane uses the sheet boss and animal rig")
 	check(mane.animal.frames.size() == 4 and mane.animal.body() != arena.FieldAnimal.BOAR_FRAMES[0], "WhiteMane has its own idle art")
@@ -1280,7 +1283,7 @@ func test_held_weapons(sheet: Node) -> void:
 		changed.y += 2
 		check(Weapon.held_rect(art, changed).position == rect.position + Vector2.UP * 2, "live grip update " + id)
 		check(Weapon.held_rect(art, sprite) == rect, "no accumulated mirror or offset " + id)
-	check(mirrored == 29, "all packaged melee weapons")
+	check(mirrored == 31, "all packaged melee weapons")
 	for family in ["one_shield", "crossbow"]:
 		var art: Texture2D = game.texture("resource/Sprites/Weapons/one_shield/RoundShield.png")
 		var sprite := {"family": family, "y": 3}
@@ -1351,11 +1354,21 @@ func test_new_weapons(sheet: Node) -> void:
 	game.start(identity, 1)
 	test_shields(sheet)
 	test_one_handed_swords(sheet)
+	check(sheet.armor.ChainMail == "사슬 갑옷" and sheet.armor.PlateArmor == "판금 갑옷", "armor sheet spacing")
+	check(sheet.weapons.Kriegsmesser.y == 12, "Kriegsmesser grip")
+	for type in ["orc_greatsword", "skeleton_knight_greatsword"]:
+		var item: Dictionary = game.data.items[type]
+		var sprite: Dictionary = game.weapon_sprites[type]
+		var orc: bool = type == "orc_greatsword"
+		check(sprite.family == "two_sword" and sprite.y == 16 and item.hands == 2, "greatsword grip " + type)
+		check(item.attack == (35 if orc else 52) and item.spCost == (12 if orc else 16)
+			and is_equal_approx(item.attackInterval, 1.2) and type not in game.stock("smith"), "greatsword stats " + type)
 	root.add_child(field)
 	field.set_process(false)
 	for id: String in ["Bauernwehr", "BanditSword", "FootmanSword", "BanditCurvedSword", "Broadsword",
 			"LangesMesser", "Falchion", "BanditLongsword", "FootmanLongsword",
-			"Claymore", "Flamberge", "Kriegsmesser", "SpikedClub", "IronClub", "Mace",
+			"Claymore", "Flamberge", "Kriegsmesser", "OrcGreatsword", "SkeletonKnightGreatsword",
+			"SpikedClub", "IronClub", "Mace",
 			"LargeWoodenMallet", "LargeClub", "ShortSpear", "WingedSpear",
 			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff", "Shortbow"]:
 		identity.weapon = sheet.weapons[id]
@@ -1564,8 +1577,8 @@ func test_monster_attacks() -> void:
 		field.clock = start + 0.32
 		field._tick_enemy(actor, 0.07)
 		check(not actor.has("strike") and game.player.hp == after, kind + " clears effect without a second hit")
-	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "skeleton", "skeleton_elite"]:
-		var boss: bool = kind in ["hobgoblin", "bandit_leader"]
+	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
+		var boss: bool = kind in ["hobgoblin", "bandit_leader", "skeleton_knight"]
 		var heavy: bool = boss or kind == "skeleton_elite"
 		var actor: Dictionary = field._spawn(kind, origin + Vector2(48, 0), "bandit_sword" if kind == "bandit" else "axe", boss)
 		if kind in ["bandit", "bandit_leader"]:
@@ -1574,9 +1587,9 @@ func test_monster_attacks() -> void:
 			check(fighter.look.armor == ("ChainMail" if heavy else "BanditLeatherArmor"), kind + " armor")
 			check(fighter.weapon == ("bandit_longsword" if heavy else "bandit_sword"), kind + " sword")
 			check(fighter.frames.size() == 8 and fighter.hand == field.FieldHumanoid.BANDIT_HAND, kind + " player parts")
-		if kind in ["hobgoblin", "skeleton", "skeleton_elite"]:
+		if kind in ["hobgoblin", "skeleton", "skeleton_elite", "skeleton_knight"]:
 			var unit = actor.humanoid
-			var folder := "Hobgoblin" if boss else "Skeleton"
+			var folder := "Hobgoblin" if kind == "hobgoblin" else "Skeleton"
 			var base := "/%s/Hand1.png" % folder
 			var sword := "/%s/Hand2.png" % folder
 			check(unit.grip_hand(unit.sprite()).resource_path.ends_with(sword if heavy else base), kind + " equipped hands")
@@ -1587,15 +1600,17 @@ func test_monster_attacks() -> void:
 			var art = game.texture("resource/Sprites/" + blade.path + ".png")
 			check(field.AdventurerPreview.field_palm(art, blade) == Vector2.ZERO
 				and field.AdventurerPreview.support_offset(blade) == Vector2(0, 3), kind + " player sword grips")
-		if kind in ["skeleton", "skeleton_elite"]:
+		if kind in ["skeleton", "skeleton_elite", "skeleton_knight"]:
 			var soldier = actor.humanoid
-			if kind == "skeleton_elite":
+			if kind == "skeleton_knight":
+				check(soldier.weapon == "skeleton_knight_greatsword" and soldier.offhand.is_empty(), "knight greatsword")
+			elif kind == "skeleton_elite":
 				check(soldier.weapon == "footman_longsword_new" and soldier.offhand.is_empty(), "elite wields only the two-handed longsword")
 			else:
 				check(soldier.weapon == "footman_sword" and soldier.offhand == "kite_shield", "skeleton loadout")
 			check(soldier.frames.size() == 8 and soldier.hand == field.FieldHumanoid.SKELETON_HAND
-				and soldier.look.head == "Monster/Skeleton/Head" and soldier.look.armor == "ChainMail", "shared skeleton parts")
-			check(soldier.look.get("helmet", "") == ("KettleHat" if heavy else ""), "only the elite wears a kettle hat")
+				and soldier.look.head == "Monster/Skeleton/Head" and soldier.look.armor == ("PlateArmor" if kind == "skeleton_knight" else "ChainMail"), "shared skeleton parts")
+			check(soldier.look.get("helmet", "") == ("KettleHat" if kind == "skeleton_elite" else ""), "only the elite wears a kettle hat")
 		if kind == "bandit_leader":
 			actor.technique.ready_at = field.clock + 8.0  # Exercise the regular attack between spins.
 		field._tick_enemy(actor, 0)
@@ -2534,7 +2549,7 @@ func test_field_loot() -> void:
 	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
 	check(game.data.drops.bandit_leader.size() == 3 and not game.data.drops.bandit_leader.any(
 		func(rule): return rule.type == "chain_boots"), "bandit leader no longer drops boots")
-	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite"]:
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
 		var code: String = game.data.monsters[kind].monsterCode
 		var expected: PackedStringArray = rules[code].split(",", false)
 		var drops: Array = game.data.drops.get(kind, [])

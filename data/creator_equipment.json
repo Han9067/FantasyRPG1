@@ -70,6 +70,16 @@
       "y": 12,
       "equip_type": 1
     },
+    "OrcGreatsword": {
+      "label": "오크의 대검",
+      "y": 16,
+      "equip_type": 1
+    },
+    "SkeletonKnightGreatsword": {
+      "label": "해골기사의 대검",
+      "y": 16,
+      "equip_type": 1
+    },
     "HandAxe": {
       "label": "손도끼",
       "y": 4,
@@ -181,9 +191,9 @@
     "Gambeson": "갬비슨",
     "HunterGambeson": "사냥용 갬비슨",
     "BanditGambeson": "도적의 갬비슨",
-    "ChainMail": "사슬갑옷",
+    "ChainMail": "사슬 갑옷",
     "Brigandine": "브리간딘",
-    "PlateArmor": "판금갑옷"
+    "PlateArmor": "판금 갑옷"
   },
   "helmets": {
     "Hood": "후드",
