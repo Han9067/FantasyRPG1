@@ -6,7 +6,9 @@ const BANDITS := ["bandit", "bandit_leader"]
 const BOW_RANGE := 280.0
 const DRAW_TIME := 0.32
 const BANDIT_HAND := preload("res://resource/Sprites/Characters/hand/1.png")
-const SKELETON_HAND := preload("res://resource/Sprites/Monster/SkeletonSoldier/Hand.png")
+const SKELETONS := ["skeleton", "skeleton_elite"]
+const SKELETON_ROOT := "Monster/Skeleton/"
+const SKELETON_HAND := preload("res://" + Preview.ROOT + SKELETON_ROOT + "Hand.png")
 static var layered_frames := {}
 const HAND := preload("res://resource/Sprites/Monster/Goblin/Hand.png")
 const FRAMES: Array[Texture2D] = [
@@ -74,12 +76,12 @@ func _init(kind: String, equipped := "") -> void:
 		look = {"gender":0, "skin":1, "eye":1, "hair":0,
 			"armor":"ChainMail" if leader else "BanditLeatherArmor",
 			"helmet":"BanditLeaderSpangenhelm" if leader else "GambesonCoif"}
-	elif kind == "skeleton":
+	elif kind in SKELETONS:
 		var definition: Dictionary = Game.data.monsters[kind]
 		weapon = definition.defaultWeapon
-		offhand = definition.offhand
+		offhand = definition.get("offhand", "")
 		hand = SKELETON_HAND
-		look = {"armor":"ChainMail", "head":"Monster/SkeletonSoldier/Head"}
+		look = {"armor":"ChainMail", "head":SKELETON_ROOT + "Head"}
 	elif kind == "hobgoblin":
 		frames = HOBGOBLIN_FRAMES
 		hand = HOBGOBLIN_HAND

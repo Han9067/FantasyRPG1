@@ -210,6 +210,7 @@ const monsterDefinitions = { ...field.definitions,
     trait:"흰색 갈기 : HP +100, 공격력 +34, 방어력 +18, 마법 방어력 +11" },
   bandit_leader: { ...field.definitions.bandit_leader, skills: ["질주", "회전베기", "삼중참격"] },
   skeleton: { ...field.definitions.skeleton, defaultWeapon: "footman_sword", offhand: "kite_shield", features: "무기1 : 보병의 한손검, 무기2: 카이트 실드" },
+  skeleton_elite: { ...field.definitions.skeleton_elite, defaultWeapon: "footman_longsword_new", features: "무기1 : 보병 장검, 갑옷: 사슬 갑옷 착용" },
   hobgoblin: { ...field.definitions.hobgoblin, skills: ["질주", "반월참", "질풍난무"], defaultWeapon: "footman_longsword_new", features: "보병 장검 착용" },
 };
 const dataset = {

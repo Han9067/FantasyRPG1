@@ -42763,7 +42763,8 @@
       "tameable": true,
       "englishName": "Skeleton Elite",
       "monsterCode": "SkeletonElite",
-      "features": "",
+      "defaultWeapon": "footman_longsword_new",
+      "features": "무기1 : 보병 장검, 갑옷: 사슬 갑옷 착용",
       "sheetOrder": 11,
       "skills": []
     },

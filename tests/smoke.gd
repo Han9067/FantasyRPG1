@@ -688,7 +688,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 		else:
 			check(card.get_child_count() == 0 and card.text == game.data.monsters[kinds[i]].name, "text only for " + kinds[i])
@@ -1473,20 +1473,24 @@ func test_monster_attacks() -> void:
 		field.clock = start + 0.32
 		field._tick_enemy(actor, 0.07)
 		check(not actor.has("strike") and game.player.hp == after, kind + " clears effect without a second hit")
-	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "skeleton"]:
-		var heavy: bool = kind in ["hobgoblin", "bandit_leader"]
-		var actor: Dictionary = field._spawn(kind, origin + Vector2(48, 0), "bandit_sword" if kind == "bandit" else "axe", heavy)
+	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "skeleton", "skeleton_elite"]:
+		var boss: bool = kind in ["hobgoblin", "bandit_leader"]
+		var heavy: bool = boss or kind == "skeleton_elite"
+		var actor: Dictionary = field._spawn(kind, origin + Vector2(48, 0), "bandit_sword" if kind == "bandit" else "axe", boss)
 		if kind in ["bandit", "bandit_leader"]:
 			var fighter = actor.humanoid
 			check(fighter.look.helmet == ("BanditLeaderSpangenhelm" if heavy else "GambesonCoif"), kind + " helmet")
 			check(fighter.look.armor == ("ChainMail" if heavy else "BanditLeatherArmor"), kind + " armor")
 			check(fighter.weapon == ("bandit_longsword" if heavy else "bandit_sword"), kind + " sword")
 			check(fighter.frames.size() == 8 and fighter.hand == field.FieldHumanoid.BANDIT_HAND, kind + " player parts")
-		if kind == "skeleton":
+		if kind in ["skeleton", "skeleton_elite"]:
 			var soldier = actor.humanoid
-			check(soldier.weapon == "footman_sword" and soldier.offhand == "kite_shield", "skeleton loadout")
+			if kind == "skeleton_elite":
+				check(soldier.weapon == "footman_longsword_new" and soldier.offhand.is_empty(), "elite wields only the two-handed longsword")
+			else:
+				check(soldier.weapon == "footman_sword" and soldier.offhand == "kite_shield", "skeleton loadout")
 			check(soldier.frames.size() == 8 and soldier.hand == field.FieldHumanoid.SKELETON_HAND
-				and soldier.look == {"head":"Monster/SkeletonSoldier/Head", "armor":"ChainMail"}, "skeleton parts only")
+				and soldier.look == {"head":"Monster/Skeleton/Head", "armor":"ChainMail"}, "skeleton parts only")
 		if kind == "bandit_leader":
 			actor.technique.ready_at = field.clock + 8.0  # Exercise the regular attack between spins.
 		field._tick_enemy(actor, 0)
@@ -2425,7 +2429,7 @@ func test_field_loot() -> void:
 	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
 	check(game.data.drops.bandit_leader.size() == 3 and not game.data.drops.bandit_leader.any(
 		func(rule): return rule.type == "chain_boots"), "bandit leader no longer drops boots")
-	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton"]:
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite"]:
 		var code: String = game.data.monsters[kind].monsterCode
 		var expected: PackedStringArray = rules[code].split(",", false)
 		var drops: Array = game.data.drops.get(kind, [])
