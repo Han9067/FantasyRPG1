@@ -236,7 +236,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 			equipped.quantity = int(original.get("quantity", 1))
 			player.items.append(equipped)
 		else:
-			_store_item(type)
+			add_item(type)
 	_sync_worn_helmet()
 	player.city = city_id
 	player.start_city = city_id
@@ -390,13 +390,6 @@ func mark_read(section: String) -> void:
 
 
 func add_item(type: String) -> bool:
-	if not _store_item(type):
-		return false
-	mark_unread("inventory")
-	return true
-
-
-func _store_item(type: String) -> bool:
 	if not data.items.has(type):
 		return false
 	if data.items[type].category != "equipment":
@@ -935,6 +928,7 @@ func load_slot(slot: int) -> bool:
 		return false
 	saved.merge(data.templates.sword.duplicate(true))
 	_migrate_weapon_skills(saved)
+	saved.get("unread", {}).erase("inventory")  # Legacy 0.0.104 pickup notice.
 	var legacy_appearance: bool = not saved.has("appearance")
 	if legacy_appearance:
 		saved.appearance = {"gender": saved.get("gender", 0), "skin": 1, "hair": 1, "eye": 1,

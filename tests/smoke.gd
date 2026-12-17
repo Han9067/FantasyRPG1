@@ -350,22 +350,23 @@ func test_starting_slots(buttons: Array) -> void:
 func test_personal_notices() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var notices: Dictionary = adventure.personal_notices
-	check(notices.size() == 4, "all four personal buttons support notices")
+	check(notices.size() == 3 and not notices.has("inventory"), "inventory has no notice icon")
 	for badge: TextureRect in notices.values():
 		check(not badge.visible and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "no unread starter gear or input interception")
 		check(badge.texture.resource_path.ends_with("/place_notice.png"), "shared notice artwork")
 		var button := badge.get_parent() as Button
 		check(badge.position.x >= 0 and badge.get_rect().end.x <= button.size.x, "notice fits " + button.text)
 	game.gain_experience(game.level_cost())
-	check(notices.character.visible and not notices.inventory.visible, "growth notice is independent")
-	check(game.add_item("health"), "receive another starter potion")
+	check(notices.character.visible and not notices.journal.visible, "growth notice is independent")
+	check(game.add_item("health") and game.add_item("sword"), "receive stacked and new items")
+	check(not game.has_personal_notice("inventory"), "pickups never flag inventory")
 	var guild := root.get_node("Guild")
 	guild.on_kill("slime")
 	game.mark_unread("companions")
-	for section: String in adventure.PERSONAL_SECTIONS:
+	for section: String in ["character", "journal", "companions"]:
 		check(notices[section].visible, "active notice " + section)
 	adventure._service_popup("inventory")
-	check(not notices.inventory.visible and notices.journal.visible, "opening inventory clears only its notice")
+	check(adventure.personal_popup.get_meta("section") == "inventory" and notices.journal.visible, "inventory opens without affecting other notices")
 	adventure._service_popup("journal")
 	guild.on_kill("slime")
 	check(not notices.journal.visible, "a repeat kill does not unlock a second entry")

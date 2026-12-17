@@ -875,8 +875,9 @@ func _world(in_game: bool) -> void:
 		button.custom_minimum_size.y = 45
 		button.add_to_group("personal_menu_buttons")
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		personal_notices[entry[0]] = _place_notice(button)
-		_refresh_personal_notice(entry[0])
+		if entry[0] != "inventory":
+			personal_notices[entry[0]] = _place_notice(button)
+			_refresh_personal_notice(entry[0])
 	_world_resources(top)
 	var town := _panel(sidebar, 17)
 	town.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1286,7 +1287,7 @@ func _refresh_service(popup: PopupPanel) -> void:
 
 
 func _fill_service(popup: PopupPanel, section: String) -> void:
-	if section in PERSONAL_SECTIONS:
+	if section in ["journal", "companions"]:
 		Game.mark_read(section)
 	var titles := {"outfit": "외형 편집", "inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "모험가 길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
