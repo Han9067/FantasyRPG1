@@ -77,6 +77,7 @@ var merchant := "smith"
 var stock_page := 0
 var selected_recipe := ""
 var personal_popup: PopupPanel
+var personal_notices: Dictionary[String, TextureRect] = {}
 var world_gold: Label
 var journal_tab := 0
 var field: Control
@@ -85,6 +86,7 @@ var fading := false
 
 func _ready() -> void:
 	get_window().window_input.connect(_on_scrim_click)
+	Game.personal_notice_changed.connect(_refresh_personal_notice)
 	add_child(sheet)
 	sheet.updated.connect(_sync_catalog)
 	_sync_catalog()
@@ -217,6 +219,7 @@ func _transition(change_scene: Callable) -> void:
 
 func _clear(next: String) -> void:
 	personal_popup = null
+	personal_notices.clear()
 	world_gold = null
 	path = next
 	if is_instance_valid(screen):
@@ -872,6 +875,9 @@ func _world(in_game: bool) -> void:
 		button.custom_minimum_size.y = 45
 		button.add_to_group("personal_menu_buttons")
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if entry[0] != "inventory":
+			personal_notices[entry[0]] = _place_notice(button)
+			_refresh_personal_notice(entry[0])
 	_world_resources(top)
 	var town := _panel(sidebar, 17)
 	town.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1101,7 +1107,12 @@ func _outfit_preview(body: VBoxContainer) -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
-func _place_notice(button: Button) -> void:
+func _refresh_personal_notice(section: String) -> void:
+	if personal_notices.has(section):
+		personal_notices[section].visible = Game.has_personal_notice(section)
+
+
+func _place_notice(button: Button) -> TextureRect:
 	const GAP := 6
 	var art := preload("res://resource/UI/place_notice.png")
 	var notice := _texture_rect(button, art, art.get_size())
@@ -1111,6 +1122,7 @@ func _place_notice(button: Button) -> void:
 	notice.set_anchors_preset(Control.PRESET_CENTER)
 	notice.size = art.get_size()
 	notice.position = button.size / 2.0 + Vector2(ceilf(text_width / 2.0) + GAP, -art.get_height() / 2.0)
+	return notice
 
 
 func _open_shop(shop: String) -> void:
@@ -1275,6 +1287,8 @@ func _refresh_service(popup: PopupPanel) -> void:
 
 
 func _fill_service(popup: PopupPanel, section: String) -> void:
+	if section in ["journal", "companions"]:
+		Game.mark_read(section)
 	var titles := {"outfit": "외형 편집", "inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "모험가 길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
 	var title: String = titles.get(section, Game.data.merchants[merchant])
 	var stack := _service_popup_body(popup, title)

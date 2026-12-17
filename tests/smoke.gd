@@ -204,6 +204,7 @@ func run() -> void:
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "shirt", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
+	await test_personal_notices()
 	await test_outfit_preview()
 	await test_inventory_hover()
 	await test_slot_actions_and_guild()
@@ -344,6 +345,39 @@ func test_starting_slots(buttons: Array) -> void:
 	check(adventure.screen.find_child("Shortbow", true, false).button_pressed and adventure.identity.armor == "Shirt", "returning from city selection preserves outfit")
 	game.player = saved
 	game.log_entries.assign(logs)
+
+
+func test_personal_notices() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var notices: Dictionary = adventure.personal_notices
+	check(notices.size() == 3 and not notices.has("inventory"), "inventory has no notice icon")
+	for badge: TextureRect in notices.values():
+		check(not badge.visible and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "no unread starter gear or input interception")
+		check(badge.texture.resource_path.ends_with("/place_notice.png"), "shared notice artwork")
+		var button := badge.get_parent() as Button
+		check(badge.position.x >= 0 and badge.get_rect().end.x <= button.size.x, "notice fits " + button.text)
+	game.gain_experience(game.level_cost())
+	check(notices.character.visible and not notices.journal.visible, "growth notice is independent")
+	check(game.add_item("health") and game.add_item("sword"), "receive stacked and new items")
+	check(not game.has_personal_notice("inventory"), "pickups never flag inventory")
+	var guild := root.get_node("Guild")
+	guild.on_kill("slime")
+	game.mark_unread("companions")
+	for section: String in ["character", "journal", "companions"]:
+		check(notices[section].visible, "active notice " + section)
+	adventure._service_popup("inventory")
+	check(adventure.personal_popup.get_meta("section") == "inventory" and notices.journal.visible, "inventory opens without affecting other notices")
+	adventure._service_popup("journal")
+	guild.on_kill("slime")
+	check(not notices.journal.visible, "a repeat kill does not unlock a second entry")
+	adventure._service_popup("companions")
+	check(not notices.companions.visible, "companion list acknowledged")
+	adventure._service_popup("character")
+	check(notices.character.visible and game.advance_attribute("vit") and not notices.character.visible, "growth notice reflects available experience")
+	adventure.personal_popup.hide()
+	game.player = saved
+	await process_frame
+	await process_frame
 
 
 func test_outfit_preview() -> void:
@@ -656,7 +690,7 @@ func test_journal() -> void:
 	check(journal.tabs.get_child_count() == 4 and journal.content.get_child(0).text == "진행 중인 퀘스트가 없습니다.", "J opens the empty quest tab")
 	game.player.adventurerRank = "G"
 	var offer: Dictionary = guild.board()[0]
-	check(guild.accept(offer), "journal contract accepted")
+	check(guild.accept(offer) and game.has_personal_notice("journal"), "accepted contract notifies journal")
 	journal.show_tab(0)
 	await process_frame
 	await process_frame
@@ -3510,7 +3544,7 @@ func test_active_skills() -> void:
 	field.enemies.assign([enemy, near])
 	var xp: int = game.player.experience
 	game.player.attributes.cha = 999
-	check(skills.cast("taming", point) and game.player.companions.size() == 1 and not field.enemies.has(enemy) and game.player.experience == xp, "capture without kill reward")
+	check(skills.cast("taming", point) and game.player.companions.size() == 1 and game.has_personal_notice("companions") and not field.enemies.has(enemy) and game.player.experience == xp, "capture without kill reward")
 	field._enter_floor(0, false)
 	check(fx.silhouette == null and fx.impacts.is_empty() and skills.dodge_until == 0, "travel resets action effects")
 	check(field.field_companions.size() == 1 and skills.scheduled.is_empty() and skills.visuals.is_empty(), "companions persist and pending effects clear on travel")
