@@ -3,7 +3,10 @@ extends RefCounted
 const Humanoid := preload("res://scripts/field_humanoid.gd")
 const Weapon := preload("res://scripts/field_weapon.gd")
 const Preview := preload("res://scripts/adventurer_preview.gd")
-static var blade: ImageTexture
+const ARC := preload("res://resource/Sprites/VFX/monster/azure_arc.png")
+const FRAME_SIZE := Vector2(32, 64)
+const ARC_FRAMES := 6
+const ARC_FPS := 15.0
 
 
 static func _shine(c: Node2D, pos: Vector2, r: float, tint: Color) -> void:
@@ -28,33 +31,13 @@ static func charge(c: Node2D, gob: Humanoid, at: Vector2, cut: float, pct: float
 	_shine(c, tip.round(), pct * 11, Color("#a0edff"))
 
 
-static func _make_blade() -> ImageTexture:
-	var image := Image.create_empty(32, 64, false, Image.FORMAT_RGBA8)
-	for y in 64:
-		var k := (y - 31.5) / 32.0
-		var a := sqrt(1 - k * k)
-		var x := roundi(a * 30)
-		var span := roundi(1 + a * a * 9)
-		image.fill_rect(Rect2i(x - span - 1, y, span + 2, 1), Color("#1b364e"))
-		image.fill_rect(Rect2i(x - span, y, span, 1), Color("#519ad4"))
-		for portion: float in [0.7, 0.4]:
-			var width := ceili(span * portion)
-			image.fill_rect(Rect2i(x - width, y, width, 1), Color("#99e4ff" if portion > 0.5 else "#f6ffff"))
-	return ImageTexture.create_from_image(image)
-
-
 static func crescent(c: Node2D, origin: Vector2, direction: Vector2, distance: float, age: float) -> void:
-	if not blade:
-		blade = _make_blade()
 	var mid := origin + Vector2.UP * 21 + direction * (28 + distance)
-	c.draw_set_transform(mid.round(), direction.angle())
+	var frame := floori(maxf(0.0, age) * ARC_FPS) % ARC_FRAMES
+	var region := Rect2(Vector2.RIGHT * frame * FRAME_SIZE.x, FRAME_SIZE)
 	var op := 1.0 - smoothstep(1.0, 1.25, age)
-	c.draw_texture_rect(blade, Rect2(0, -64, 64, 128), false, Color(Color.WHITE, op))
-	for i in 14:
-		var p := fposmod(i * 0.187 + age * 3.3, 1)
-		var h := roundf(sin(float(i) * 11.14) * 54)
-		var pt := Vector2(42 - h * h * 0.014 - p * 56, h)
-		c.draw_rect(Rect2(pt.round(), Vector2(roundf(8 * (1 - p) + 2), 2)), Color("#9de7ff", op * (1 - p)))
+	c.draw_set_transform(mid.round(), direction.angle())
+	c.draw_texture_rect_region(ARC, Rect2(0, -64, 64, 128), region, Color(Color.WHITE, op))
 	c.draw_set_transform(Vector2.ZERO)
 
 
