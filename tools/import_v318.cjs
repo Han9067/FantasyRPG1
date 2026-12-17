@@ -170,6 +170,8 @@ const items = Object.fromEntries(Object.entries(core.TYPES).map(([id, item]) => 
   const { w, h, image, equippedImage, ...definition } = item;
   return [id, definition];
 }));
+// The equipment sheet assigns both D-grade heavy armors the same stats and sale cities.
+items.plate_armor = { ...items.brigandine, name: "판금갑옷", englishName: "Plate Armor" };
 if (items.nasal_helmet) {
   items.bandit_leader_spangenhelm = {
     ...items.nasal_helmet, name: "도적 두목의 스팡켄헬름", englishName: "Bandit Leader Spangenhelm", description: "도적 두목의 스팡켄헬름",

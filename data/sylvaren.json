@@ -39805,6 +39805,30 @@
       "defense": 28,
       "magicDefense": 5
     },
+    "plate_armor": {
+      "category": "equipment",
+      "equipmentSheet": true,
+      "equipmentClass": "중갑옷",
+      "name": "판금갑옷",
+      "englishName": "Plate Armor",
+      "grade": "D",
+      "appearanceChange": 1,
+      "maxDurability": 180,
+      "price": 8000,
+      "craftValue": 0,
+      "requirement": "근력 24, 민첩 12",
+      "effect": "방어력 +28, 마법 방어력 +5",
+      "saleLocation": "대장간",
+      "preferredLocation": "대장간",
+      "saleCity": "-13,-14",
+      "slots": [
+        "body"
+      ],
+      "iconType": "tunic",
+      "armorClass": "heavy",
+      "defense": 28,
+      "magicDefense": 5
+    },
     "hood": {
       "category": "equipment",
       "equipmentSheet": true,

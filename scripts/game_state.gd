@@ -86,9 +86,14 @@ func sync_inventory_gear(rows: Dictionary) -> void:
 	var defense_pattern := RegEx.create_from_string("^(마법\\s*)?방어력\\s*\\+\\s*(\\d+)$")
 	for item: Dictionary in data.items.values():
 		var kind: String = item.get("equipmentClass", "")
-		if not INVENTORY_GEAR.has(kind) or not item.has("inventoryId"):
+		var id: String = item.get("inventoryId", "")
+		if kind == "중갑옷":
+			id = str(item.englishName).replace(" ", "")
+			if not ResourceLoader.exists("res://" + ARMOR_ICONS + id + ".png"):
+				continue
+		elif not INVENTORY_GEAR.has(kind) or id.is_empty():
 			continue
-		var row: Dictionary = rows.get(item.inventoryId, {})
+		var row: Dictionary = rows.get(id, {})
 		if row.get("kind") != kind:
 			continue
 		if not row.label.is_empty():

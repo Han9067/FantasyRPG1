@@ -88,7 +88,7 @@ func run() -> void:
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
 	check(sheet.weapons.size() == 30 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
-	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 9, "sheet-matched Korean body names")
+	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 11, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
 		"HandAxe": Vector2(69, 67), "LoggingAxe": Vector2(69, 61), "WoodenClub": Vector2(69, 66)}
@@ -140,7 +140,7 @@ func run() -> void:
 		func(node): return node.get_script() != null and node.get_script().resource_path == "res://scripts/adventurer_preview.gd"
 	)[0]
 	preview.set_process(false)
-	for id: String in ["BanditLeatherArmor", "Gambeson", "HunterGambeson", "BanditGambeson", "ChainMail"]:
+	for id: String in ["BanditLeatherArmor", "Gambeson", "HunterGambeson", "BanditGambeson"]:
 		var gear: Dictionary = game.data.items[game.armor_types[id]]
 		check(gear.name == sheet.armor[id] and gear.slots == ["body"], "sheet armor maps to body item " + id)
 		check(game.texture(gear.image) != null and gear.armorIconRegion.has_area(), "armor inventory artwork " + id)
@@ -1150,6 +1150,32 @@ func test_inventory_gear() -> void:
 	game.player.cityReputation["9"] = 600
 	check("footman_boots" not in game.stock("smith") and "hunter_gloves" in game.stock("tailor")
 		and "blue_mage_gloves" not in game.stock("tailor"), "gear sale city and ID filters")
+	for id in ["ChainMail", "Brigandine", "PlateArmor"]:
+		var type: String = game.armor_types[id]
+		var armor: Dictionary = game.data.items[type]
+		check(armor.name == adventure.sheet.armor[id] and armor.slots == ["body"], "heavy armor mapping " + id)
+		check(armor.image == game.ARMOR_ICONS + id + ".png" and not armor.has("armorIconRegion")
+			and game.texture(armor.image).get_size() == Vector2(32, 32), "dedicated icon " + id)
+		check((type in game.stock("smith")) == (id != "ChainMail"), "city 9 smith " + id)
+		check(game.add_item(type), "add heavy armor " + id)
+		var piece: Dictionary = game.player.items.back()
+		game.player.attributes.str = 24
+		game.player.attributes.agi = 7 if id == "ChainMail" else 11
+		check(not game.equip(piece), "armor agility requirement " + id)
+		game.player.attributes.agi += 1
+		check(game.equip(piece) and game.player.appearance.armor == id, "wear armor " + id)
+	game.player.city = 13
+	game.player.cityReputation["13"] = 600
+	var stock: Array = game.stock("smith")
+	check("chain_mail" in stock and "brigandine" not in stock and "plate_armor" not in stock, "city 13 armor restrictions")
+	var plate: Dictionary = game.data.items.plate_armor.duplicate(true)
+	var update := "ID,종류,착용 조건,효과,가격\nPlateArmor,중갑옷,근력 26,\"방어력 +30, 마법 방어력 +6\",8500"
+	game.sync_inventory_gear(adventure.sheet._parse_table(update).items)
+	var refreshed: Dictionary = game.data.items.plate_armor
+	check(refreshed.price == 8500 and refreshed.defense == 30 and refreshed.magicDefense == 6
+		and refreshed.requirement == "근력 26", "live plate armor changes")
+	game.data.items.plate_armor = plate
+	game.player = saved.duplicate(true)
 	var defense: int = game.stats().defense
 	for type in ["footman_boots", "footman_gloves", "jade_necklace", "copper_ring", "gold_ring"]:
 		check(game.add_item(type), "add gear " + type)
