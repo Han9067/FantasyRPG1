@@ -2089,6 +2089,9 @@ func test_triple_slash() -> void:
 		var hp: int = game.player.hp
 		field.position_on_map = center + Vector2.RIGHT * (101 if scenario == "near" else 400)
 		if scenario == "far":
+			# Outside the melee cone, on the rim of the lower wave at release.
+			var rim: Vector2 = Vector2.RIGHT * slash.STEP + Vector2(58, 60).rotated(slash.SPREAD)
+			field.add_field_companion({"kind":"wolf", "hp":100}, center + rim)
 			for side in [-1, 1]:
 				field.add_field_companion({"kind":"wolf", "hp":100}, center + Vector2.RIGHT * 15 + Vector2.from_angle(side * slash.SPREAD) * 380)
 		field._tick_enemy(leader, 0)
@@ -2112,7 +2115,9 @@ func test_triple_slash() -> void:
 		if scenario == "stun":
 			check(not slash.pending(), "stun cancels the telegraph")
 			continue
-		check(slash.waves.size() == 3 and slash._size(0) < 0.25 and slash._size(380) == 1, "three growing blades")
+		check(slash.waves.size() == 3, "three blades at release")
+		if scenario == "far":
+			check(field.field_companions[0].hp < 100, "full-size wave hits at the rim from launch")
 		var after_cut: int = game.player.hp
 		field.clock += 0.8
 		field._tick_enemy(leader, 0.8)

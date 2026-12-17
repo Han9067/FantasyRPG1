@@ -57,17 +57,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	return true
 
 
-# Anchor the leading edge while both the artwork and the collision arc grow.
-static func _size(travel: float) -> float:
-	return minf(1.0, (88.0 + travel) * 0.00236)
-
-
-static func _base(travel: float) -> float:
-	return 28.0 + travel + 60.0 * (1.0 - _size(travel))
-
-
-func _hit(field: Control, axis: Vector2, center: Vector2, travel: float, when: float, melee: bool) -> void:
-	var size := _size(travel)
+func _hit(field: Control, axis: Vector2, center: Vector2, when: float, melee: bool) -> void:
 	var fraction := clampf((when - previous) / maxf(0.000001, field.clock - previous), 0, 1)
 	for i in range(targets.size() - 1, -1, -1):
 		var victim := targets[i]
@@ -82,12 +72,12 @@ func _hit(field: Control, axis: Vector2, center: Vector2, travel: float, when: f
 			if offset.length() > RADIUS or absf(axis.angle_to(offset)) > HALF_ANGLE:
 				continue
 		else:
-			var side := maxf(0, absf(offset.cross(axis)) - 12.0) / (64 * size)
+			var side := maxf(0, absf(offset.cross(axis)) - 12.0) / 64.0
 			if side >= 1.0:
 				continue
-			var front := 60.0 * size * sqrt(1 - side * side)
+			var front := 60.0 * sqrt(1 - side * side)
 			var along := offset.dot(axis)
-			if along > front + 14 or along < front - 14 - 20 * size:
+			if along > front + 14 or along < front - 34:
 				continue
 		if not field._clear_line(center, feet):
 			continue
@@ -114,7 +104,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 	if not released and age >= RELEASE:
 		released = true
 		waves.assign([direction.rotated(-SPREAD), direction, direction.rotated(SPREAD)])
-		_hit(field, direction, origin, 0, started + RELEASE, true)
+		_hit(field, direction, origin, started + RELEASE, true)
 		if field.closed:
 			return
 	if released:
@@ -125,12 +115,12 @@ func advance(field: Control, actor: Dictionary) -> void:
 			var travel := lerpf(from, to, float(step) / steps)
 			for i in range(waves.size() - 1, -1, -1):
 				var axis := waves[i]
-				var center := origin + direction * STEP + axis * _base(travel)
-				var tip := center + axis * 60 * _size(travel)
+				var center := origin + direction * STEP + axis * (28.0 + travel)
+				var tip := center + axis * 60.0
 				if field._clamp_position(tip) != tip or not field._clear_line(origin, tip):
 					waves.remove_at(i)
 					continue
-				_hit(field, axis, center, travel, started + RELEASE + travel / SPEED, false)
+				_hit(field, axis, center, started + RELEASE + travel / SPEED, false)
 				if field.closed:
 					return
 		if to >= REACH:
@@ -196,4 +186,4 @@ func draw_front(canvas: Node2D, now: float) -> void:
 	var age := now - started - RELEASE
 	var travel := age * SPEED
 	for axis in waves:
-		MoonFx.crescent(canvas, tip, axis, _base(travel) - 28, age, _size(travel), clampf(age / 0.04, 0, 1))
+		MoonFx.crescent(canvas, tip, axis, travel, age)
