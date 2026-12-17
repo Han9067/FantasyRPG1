@@ -105,6 +105,10 @@ static func palm_offset(weapon: Dictionary) -> Vector2:
 	return Vector2(0, y)
 
 
+static func field_palm(art: Texture2D, weapon: Dictionary) -> Vector2:
+	return FieldWeapon.image_origin(art, weapon) + (art.get_size() / 2).floor() + palm_offset(weapon)
+
+
 static func support_offset(weapon: Dictionary) -> Vector2:
 	match int(weapon.get("equip_type", 0)):
 		1: return Vector2(0, 3)

@@ -1483,6 +1483,19 @@ func test_monster_attacks() -> void:
 			check(fighter.look.armor == ("ChainMail" if heavy else "BanditLeatherArmor"), kind + " armor")
 			check(fighter.weapon == ("bandit_longsword" if heavy else "bandit_sword"), kind + " sword")
 			check(fighter.frames.size() == 8 and fighter.hand == field.FieldHumanoid.BANDIT_HAND, kind + " player parts")
+		if kind in ["hobgoblin", "skeleton", "skeleton_elite"]:
+			var unit = actor.humanoid
+			var folder := "Hobgoblin" if boss else "Skeleton"
+			var base := "/%s/Hand1.png" % folder
+			var sword := "/%s/Hand2.png" % folder
+			check(unit.grip_hand(unit.sprite()).resource_path.ends_with(sword if heavy else base), kind + " equipped hands")
+			check(unit.grip_hand({}).resource_path.ends_with(base), kind + " unarmed bestiary hands")
+			check(unit.grip_hand({"family":"two_spear","equip_type":2}).resource_path.ends_with(base), kind + " other two-handed equipment")
+			var blade: Dictionary = field.FieldHumanoid.DEFAULT_SPRITES.footman_longsword_new
+			check(unit.grip_hand(blade).resource_path.ends_with(sword), kind + " offline longsword hands")
+			var art = game.texture("resource/Sprites/" + blade.path + ".png")
+			check(field.AdventurerPreview.field_palm(art, blade) == Vector2.ZERO
+				and field.AdventurerPreview.support_offset(blade) == Vector2(0, 3), kind + " player sword grips")
 		if kind in ["skeleton", "skeleton_elite"]:
 			var soldier = actor.humanoid
 			if kind == "skeleton_elite":
@@ -3034,7 +3047,7 @@ func test_monster_variants(field: Control) -> void:
 	field.clock = original_time
 	var hob: Dictionary = field._spawn("hobgoblin", field.position_on_map + Vector2(50, 0))
 	check(hob.humanoid.weapon == "footman_longsword_new" and hob.humanoid.sprite().path.ends_with("/FootmanLongsword"), "hobgoblin equips the footman longsword")
-	check(hob.humanoid.hand.resource_path.ends_with("/Hobgoblin/Hand.png"), "hobgoblin uses its own hand")
+	check(hob.humanoid.hand.resource_path.ends_with("/Hobgoblin/Hand1.png"), "hobgoblin uses its own hand")
 	check(hob.humanoid.body_anchor() == Vector2(10, 22), "cropped goblin frames align to feet")
 	for moving: bool in [false, true]:
 		hob.humanoid.walking = moving

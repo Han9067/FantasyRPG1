@@ -1865,11 +1865,10 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2) -> void:
 					var length := FieldWeapon.blade_length(image, sprite)
 					FieldWeapon.draw_trail(world_view, pose, center, aim, facing, offhand, phase, length, thrust, swing)
 				world_view.draw_set_transform_matrix(pose)
-				var origin := FieldWeapon.image_origin(image, sprite)
 				var rect := FieldWeapon.held_rect(image, sprite)
 				rect.position += AdventurerPreview.weapon_art_offset(sprite)
 				world_view.draw_texture_rect(image, rect, false, tint)
-				var palm := origin + (image.get_size() / 2).floor() + AdventurerPreview.palm_offset(sprite)
+				var palm := AdventurerPreview.field_palm(image, sprite)
 				AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, sprite, palm, offhand, tint)
 				if two_handed:
 					AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, sprite, palm + AdventurerPreview.support_offset(sprite), false, tint)

@@ -8,7 +8,8 @@ const DRAW_TIME := 0.32
 const BANDIT_HAND := preload("res://resource/Sprites/Characters/hand/1.png")
 const SKELETONS := ["skeleton", "skeleton_elite"]
 const SKELETON_ROOT := "Monster/Skeleton/"
-const SKELETON_HAND := preload("res://" + Preview.ROOT + SKELETON_ROOT + "Hand.png")
+const SKELETON_HAND := preload("res://" + Preview.ROOT + SKELETON_ROOT + "Hand1.png")
+const SKELETON_SWORD_HAND := preload("res://" + Preview.ROOT + SKELETON_ROOT + "Hand2.png")
 static var layered_frames := {}
 const HAND := preload("res://resource/Sprites/Monster/Goblin/Hand.png")
 const FRAMES: Array[Texture2D] = [
@@ -21,7 +22,8 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Goblin/7.png"),
 	preload("res://resource/Sprites/Monster/Goblin/8.png"),
 ]
-const HOBGOBLIN_HAND := preload("res://resource/Sprites/Monster/Hobgoblin/Hand.png")
+const HOBGOBLIN_HAND := preload("res://resource/Sprites/Monster/Hobgoblin/Hand1.png")
+const HOBGOBLIN_SWORD_HAND := preload("res://resource/Sprites/Monster/Hobgoblin/Hand2.png")
 const HOBGOBLIN_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Hobgoblin/1.png"),
 	preload("res://resource/Sprites/Monster/Hobgoblin/2.png"),
@@ -40,12 +42,13 @@ const DEFAULT_SPRITES := {
 	"bandit_sword": {"family":"one_sword", "path":"Weapons/one_sword/BanditSword", "y":8, "equip_type":0},
 	"bandit_longsword": {"family":"two_sword", "path":"Weapons/two_sword/BanditLongsword", "y":10, "equip_type":1},
 	"bow": {"family":"two_bow", "path":"Weapons/two_bow/Shortbow", "y":0, "equip_type":3},
-	"footman_longsword_new": {"path": "Weapons/two_sword/FootmanLongsword", "y": 10, "equip_type": 1},
+	"footman_longsword_new": {"family": "two_sword", "path": "Weapons/two_sword/FootmanLongsword", "y": 10, "equip_type": 1},
 	"axe": {"family": "one_axe", "path": "Weapons/one_axe/HandAxe", "y": 4, "equip_type": 0},
 	"mace": {"path": "Weapons/one_blunt/WoodenClub", "y": 5, "equip_type": 0},
 }
 var frames: Array[Texture2D] = FRAMES
 var hand: Texture2D = HAND
+var sword_hand: Texture2D
 var weapon: String
 var offhand := ""
 var look: Dictionary
@@ -81,10 +84,12 @@ func _init(kind: String, equipped := "") -> void:
 		weapon = definition.defaultWeapon
 		offhand = definition.get("offhand", "")
 		hand = SKELETON_HAND
+		sword_hand = SKELETON_SWORD_HAND
 		look = {"armor":"ChainMail", "head":SKELETON_ROOT + "Head"}
 	elif kind == "hobgoblin":
 		frames = HOBGOBLIN_FRAMES
 		hand = HOBGOBLIN_HAND
+		sword_hand = HOBGOBLIN_SWORD_HAND
 		weapon = Game.data.monsters[kind].defaultWeapon
 	else:
 		weapon = equipped if equipped in WEAPONS else WEAPONS.pick_random()
@@ -130,6 +135,10 @@ func body_bounds(feet: Vector2) -> Rect2:
 
 func sprite() -> Dictionary:
 	return Game.weapon_sprites.get(weapon, DEFAULT_SPRITES[weapon])
+
+
+func grip_hand(equipment: Dictionary) -> Texture2D:
+	return sword_hand if sword_hand and equipment.get("family") == "two_sword" else hand
 
 
 func center(feet: Vector2) -> Vector2:
@@ -225,7 +234,7 @@ func draw_rest(canvas: CanvasItem, feet: Vector2, tint: Color, unarmed := false)
 	canvas.draw_set_transform_matrix(basis.translated_local(-Preview.FEET))
 	var equipped := {} if unarmed else sprite()
 	var second := {} if unarmed else Preview.offhand_sprite(offhand)
-	Preview.draw_resting_equipment(canvas, {"skin":1, "weapon":equipped}, second, int(motion), walking, tint, hand)
+	Preview.draw_resting_equipment(canvas, {"skin":1, "weapon":equipped}, second, int(motion), walking, tint, grip_hand(equipped))
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
@@ -260,9 +269,10 @@ func draw(canvas: CanvasItem, feet: Vector2, tint: Color, skill_pose := -1.0) ->
 			var rect := Weapon.held_rect(art, equipment)
 			rect.position += Preview.weapon_art_offset(equipment)
 			canvas.draw_texture_rect(art, rect, false, tint)
-			var palm := Preview.palm_offset(equipment) if ranged else Vector2.ZERO
-			Preview.draw_centered(canvas, hand, palm, false, tint)
+			var palm := Preview.field_palm(art, equipment)
+			var grip := grip_hand(equipment)
+			Preview.draw_centered(canvas, grip, palm, false, tint)
 			if int(equipment.equip_type) > 0:
 				var draw_back := Vector2.RIGHT * roundf(maxf(phase, 0) * 3.0) if ranged else Vector2.ZERO
-				Preview.draw_centered(canvas, hand, palm + Preview.support_offset(equipment) + draw_back, false, tint)
+				Preview.draw_centered(canvas, grip, palm + Preview.support_offset(equipment) + draw_back, false, tint)
 			canvas.draw_set_transform(Vector2.ZERO)
