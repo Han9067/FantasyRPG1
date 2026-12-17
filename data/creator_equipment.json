@@ -20,6 +20,26 @@
       "y": 8,
       "equip_type": 0
     },
+    "BanditCurvedSword": {
+      "label": "도적의 곡검",
+      "y": 8,
+      "equip_type": 0
+    },
+    "Broadsword": {
+      "label": "브로드소드",
+      "y": 8,
+      "equip_type": 0
+    },
+    "LangesMesser": {
+      "label": "랑게스메서",
+      "y": 9,
+      "equip_type": 0
+    },
+    "Falchion": {
+      "label": "펄션",
+      "y": 9,
+      "equip_type": 0
+    },
     "OutdatedLongsword": {
       "label": "구식 장검",
       "y": 10,

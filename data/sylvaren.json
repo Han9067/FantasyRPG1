@@ -37814,7 +37814,7 @@
     },
     "bandit_curved_sword": {
       "name": "도적의 곡검",
-      "englishName": "BanditCurvedSword",
+      "englishName": "Bandit Curved Sword",
       "weaponClass": "한손검",
       "grade": "F",
       "price": 820,
@@ -37866,7 +37866,7 @@
     },
     "langes_messer": {
       "name": "랑게스메서",
-      "englishName": "LangesMesser",
+      "englishName": "Langes Messer",
       "weaponClass": "한손검",
       "grade": "E",
       "price": 3400,

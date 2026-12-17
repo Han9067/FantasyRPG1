@@ -87,7 +87,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 30 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
+	check(sheet.weapons.size() == 34 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 11, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
@@ -410,6 +410,10 @@ func test_outfit_preview() -> void:
 		shield.pressed.emit()
 		await process_frame
 		check(preview.offhand_weapon == sheet.weapons[id] and preview.appearance.weapon == sheet.weapons.FootmanSword, "offhand preview " + id)
+	for id in ["BanditCurvedSword", "Broadsword", "LangesMesser", "Falchion"]:
+		weapon.pressed.emit()
+		await process_frame
+		check(not shield.disabled and preview.appearance.weapon == sheet.weapons[id], "one-handed outfit with shield " + id)
 	weapon.pressed.emit()
 	await process_frame
 	check(shield.disabled and preview.appearance.weapon.equip_type > 0, "two-handed preview blocks shields")
@@ -1276,7 +1280,7 @@ func test_held_weapons(sheet: Node) -> void:
 		changed.y += 2
 		check(Weapon.held_rect(art, changed).position == rect.position + Vector2.UP * 2, "live grip update " + id)
 		check(Weapon.held_rect(art, sprite) == rect, "no accumulated mirror or offset " + id)
-	check(mirrored == 25, "all packaged melee weapons")
+	check(mirrored == 29, "all packaged melee weapons")
 	for family in ["one_shield", "crossbow"]:
 		var art: Texture2D = game.texture("resource/Sprites/Weapons/one_shield/RoundShield.png")
 		var sprite := {"family": family, "y": 3}
@@ -1314,6 +1318,28 @@ func test_shields(sheet: Node) -> void:
 	game.player = saved
 
 
+func test_one_handed_swords(sheet: Node) -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var expected := {"BanditCurvedSword": [8, 11, 3], "Broadsword": [8, 12, 3],
+		"LangesMesser": [9, 17, 4], "Falchion": [9, 19, 4]}
+	for id: String in expected:
+		var sprite: Dictionary = sheet.weapons[id]
+		var item: Dictionary = game.data.items[game.weapon_types[id]]
+		check(sprite.family == "one_sword" and sprite.y == expected[id][0] and sprite.equip_type == 0, "one-handed grip " + id)
+		check(item.image == "resource/Sprites/Weapons/one_sword/" + id + ".png" and item.melee, "bag sword artwork " + id)
+		check(item.attack == expected[id][1] and item.spCost == expected[id][2] and is_equal_approx(item.attackInterval, 0.42), "sword stats " + id)
+	for city in range(1, 15):
+		game.player.city = city
+		game.player.cityReputation[str(city)] = 600
+		var stock: Array = game.stock("smith")
+		check("bandit_curved_sword" not in stock and ("broadsword" in stock) == (city not in [8, 11])
+			and ("langes_messer" in stock) == (city == 11) and ("falchion" in stock) == (city not in [9, 11]), "sword sales in city " + str(city))
+	var csv := "ID,종류,착용 조건,효과\nFalchion,한손검,근력 18,\"공격력 +21, SP소모 +5\""
+	var trade: Dictionary = sheet._parse_table(csv).items.Falchion.trade
+	check(trade.attack == 21 and trade.spCost == 5 and trade.requirement == "근력 18", "live sword stats")
+	game.player = saved
+
+
 func test_new_weapons(sheet: Node) -> void:
 	test_held_weapons(sheet)
 	test_thrust_geometry()
@@ -1324,9 +1350,11 @@ func test_new_weapons(sheet: Node) -> void:
 	identity.weapon = sheet.weapons.TrainingSword
 	game.start(identity, 1)
 	test_shields(sheet)
+	test_one_handed_swords(sheet)
 	root.add_child(field)
 	field.set_process(false)
-	for id: String in ["Bauernwehr", "BanditSword", "FootmanSword", "BanditLongsword", "FootmanLongsword",
+	for id: String in ["Bauernwehr", "BanditSword", "FootmanSword", "BanditCurvedSword", "Broadsword",
+			"LangesMesser", "Falchion", "BanditLongsword", "FootmanLongsword",
 			"Claymore", "Flamberge", "Kriegsmesser", "SpikedClub", "IronClub", "Mace",
 			"LargeWoodenMallet", "LargeClub", "ShortSpear", "WingedSpear",
 			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff", "Shortbow"]:
