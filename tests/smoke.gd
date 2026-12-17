@@ -2287,6 +2287,19 @@ func test_hobgoblin_skills() -> void:
 	field.clock = 13.46
 	tech.advance(field, hob)
 	check(not tech.active(), "recovery ends")
+	# At t=20, subtracting the start from the exact deadline rounds below 0.65.
+	field.clock = 20.0
+	hob.at = origin
+	field.position_on_map = feet
+	check(tech.try_skill(field, hob, 300), "second crescent during flurry cooldown")
+	field.clock = 20.0 + 39.0 / 60.0
+	tech.advance(field, hob)
+	check(tech.wave and tech.distance == 0.0, "crescent launches at the exact deadline")
+	field.clock = 20.0 + 40.0 / 60.0
+	tech.advance(field, hob)
+	check(tech.wave and is_equal_approx(tech.distance, 8.0), "crescent travels on the next frame")
+	field.clock = 22.0
+	tech.advance(field, hob)
 	tech.moon_ready = INF
 	field.clock = 24.99
 	check(not tech.try_skill(field, hob, 180), "flurry respects 15s cooldown")

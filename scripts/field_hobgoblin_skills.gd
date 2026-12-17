@@ -156,16 +156,17 @@ func _advance_wave(field: Control, age: float) -> void:
 
 
 func advance(field: Control, actor: Dictionary) -> void:
-	var age: float = field.clock - started
+	# Compare both ticks to one deadline so rounding cannot skip the launch frame.
+	var launch := started + MOON_WINDUP
 	if phase == Phase.FLURRY:
-		_advance_flurry(field, actor, age)
-	elif phase == Phase.CRESCENT and age >= MOON_WINDUP:
-		if previous_time < started + MOON_WINDUP:
+		_advance_flurry(field, actor, field.clock - started)
+	elif phase == Phase.CRESCENT and field.clock >= launch:
+		if previous_time < launch:
 			wave = true
-		if age >= MOON_WINDUP + MOON_RECOVERY:
+		if field.clock >= launch + MOON_RECOVERY:
 			phase = Phase.READY
 	if wave:
-		_advance_wave(field, age - MOON_WINDUP)
+		_advance_wave(field, field.clock - launch)
 	for victim in targets:
 		victim.at = victim.ally.get("at", field.position_on_map)
 	previous_time = field.clock
@@ -182,17 +183,17 @@ func draw_body(canvas: Node2D, actor: Dictionary, now: float, tint: Color) -> vo
 	var age := now - started
 	var pose := -1.0
 	if phase == Phase.CRESCENT:
-		var release := age - MOON_WINDUP
+		var release := now - (started + MOON_WINDUP)
 		pose = 0.22 * smoothstep(0, 0.35, age) + 0.43 * smoothstep(-0.09, 0.09, release) + 0.35 * smoothstep(0.12, 0.46, release)
 	else:
 		pose = 0.22 * _hold(age)
 	gob.draw(canvas, actor.at.round(), tint, pose)
-	if phase == Phase.CRESCENT and age < MOON_WINDUP:
+	if phase == Phase.CRESCENT and now < started + MOON_WINDUP:
 		Visuals.charge(canvas, gob, origin.round(), pose, age / MOON_WINDUP)
 
 
 func draw_front(canvas: Node2D, now: float) -> void:
 	if wave:
-		Visuals.crescent(canvas, origin, direction, distance, now - started - MOON_WINDUP)
+		Visuals.crescent(canvas, origin, direction, distance, now - (started + MOON_WINDUP))
 	if phase == Phase.FLURRY:
 		Visuals.cuts(canvas, target, now - started - ARRIVAL)
