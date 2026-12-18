@@ -5,6 +5,7 @@ extends RefCounted
 const ActionFx := preload("res://scripts/field_action_fx.gd")
 const ChainLightning := preload("res://scripts/chain_lightning.gd")
 const GroundFire := preload("res://scripts/field_ground_fire.gd")
+const TamingFx := preload("res://scripts/field_taming_fx.gd")
 const DODGE_SECONDS := 0.12
 const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
 const MAGIC_PRACTICE := {"일반 마법": "normal_magic", "화염 마법": "fire_magic", "얼음 마법": "ice_magic", "전기 마법": "electric_magic"}
@@ -363,6 +364,14 @@ func advance(delta: float) -> void:
 		else:
 			emit(skill, cursor(), event.damage)
 	for i in range(visuals.size() - 1, -1, -1):
+		if visuals[i].id == "taming":
+			var fx := visuals[i]
+			if fx.target.hp <= 0:
+				visuals.remove_at(i)
+				continue
+			if fx.has("message") and field.clock >= fx.target.tame_reveal_at:
+				Toast.post(fx.message)
+				fx.erase("message")
 		if visuals[i].id == "flamethrowing" and visuals[i].front < 1.0:
 			advance_breath(visuals[i])
 		if field.clock - visuals[i].start >= visuals[i].duration:
@@ -483,9 +492,15 @@ func tame(enemy: Dictionary, level: int) -> void:
 	var ratio: float = 100.0 * float(enemy.hp) / monster.max
 	var bonus := 20 if ratio <= 10 else (10 if ratio <= 25 else (0 if ratio <= 50 else (-10 if ratio <= 75 else -20)))
 	var chance := clampf(30 + (maxi(1, level) * 2 + Game.player.attributes.cha / 3.0) * 3 + bonus, 0, 100)
+	# Resolve exactly once at cast time. The reveal follows the live enemy or its replacement ally.
+	var direction_x := signf(enemy.at.x - field.position_on_map.x)
+	var start: Vector2 = field.position_on_map + Vector2(16 * direction_x, -23)
+	var fx := effect("taming", start, TamingFx.DURATION)
 	if randf() * 100 >= chance:
-		enemy.tame_flash_until = field.clock + 0.15
-		Toast.post("%s 길들이기에 실패했습니다." % monster.name)
+		enemy.tame_reaction_until = field.clock + 0.15
+		enemy.tame_reveal_at = field.clock + TamingFx.REVEAL
+		fx.target = enemy
+		fx.message = "%s 길들이기에 실패했습니다." % monster.name
 		return
 	var record := {"kind": enemy.kind, "name": monster.name, "hp": enemy.hp, "level": monster.level, "experience": 0}
 	if enemy.has("humanoid"):
@@ -493,8 +508,9 @@ func tame(enemy: Dictionary, level: int) -> void:
 	Game.player.get_or_add("companions", []).append(record)
 	Game.mark_unread("companions")
 	field.enemies.erase(enemy)
-	field.add_field_companion(record, enemy.at, Game.player.companions.size() - 1)
-	Toast.post("%s 길들이기에 성공했습니다." % monster.name)
+	fx.target = field.add_field_companion(record, enemy.at, Game.player.companions.size() - 1)
+	fx.target.tame_reveal_at = field.clock + TamingFx.REVEAL
+	fx.message = "%s 길들이기에 성공했습니다." % monster.name
 
 
 # Horizontal sprite strips share the native scale of the caster.
@@ -665,6 +681,9 @@ func draw() -> void:
 
 
 func draw_effect(fx: Dictionary) -> void:
+	if fx.id == "taming":
+		TamingFx.draw(field, fx)
+		return
 	var skill: Dictionary = Game.data.active[fx.id]
 	if fx.has("sheet"):
 		var count := int(fx.get("frames", skill.get("effectFrames", 8)))

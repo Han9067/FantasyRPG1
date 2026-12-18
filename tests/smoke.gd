@@ -220,6 +220,7 @@ func run() -> void:
 	await test_unarmed()
 	test_field_attack()
 	test_active_skills()
+	await test_taming_effect()
 	await test_skill_wheel()
 	await test_field_shortcuts()
 	await test_rescue()
@@ -3471,6 +3472,45 @@ func test_ground_fire(field: Control, center: Vector2) -> void:
 	field.floor_data.trees = trees
 	field.skills.reset()
 	check(fire.points.is_empty(), "clear fire on floor change")
+
+
+func test_taming_effect() -> void:
+	adventure._enter_field(adventure.Expedition.BOSS_TEST)
+	var field: Control = adventure.field
+	field.set_process(false)
+	var skills = field.skills
+	var toast: Label = root.get_node("Toast").caption
+	game.player.activeSkills = ["taming"]
+	game.player.quickSlots = ["skill:taming"]
+	game.player.activeProgress = {}
+	game.player.mp = 100
+	field.cooldowns.clear()
+	for success in [false, true]:
+		game.player.attributes.cha = 999 if success else -999
+		var enemy: Dictionary = field._spawn("wolf", field.position_on_map + Vector2(220, 0))
+		field.enemies.assign([enemy])
+		var point: Vector2 = field._enemy_bounds(enemy).get_center()
+		var before: int = game.player.mp
+		field._cast_wheel_skill(point)
+		check(game.player.mp == before - 20 and field.cooldowns.taming == 8, "taming pays normal cost and cooldown")
+		check(not skills.cast("taming", point) and skills.visuals.size() == 1, "one taming animation per cast")
+		var fx: Dictionary = skills.visuals.back()
+		var target: Dictionary = field.field_companions.back() if success else enemy
+		check(fx.id == "taming" and is_same(target, fx.target), "orbs follow the current actor")
+		field.clock += 0.3
+		field._tick_companions(0.1)
+		skills.advance(0.3)
+		check(toast.text == "길들이기" and field.clock < target.tame_reveal_at, "no early result during transfer")
+		field.clock += 0.55
+		skills.advance(0.55)
+		check(toast.text.contains("성공" if success else "실패") and not fx.has("message"), "heart and toast reveal together")
+		check(field.enemies.has(enemy) != success and game.player.mp == before - 20, "reveal does not repeat the roll")
+		field.clock += 1.0
+		skills.advance(1.0)
+		check(skills.visuals.is_empty(), "hearts expire")
+		field.cooldowns.clear()
+	adventure.show_city()
+	await process_frame
 
 
 func test_skill_wheel() -> void:

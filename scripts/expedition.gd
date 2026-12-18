@@ -365,7 +365,7 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 
 func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionary:
 	var monster: Dictionary = Game.data.monsters[type]
-	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_flash_until": 0.0, "respawn": 0.0, "boss": boss}
+	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_reaction_until": 0.0, "respawn": 0.0, "boss": boss}
 	_reset_behavior(actor)
 	if type in ["goblin", "hobgoblin"] or type in FieldHumanoid.SKELETONS or type in FieldHumanoid.BANDITS:
 		actor.humanoid = FieldHumanoid.new(type, weapon)
@@ -933,7 +933,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var visible := distance <= sight_range and _clear_line(enemy.at, position_on_map)
 	if enemy.behavior != Behavior.CHASE and visible:
 		var detect := BOSS_DETECTION_DISTANCE if enemy.boss else DETECTION_DISTANCE
-		var reacted_until := maxf(enemy.hit_until, enemy.tame_flash_until)
+		var reacted_until := maxf(enemy.hit_until, enemy.tame_reaction_until)
 		var provoked := reacted_until > 0.0 and clock < reacted_until + 1.5
 		if distance <= detect or provoked:
 			enemy.behavior = Behavior.CHASE
@@ -1434,7 +1434,7 @@ func _hurt_companion(ally: Dictionary, damage: int) -> void:
 		Toast.post("%s 동료가 쓰러졌습니다." % Game.data.monsters[ally.kind].name)
 
 
-func add_field_companion(record: Dictionary, at: Vector2, index := -1) -> void:
+func add_field_companion(record: Dictionary, at: Vector2, index := -1) -> Dictionary:
 	var ally := _spawn(record.kind, at, record.get("weapon", ""))
 	if ally.has("humanoid"):
 		record.weapon = ally.humanoid.weapon
@@ -1442,6 +1442,7 @@ func add_field_companion(record: Dictionary, at: Vector2, index := -1) -> void:
 	ally.hp = companion_hp.get(index, record.hp)
 	ally.companion = true
 	field_companions.append(ally)
+	return ally
 
 
 func _tick_companions(delta: float) -> void:
@@ -1465,6 +1466,10 @@ func _tick_companions(delta: float) -> void:
 		var target := _nearest(ally.at, 145)
 		var goal := position_on_map + Vector2(-facing * (64 + index * 48), 0)
 		var in_combat := not target.is_empty() and position_on_map.distance_to(ally.at) < 240 and _clear_line(ally.at, target.at)
+		# Approach briefly, then keep the hearts clear of the player before joining formation.
+		var greeting: bool = not in_combat and clock < ally.get("tame_reveal_at", -INF) + FieldSkills.TamingFx.FOLLOW_DELAY
+		if greeting:
+			goal = position_on_map
 		if in_combat:
 			goal = target.at
 			if ally.has("humanoid"):
@@ -1477,9 +1482,13 @@ func _tick_companions(delta: float) -> void:
 					ally.animal.advance(Vector2.ZERO, delta)
 				continue
 		var stop_distance := FieldHumanoid.STOP_DISTANCE if ally.has("humanoid") and bounds.has_area() else 28.0
+		if greeting:
+			stop_distance = 112.0
 		if ally.at.distance_to(goal) > stop_distance:
 			var speed := Game.field_walk_speed(Game.data.monsters[ally.kind].attributes.agi)
-			if not in_combat and ally.at.distance_to(goal) > 100:
+			if greeting:
+				speed = 96.0 if clock < ally.tame_reveal_at - 0.35 else 0.0
+			elif not in_combat and ally.at.distance_to(goal) > 100:
 				speed = maxf(speed, Game.stats().walkSpeed * 1.6)
 			var step := speed * delta
 			if ally.has("humanoid") and bounds.has_area():
@@ -2014,7 +2023,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		"동상": tint = Color("#8bcfff")
 		"화상": tint = Color("#ffad75")
 		"감전", "기절": tint = Color("#ffe78a")
-	if enemy.tame_flash_until > clock:
+	var reveal: float = enemy.get("tame_reveal_at", -INF)
+	if not enemy.has("companion") and clock >= reveal and clock < reveal + 0.15:
 		tint = Color("#ffc7a3")
 	tint = _hit_tint(enemy.hit_until, tint)
 	if enemy.has("king") and enemy.king.leaping():
@@ -2039,14 +2049,14 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width, 5)), Color("#15251f"))
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
 	# Auxiliary text stays below the bar so status changes never move it.
-	var tag: String = "동료" if enemy.has("companion") else enemy.get("status", {}).get("type", "")
+	var tag: String = "동료" if enemy.has("companion") and clock >= reveal else enemy.get("status", {}).get("type", "")
 	if not tag.is_empty():
 		var text_width := FONT.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		var pos := Vector2(-roundf(text_width / 2), 23)
 		world_view.draw_string_outline(FONT, pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("#422d22"))
 		world_view.draw_string(FONT, pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f9e8bb"))
 	world_view.draw_set_transform(Vector2.ZERO)
-	if clock < enemy.notice_until:
+	if clock < enemy.notice_until and (clock < reveal or clock > reveal + FieldSkills.TamingFx.RESULT_TIME):
 		_draw_notice(_enemy_notice_anchor(enemy), enemy.notice_until - clock)
 
 
