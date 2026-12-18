@@ -1936,6 +1936,86 @@ func test_knight_smash() -> void:
 	field.free()
 
 
+func test_knight_blades() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = field.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	var start := Vector2(900, 900)
+	var saved_hp: int = game.player.hp
+	game.player.hp = 500
+	var half := int(game.data.monsters.skeleton_knight.max / 2)
+	for hp in [half + 1, half]:
+		var knight: Dictionary = field._spawn("skeleton_knight", start, "", true)
+		knight.hp = hp
+		knight.behavior = field.Behavior.CHASE
+		field.position_on_map = start + Vector2(393, 0)
+		field.clock = 1.0
+		field._tick_enemy(knight, 0)
+		var blades = knight.technique.blades
+		check(blades.casting and not blades.radial and not knight.dash.active(), "knight aims before dashing at range")
+		check(blades.directions.size() in [1, 2, 3], "one to three aimed swings")
+		# Force all three swings, independently of the random count.
+		blades.directions.resize(3)
+		field.clock = 1.8
+		field._tick_enemy(knight, 0.8)
+		check(blades.shots.is_empty() and knight.at == start, "stationary preparation")
+		field.clock = 1.86
+		field._tick_enemy(knight, 0.06)
+		var count := 1 if hp > half else 3
+		check(blades.shots.size() == count, "half HP fan threshold")
+		for i in blades.shots.size():
+			var expected_angle := float(i - 1) * PI / 10.0 if count == 3 else 0.0
+			check(is_equal_approx(blades.shots[i].ray.angle(), expected_angle), "simultaneous fan angles")
+		field.position_on_map = start + Vector2(0, 393)
+		field.clock = 2.23
+		field._tick_enemy(knight, 0.37)
+		check(blades.shots.size() == count * 2 and blades.shots[count / 2].ray == Vector2.RIGHT
+			and blades.shots[count + count / 2].ray == Vector2.DOWN, "new aim without steering existing blades")
+		field.clock = 2.6
+		field._tick_enemy(knight, 0.37)
+		check(blades.shots.size() == count * 3 and knight.at == start, "third burst without moving")
+		field.skills.dodge_until = 4.0
+		field.clock = 3.1
+		field._tick_enemy(knight, 0.5)
+		check(blades.casting and knight.humanoid.duration == 0 and not knight.dash.active(), "recover before dashing")
+		field.clock = 3.9
+		field._tick_enemy(knight, 0.8)
+		check(game.player.hp == 500 and not blades.casting and blades.shots.is_empty(), "dodge and late frame cleanup")
+		field.skills.dodge_until = 0.0
+		check(blades.try_skill(field, knight, 393) == (hp <= half),
+			"burst cooldown and flurry HP gate")
+		if hp > half:
+			continue
+		check(blades.radial and blades.directions.size() in [8, 9, 10], "flurry uses 8 to 10 releases")
+		for i in blades.directions.size():
+			for j in i:
+				check(absf(blades.directions[i].angle_to(blades.directions[j])) > 0.3, "distinct flurry directions")
+		field.clock = 5.01
+		field._tick_enemy(knight, 1.11)
+		check(blades.shots.size() == 1, "flurry fires single blades at half HP")
+		field.clock = 5.27
+		field._tick_enemy(knight, 0.26)
+		check(blades.shots.size() == 4, "catch up flurry releases across a late frame")
+		knight.status = {"type":"기절", "until":6.5, "damage":0}
+		field.clock = 5.36
+		field._tick_enemy(knight, 0.09)
+		check(not blades.casting and blades.fired == 4 and knight.humanoid.duration == 0, "stun cancels further releases")
+		field._deal_damage(knight, 1000)
+		check(knight.technique.blades.shots.is_empty(), "defeat clears projectiles")
+	var attacker: Dictionary = field._spawn("skeleton_knight", start, "", true)
+	attacker.behavior = field.Behavior.CHASE
+	field.clock = 10
+	field.position_on_map = start + Vector2(350, 0)
+	field._tick_enemy(attacker, 0)
+	attacker.technique.blades.directions.resize(1)
+	field.clock = 11.7
+	field._tick_enemy(attacker, 1.7)
+	check(game.player.hp < 500 and attacker.technique.blades.shots.is_empty(), "swept blade strike on late frame")
+	game.player.hp = saved_hp
+	field.free()
+
+
 func test_hobgoblin_dash() -> void:
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions[2]
@@ -2713,6 +2793,7 @@ func test_field_attack() -> void:
 	test_hobgoblin_dash()
 	test_skeleton_knight_dash()
 	test_knight_smash()
+	test_knight_blades()
 	test_hobgoblin_skills()
 	test_bandit_leader_skills()
 	test_triple_slash()

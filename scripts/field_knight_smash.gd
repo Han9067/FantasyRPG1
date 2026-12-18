@@ -2,6 +2,7 @@ extends RefCounted
 
 const Humanoid := preload("res://scripts/field_humanoid.gd")
 const Visuals := preload("res://scripts/field_knight_smash_fx.gd")
+const Blades := preload("res://scripts/field_knight_blades.gd")
 const TRIGGER := 168.0
 const RADIUS := 192.0
 const WINDUP := 1.5
@@ -12,6 +13,7 @@ const DAMAGE := 1.6
 const PUSH_DISTANCE := 42.0
 const PUSH_TIME := 0.25
 
+var blades := Blades.new()
 var impact := -1.0
 var ready_at := 0.0
 var origin := Vector2.ZERO
@@ -21,15 +23,17 @@ var pushes: Array[Dictionary] = []
 
 
 func active() -> bool:
-	return impact >= 0
+	return impact >= 0 or blades.casting
 
 
 func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	var body: Humanoid = actor.humanoid
-	if active() or gap > TRIGGER or field.clock < ready_at or field.clock < actor.notice_until:
+	if active() or not blades.shots.is_empty() or field.clock < actor.notice_until:
 		return false
 	if body.duration > 0 or actor.dash.active() or field.clock < actor.dash.recovery_until:
 		return false
+	if gap > TRIGGER or field.clock < ready_at:
+		return blades.try_skill(field, actor, gap)
 	# Lock the circle under the point of contact, including on a mirrored swing.
 	var facing := -1 if field.position_on_map.x < actor.at.x else 1
 	var point: Vector2 = actor.at + Vector2(78 * facing, 3)
@@ -109,7 +113,9 @@ func _push(field: Control) -> void:
 
 
 func advance(field: Control, actor: Dictionary) -> void:
-	if not active():
+	if impact < 0:
+		if blades.casting or not blades.shots.is_empty():
+			blades.advance(field, actor)
 		return
 	var age: float = field.clock - impact
 	if not released:
@@ -137,14 +143,19 @@ func advance(field: Control, actor: Dictionary) -> void:
 
 
 func draw_ground(canvas: Node2D, _actor: Dictionary, now: float) -> void:
-	if active():
+	if impact >= 0:
 		Visuals.ground(canvas, origin, now - impact, RADIUS, WINDUP)
 
 
 func draw_body(canvas: Node2D, actor: Dictionary, now: float, tint: Color) -> void:
+	if blades.casting:
+		actor.humanoid.draw(canvas, actor.at, tint)
+		return
 	Visuals.swing(canvas, actor.humanoid, actor.at, now - impact, tint)
 
 
 func draw_front(canvas: Node2D, now: float) -> void:
-	if active():
+	if impact >= 0:
 		Visuals.flash(canvas, origin, now - impact)
+	else:
+		blades.draw_front(canvas, now)
