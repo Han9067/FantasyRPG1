@@ -57,6 +57,8 @@ const HUMANOIDS_WITH_GROUND_SHADOW := [
 ]
 const FieldWeapon := preload("res://scripts/field_weapon.gd")
 const OBJECT_SCALE := FieldWeapon.SCALE
+const NAMEPLATE_GAP := 8.0
+const NAMEPLATE_TEXT_HEIGHT := 20.0
 const FieldSkills := preload("res://scripts/field_skills.gd")
 const GAUGE_FRAME := preload("res://resource/UI/field_gauge.png")
 const JAB := {"kind": "unarmed", "attackInterval": 0.6, "spCost": 1}
@@ -1724,13 +1726,9 @@ func _draw_world() -> void:
 	order.append({"at": position_on_map, "kind": ""})
 	for entity: Dictionary in order:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
-			var offset := Vector2.DOWN * OBJECT_SCALE if entity.kind == "" or entity.kind in FieldHumanoid.SKELETONS or entity.kind in FieldHumanoid.BANDITS else Vector2.ZERO
-			AdventurerPreview.draw_ground_shadow(world_view, entity.at.round() + offset, OBJECT_SCALE)
+			AdventurerPreview.draw_ground_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
 		elif entity.has("animal"):
-			var ground: Vector2 = entity.at
-			if entity.kind == "redmane_boar" and entity.hp > 0:
-				ground += entity.animal_skills.lunge(clock)
-			entity.animal.draw_shadow(world_view, ground, OBJECT_SCALE)
+			entity.animal.draw_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
 		if entity.has("dash") and entity.hp > 0:
 			entity.dash.fx.draw_dash(world_view, clock)
 		if entity.has("technique") and entity.hp > 0:
@@ -1916,7 +1914,28 @@ func _visual_feet(enemy: Dictionary) -> Vector2:
 	return at.round()
 
 
+func _shadow_anchor(entity: Dictionary) -> Vector2:
+	var ground: Vector2 = entity.at
+	if entity.kind == "" or entity.kind in FieldHumanoid.SKELETONS or entity.kind in FieldHumanoid.BANDITS:
+		ground.y += OBJECT_SCALE
+	elif entity.kind == "redmane_boar" and entity.hp > 0:
+		ground += entity.animal_skills.lunge(clock)
+	return ground.round()
+
+
+# Anchor the bar below the name, independently of attack poses and vertical jumps.
 func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
+	var ground := _shadow_anchor(enemy)
+	if enemy.kind in HUMANOIDS_WITH_GROUND_SHADOW:
+		ground.y += (AdventurerPreview.SHADOW.get_height() - AdventurerPreview.SHADOW_ABOVE_FEET) * OBJECT_SCALE
+	elif enemy.has("animal"):
+		ground.y += enemy.animal.shadow_bottom * OBJECT_SCALE
+	elif enemy.has("king") and enemy.king.leaping():
+		ground.y += 6 # Maximum lower edge of the projected leap shadow.
+	return ground + Vector2.DOWN * (NAMEPLATE_GAP + NAMEPLATE_TEXT_HEIGHT) / CAMERA_ZOOM
+
+
+func _enemy_overhead_anchor(enemy: Dictionary) -> Vector2:
 	var at := _visual_feet(enemy)
 	var head_y: float = enemy.animal.label_top(at, OBJECT_SCALE) if enemy.has("animal") else _enemy_bounds(enemy).position.y
 	var top := Vector2(at.x, floorf(head_y) - 5)
@@ -1975,13 +1994,12 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	elif enemy.has("status"):
 		name += ", " + str(enemy.status.type)
 	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	if enemy.kind == "skeleton_knight":
-		world_view.draw_string_outline(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("#422d22"))
+	world_view.draw_string_outline(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("#422d22"))
 	world_view.draw_string(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f9e8bb"))
 
 	world_view.draw_set_transform(Vector2.ZERO)
 	if clock < enemy.notice_until:
-		_draw_notice(top - Vector2(0, 44 / CAMERA_ZOOM), enemy.notice_until - clock)
+		_draw_notice(_enemy_overhead_anchor(enemy) - Vector2(0, 44 / CAMERA_ZOOM), enemy.notice_until - clock)
 
 
 func _draw_monster_sprite(enemy: Dictionary, tint: Color) -> void:

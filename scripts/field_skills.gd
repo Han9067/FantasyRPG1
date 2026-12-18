@@ -433,14 +433,14 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1) -> void
 		return
 	if skill.get("id") in ["electric_shock", "chain_lightning", "lightning_bolt"]:
 		var popup: Dictionary = field.effects.back()
-		# Damage labels rise 62px from their origin. Keep them above the enemy name.
-		popup.at.y = minf(popup.at.y - 10, field._enemy_label_anchor(enemy).y + 30)
+		# Damage labels rise 62px from their origin. Keep them above the monster and its weapon.
+		popup.at.y = minf(popup.at.y - 10, field._enemy_overhead_anchor(enemy).y + 30)
 		if skill.id == "lightning_bolt":
 			popup.at.x += 44
 		popup.color = Color("#fff6aa")
 		popup.outline = Color("#392448")
 	if skill.get("id") == "iceball":
-		# Clear the target's health bar and the shatter animation.
+		# Clear the shatter animation.
 		var number: Dictionary = field.effects.back()
 		number.at.y -= 60
 		number.color = Color("#c3faff")

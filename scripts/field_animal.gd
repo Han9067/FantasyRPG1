@@ -79,6 +79,7 @@ var stride_length: float
 var run_offset: Vector2
 var feet: Vector2
 var top_offset: float
+var shadow_bottom: float
 var moving := false
 var facing := -1
 var phase := 0.0
@@ -103,7 +104,9 @@ func _init(kind: String) -> void:
 			# The gray run frames use the left margin for the outstretched rear paw.
 			run_offset = Vector2.RIGHT
 	feet = Vector2(frames[0].get_width() * 0.5, _body_rect(frames[0]).end.y)
-	# The highest pose varies by species. Keep the nameplate fixed throughout a stride.
+	# Use the same ground reference throughout a stride, including baked shadows.
+	var shadow := ground_shadow if ground_shadow else frames[0]
+	shadow_bottom = shadow.get_height() - feet.y
 	for frame in frames + run_frames:
 		top_offset = minf(top_offset, _body_rect(frame).position.y - feet.y)
 

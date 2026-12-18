@@ -2825,6 +2825,7 @@ func test_field_attack() -> void:
 	test_animal_frames(field, "gray_wolf", "Red Wolf", Vector2(48, 40), 96.0)
 	test_goblins(field)
 	test_monster_variants(field)
+	test_monster_labels(field)
 	field.enemies.clear()
 	var enemy: Dictionary = field._spawn("slime", field.position_on_map + Vector2(30, 0))
 	var start_time: float = field.clock
@@ -3169,6 +3170,29 @@ func test_monster_behavior(field: Control) -> void:
 	field.position_on_map = player_at
 	field.clock = start
 	randomize()
+
+
+func test_monster_labels(field: Control) -> void:
+	var feet := Vector2(600, 400)
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar",
+			"redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
+		var actor: Dictionary = field._spawn(kind, feet)
+		var bar: Vector2 = field._enemy_label_anchor(actor)
+		check(bar.x == feet.x and bar.y >= feet.y + 28, "name and health below feet: " + kind)
+		check(field._enemy_overhead_anchor(actor).y < feet.y, "notice and damage stay overhead: " + kind)
+		if kind == "skeleton_knight":
+			check(bar.y == feet.y + 32, "knight matches the approved nameplate placement")
+			actor.technique.impact = field.clock + 0.35
+		if actor.has("animal"):
+			actor.animal.advance(Vector2.RIGHT * 42, 0.1)
+		if actor.has("humanoid"):
+			actor.humanoid.walking = true
+			actor.humanoid.motion = 3
+			actor.humanoid.facing *= -1
+		check(field._enemy_label_anchor(actor) == bar, "no animation bob on label: " + kind)
+		var step := Vector2(32, -17)
+		actor.at += step
+		check(field._enemy_label_anchor(actor) == bar + step, "nameplate follows movement: " + kind)
 
 
 func test_monster_spacing(field: Control) -> void:

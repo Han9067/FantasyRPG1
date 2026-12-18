@@ -1,6 +1,7 @@
 extends Control
 
 const FieldWeapon := preload("res://scripts/field_weapon.gd")
+const SHADOW_ABOVE_FEET := 3.0
 const SHADOW := preload("res://resource/Sprites/Characters/shadow.png")
 const ROOT := "resource/Sprites/"
 const COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "light gold"]
@@ -77,7 +78,7 @@ func _draw() -> void:
 
 static func draw_ground_shadow(canvas: CanvasItem, feet: Vector2, scale_factor: float) -> void:
 	var dimensions := SHADOW.get_size() * scale_factor
-	canvas.draw_texture_rect(SHADOW, Rect2(feet - Vector2(dimensions.x / 2, 3 * scale_factor), dimensions), false)
+	canvas.draw_texture_rect(SHADOW, Rect2(feet - Vector2(dimensions.x / 2, SHADOW_ABOVE_FEET * scale_factor), dimensions), false)
 
 
 static func body_bob(step: int, moving: bool) -> int:
