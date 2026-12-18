@@ -1219,6 +1219,7 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 	var popup := _modal(section, owner_popup)
 	if personal:
 		personal_popup = popup
+	if personal or section in ["hp_potion", "mp_potion"]:
 		_modal_scrim(owner_popup if owner_popup else screen, popup)
 	elif path == "city":
 		_modal_scrim(owner_popup if owner_popup else screen, popup, Color(0, 0, 0, 0.75))
@@ -1290,6 +1291,8 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 	if section in ["journal", "companions"]:
 		Game.mark_read(section)
 	var titles := {"outfit": "외형 편집", "inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "모험가 길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
+	titles.hp_potion = "체력 물약 선택"
+	titles.mp_potion = "마나 물약 선택"
 	var title: String = titles.get(section, Game.data.merchants[merchant])
 	var stack := _service_popup_body(popup, title)
 	match section:
@@ -1301,6 +1304,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 			var journal := Journal.new()
 			stack.add_child(journal)
 			journal.setup(self)
+		"hp_potion", "mp_potion": _potion_picker(stack, popup, section.trim_suffix("_potion"))
 		"inventory": _inventory(stack)
 		"outfit": _outfit_preview(stack)
 		"inn":
@@ -1483,7 +1487,7 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 					return
 				message = "탐험 지역에서 사용할 수 있습니다."
 			elif Game.use_item(item):
-				message = "%s 사용" % item_name
+				message = "질주를 습득했습니다. 이동 중 Space를 눌러 회피하세요." if definition.get("learnSkill") == "dash" else "%s 사용" % item_name
 			elif definition.has("learnSkill"):
 				message = "이미 배운 기술입니다."
 			elif definition.has("heal"):
@@ -1495,6 +1499,30 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 				message = "%s 버림" % item_name
 	Toast.post(message)
 	_refresh_service(popup)
+
+
+func _potion_picker(body: VBoxContainer, popup: PopupPanel, key: String) -> void:
+	var bar = field.shortcuts
+	body.custom_minimum_size.x = 400
+	var choices: Array = bar.available(key)
+	if choices.is_empty():
+		_label(body, "보유한 물약이 없습니다.", 22, MUTED)
+	for id: String in choices:
+		var item: Dictionary = Game.data.items[id]
+		var label := "%s  ×%d   +%d" % [item.name, bar.stock[key][id], item.amount]
+		var button := _button(body, label, func():
+			bar.choose(key, id)
+			popup.hide()
+		, bar.selected[key] == id)
+		button.icon = Game.texture(item.image)
+		button.add_theme_font_size_override("font_size", 21)
+		button.tooltip_text = item.description
+	var enabled: bool = bar.settings(key).auto
+	_button(body, "자동 교체  " + ("켜짐" if enabled else "꺼짐"), func():
+		bar.set_auto(key, not enabled)
+		popup.hide()
+	, enabled)
+	_label(body, "소진 시 남은 물약 중 낮은 등급부터 사용합니다." if enabled else "선택한 등급의 물약만 사용합니다.", 18, MUTED)
 
 
 func _inn_rest(parent: Node) -> void:
@@ -1881,6 +1909,7 @@ func _enter_field(region: Dictionary) -> void:
 	field.region = region
 	field.returned.connect(_field_returned)
 	screen.add_child(field)
+	field.shortcuts.menu_requested.connect(_service_popup)
 	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 

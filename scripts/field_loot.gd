@@ -124,4 +124,4 @@ func _draw() -> void:
 		i += 1
 	var bottom := PAD + i * ROW
 	draw_rect(Rect2(PAD, bottom+1, size.x-PAD*2, FOOT-1), Color("#ffcf70") if hovered == i else Color("#eed7ac"))
-	draw_string(FONT, Vector2(PAD, bottom+30), "[E] 모두 줍기", HORIZONTAL_ALIGNMENT_CENTER, size.x-PAD*2, 22, EDGE)
+	draw_string(FONT, Vector2(PAD, bottom+30), "[Ctrl] 모두 줍기", HORIZONTAL_ALIGNMENT_CENTER, size.x-PAD*2, 22, EDGE)

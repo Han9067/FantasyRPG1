@@ -220,6 +220,7 @@ func run() -> void:
 	await test_unarmed()
 	test_field_attack()
 	test_active_skills()
+	await test_field_shortcuts()
 	await test_rescue()
 	await test_character_info()
 	check(not game.stock("smith").has("axe") and not game.stock("smith").has("arrow") and game.stock("smith").has("sword"), "smith filters unlisted weapon IDs")
@@ -1373,7 +1374,7 @@ func test_new_weapons(sheet: Node) -> void:
 			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff", "Shortbow"]:
 		identity.weapon = sheet.weapons[id]
 		game.start(identity, 1)
-		check(game.player.activeSkills.count("dash") == 1 and field._slot_skill(1) == "dash", "playtest dash available on 2: " + id)
+		check(game.player.activeSkills.count("dash") == 1 and field._slot_skill(1) == "" and not game.player.quickSlots.has("skill:dash"), "dedicated playtest dash: " + id)
 		var type: String = game.item_at_slot("left").type
 		check(type == game.weapon_types[id] and game.texture(game.data.items[type].image) != null, "starting equipment resolves " + id)
 		var thrust := id in ["ShortSpear", "WingedSpear", "BoarSpear", "Langdebeve"]
@@ -1455,7 +1456,7 @@ func test_new_weapons(sheet: Node) -> void:
 			check(game.save_slot(2) == OK, "save an archer with trial dash")
 			var stored: Dictionary = game.slots().get_value("slot_2", "player")
 			check(not stored.activeSkills.has("dash") and stored.quickSlots[5] == null and game.player.activeSkills.has("dash"), "test grant stays out of save data")
-			check(game.load_slot(2) and game.player.quickSlots[1] == "skill:meditation" and game.player.quickSlots[0] == "skill:dash", "grant preserves occupied quick slot")
+			check(game.load_slot(2) and game.player.quickSlots[1] == "skill:meditation" and not game.player.quickSlots.has("skill:dash"), "dedicated dash preserves occupied quick slot")
 		else:
 			check(game.data.items[type].melee, "melee inventory art for " + id)
 		if id in ["LargeWoodenMallet", "LargeClub"]:
@@ -3471,6 +3472,88 @@ func test_ground_fire(field: Control, center: Vector2) -> void:
 	check(fire.points.is_empty(), "clear fire on floor change")
 
 
+func test_field_shortcuts() -> void:
+	var snapshot: Dictionary = game.player.duplicate(true)
+	var logs: Array = game.log_entries.duplicate()
+	game.player.activeSkills.erase("dash")
+	game.player.skillCooldowns.clear()
+	game.player.items.clear()
+	for id in ["magic_greater", "health_lesser", "magic", "health", "magic", "book_dash"]:
+		game.add_item(id)
+	adventure._enter_field(game.data.regions[0])
+	var field: Control = adventure.field
+	field.set_process(false)
+	await process_frame
+	await process_frame
+	var bar = field.shortcuts
+	var buttons: Dictionary = bar.buttons
+	var first: Vector2 = buttons.character.global_position
+	check(first.x - buttons.dash.get_global_rect().end.x == 112, "menu 100px farther right than preview")
+	check(not buttons.dash.visible and buttons.hp.visible and buttons.mp.visible, "only unknown dash is hidden")
+	for section: String in bar.MENU:
+		var rect: Rect2 = buttons[section].get_global_rect()
+		check(rect.position.y == first.y and rect.end.x < field.size.x, "one field menu row on screen")
+		await click_window(rect.get_center())
+		var panel: Window = adventure._top_modal()
+		check(panel != null and panel.get_meta("section") == section and not field.can_process(), "field menu opens and pauses " + section)
+		if panel:
+			panel.hide()
+			await process_frame
+	var shortcut := InputEventKey.new()
+	shortcut.pressed = true
+	shortcut.physical_keycode = KEY_SPACE
+	field._unhandled_key_input(shortcut)
+	check(field.attack_duration == 0 and field.skills.dash_left == 0, "unlearned Space never attacks")
+	check(game.use_item(game.player.items.back()), "learn dash from a book")
+	field.refresh_slots()
+	check(buttons.dash.visible and buttons.character.global_position == first and not game.player.quickSlots.has("skill:dash"), "learned dash appears without moving menu or binding a number")
+	game.player.sp = 1
+	field._update_hud()
+	check(bar.low_sp, "dash warns about insufficient SP")
+	game.player.sp = game.stats().sp
+	game.player.spRecovering = false
+	movement_key(KEY_RIGHT, true)
+	field._unhandled_key_input(shortcut)
+	movement_key(KEY_RIGHT, false)
+	check(bar.remaining == 5 and field.skills.dash_left == 192, "Space casts movement dash with cooldown")
+	field.cooldowns.dash = 0
+	field._update_hud()
+	check(bar.flashes.has("dash"), "dash ready flash")
+	check(bar.selected.hp == "health" and bar.selected.mp == "magic" and bar.stock.mp.magic == 2, "lowest owned potions first")
+	await click_window(buttons.mp.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
+	var picker: Window = adventure._top_modal()
+	check(picker != null and picker.get_meta("section") == "mp_potion" and field.walk_target.x < 0, "right click opens mana picker without movement")
+	if picker:
+		var choices := picker.find_children("*", "Button", true, false)
+		for choice: Button in choices:
+			if choice.text.begins_with("중급 마나"):
+				choice.pressed.emit()
+		await process_frame
+		await process_frame
+		check(bar.selected.mp == "magic_greater" and adventure._top_modal() == null, "choose mana grade")
+	bar.set_auto("mp", false)
+	game.player.hp = game.stats().hp
+	shortcut.physical_keycode = KEY_Q
+	field._unhandled_key_input(shortcut)
+	check(game.quantity("health") == 1 and "최대치" in root.get_node("Toast").caption.text, "full HP protects potion")
+	game.player.hp = 1
+	game.player.mp = 1
+	field._unhandled_key_input(shortcut)
+	check(game.quantity("health") == 0 and bar.selected.hp == "health_lesser" and game.player.hp > 1, "Q drinks and advances grade")
+	shortcut.physical_keycode = KEY_E
+	field._unhandled_key_input(shortcut)
+	check(bar.selected.mp == "magic_greater" and game.quantity("magic_greater") == 0 and game.player.mp > 1, "E uses selected grade")
+	game.player.mp = 1
+	field._unhandled_key_input(shortcut)
+	check(game.player.mp == 1 and game.quantity("magic") == 2, "no silent replacement when auto off")
+	check(game.save_slot(3) == OK and game.load_slot(3) and not bar.settings("mp").auto and bar.settings("mp").type == "magic_greater", "save potion preferences")
+	bar.set_auto("mp", true)
+	check(bar.selected.mp == "magic", "re-enable lowest available potion")
+	game.player = snapshot
+	game.log_entries.assign(logs)
+	adventure.show_city()
+
+
 func test_active_skills() -> void:
 	test_fire_books()
 	var snapshot: Dictionary = game.player.duplicate(true)
@@ -3484,11 +3567,13 @@ func test_active_skills() -> void:
 	legacy.activeProgress = {"head_splitter": {"level": 4, "xp": 3}}
 	legacy.skillCooldowns = {"head_splitter": 1.3}
 	legacy.quickSlots[0] = "skill:head_splitter"
+	legacy.quickSlots[7] = "skill:dash"
 	legacy.items.append({"type": "book_head_splitter", "x": 7, "y": 7, "count": 2})
 	var slots: ConfigFile = game.slots()
 	slots.set_value("slot_3", "version", 1)
 	slots.set_value("slot_3", "player", legacy)
 	check(slots.save(game.save_path) == OK and game.load_slot(3), "load old axe book before checking item definitions")
+	check(game.player.quickSlots[7] == null, "remove legacy numbered dash binding")
 	check(game.player.items.back().type == "book_chop" and game.player.items.back().count == 2, "old book stack becomes Chop")
 	check(game.player.activeSkills.has("chop") and game.player.quickSlots[0] == "skill:chop" and game.player.activeProgress.chop.level == 4 and game.player.skillCooldowns.chop == 1.3, "preserve learned axe skill")
 	game.player = snapshot.duplicate(true)

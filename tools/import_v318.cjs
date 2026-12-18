@@ -89,6 +89,10 @@ const templates = Object.fromEntries(core.WEAPONS.starters.map((id) => [
   id, core.create("이름 없는 모험가", 20, 0, id, core.defaultAttributes()),
 ]));
 
+for (const template of Object.values(templates)) {
+  template.quickSlots = template.quickSlots.map(slot => slot === "skill:dash" ? null : slot);
+}
+
 const terrainFiles = [
   "rotk-grass.png", "rotk-forest.png", "terrain-rotk-style.png",
   "volcanic-ground-bridge.png", "mountain-triples.png",
@@ -201,7 +205,7 @@ for (const [id, skill] of Object.entries(core.ACTIVE_SKILLS)) {
 }
 const active = Object.fromEntries(Object.entries(core.ACTIVE_SKILLS).map(([id, skill]) =>
   [id, skill.icon === "assets/items/return_scroll_v85.png" ? { ...skill, icon: "assets/skills/return_scroll.png" } : skill]));
-active.dash.description = "이동 중에는 진행 방향으로, 정지 시 커서 방향으로 192px 질주합니다. 처음 0.12초 동안 공격을 회피하며 장애물에 닿으면 멈춥니다.";
+active.dash.description = "방향키 또는 WASD를 누른 방향으로 192px 질주합니다. 처음 0.12초 동안 공격을 회피하며 장애물에 닿으면 멈춥니다.";
 const monsterDefinitions = { ...field.definitions,
   gray_wolf: { ...field.definitions.gray_wolf, name: "붉은 늑대", englishName: "Red Wolf", monsterCode: "RedWolf",
     trait: field.definitions.gray_wolf.trait.replace("회색 늑대", "붉은 늑대") },

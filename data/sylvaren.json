@@ -45477,7 +45477,7 @@
       "skillCooldowns": {},
       "quickSlots": [
         "skill:meditation",
-        "skill:dash",
+        null,
         "skill:double_slash",
         "skill:wide_slash",
         null,

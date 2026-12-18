@@ -98,6 +98,7 @@ var grassland_boss := ""
 var dominant_species := ""
 var cooldowns: Dictionary
 var skills := FieldSkills.new(self)
+var shortcuts := preload("res://scripts/field_shortcuts.gd").new()
 var action_fx := FieldActionFx.new()
 var cooldown_labels: Array[Label] = []
 var field_companions: Array[Dictionary] = []
@@ -256,6 +257,9 @@ func _hud() -> void:
 	column.add_child(slots)
 	for index in SLOT_COUNT:
 		_add_slot(slots, index)
+	slots.add_child(shortcuts)
+	shortcuts.setup(SLOT_COUNT * (SLOT_SIZE + SLOT_GAP) - SLOT_GAP)
+	shortcuts.dash_requested.connect(_dash)
 	refresh_slots()
 	_add_meter(column, "actionPoints", "행동력", Color("#ab7d3f"))
 	_update_hud()
@@ -324,6 +328,8 @@ func _add_slot(parent: Control, index: int) -> void:
 
 
 func refresh_slots() -> void:
+	shortcuts.refresh_potions()
+	_update_dash_slot()
 	for index in quick_buttons.size():
 		var button := quick_buttons[index]
 		var skill: Dictionary = Game.data.active.get(_slot_skill(index), {})
@@ -337,7 +343,7 @@ func _slot_skill(index: int) -> String:
 	if index >= quick.size():
 		return ""
 	var id := str(quick[index]).trim_prefix("skill:")
-	return id if Game.data.active.has(id) and Game.player.activeSkills.has(id) else ""
+	return id if id != "dash" and Game.data.active.has(id) and Game.player.activeSkills.has(id) else ""
 
 
 func _use_slot(index: int, from_button := false) -> void:
@@ -1496,22 +1502,28 @@ func _update_cooldown_slots() -> void:
 			label.text = "%.1f" % (ceilf(left * 10) / 10)
 
 
+func _update_dash_slot() -> void:
+	var level := int(Game.player.get("activeProgress", {}).get("dash", {}).get("level", 0))
+	var cost := FieldSkills.resource_cost(Game.data.active.dash, level)
+	shortcuts.update_dash(cooldowns.get("dash", 0.0), Game.player.sp < cost or exhausted(), clock < player_stun_until)
+
+
+func _dash() -> void:
+	if not Game.player.activeSkills.has("dash") or not skills.can_use("dash"):
+		return
+	skills.select("dash", true)
+	_update_dash_slot()
+
+
 func _update_hud() -> void:
 	_update_cooldown_slots()
+	_update_dash_slot()
 	var maximum := Game.stats()
 	for key: String in resources:
 		var entry: Array = resources[key]
 		entry[0].max_value = maximum[key]
 		entry[0].value = Game.player[key]
 		entry[1].text = "%s %d / %d" % [entry[2], Game.player[key], maximum[key]]
-
-
-func _potion() -> void:
-	for item: Dictionary in Game.player.items:
-		if item.type == "health" and Game.use_item(item):
-			Toast.post("체력 물약을 마셨습니다.")
-			return
-	Toast.post("사용할 물약이 없거나 체력이 가득 찼습니다.")
 
 
 func _refresh_loot() -> void:
@@ -1548,6 +1560,7 @@ func _pickup(selected := "") -> void:
 	if pouch.items.is_empty():
 		loot.erase(pouch)
 	if not received.is_empty():
+		shortcuts.refresh_potions()
 		Game.record("%s 획득" % ", ".join(received))
 		Toast.post(Game.log_entries.front())
 	if full:
@@ -1643,9 +1656,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if closed or not event.pressed or event.is_echo():
 		return
 	match event.physical_keycode:
-		KEY_SPACE: _basic_attack(true)
-		KEY_E, KEY_CTRL: _pickup()
-		KEY_Q: _potion()
+		KEY_SPACE: _dash()
+		KEY_CTRL: _pickup()
+		KEY_Q: shortcuts.use_potion("hp")
+		KEY_E: shortcuts.use_potion("mp")
 		KEY_ESCAPE:
 			if not skills.aiming.is_empty():
 				skills.aiming = ""

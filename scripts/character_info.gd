@@ -279,8 +279,12 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	var tip: String = skill.description
 	if active:
 		tip = "소모 %s %d, 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown), tip]
-		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		card.pressed.connect(_pick_slot.bind(str(skill.id)))
+		if skill.id == "dash":
+			tip = "전용 단축키, 이동 중 Space\n" + tip
+			card.pressed.connect(func(): Toast.post("질주는 이동 중 Space로 사용합니다."))
+		else:
+			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			card.pressed.connect(_pick_slot.bind(str(skill.id)))
 	else:
 		var effect: String = skill.levelEffect
 		var numbers := RegEx.create_from_string("[0-9]+(?:\\.[0-9]+)?")
@@ -299,7 +303,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	content.offset_bottom = -content.offset_top
 	content.add_theme_constant_override("separation", 3)
 	var head: HBoxContainer = ui._row(content)
-	ui._label(head, skill.name, CAPTION_SIZE).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui._label(head, "질주 [Space]" if skill.id == "dash" else skill.name, CAPTION_SIZE).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if active:
 		ui._texture_rect(head, Game.texture(skill.icon), Vector2(30, 30))
 	ui._label(content, category + ", Lv. %d" % level, 24, ui.MUTED)

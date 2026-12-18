@@ -201,10 +201,6 @@ func _grant_test_dash() -> void:
 		return
 	player.test_dash = true
 	player.activeSkills.append("dash")
-	var slots_list: Array = player.quickSlots
-	var free := 1 if slots_list.size() > 1 and slots_list[1] == null else slots_list.find(null)
-	if free >= 0 and not slots_list.has("skill:dash"):
-		slots_list[free] = "skill:dash"
 
 
 func start(identity: Dictionary, city_id: int) -> void:
@@ -453,7 +449,7 @@ func use_item(item: Dictionary) -> bool:
 			return false
 		player.activeSkills.append(learned)
 		var free_slot: int = player.quickSlots.find(null)
-		if free_slot >= 0:
+		if learned != "dash" and free_slot >= 0:
 			player.quickSlots[free_slot] = "skill:" + learned
 		_consume_one(item)
 		practice("reading", 1)
@@ -869,7 +865,9 @@ func _migrate_weapon_skills(saved: Dictionary) -> void:
 			entries.erase("head_splitter")
 	var quick: Array = saved.get("quickSlots", [])
 	for i in quick.size():
-		if quick[i] == "skill:head_splitter":
+		if quick[i] in ["skill:dash", "dash"]:
+			quick[i] = null
+		elif quick[i] == "skill:head_splitter":
 			quick[i] = "skill:chop"
 	# Older mace starters had no skill. Preserve any hotkeys already assigned.
 	var starter: Dictionary = data.items.get(saved.get("startingWeapon", ""), {})
