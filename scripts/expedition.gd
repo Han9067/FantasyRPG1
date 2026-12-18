@@ -57,8 +57,7 @@ const HUMANOIDS_WITH_GROUND_SHADOW := [
 ]
 const FieldWeapon := preload("res://scripts/field_weapon.gd")
 const OBJECT_SCALE := FieldWeapon.SCALE
-const NAMEPLATE_GAP := 8.0
-const NAMEPLATE_TEXT_HEIGHT := 20.0
+const HEALTH_BAR_GAP := 8.0
 const FieldSkills := preload("res://scripts/field_skills.gd")
 const GAUGE_FRAME := preload("res://resource/UI/field_gauge.png")
 const JAB := {"kind": "unarmed", "attackInterval": 0.6, "spCost": 1}
@@ -195,7 +194,7 @@ func _summon_test_boss(kind: String) -> void:
 
 
 func _test_spawn_point() -> Vector2:
-	# Prefer the v318 center. Keep new bosses and their nameplates distinguishable.
+	# Prefer the v318 center. Keep new bosses and their health bars distinguishable.
 	var center := world_size / 2
 	for i in 9:
 		var at := center if i == 0 else center + Vector2.from_angle((i - 1) * TAU / 8) * 160
@@ -1923,8 +1922,8 @@ func _shadow_anchor(entity: Dictionary) -> Vector2:
 	return ground.round()
 
 
-# Anchor the bar below the name, independently of attack poses and vertical jumps.
-func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
+# Keep the health bar just below the shadow throughout attacks and jumps.
+func _enemy_health_bar_anchor(enemy: Dictionary) -> Vector2:
 	var ground := _shadow_anchor(enemy)
 	if enemy.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 		ground.y += (AdventurerPreview.SHADOW.get_height() - AdventurerPreview.SHADOW_ABOVE_FEET) * OBJECT_SCALE
@@ -1932,7 +1931,7 @@ func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
 		ground.y += enemy.animal.shadow_bottom * OBJECT_SCALE
 	elif enemy.has("king") and enemy.king.leaping():
 		ground.y += 6 # Maximum lower edge of the projected leap shadow.
-	return ground + Vector2.DOWN * (NAMEPLATE_GAP + NAMEPLATE_TEXT_HEIGHT) / CAMERA_ZOOM
+	return ground + Vector2.DOWN * HEALTH_BAR_GAP / CAMERA_ZOOM
 
 
 func _enemy_overhead_anchor(enemy: Dictionary) -> Vector2:
@@ -1984,19 +1983,17 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if enemy.hp <= 0:
 		return
 	var width := 60.0
-	var top := _enemy_label_anchor(enemy)
+	var top := _enemy_health_bar_anchor(enemy)
 	world_view.draw_set_transform(top, 0, Vector2.ONE / CAMERA_ZOOM)
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width, 5)), Color("#15251f"))
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
-	var name: String = definition.name
-	if enemy.has("companion"):
-		name = "동료, " + name
-	elif enemy.has("status"):
-		name += ", " + str(enemy.status.type)
-	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	world_view.draw_string_outline(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("#422d22"))
-	world_view.draw_string(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f9e8bb"))
-
+	# Auxiliary text stays below the bar so status changes never move it.
+	var tag: String = "동료" if enemy.has("companion") else enemy.get("status", {}).get("type", "")
+	if not tag.is_empty():
+		var text_width := FONT.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		var pos := Vector2(-roundf(text_width / 2), 23)
+		world_view.draw_string_outline(FONT, pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("#422d22"))
+		world_view.draw_string(FONT, pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f9e8bb"))
 	world_view.draw_set_transform(Vector2.ZERO)
 	if clock < enemy.notice_until:
 		_draw_notice(_enemy_overhead_anchor(enemy) - Vector2(0, 44 / CAMERA_ZOOM), enemy.notice_until - clock)
