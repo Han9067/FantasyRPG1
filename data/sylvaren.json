@@ -42856,7 +42856,8 @@
       "features": "무기1 : 해골기사의 대검, 갑옷: 판금 갑옷",
       "sheetOrder": 12,
       "skills": [
-        "질주"
+        "질주",
+        "땅 부수기"
       ],
       "defaultWeapon": "skeleton_knight_greatsword",
       "armor": "PlateArmor"

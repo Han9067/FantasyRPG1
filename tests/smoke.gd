@@ -832,7 +832,7 @@ func test_boss_arena() -> void:
 	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("animal"), "red wolf summon uses the wolf animator")
 	var knight: Dictionary = arena.enemies[5]
 	check(knight.kind == "skeleton_knight" and knight.humanoid.look.armor == "PlateArmor"
-		and knight.humanoid.sprite().y == 12 and knight.has("dash") and not knight.has("technique"), "knight test summon with dash only")
+		and knight.humanoid.sprite().y == 12 and knight.has("dash") and knight.technique.get_script() == arena.KnightSmash, "knight test summon with dash and smash")
 	var mane: Dictionary = arena.enemies[4]
 	check(mane.kind == "redmane_boar" and mane.has("animal") and mane.hp == 388, "WhiteMane uses the sheet boss and animal rig")
 	check(mane.animal.frames.size() == 4 and mane.animal.body() != arena.FieldAnimal.BOAR_FRAMES[0], "WhiteMane has its own idle art")
@@ -1865,8 +1865,74 @@ func test_skeleton_knight_dash() -> void:
 	field.clock = 0.4
 	field._tick_enemy(knight, 0.1)
 	check(knight.humanoid.duration > 0 and knight.humanoid.swing.heavy, "knight follows dash with greatsword")
+	knight.humanoid.stop_attack()
+	field.clock = 1.2
+	field._tick_enemy(knight, 0)
+	check(knight.technique.active(), "crypt knight prepares smash after the opening attack")
 	field._enter_floor(1, true)
+	check(not knight.technique.active(), "floor change cancels the pending smash")
 	check(not knight.dash.active() and knight.dash.fx.silhouette == null, "floor change clears knight dash")
+	field.free()
+
+
+func test_knight_smash() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = field.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	var saved_hp: int = game.player.hp
+	game.player.hp = 500
+	var start := Vector2(900, 900)
+	var knight: Dictionary = field._spawn("skeleton_knight", start, "", true)
+	field.position_on_map = start + Vector2(164, 0)
+	field._tick_enemy(knight, 0)
+	check(not knight.technique.active(), "knight respects detection delay")
+	field.clock = 1.2
+	field._tick_enemy(knight, 0)
+	var center: Vector2 = knight.technique.origin
+	check(field._locked_in_skill(knight) and center == start + Vector2(78, 3), "smash locks the right-facing blade impact")
+	field.position_on_map = center - Vector2(86, 0)
+	field.add_field_companion({"kind":"wolf", "hp":100}, center + Vector2(0, 192))
+	var wolf: Dictionary = field.field_companions.back()
+	field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(48, 0))
+	var near: Dictionary = field.field_companions.back()
+	field.clock = 2.69
+	field._tick_enemy(knight, 1.49)
+	check(game.player.hp == 500 and knight.at == start and knight.humanoid.facing == 1, "telegraph cannot track or hurt the player")
+	field.clock = 2.78
+	field._tick_enemy(knight, 0.09)
+	var hp: int = game.player.hp
+	check(hp < 500 and wolf.hp == 100, "inner shockwave arrives before outer rim")
+	field.clock = 3.02
+	field._tick_enemy(knight, 0.24)
+	var wolf_hp: int = wolf.hp
+	check(wolf_hp < 100 and game.player.hp == hp, "outer rim hits companion and does not hit player twice")
+	field.clock = 3.4
+	field._tick_enemy(knight, 0.38)
+	check(field.position_on_map.is_equal_approx(center - Vector2(128, 0))
+		and wolf.at.is_equal_approx(center + Vector2(0, 234)), "smash pushes targets 42px away from impact")
+	check(near.at.is_equal_approx(start + Vector2(90, 0)), "point blank smash does not push into knight")
+	field.clock = 4.0
+	field._tick_enemy(knight, 0.6)
+	check(wolf.hp == wolf_hp and game.player.hp == hp and not knight.technique.active()
+		and not knight.technique.try_skill(field, knight, 50), "smash finishes once and respects cooldown")
+	field.field_companions.clear()
+	for action in ["leave", "dodge", "stun"]:
+		field.clock = knight.technique.ready_at + 0.1
+		field.position_on_map = start - Vector2(144, 0)
+		field._tick_enemy(knight, 0)
+		check(knight.technique.active() and knight.technique.origin == start + Vector2(-78, 3), "smash mirrors after cooldown")
+		field.clock += 1.4
+		match action:
+			"leave": field.position_on_map = knight.technique.origin - Vector2(193, 0)
+			"dodge": field.skills.dodge_until = field.clock + 0.22
+			"stun": knight.status = {"type":"기절", "damage":0, "until":field.clock + 2}
+		var feet: Vector2 = field.position_on_map
+		for step in [0.0, 0.18, 0.32, 1.0]:
+			field.clock += step
+			field._tick_enemy(knight, step)
+		check(game.player.hp == hp and field.position_on_map == feet and not knight.technique.active(), action + " avoids smash")
+	game.player.hp = saved_hp
 	field.free()
 
 
@@ -2646,6 +2712,7 @@ func test_field_attack() -> void:
 	test_slime_king_volley()
 	test_hobgoblin_dash()
 	test_skeleton_knight_dash()
+	test_knight_smash()
 	test_hobgoblin_skills()
 	test_bandit_leader_skills()
 	test_triple_slash()

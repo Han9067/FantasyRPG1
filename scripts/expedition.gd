@@ -45,6 +45,7 @@ const WhiteMane := preload("res://scripts/field_white_mane.gd")
 const RedWolfSkills := preload("res://scripts/field_red_wolf.gd")
 const FieldAnimal := preload("res://scripts/field_animal.gd")
 const BanditLeaderSkills := preload("res://scripts/field_bandit_leader.gd")
+const KnightSmash := preload("res://scripts/field_knight_smash.gd")
 const HobgoblinSkills := preload("res://scripts/field_hobgoblin_skills.gd")
 const HumanoidDash := preload("res://scripts/field_hobgoblin_dash.gd")
 const FieldHumanoid := preload("res://scripts/field_humanoid.gd")
@@ -730,6 +731,8 @@ func _reset_behavior(enemy: Dictionary) -> void:
 		enemy.dash = HumanoidDash.new()
 	if enemy.kind in ["hobgoblin", "bandit_leader"]:
 		enemy.technique = BanditLeaderSkills.new() if enemy.kind == "bandit_leader" else HobgoblinSkills.new()
+	elif enemy.kind == "skeleton_knight":
+		enemy.technique = KnightSmash.new()
 	elif enemy.kind == "redmane_boar":
 		enemy.animal_skills = WhiteMane.new()
 	elif enemy.kind == "gray_wolf":
@@ -889,7 +892,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var technique = enemy.get("technique")
 	if technique:
 		# A released projectile can still be travelling after its caster recovers.
-		var was_casting: bool = enemy.kind == "bandit_leader" and technique.active()
+		var was_casting: bool = enemy.kind in ["bandit_leader", "skeleton_knight"] and technique.active()
 		technique.advance(self, enemy)
 		if closed or was_casting or technique.active():
 			return
@@ -1919,12 +1922,11 @@ func _enemy_label_anchor(enemy: Dictionary) -> Vector2:
 	var top := Vector2(at.x, floorf(head_y) - 5)
 	if enemy.has("king"):
 		top.y -= 5
-	elif enemy.has("technique"):
-		# Keep the name clear of the raised blade and its charge flash.
-		top.y -= 76 if enemy.kind == "bandit_leader" else 60
 	elif enemy.kind == "skeleton_knight":
-		# Keep the label above the greatsword even during its overhead windup.
-		top.y -= 78
+		# Leave space for the raised greatsword and its glint.
+		top.y -= 92
+	elif enemy.has("technique"):
+		top.y -= 76 if enemy.kind == "bandit_leader" else 60
 	elif enemy.has("humanoid"):
 		# Leave the raised hand axe and club visible throughout the cut.
 		top.y -= 28
@@ -1973,6 +1975,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	elif enemy.has("status"):
 		name += ", " + str(enemy.status.type)
 	var text_width := FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	if enemy.kind == "skeleton_knight":
+		world_view.draw_string_outline(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("#422d22"))
 	world_view.draw_string(FONT, Vector2(-text_width / 2, -5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f9e8bb"))
 
 	world_view.draw_set_transform(Vector2.ZERO)
