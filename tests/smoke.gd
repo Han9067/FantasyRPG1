@@ -359,7 +359,9 @@ func test_personal_notices() -> void:
 		check(badge.texture.resource_path.ends_with("/place_notice.png"), "shared notice artwork")
 		var button := badge.get_parent() as Button
 		check(badge.position.x >= 0 and badge.get_rect().end.x <= button.size.x, "notice fits " + button.text)
-	game.gain_experience(game.level_cost())
+	game.gain_experience(game.level_cost() - 1)
+	check(not notices.character.visible, "world growth notice hidden one XP short")
+	game.gain_experience(1)
 	check(notices.character.visible and not notices.journal.visible, "growth notice is independent")
 	check(game.add_item("health") and game.add_item("sword"), "receive stacked and new items")
 	check(not game.has_personal_notice("inventory"), "pickups never flag inventory")
@@ -378,7 +380,32 @@ func test_personal_notices() -> void:
 	adventure._service_popup("character")
 	check(notices.character.visible and game.advance_attribute("vit") and not notices.character.visible, "growth notice reflects available experience")
 	adventure.personal_popup.hide()
+	await process_frame
+	await process_frame
+	game.gain_experience(game.level_cost() - 1)
+	adventure._enter_field(game.data.regions[0])
+	adventure.field.set_process(false)
+	await process_frame
+	var badge: TextureRect = notices.character
+	var character: TextureButton = adventure.field.shortcuts.buttons.character
+	check(badge.get_parent() == character and character.get_global_rect().encloses(badge.get_global_rect()), "field growth notice fits character button")
+	check(not badge.visible and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "field growth notice hidden one XP short")
+	game.gain_experience(1)
+	check(badge.visible, "field growth notice appears at exact cost")
+	await click_window(badge.get_global_rect().get_center())
+	check(adventure._top_modal() != null and badge.visible, "notice click opens character without clearing level eligibility")
+	check(game.advance_attribute("vit") and not badge.visible, "field growth notice clears after spending XP during pause")
+	adventure.personal_popup.hide()
+	await process_frame
+	game.gain_experience(game.level_cost() * 3)
+	check(game.advance_attribute("vit") and badge.visible, "enough XP for another level retains field notice")
+	adventure.show_city()
+	check(notices.character.visible, "returning to the map preserves level eligibility")
+	adventure._enter_field(game.data.regions[0])
+	check(notices.character.visible, "entering exploration with enough XP shows the notice")
 	game.player = saved
+	adventure.show_city()
+	check(not notices.character.visible, "return to map below threshold removes the notice")
 	await process_frame
 	await process_frame
 

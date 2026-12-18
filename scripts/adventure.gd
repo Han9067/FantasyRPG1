@@ -9,6 +9,7 @@ const KingdomMap := preload("res://scripts/kingdom_map.gd")
 const Expedition := preload("res://scripts/expedition.gd")
 const BagGrid := preload("res://scripts/bag_grid.gd")
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
+const NOTICE_ICON := preload("res://resource/UI/place_notice.png")
 const CREAM := Color("#f6ebce")
 const INK := Color("#3b2b1d")
 const MUTED := Color("#63503a")
@@ -1114,14 +1115,13 @@ func _refresh_personal_notice(section: String) -> void:
 
 func _place_notice(button: Button) -> TextureRect:
 	const GAP := 6
-	var art := preload("res://resource/UI/place_notice.png")
-	var notice := _texture_rect(button, art, art.get_size())
+	var notice := _texture_rect(button, NOTICE_ICON, NOTICE_ICON.get_size())
 	var font := button.get_theme_font("font")
 	var text_width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_CENTER, -1, button.get_theme_font_size("font_size")).x
 	# Anchor to the centered caption so a wider button doesn't increase the gap.
 	notice.set_anchors_preset(Control.PRESET_CENTER)
-	notice.size = art.get_size()
-	notice.position = button.size / 2.0 + Vector2(ceilf(text_width / 2.0) + GAP, -art.get_height() / 2.0)
+	notice.size = NOTICE_ICON.get_size()
+	notice.position = button.size / 2.0 + Vector2(ceilf(text_width / 2.0) + GAP, -notice.size.y / 2.0)
 	return notice
 
 
@@ -1910,6 +1910,13 @@ func _enter_field(region: Dictionary) -> void:
 	field.returned.connect(_field_returned)
 	screen.add_child(field)
 	field.shortcuts.menu_requested.connect(_service_popup)
+	# The field uses a fixed-width TextureButton with a hand-drawn caption.
+	var button: TextureButton = field.shortcuts.buttons.character
+	var notice := _texture_rect(button, NOTICE_ICON, NOTICE_ICON.get_size())
+	notice.size = NOTICE_ICON.get_size()
+	notice.position = Vector2(button.size.x - notice.size.x - 5, (button.size.y - notice.size.y) / 2)
+	personal_notices["character"] = notice
+	_refresh_personal_notice("character")
 	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
