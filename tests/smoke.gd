@@ -220,6 +220,7 @@ func run() -> void:
 	await test_unarmed()
 	test_field_attack()
 	test_active_skills()
+	await test_skill_wheel()
 	await test_field_shortcuts()
 	await test_rescue()
 	await test_character_info()
@@ -3470,6 +3471,53 @@ func test_ground_fire(field: Control, center: Vector2) -> void:
 	field.floor_data.trees = trees
 	field.skills.reset()
 	check(fire.points.is_empty(), "clear fire on floor change")
+
+
+func test_skill_wheel() -> void:
+	adventure._enter_field(adventure.Expedition.BOSS_TEST)
+	var field: Control = adventure.field
+	field.set_process(false)
+	game.player.activeSkills = ["magic_arrow", "lightning_bolt"]
+	game.player.quickSlots = ["skill:magic_arrow", "skill:lightning_bolt"]
+	game.player.activeProgress = {}
+	game.player.mp = 80
+	field.cooldowns.clear()
+	field.refresh_slots()
+	await process_frame
+	await process_frame
+	field._update_camera()
+	var bar = field.shortcuts
+	var target: Vector2 = field.position_on_map + Vector2(100, -20)
+	var cursor: Vector2 = field.world_view.transform * target
+	check(bar.wheel_index == 0, "first slot selected on entry")
+	await click_window(cursor, MOUSE_BUTTON_WHEEL_UP)
+	check(bar.wheel_index == 9, "wheel up wraps from 1 to 0")
+	await click_window(cursor, MOUSE_BUTTON_RIGHT)
+	check(field.walk_target.x < 0 and field.cooldowns.is_empty(), "empty slot does not move or cast")
+	await click_window(cursor, MOUSE_BUTTON_WHEEL_DOWN)
+	check(bar.wheel_index == 0, "wheel down wraps from 0 to 1")
+	await click_window(cursor, MOUSE_BUTTON_RIGHT)
+	check(field.skills.missiles.size() == 1 and game.player.mp == 76, "one projectile per right click")
+	field._use_slot(1)
+	await click_window(cursor, MOUSE_BUTTON_WHEEL_DOWN)
+	check(field.skills.aiming.is_empty() and bar.wheel_index == 1, "wheel switches from manual aiming to quick cast")
+	await click_window(cursor, MOUSE_BUTTON_RIGHT)
+	check(field.skills.scheduled.size() == 1 and field.skills.scheduled[0].point.distance_to(target) < 2 and game.player.mp == 44, "area cast at world cursor without confirmation")
+	await click_window(cursor, MOUSE_BUTTON_RIGHT)
+	check(bar.wheel_index == 1 and not bar.skill_success and game.player.mp == 44 and field.cooldown_labels[1].visible, "cooldown keeps selection without extra cost")
+	field.cooldowns.clear()
+	game.player.mp = 0
+	await click_window(cursor, MOUSE_BUTTON_RIGHT)
+	check(field.cooldowns.is_empty() and field.skills.scheduled.size() == 1 and root.get_node("Toast").caption.text.contains("MP"), "low mana only posts a warning")
+	game.player.mp = 80
+	await click_window(bar.buttons.mp.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
+	var popup: Window = adventure._top_modal()
+	check(popup != null and game.player.mp == 80, "right click potion never casts a ready skill")
+	if popup:
+		popup.hide()
+		await process_frame
+	adventure.show_city()
+	await process_frame
 
 
 func test_field_shortcuts() -> void:

@@ -26,9 +26,14 @@ var muted := {}
 var remaining := 0.0
 var low_sp := false
 var blocked := false
+var skill_slots: Array[Button]
+var wheel_index := 0
+var skill_flash := 0.0
+var skill_success := false
 
 
-func setup(row_width: int) -> void:
+func setup(slots: Array[Button], row_width: int) -> void:
+	skill_slots = slots
 	var dash_x := row_width + 12
 	for key: String in KEYS:
 		var x: int = {"hp": -130, "mp": -68, "dash": dash_x}[key]
@@ -146,7 +151,46 @@ func update_dash(seconds: float, insufficient: bool, stunned: bool) -> void:
 		dash.queue_redraw()
 
 
+func scroll_skills(step: int) -> void:
+	wheel_index = posmod(wheel_index + step, skill_slots.size())
+	skill_flash = 0.0
+	queue_redraw()
+
+
+func flash_skill(success: bool) -> void:
+	skill_success = success
+	skill_flash = FLASH_TIME if success else 0.45
+	queue_redraw()
+
+
+func _draw() -> void:
+	if skill_slots.is_empty():
+		return
+	# Draw over the cooldown shade without intercepting any slot clicks.
+	var slot := skill_slots[wheel_index]
+	var tint := GOLD
+	if skill_flash > 0:
+		tint = Color.WHITE if skill_success else Color("#ff997e")
+	draw_set_transform(slot.position)
+	var rect := Rect2(Vector2.ZERO, slot.size)
+	draw_rect(rect, Color(tint, 0.25 if skill_flash > 0 else 0.1))
+	draw_rect(rect.grow(1), EDGE, false, 3)
+	draw_rect(rect, tint, false, 4)
+	for x in [-2, slot.size.x - 6]:
+		for y in [-2, slot.size.y - 6]:
+			draw_rect(Rect2(x, y, 8, 8), IVORY)
+	draw_rect(Rect2(2, 2, 15, 17), tint)
+	draw_string(FONT, Vector2(1, 16), str((wheel_index + 1) % 10), HORIZONTAL_ALIGNMENT_CENTER, 17, 15, EDGE)
+	for i in 4:
+		var width := 22 - i * 6
+		draw_rect(Rect2((slot.size.x - width) / 2, -5 + i * 2, width, 2), tint)
+
+
 func _process(delta: float) -> void:
+	if skill_flash > 0:
+		skill_flash = maxf(0, skill_flash - delta)
+		if skill_flash == 0:
+			queue_redraw()
 	if flashes.is_empty():
 		return
 	for key: String in flashes.keys():

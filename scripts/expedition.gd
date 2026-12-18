@@ -258,7 +258,7 @@ func _hud() -> void:
 	for index in SLOT_COUNT:
 		_add_slot(slots, index)
 	slots.add_child(shortcuts)
-	shortcuts.setup(SLOT_COUNT * (SLOT_SIZE + SLOT_GAP) - SLOT_GAP)
+	shortcuts.setup(quick_buttons, SLOT_COUNT * (SLOT_SIZE + SLOT_GAP) - SLOT_GAP)
 	shortcuts.dash_requested.connect(_dash)
 	refresh_slots()
 	_add_meter(column, "actionPoints", "행동력", Color("#ab7d3f"))
@@ -322,6 +322,7 @@ func _add_slot(parent: Control, index: int) -> void:
 	cover.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var shade := StyleBoxFlat.new()
 	shade.bg_color = Color("#19141bcc")
+	shade.content_margin_top = 12 # Leave room for the selected slot's number.
 	cover.add_theme_stylebox_override("normal", shade)
 	cover.hide()
 	cooldown_labels.append(cover)
@@ -1631,8 +1632,24 @@ func _input(event: InputEvent) -> void:
 		attack_held = false
 
 
+func _cast_wheel_skill(point: Vector2) -> void:
+	var id := _slot_skill(shortcuts.wheel_index)
+	if id.is_empty():
+		Toast.post("이 슬롯에 등록된 스킬이 없습니다.")
+		shortcuts.flash_skill(false)
+		return
+	shortcuts.flash_skill(skills.cast(id, point))
+	_update_cooldown_slots()
+
+
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseButton and event.pressed and not closed:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
+			skills.aiming = ""
+			shortcuts.scroll_skills(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+			accept_event()
+			return
+		# Keep right-click cancel for a reticle opened by a number key or HUD button.
 		if not skills.aiming.is_empty() and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			var selected := skills.aiming
 			skills.aiming = ""
@@ -1649,7 +1666,8 @@ func _gui_input(event: InputEvent) -> void:
 				attack_held = true
 				_basic_attack()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_set_destination(screen_to_world(event.position))
+			_cast_wheel_skill(screen_to_world(event.position))
+			accept_event()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
