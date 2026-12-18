@@ -3179,7 +3179,17 @@ func test_monster_health_bars(field: Control) -> void:
 		var actor: Dictionary = field._spawn(kind, feet)
 		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		check(bar.x == feet.x and bar.y >= feet.y + 8 and bar.y <= feet.y + 16, "health bar just below feet: " + kind)
-		check(field._enemy_overhead_anchor(actor).y < feet.y, "notice and damage stay overhead: " + kind)
+		check(field._enemy_overhead_anchor(actor).y < feet.y, "damage stays overhead: " + kind)
+		var head_y: float = field._enemy_bounds(actor).position.y
+		if actor.has("animal"):
+			head_y = actor.animal.label_top(feet, field.OBJECT_SCALE)
+		elif kind == "skeleton_elite":
+			head_y = feet.y - 50 # Top of the kettle hat, not the skull.
+		var notice: Vector2 = field._enemy_notice_anchor(actor)
+		var offset_x: float = 0
+		if kind in ["goblin", "hobgoblin"]:
+			offset_x = -actor.humanoid.facing * (4 if kind == "goblin" else 10)
+		check(notice.x == feet.x + offset_x and notice.y + 19 == head_y - 8, "notice sits just above the head: " + kind)
 		if kind == "skeleton_knight":
 			check(bar.y == feet.y + 12, "knight health bar sits 8px below the shadow")
 			actor.technique.impact = field.clock + 0.35
@@ -3189,6 +3199,7 @@ func test_monster_health_bars(field: Control) -> void:
 			actor.humanoid.walking = true
 			actor.humanoid.motion = 3
 			actor.humanoid.facing *= -1
+			check(field._enemy_notice_anchor(actor).x == feet.x - offset_x, "notice follows facing: " + kind)
 		actor.status = {"type": "동상"}
 		check(field._enemy_health_bar_anchor(actor) == bar, "no animation bob on health bar: " + kind)
 		var step := Vector2(32, -17)

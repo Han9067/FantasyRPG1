@@ -21,6 +21,8 @@ const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
 const HIT_FLASH_DURATION := 0.20
 const HIT_FLASH_COLOR := Color("#ff303b")
 const NOTICE_DURATION := 1.1
+const NOTICE_GAP := 8.0
+const NOTICE_BOTTOM := 19.0
 const DETECTION_DISTANCE := 162.0
 const BOSS_DETECTION_DISTANCE := 243.0
 enum Behavior { IDLE, PATROL, CHASE }
@@ -1934,6 +1936,23 @@ func _enemy_health_bar_anchor(enemy: Dictionary) -> Vector2:
 	return ground + Vector2.DOWN * HEALTH_BAR_GAP / CAMERA_ZOOM
 
 
+func _enemy_notice_anchor(enemy: Dictionary) -> Vector2:
+	var at := _visual_feet(enemy)
+	var head_y: float
+	if enemy.has("humanoid"):
+		head_y = enemy.humanoid.head_top(at)
+	elif enemy.has("animal"):
+		head_y = enemy.animal.label_top(at, OBJECT_SCALE)
+	else:
+		head_y = _enemy_bounds(enemy).position.y
+	# Leave room for angled weapons beside the head.
+	if enemy.kind == "hobgoblin":
+		at.x -= enemy.humanoid.facing * 10.0 / CAMERA_ZOOM
+	elif enemy.kind == "goblin":
+		at.x -= enemy.humanoid.facing * 4.0 / CAMERA_ZOOM
+	return Vector2(at.x, floorf(head_y) - (NOTICE_BOTTOM + NOTICE_GAP) / CAMERA_ZOOM)
+
+
 func _enemy_overhead_anchor(enemy: Dictionary) -> Vector2:
 	var at := _visual_feet(enemy)
 	var head_y: float = enemy.animal.label_top(at, OBJECT_SCALE) if enemy.has("animal") else _enemy_bounds(enemy).position.y
@@ -1996,7 +2015,7 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		world_view.draw_string(FONT, pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f9e8bb"))
 	world_view.draw_set_transform(Vector2.ZERO)
 	if clock < enemy.notice_until:
-		_draw_notice(_enemy_overhead_anchor(enemy) - Vector2(0, 44 / CAMERA_ZOOM), enemy.notice_until - clock)
+		_draw_notice(_enemy_notice_anchor(enemy), enemy.notice_until - clock)
 
 
 func _draw_monster_sprite(enemy: Dictionary, tint: Color) -> void:
@@ -2018,15 +2037,15 @@ func _draw_monster_sprite(enemy: Dictionary, tint: Color) -> void:
 
 func _draw_notice(at: Vector2, remaining: float) -> void:
 	var age := NOTICE_DURATION - remaining
-	var rise := roundf(7 * sin(minf(age / 0.18, 1.0) * PI / 2))
+	var rise := roundf(4 * (1.0 - sin(minf(age / 0.18, 1.0) * PI / 2)))
 	var pop := lerpf(0.7, 1.0, minf(age / 0.12, 1.0))
 	var alpha := minf(remaining / 0.35, 1.0)
 	var outline := Color("#35191b")
 	var red := Color("#ff3939")
 	var shine := Color("#ff9393")
-	world_view.draw_set_transform(at - Vector2(0, rise / CAMERA_ZOOM), 0, Vector2.ONE * pop / CAMERA_ZOOM)
+	world_view.draw_set_transform(at + Vector2(0, rise / CAMERA_ZOOM), 0, Vector2.ONE * pop / CAMERA_ZOOM)
 	world_view.draw_rect(Rect2(-5, -14, 10, 20), Color(outline, alpha))
-	world_view.draw_rect(Rect2(-5, 9, 10, 10), Color(outline, alpha))
+	world_view.draw_rect(Rect2(-5, NOTICE_BOTTOM - 10, 10, 10), Color(outline, alpha))
 	world_view.draw_rect(Rect2(-3, -12, 6, 16), Color(red, alpha))
 	world_view.draw_rect(Rect2(-3, 11, 6, 6), Color(red, alpha))
 	world_view.draw_rect(Rect2(-2, -11, 2, 10), Color(shine, alpha))

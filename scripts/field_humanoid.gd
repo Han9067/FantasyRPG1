@@ -136,6 +136,17 @@ func body_bounds(feet: Vector2) -> Rect2:
 	return Rect2(feet + (rect.position - body_anchor()) * Weapon.SCALE, rect.size * Weapon.SCALE)
 
 
+func head_top(feet: Vector2) -> float:
+	var top := body_bounds(feet).position.y
+	# Skeleton helmets are a separate visual layer, outside the body hitbox.
+	if look.has("head") and look.has("helmet"):
+		var helmet := Game.texture(Preview.ROOT + "Helmet/" + look.helmet + ".png")
+		if helmet:
+			var offset := Weapon.visible_rect(helmet).position.y + Preview.body_bob(int(motion), walking) - body_anchor().y
+			top = minf(top, feet.y + offset * Weapon.SCALE)
+	return top
+
+
 func sprite() -> Dictionary:
 	return Game.weapon_sprites.get(weapon, DEFAULT_SPRITES[weapon])
 
