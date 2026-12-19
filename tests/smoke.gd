@@ -87,7 +87,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 43 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
+	check(sheet.weapons.size() == 46 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 12, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
@@ -703,6 +703,15 @@ func test_slot_actions_and_guild() -> void:
 	check(camp.progress == 1 and guild.expeditions()[0].floors[0].monsters.size() == camp.count - 1, "camp kills persist without double counting")
 	game.player.elapsedDays = int(camp.deadline) + 1
 	check(not guild.active().has(camp.id) and guild.expeditions().is_empty(), "expired contract closes the camp")
+	game.player.city = 4
+	var red: Dictionary = guild.board().filter(func(q): return q.type == "camp")[0]
+	check(guild.accept(red), "Tiron camp accepted")
+	var roster: Array = guild.expeditions()[0].floors[0].monsters
+	check(roster.size() == red.count and roster.back().kind == "red_hood_bandit_leader"
+		and roster.filter(func(e): return e.boss).size() == 1, "Tiron replaces last spawn with leader")
+	guild.on_kill(roster.back().kind, red.id, roster.back().spawn)
+	check(red.progress == 1 and guild.expeditions()[0].floors[0].monsters.all(
+		func(e): return e.kind == "red_hood_bandit" and not e.boss), "leader stays defeated on return")
 	guild.ledger().contribution = 200
 	check(guild.promote() and game.player.adventurerRank == "F" and not guild.promote(), "rank promotion follows legacy thresholds")
 	game.player = saved
@@ -759,7 +768,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "skeleton", "skeleton_elite", "skeleton_knight"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 			if kinds[i] == "skeleton_elite":
 				var portrait = card.get_child(0).get_child(0)
@@ -855,7 +864,7 @@ func test_boss_arena() -> void:
 	check(arena.testing and arena.world_size == Vector2(1800, 1800) and arena.enemies.is_empty(), "empty v318 boss test field")
 	check(arena.position_on_map == Vector2(112, 900) and not arena.exits.visible, "test starts beside west exit")
 	var summons: Array = arena.title_label.get_parent().find_children("*", "Button", true, false)
-	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목", "흰색 갈기", "해골 기사"], "all supported bosses are offered")
+	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목", "흰색 갈기", "해골 기사", "붉은 두건 도적단 두목"], "all supported bosses are offered")
 	arena._summon_test_boss("wolf")
 	check(arena.enemies.is_empty(), "non-test boss rejected")
 	for button: Button in summons:
@@ -863,6 +872,10 @@ func test_boss_arena() -> void:
 	summons[0].pressed.emit()
 	check(arena.enemies.size() == summons.size() + 1 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
 	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("animal"), "red wolf summon uses the wolf animator")
+	var red: Dictionary = arena.enemies[6]
+	check(red.kind == "red_hood_bandit_leader" and red.hp == 300 and red.has("dash")
+		and red.humanoid.look.armor == "RedBrigandine" and red.humanoid.look.helmetPath == "Monster/RedHoodBandit/Helmet"
+		and red.humanoid.weapon == "bandit_longaxe" and red.humanoid.offhand.is_empty(), "red hood leader test loadout")
 	var knight: Dictionary = arena.enemies[5]
 	check(knight.kind == "skeleton_knight" and knight.humanoid.look.armor == "PlateArmor"
 		and knight.humanoid.sprite().y == 12 and knight.has("dash") and knight.technique.get_script() == arena.KnightSmash, "knight test summon with dash and smash")
@@ -1320,7 +1333,7 @@ func test_held_weapons(sheet: Node) -> void:
 		changed.y += 2
 		check(Weapon.held_rect(art, changed).position == rect.position + Vector2.UP * 2, "live grip update " + id)
 		check(Weapon.held_rect(art, sprite) == rect, "no accumulated mirror or offset " + id)
-	check(mirrored == 34, "all packaged melee weapons")
+	check(mirrored == 37, "all packaged melee weapons")
 	for family in ["one_shield", "crossbow"]:
 		var art: Texture2D = game.texture("resource/Sprites/Weapons/one_shield/RoundShield.png")
 		var sprite := {"family": family, "y": 3}
@@ -1376,6 +1389,9 @@ func test_swords_axes_and_bows(sheet: Node) -> void:
 			and ("langes_messer" in stock) == (city == 11) and ("falchion" in stock) == (city not in [9, 11]), "sword sales in city " + str(city))
 		check("bandit_axe" not in stock and ("bearded_axe" in stock) == (city in [12, 13, 14])
 			and ("footman_axe" in stock) == (city not in [9, 11]), "axe sales in city " + str(city))
+		check(("logging_axe" in stock) == (city in [3, 6]) and "bandit_longaxe" not in stock
+			and ("militia_longaxe" in stock) == (city not in [8, 9])
+			and ("footman_longaxe" in stock) == (city not in [8, 9]), "longaxe sales in city " + str(city))
 		check("longbow" in stock and ("militia_bow" in stock) == (city not in [9, 11])
 			and ("hunting_bow" in stock) == (city in [2, 3, 6]), "bow sales in city " + str(city))
 	var csv := "ID,종류,착용 조건,효과\nFalchion,한손검,근력 18,\"공격력 +21, SP소모 +5\""
@@ -1461,6 +1477,7 @@ func test_new_weapons(sheet: Node) -> void:
 			"SpikedClub", "IronClub", "Mace",
 			"LargeWoodenMallet", "LargeClub", "ShortSpear", "WingedSpear",
 			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff", "BeardAxe", "BanditAxe", "FootmanAxe",
+			"LoggingAxe", "MilitiaLongaxe", "FootmanLongaxe", "BanditLongaxe",
 			"Shortbow", "MilitiaBow", "HuntingBow", "Longbow"]:
 		field.shots.clear()
 		field.action_fx.reset()
@@ -1469,6 +1486,9 @@ func test_new_weapons(sheet: Node) -> void:
 		check(game.player.activeSkills.count("dash") == 1 and field._slot_skill(1) == "" and not game.player.quickSlots.has("skill:dash"), "dedicated playtest dash: " + id)
 		var type: String = game.item_at_slot("left").type
 		check(type == game.weapon_types[id] and game.texture(game.data.items[type].image) != null, "starting equipment resolves " + id)
+		if identity.weapon.family == "two_axe":
+			check(identity.weapon.equip_type == 2 and identity.weapon.y == 5 and game.data.items[type].hands == 2
+				and is_equal_approx(game.data.items[type].attackInterval, 0.95), "longaxe grips and timing " + id)
 		var is_bow: bool = identity.weapon.family == "two_bow"
 		var thrust := id in ["ShortSpear", "WingedSpear", "BoarSpear", "Langdebeve"]
 		var grip_shift := Vector2(0, -2) if thrust or id in ["Bill", "Fauchard"] else Vector2.ZERO
@@ -1672,8 +1692,8 @@ func test_monster_attacks() -> void:
 		field.clock = start + 0.32
 		field._tick_enemy(actor, 0.07)
 		check(not actor.has("strike") and game.player.hp == after, kind + " clears effect without a second hit")
-	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
-		var boss: bool = kind in ["hobgoblin", "bandit_leader", "skeleton_knight"]
+	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
+		var boss: bool = kind in ["hobgoblin", "bandit_leader", "red_hood_bandit_leader", "skeleton_knight"]
 		var heavy: bool = boss or kind == "skeleton_elite"
 		var actor: Dictionary = field._spawn(kind, origin + Vector2(48, 0), "bandit_sword" if kind == "bandit" else "axe", boss)
 		if kind in ["bandit", "bandit_leader"]:
@@ -2129,6 +2149,36 @@ func test_knight_blades() -> void:
 	field._tick_enemy(attacker, 1.7)
 	check(game.player.hp < 500 and attacker.technique.blades.shots.is_empty(), "swept blade strike on late frame")
 	game.player.hp = saved_hp
+	field.free()
+
+
+func test_red_hood_dash() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = field.BOSS_TEST.duplicate(true)
+	root.add_child(field)
+	field.set_process(false)
+	var target := Vector2(900, 900)
+	field.position_on_map = target
+	var melee: Dictionary = field._spawn("red_hood_bandit", target + Vector2(150, 0), "bandit_axe")
+	var bow: Dictionary = field._spawn("red_hood_bandit", target + Vector2(90, 0), "militia_bow")
+	var boss: Dictionary = field._spawn("red_hood_bandit_leader", target + Vector2(240, 0), "", true)
+	for enemy in [melee, bow, boss]:
+		field._tick_enemy(enemy, 0)
+		check(enemy.dash.active() and enemy.humanoid.duration == 0, "dash instead of attacking " + enemy.humanoid.weapon)
+	field.clock = 0.25
+	for enemy in [melee, bow, boss]:
+		field._tick_enemy(enemy, 0.25)
+		check(not enemy.dash.active() and enemy.humanoid.cooldown > 0, "recover after dash")
+	check(melee.at.x == 948 and boss.at.x == 948 and bow.at.x == 1118, "melee closes and archer escapes")
+	check(field.shots.is_empty() and bow.dash.ready_at == 7 and melee.dash.ready_at == 7 and boss.dash.ready_at == 5, "dash cooldowns")
+	field.clock = 7
+	check(not bow.dash.approach(field, bow, 218), "archer keeps shooting distance")
+	bow.at = target + Vector2(80, 0)
+	field.floor_data.trees.append({"x":1040,"y":900})
+	check(bow.dash.approach(field, bow, 80) and bow.dash.fx.dash_direction.x == 0, "archer avoids blocked retreat")
+	field.floor_data.trees.clear()
+	melee.at = target + Vector2(300, 0)
+	check(melee.dash.approach(field, melee, 300) and melee.dash.length == 144, "ordinary bandit travel limit")
 	field.free()
 
 
@@ -2844,7 +2894,7 @@ func test_field_loot() -> void:
 	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
 	check(game.data.drops.bandit_leader.size() == 3 and not game.data.drops.bandit_leader.any(
 		func(rule): return rule.type == "chain_boots"), "bandit leader no longer drops boots")
-	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "skeleton", "skeleton_elite", "skeleton_knight"]:
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
 		var code: String = game.data.monsters[kind].monsterCode
 		var expected: PackedStringArray = rules[code].split(",", false)
 		var drops: Array = game.data.drops.get(kind, [])
@@ -2907,6 +2957,7 @@ func test_field_attack() -> void:
 	test_slime_king_leap()
 	test_slime_king_volley()
 	test_hobgoblin_dash()
+	test_red_hood_dash()
 	test_skeleton_knight_dash()
 	test_knight_smash()
 	test_knight_blades()
@@ -3291,7 +3342,7 @@ func test_monster_behavior(field: Control) -> void:
 func test_monster_health_bars(field: Control) -> void:
 	var feet := Vector2(600, 400)
 	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar",
-			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "skeleton", "skeleton_elite", "skeleton_knight"]:
+			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
 		var actor: Dictionary = field._spawn(kind, feet)
 		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		check(bar.x == feet.x and bar.y >= feet.y + 8 and bar.y <= feet.y + 16, "health bar just below feet: " + kind)

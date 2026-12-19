@@ -38853,6 +38853,56 @@
       "attack": 30,
       "spCost": 6
     },
+    "footman_longaxe": {
+      "name": "보병의 양손도끼",
+      "englishName": "Footman Longaxe",
+      "weaponClass": "양손도끼",
+      "grade": "D",
+      "price": 5400,
+      "craftValue": 0,
+      "requirement": "근력 24, 민첩 8",
+      "effect": "공격력 +40, SP소모 +10",
+      "attackInterval": 0.95,
+      "saleLocation": "대장간",
+      "preferredLocation": "대장간",
+      "saleCity": "-8,-9",
+      "description": "보병의 양손도끼",
+      "category": "equipment",
+      "weaponSheet": true,
+      "maxDurability": 200,
+      "kind": "axe",
+      "hands": 2,
+      "slots": [
+        "left"
+      ],
+      "attack": 40,
+      "spCost": 10
+    },
+    "bandit_longaxe": {
+      "name": "도적의 양손도끼",
+      "englishName": "Bandit Longaxe",
+      "weaponClass": "양손도끼",
+      "grade": "D",
+      "price": 8200,
+      "craftValue": 0,
+      "requirement": "근력 28, 민첩 10",
+      "effect": "공격력 +44, SP소모 +11",
+      "attackInterval": 0.95,
+      "saleLocation": "0",
+      "preferredLocation": "대장간",
+      "saleCity": "0",
+      "description": "도적의 양손도끼",
+      "category": "equipment",
+      "weaponSheet": true,
+      "maxDurability": 220,
+      "kind": "axe",
+      "hands": 2,
+      "slots": [
+        "left"
+      ],
+      "attack": 44,
+      "spCost": 11
+    },
     "orc_greataxe": {
       "name": "오크의 대형도끼",
       "englishName": "Orc Greataxe",
@@ -43678,7 +43728,9 @@
       "scale": 1,
       "bossAppearance": false,
       "sheetOrder": 13,
-      "skills": [],
+      "skills": [
+        "질주"
+      ],
       "weaponPool": [
         "bandit_curved_sword",
         "bandit_axe",
@@ -43694,28 +43746,28 @@
       "name": "붉은 두건 도적단 두목",
       "monsterType": "인간",
       "attributes": {
-        "vit": 80,
-        "end": 40,
+        "vit": 55,
+        "end": 32,
         "str": 36,
-        "agi": 32,
-        "for": 20,
-        "int": 20,
-        "cha": 12,
-        "luk": 16
+        "agi": 22,
+        "for": 26,
+        "int": 18,
+        "cha": 10,
+        "luk": 8
       },
-      "level": 207,
+      "level": 158,
       "grade": "D",
-      "trait": "붉은 두건 도적단 두목 : HP +120, 공격력 +6, 방어력 +26, 마법 방어력 +16",
+      "trait": "붉은 두건 도적단 두목 : HP +80, 방어력 +40, 마법 방어력 +30",
       "traitBonus": {
-        "hp": 120,
-        "attack": 6,
-        "defense": 26,
-        "magicDefense": 16
+        "hp": 80,
+        "attack": 0,
+        "defense": 40,
+        "magicDefense": 30
       },
-      "max": 440,
-      "damage": 15,
-      "defense": 26,
-      "magicDefense": 16,
+      "max": 300,
+      "damage": 9,
+      "defense": 40,
+      "magicDefense": 30,
       "weaponDropChance": 0,
       "taming": 1,
       "tameable": false,
@@ -43723,10 +43775,14 @@
       "bossAppearance": true,
       "englishName": "Red Hood Bandit Leader",
       "monsterCode": "RedHoodBanditLeader",
-      "features": "도적의 양손곡검 착용",
+      "features": "무기 1: 도적의 양손도끼\n갑옷 : 붉은 브리간딘",
       "sheetOrder": 14,
-      "skills": [],
-      "defaultWeapon": "bandit_curved_longsword"
+      "skills": [
+        "질주"
+      ],
+      "defaultWeapon": "bandit_longaxe",
+      "armor": "RedBrigandine",
+      "helmetPath": "Monster/RedHoodBandit/Helmet"
     },
     "death_knight": {
       "name": "죽음의 기사",

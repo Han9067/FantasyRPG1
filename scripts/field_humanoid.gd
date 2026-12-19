@@ -2,7 +2,7 @@ extends RefCounted
 
 const Weapon := preload("res://scripts/field_weapon.gd")
 const Preview := preload("res://scripts/adventurer_preview.gd")
-const BANDITS := ["bandit", "bandit_leader", "red_hood_bandit"]
+const BANDITS := ["bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader"]
 const BOW_RANGE := 280.0
 const DRAW_TIME := 0.32
 const BANDIT_HAND := preload("res://resource/Sprites/Characters/hand/1.png")
@@ -69,8 +69,8 @@ var swing: Weapon.Swing
 
 func _init(kind: String, equipped := "") -> void:
 	if kind in BANDITS:
-		var leader := kind == "bandit_leader"
 		var definition: Dictionary = Game.data.monsters[kind]
+		var leader := definition.has("defaultWeapon")
 		if leader:
 			weapon = definition.defaultWeapon
 		else:

@@ -3,7 +3,7 @@ extends Node
 signal updated
 
 const CSV_URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/gviz/tq?tqx=out:csv&headers=1&sheet="
-const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "활"]
+const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "양손도끼", "활"]
 const ROOT := "res://resource/Sprites/"
 var _packaged_weapons: Dictionary
 var weapons: Dictionary = {}

@@ -8,6 +8,10 @@ const MAX_RANGE := 400.0
 const SIDE_DISTANCE := 72.0
 const SIDE_CHANCE := 0.30
 const RECOVERY := 0.18
+const BANDIT_MIN_RANGE := 96.0
+const BANDIT_MAX_RANGE := 300.0
+const BANDIT_TRAVEL := 144.0
+const BANDIT_COOLDOWN := 7.0
 
 var fx := Fx.new()
 var length := 0.0
@@ -35,21 +39,31 @@ func _begin(field: Control, actor: Dictionary, offset: Vector2) -> bool:
 	fx.begin_dash(field.clock, at, dir, body.facing, body.body())
 	length = at.distance_to(goal)
 	dodge_until = field.clock + Skills.DODGE_SECONDS
-	ready_at = field.clock + Game.data.active.dash.cooldown
+	ready_at = field.clock + (BANDIT_COOLDOWN if actor.kind == "red_hood_bandit" else Game.data.active.dash.cooldown)
 	actor.route.clear()
 	actor.repath_at = 0.0
 	return true
 
 
 func approach(field: Control, actor: Dictionary, distance: float) -> bool:
-	if field.clock < ready_at or actor.humanoid.duration > 0 or distance < MIN_RANGE or distance > MAX_RANGE:
+	if field.clock < ready_at or actor.humanoid.duration > 0:
 		return false
-	var travel := minf(Game.data.active.dash.distance, distance - Humanoid.STOP_DISTANCE)
+	var bandit: bool = actor.kind == "red_hood_bandit"
+	if bandit and actor.humanoid.ranged:
+		return distance <= BANDIT_MIN_RANGE and make_space(field, actor)
+	var minimum := BANDIT_MIN_RANGE if bandit else MIN_RANGE
+	var maximum := BANDIT_MAX_RANGE if bandit else MAX_RANGE
+	if distance < minimum or distance > maximum:
+		return false
+	var limit: float = BANDIT_TRAVEL if bandit else Game.data.active.dash.distance
+	var travel := minf(limit, distance - Humanoid.STOP_DISTANCE)
 	return _begin(field, actor, actor.at.direction_to(field.position_on_map) * travel)
 
 
 # Roll only on swing completion. A blocked side can use the opposite lane.
 func sidestep(field: Control, actor: Dictionary) -> void:
+	if actor.kind == "red_hood_bandit":
+		return
 	var toward: Vector2 = field.position_on_map - actor.at
 	if field.clock < ready_at or toward.length() > 100 or randf() >= SIDE_CHANCE:
 		return
@@ -73,7 +87,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 		actor.humanoid.cooldown = maxf(actor.humanoid.cooldown, RECOVERY)
 
 
-# Create room for the telegraphed rush when the player stays in melee range.
+# Retreat first, then try either side if the route is blocked.
 func make_space(field: Control, actor: Dictionary) -> bool:
 	if field.clock < ready_at:
 		return false

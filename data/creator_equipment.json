@@ -105,6 +105,21 @@
       "y": 5,
       "equip_type": 2
     },
+    "MilitiaLongaxe": {
+      "label": "민병대 양손도끼",
+      "y": 5,
+      "equip_type": 2
+    },
+    "FootmanLongaxe": {
+      "label": "보병의 양손도끼",
+      "y": 5,
+      "equip_type": 2
+    },
+    "BanditLongaxe": {
+      "label": "도적의 양손도끼",
+      "y": 5,
+      "equip_type": 2
+    },
     "WoodenClub": {
       "label": "나무 곤봉",
       "y": 5,

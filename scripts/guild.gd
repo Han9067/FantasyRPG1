@@ -54,6 +54,13 @@ func board() -> Array:
 	return cards
 
 
+# Keep the last spawn index stable across quest saves and re-entry.
+func _camp_leader(kind: String, fort: bool) -> String:
+	if kind == "red_hood_bandit":
+		return "red_hood_bandit_leader"
+	return "bandit_leader" if fort else ""
+
+
 func _offers(city: int, month: String) -> Array:
 	var targets: Array[Dictionary] = []
 	for place: Dictionary in Game.data.map.cities:
@@ -91,9 +98,10 @@ func _offers(city: int, month: String) -> Array:
 			var count := 13 if fort else rng.randi_range(8,10)
 			var stars := 3 if fort or special else 2
 			var kind := "red_hood_bandit" if special else "bandit"
+			var leader := _camp_leader(kind, fort)
 			q.merge({"type":"camp", "kind":kind, "fort":fort, "count":count, "stars":stars, "defeated":[],
 				"points":10 + count * stars, "gold":count * stars * 20,
-				"xp":floori(((count-1) * Game.kill_xp(kind) + Game.kill_xp("bandit_leader" if fort else kind)) * 0.1)}, true)
+				"xp":floori(((count-1) * Game.kill_xp(kind) + Game.kill_xp(kind if leader.is_empty() else leader)) * 0.1)}, true)
 		elif (i % 3 == 0 or kinds.is_empty()) and not targets.is_empty():
 			var target: Dictionary = targets[0 if i == 0 else rng.randi_range(0, targets.size()-1)]
 			q.merge({"type":"letter", "target":target.id, "duration":maxi(int(hops.get(target.id, 1)) * 30, int(target.days) * 2),
@@ -227,15 +235,19 @@ func expeditions() -> Array:
 		if q.type != "camp" or int(q.origin) != int(Game.player.city) or can_report(q):
 			continue
 		var monsters: Array = []
+		var leader_kind := _camp_leader(q.kind, q.fort)
+		var names := [Game.data.monsters[q.kind].name]
+		if not leader_kind.is_empty() and not q.defeated.has(int(q.count) - 1):
+			names.append(Game.data.monsters[leader_kind].name)
 		for i in int(q.count):
 			if q.defeated.has(i):
 				continue
-			var leader: bool = q.fort and i == int(q.count) - 1
+			var leader := not leader_kind.is_empty() and i == int(q.count) - 1
 			var at := Vector2(900,900) + Vector2.RIGHT.rotated(TAU * i / q.count) * (230 + 45 * (i % 3))
 			if q.fort:
 				at = Vector2(450 + 250 * (i % 5), 450 + 360 * floori(i / 5.0))
-			monsters.append({"kind":"bandit_leader" if leader else q.kind, "x":at.x, "y":at.y, "boss":leader, "spawn":i})
+			monsters.append({"kind":leader_kind if leader else q.kind, "x":at.x, "y":at.y, "boss":leader, "spawn":i})
 		var floor_data := {"width":1800,"height":1800,"monsters":monsters,"walls":[],"trees":[],"no_respawn":true}
 		result.append({"id":"guild/" + str(q.id), "mission":q.id, "city":q.origin, "type":"특수", "name":title(q).trim_suffix(" 토벌"),
-			"monsters":[Game.data.monsters[q.kind].name], "maps":1, "stars":q.stars, "floors":[floor_data]})
+			"monsters":names, "maps":1, "stars":q.stars, "floors":[floor_data]})
 	return result

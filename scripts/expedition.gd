@@ -15,6 +15,7 @@ const BOSS_TEST := {
 const TEST_BOSSES := {
 	"slime_king": "대왕슬라임", "hobgoblin": "홉고블린", "gray_wolf": "붉은 늑대", "bandit_leader": "도적 두목",
 	"redmane_boar": "흰색 갈기", "skeleton_knight": "해골 기사",
+	"red_hood_bandit_leader": "붉은 두건 도적단 두목",
 }
 const TILE := 64
 const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
@@ -215,7 +216,8 @@ func _hud() -> void:
 		add_child(heading)
 		title_label = _hud_label(heading, 28)
 		title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		var summons := HBoxContainer.new()
+		var summons := GridContainer.new()
+		summons.columns = 4
 		summons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		heading.add_child(summons)
 		for kind: String in TEST_BOSSES:
