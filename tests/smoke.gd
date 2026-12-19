@@ -118,7 +118,7 @@ func run() -> void:
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
 	check(book_ids.size() == 20, "distinct skill books retain individual IDs")
-	test_produce_and_materials()
+	test_food_and_materials()
 	test_new_weapons(sheet)
 	sheet.read_table("ID,이름(한글),종류,가격,효과,판매 장소,판매 도시\nTrainingSword,훈련용 검,한손검,200,공격력 +5,대장간,-11\nArrow,화살,화살,10,공격력 +2,대장간,0")
 	check(sheet.weapons.Arrow.trade.attack == 2 and game.weapon_types.Arrow == "arrow", "live arrow effect and stable ammo ID")
@@ -1380,12 +1380,16 @@ func test_one_handed_swords(sheet: Node) -> void:
 	game.player = saved
 
 
-func test_produce_and_materials() -> void:
+func test_food_and_materials() -> void:
 	var saved: Dictionary = game.player
 	game.start(adventure.identity.duplicate(true), 10)
-	var produce := ["apple", "bean", "blueberry", "cabbage", "carrot", "cherry", "grapes", "olives", "onion", "potato", "raspberry", "turnip"]
-	var materials := ["lumber", "iron_ore", "coal", "silver_ore", "gold_ore", "iron", "steel", "silver", "gold", "flax", "linen_cloth"]
-	for type: String in produce + materials:
+	var food := [
+		"apple", "bean", "blueberry", "cabbage", "carrot", "cherry", "grapes", "olives", "onion", "potato", "raspberry", "turnip",
+		"water", "milk", "wheat", "barley", "rice", "rye", "butter", "cheese", "fish", "honey",
+		"olive_oil", "soybean_oil", "salt", "apple_cider", "grape_wine", "beer", "lamb",
+	]
+	var materials := ["lumber", "iron_ore", "coal", "silver_ore", "gold_ore", "iron", "steel", "silver", "gold", "flax", "linen_cloth", "leather"]
+	for type: String in food + materials:
 		var definition: Dictionary = game.data.items[type]
 		var path: String = definition.get("image", "")
 		var icon: Texture2D = game.texture(path)
@@ -1393,12 +1397,19 @@ func test_produce_and_materials() -> void:
 	check(game.data.items.iron_ore.inventoryId == "Iron Ore", "iron ore preserves the space in the sheet ID")
 	var market: Array = game.stock("market")
 	check("iron_ore" in market and "steel" in market and "lumber" not in market and "gold" not in market, "materials follow city and sale restrictions")
+	game.player.gold = 235
+	check(game.data.items.leather.name == "가공된 가죽" and game.data.items.leather.inventoryId == "Leather", "processed leather matches sheet")
+	check(game.buy("tailor", "leather") and game.player.gold == 35 and not game.use_item(game.player.items.back()), "tailor sells non-edible leather")
 	game.player.actionPoints = 0
-	for type: String in produce:
-		check(type not in market and game.add_item(type) and game.add_item(type), "produce is stackable and not market stock " + type)
+	for type: String in food:
+		if type == "lamb":
+			check(game.buy("market", type) and game.player.gold == 0, "market sells lamb for 35")
+		else:
+			check(type not in market and type not in game.stock("inn") and game.add_item(type), "food has no listed vendor " + type)
+		check(game.add_item(type), "stack food " + type)
 		var stack: Dictionary = game.player.items.back()
 		var before: int = game.player.actionPoints
-		check(stack.type == type and stack.quantity == 2 and game.use_item(stack) and stack.quantity == 1 and game.player.actionPoints == before + 1, "one produce restores one action point " + type)
+		check(stack.type == type and stack.quantity == 2 and game.use_item(stack) and stack.quantity == 1 and game.player.actionPoints == before + 1, "one food item restores one action point " + type)
 	game.player = saved
 
 
