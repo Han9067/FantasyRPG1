@@ -118,6 +118,7 @@ func run() -> void:
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
 	check(book_ids.size() == 20, "distinct skill books retain individual IDs")
+	test_produce_and_materials()
 	test_new_weapons(sheet)
 	sheet.read_table("ID,이름(한글),종류,가격,효과,판매 장소,판매 도시\nTrainingSword,훈련용 검,한손검,200,공격력 +5,대장간,-11\nArrow,화살,화살,10,공격력 +2,대장간,0")
 	check(sheet.weapons.Arrow.trade.attack == 2 and game.weapon_types.Arrow == "arrow", "live arrow effect and stable ammo ID")
@@ -1376,6 +1377,28 @@ func test_one_handed_swords(sheet: Node) -> void:
 	var csv := "ID,종류,착용 조건,효과\nFalchion,한손검,근력 18,\"공격력 +21, SP소모 +5\""
 	var trade: Dictionary = sheet._parse_table(csv).items.Falchion.trade
 	check(trade.attack == 21 and trade.spCost == 5 and trade.requirement == "근력 18", "live sword stats")
+	game.player = saved
+
+
+func test_produce_and_materials() -> void:
+	var saved: Dictionary = game.player
+	game.start(adventure.identity.duplicate(true), 10)
+	var produce := ["apple", "bean", "blueberry", "cabbage", "carrot", "cherry", "grapes", "olives", "onion", "potato", "raspberry", "turnip"]
+	var materials := ["lumber", "iron_ore", "coal", "silver_ore", "gold_ore", "iron", "steel", "silver", "gold", "flax", "linen_cloth"]
+	for type: String in produce + materials:
+		var definition: Dictionary = game.data.items[type]
+		var path: String = definition.get("image", "")
+		var icon: Texture2D = game.texture(path)
+		check(icon != null and icon.get_size() == Vector2(32, 32) and path.get_file() == definition.get("inventoryId", "") + ".png", "sheet icon " + type)
+	check(game.data.items.iron_ore.inventoryId == "Iron Ore", "iron ore preserves the space in the sheet ID")
+	var market: Array = game.stock("market")
+	check("iron_ore" in market and "steel" in market and "lumber" not in market and "gold" not in market, "materials follow city and sale restrictions")
+	game.player.actionPoints = 0
+	for type: String in produce:
+		check(type not in market and game.add_item(type) and game.add_item(type), "produce is stackable and not market stock " + type)
+		var stack: Dictionary = game.player.items.back()
+		var before: int = game.player.actionPoints
+		check(stack.type == type and stack.quantity == 2 and game.use_item(stack) and stack.quantity == 1 and game.player.actionPoints == before + 1, "one produce restores one action point " + type)
 	game.player = saved
 
 
