@@ -2,7 +2,7 @@ extends RefCounted
 
 const Weapon := preload("res://scripts/field_weapon.gd")
 const Preview := preload("res://scripts/adventurer_preview.gd")
-const BANDITS := ["bandit", "bandit_leader"]
+const BANDITS := ["bandit", "bandit_leader", "red_hood_bandit"]
 const BOW_RANGE := 280.0
 const DRAW_TIME := 0.32
 const BANDIT_HAND := preload("res://resource/Sprites/Characters/hand/1.png")
@@ -75,11 +75,16 @@ func _init(kind: String, equipped := "") -> void:
 			weapon = definition.defaultWeapon
 		else:
 			weapon = equipped if equipped in definition.weaponPool else definition.weaponPool.pick_random()
-		ranged = weapon == "bow"
+		ranged = Game.data.items[weapon].kind == "bow"
+		if not ranged:
+			offhand = definition.get("offhand", "")
 		hand = BANDIT_HAND
 		look = {"gender":0, "skin":1, "eye":1, "hair":0,
-			"armor":"ChainMail" if leader else "BanditLeatherArmor",
-			"helmet":"BanditLeaderSpangenhelm" if leader else "GambesonCoif"}
+			"armor":definition.get("armor", "ChainMail" if leader else "BanditLeatherArmor")}
+		if definition.has("helmetPath"):
+			look.helmetPath = definition.helmetPath
+		else:
+			look.helmet = "BanditLeaderSpangenhelm" if leader else "GambesonCoif"
 	elif kind in SKELETONS:
 		var definition: Dictionary = Game.data.monsters[kind]
 		weapon = definition.defaultWeapon
@@ -111,6 +116,8 @@ static func _layered_frames(kind: String, appearance: Dictionary) -> Array[Textu
 				layers = ["Armor/%s/%d" % [appearance.armor, index + 1], appearance.head]
 			else:
 				layers = Preview._body_layers(appearance, index + 1)
+				if appearance.has("helmetPath"):
+					layers.append(appearance.helmetPath)
 			for i in layers.size():
 				var art := Game.texture(Preview.ROOT + layers[i] + ".png").get_image()
 				var bob := 0 if i == 0 else Preview.body_bob(index % 4, index >= 4)
@@ -148,7 +155,7 @@ func head_top(feet: Vector2) -> float:
 
 
 func sprite() -> Dictionary:
-	return Game.weapon_sprites.get(weapon, DEFAULT_SPRITES[weapon])
+	return Game.weapon_sprites.get(weapon, DEFAULT_SPRITES.get(weapon, {}))
 
 
 func grip_hand(equipment: Dictionary) -> Texture2D:

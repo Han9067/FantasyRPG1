@@ -3,6 +3,7 @@ extends Node
 signal updated
 
 const CSV_URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/gviz/tq?tqx=out:csv&headers=1&sheet="
+const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "활"]
 const ROOT := "res://resource/Sprites/"
 var _packaged_weapons: Dictionary
 var weapons: Dictionary = {}
@@ -208,7 +209,7 @@ func _parse_table(table: String) -> Dictionary:
 		var item := {"label": Game.comma_separated(row[label_col].strip_edges()) if label_col >= 0 and label_col < row.size() else ""}
 		if kind_col >= 0 and kind_col < row.size():
 			item.kind = row[kind_col].strip_edges()
-			if Game.INVENTORY_GEAR.has(item.kind) or item.kind in ["방패", "중갑옷", "한손검", "양손검", "화살"]:
+			if Game.INVENTORY_GEAR.has(item.kind) or item.kind in ATTACK_WEAPONS or item.kind in ["방패", "중갑옷", "화살"]:
 				for key: String in gear_columns:
 					var col: int = gear_columns[key]
 					if col < row.size() and not row[col].strip_edges().is_empty():
@@ -234,9 +235,9 @@ func _parse_table(table: String) -> Dictionary:
 			if seconds.is_valid_float() and seconds.to_float() > 0 and is_finite(seconds.to_float()):
 				trade.attackInterval = seconds.to_float()
 		var kind: String = item.get("kind", "")
-		if kind in ["한손검", "양손검", "방패", "화살"] and item.has("requirement"):
+		if (kind in ATTACK_WEAPONS or kind in ["방패", "화살"]) and item.has("requirement"):
 			trade.requirement = item.requirement
-		if kind in ["한손검", "양손검"]:
+		if kind in ATTACK_WEAPONS:
 			var effects := str(item.get("effect", "")).replace(" ", "").split(",")
 			if effects.size() == 2 and effects[0].begins_with("공격력+") and effects[1].begins_with("SP소모+"):
 				var attack := effects[0].trim_prefix("공격력+")

@@ -87,8 +87,8 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 37 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
-	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 11, "sheet-matched Korean body names")
+	check(sheet.weapons.size() == 43 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
+	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 12, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
 		"HandAxe": Vector2(69, 67), "LoggingAxe": Vector2(69, 61), "WoodenClub": Vector2(69, 66)}
@@ -759,7 +759,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "skeleton", "skeleton_elite", "skeleton_knight"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 			if kinds[i] == "skeleton_elite":
 				var portrait = card.get_child(0).get_child(0)
@@ -1224,17 +1224,17 @@ func test_inventory_gear() -> void:
 	game.player.cityReputation["9"] = 600
 	check("footman_boots" not in game.stock("smith") and "hunter_gloves" in game.stock("tailor")
 		and "blue_mage_gloves" not in game.stock("tailor"), "gear sale city and ID filters")
-	for id in ["ChainMail", "Brigandine", "PlateArmor"]:
+	for id in ["ChainMail", "Brigandine", "PlateArmor", "RedBrigandine"]:
 		var type: String = game.armor_types[id]
 		var armor: Dictionary = game.data.items[type]
 		check(armor.name == adventure.sheet.armor[id] and armor.slots == ["body"], "heavy armor mapping " + id)
 		check(armor.image == game.ARMOR_ICONS + id + ".png" and not armor.has("armorIconRegion")
 			and game.texture(armor.image).get_size() == Vector2(32, 32), "dedicated icon " + id)
-		check((type in game.stock("smith")) == (id != "ChainMail"), "city 9 smith " + id)
+		check((type in game.stock("smith")) == (id in ["Brigandine", "PlateArmor"]), "city 9 smith " + id)
 		check(game.add_item(type), "add heavy armor " + id)
 		var piece: Dictionary = game.player.items.back()
-		game.player.attributes.str = 24
-		game.player.attributes.agi = 7 if id == "ChainMail" else 11
+		game.player.attributes.str = 26
+		game.player.attributes.agi = {"ChainMail":7, "RedBrigandine":13}.get(id, 11)
 		check(not game.equip(piece), "armor agility requirement " + id)
 		game.player.attributes.agi += 1
 		check(game.equip(piece) and game.player.appearance.armor == id, "wear armor " + id)
@@ -1320,7 +1320,7 @@ func test_held_weapons(sheet: Node) -> void:
 		changed.y += 2
 		check(Weapon.held_rect(art, changed).position == rect.position + Vector2.UP * 2, "live grip update " + id)
 		check(Weapon.held_rect(art, sprite) == rect, "no accumulated mirror or offset " + id)
-	check(mirrored == 31, "all packaged melee weapons")
+	check(mirrored == 34, "all packaged melee weapons")
 	for family in ["one_shield", "crossbow"]:
 		var art: Texture2D = game.texture("resource/Sprites/Weapons/one_shield/RoundShield.png")
 		var sprite := {"family": family, "y": 3}
@@ -1358,7 +1358,7 @@ func test_shields(sheet: Node) -> void:
 	game.player = saved
 
 
-func test_one_handed_swords(sheet: Node) -> void:
+func test_swords_axes_and_bows(sheet: Node) -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var expected := {"BanditCurvedSword": [8, 11, 3], "Broadsword": [8, 12, 3],
 		"LangesMesser": [9, 17, 4], "Falchion": [9, 19, 4]}
@@ -1374,6 +1374,10 @@ func test_one_handed_swords(sheet: Node) -> void:
 		var stock: Array = game.stock("smith")
 		check("bandit_curved_sword" not in stock and ("broadsword" in stock) == (city not in [8, 11])
 			and ("langes_messer" in stock) == (city == 11) and ("falchion" in stock) == (city not in [9, 11]), "sword sales in city " + str(city))
+		check("bandit_axe" not in stock and ("bearded_axe" in stock) == (city in [12, 13, 14])
+			and ("footman_axe" in stock) == (city not in [9, 11]), "axe sales in city " + str(city))
+		check("longbow" in stock and ("militia_bow" in stock) == (city not in [9, 11])
+			and ("hunting_bow" in stock) == (city in [2, 3, 6]), "bow sales in city " + str(city))
 	var csv := "ID,종류,착용 조건,효과\nFalchion,한손검,근력 18,\"공격력 +21, SP소모 +5\""
 	var trade: Dictionary = sheet._parse_table(csv).items.Falchion.trade
 	check(trade.attack == 21 and trade.spCost == 5 and trade.requirement == "근력 18", "live sword stats")
@@ -1439,7 +1443,7 @@ func test_new_weapons(sheet: Node) -> void:
 	check("arrow" in game.stock("smith") and game.data.items.arrow.price == 10 and game.data.items.arrow.attack == 2, "packaged F-grade arrow available at smith")
 	check(game.buy("smith", "arrow") and not game.equip(game.player.items.back()), "arrows require a bow")
 	test_shields(sheet)
-	test_one_handed_swords(sheet)
+	test_swords_axes_and_bows(sheet)
 	check(sheet.armor.ChainMail == "사슬 갑옷" and sheet.armor.PlateArmor == "판금 갑옷", "armor sheet spacing")
 	check(sheet.weapons.Kriegsmesser.y == 11, "Kriegsmesser grip")
 	for type in ["orc_greatsword", "skeleton_knight_greatsword"]:
@@ -1456,17 +1460,21 @@ func test_new_weapons(sheet: Node) -> void:
 			"Claymore", "Flamberge", "Kriegsmesser", "OrcGreatsword", "SkeletonKnightGreatsword",
 			"SpikedClub", "IronClub", "Mace",
 			"LargeWoodenMallet", "LargeClub", "ShortSpear", "WingedSpear",
-			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff", "Shortbow"]:
+			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff", "BeardAxe", "BanditAxe", "FootmanAxe",
+			"Shortbow", "MilitiaBow", "HuntingBow", "Longbow"]:
+		field.shots.clear()
+		field.action_fx.reset()
 		identity.weapon = sheet.weapons[id]
 		game.start(identity, 1)
 		check(game.player.activeSkills.count("dash") == 1 and field._slot_skill(1) == "" and not game.player.quickSlots.has("skill:dash"), "dedicated playtest dash: " + id)
 		var type: String = game.item_at_slot("left").type
 		check(type == game.weapon_types[id] and game.texture(game.data.items[type].image) != null, "starting equipment resolves " + id)
+		var is_bow: bool = identity.weapon.family == "two_bow"
 		var thrust := id in ["ShortSpear", "WingedSpear", "BoarSpear", "Langdebeve"]
 		var grip_shift := Vector2(0, -2) if thrust or id in ["Bill", "Fauchard"] else Vector2.ZERO
 		check(field._weapon_center(identity.weapon) == field._weapon_center() + grip_shift, "field weapon grip height " + id)
 		var start: Vector2 = field.position_on_map
-		var foe: Dictionary = field._spawn("slime", start + Vector2.RIGHT * (135 if id == "Shortbow" else 50))
+		var foe: Dictionary = field._spawn("slime", start + Vector2.RIGHT * (135 if is_bow else 50))
 		var side: Dictionary = field._spawn("slime", start + Vector2(0, -75))
 		foe.hp = 10000
 		field.enemies.assign([foe, side] if thrust else [foe])
@@ -1474,7 +1482,7 @@ func test_new_weapons(sheet: Node) -> void:
 		field.attack_delay = 0
 		field._basic_attack(true)
 		check(field.attack_delay > 0 and field.attack_sprite.path == identity.weapon.path, "starts attack with " + id)
-		if thrust or id == "Shortbow":
+		if thrust or is_bow:
 			check(field.swing == null, "ranged and thrust keep their own gestures " + id)
 		else:
 			var heavy: bool = game.data.items[type].hands == 2
@@ -1499,7 +1507,7 @@ func test_new_weapons(sheet: Node) -> void:
 			check(field.attack_duration == 0 and field.attack_delay > 0 and foe.hp == struck_hp, "return is harmless and respects cooldown " + id)
 			field.action_fx.advance(field.clock + 0.106)
 			check(field.action_fx.sparks.is_empty(), "thrust flash expires " + id)
-		if id == "Shortbow":
+		if is_bow:
 			check(starting_arrows == 200 and not game.data.items[type].melee, "archer starts with equipped arrows")
 			check(game.attack_weapon("right").is_empty() and adventure.AdventurerPreview.offhand_sprite("arrow").is_empty(), "arrows are never wielded as a second weapon")
 			var weapon: Script = load("res://scripts/field_weapon.gd")
@@ -1710,6 +1718,27 @@ func test_monster_attacks() -> void:
 		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2.ZERO and not actor.has("strike"), kind + " uses only the player swing")
 		actor.humanoid.stop_attack()
 		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2.ZERO, kind + " stops cleanly")
+	for weapon in ["bandit_curved_sword", "bandit_axe", "militia_bow"]:
+		var ranged: bool = weapon == "militia_bow"
+		var actor: Dictionary = field._spawn("red_hood_bandit", origin + Vector2(140 if ranged else 48, 0), weapon)
+		var fighter = actor.humanoid
+		check(fighter.look.armor == "ChainMail" and fighter.look.helmetPath == "Monster/RedHoodBandit/Helmet"
+			and fighter.frames.size() == 8, "red hood outfit " + weapon)
+		check(fighter.weapon == weapon and fighter.ranged == ranged and fighter.offhand == ("" if ranged else "kite_shield"), "red hood loadout " + weapon)
+		if not ranged:
+			field._tick_enemy(actor, 0)
+			field._tick_enemy(actor, fighter.duration * 0.42)
+			check(fighter.landed, "red hood melee contact " + weapon)
+	for kind in ["bandit", "red_hood_bandit"]:
+		var bow := "bow" if kind == "bandit" else "militia_bow"
+		var enemy: Dictionary = field._spawn(kind, origin - Vector2(140, 0), bow)
+		var arrows: int = game.arrow_count()
+		for shot in 4:
+			field._tick_enemy(enemy, 0.33)
+			check(field.shots.size() == 1 and field.shots[0].enemy_kind == kind, "renewable monster arrows " + kind)
+			field._tick_shots(0.4)
+			field._tick_enemy(enemy, 1.5)
+			check(field.shots.is_empty() and game.arrow_count() == arrows, "independent monster cooldown and ammo " + kind)
 	var archer: Dictionary = field._spawn("bandit", origin - Vector2(140, 0), "bow")
 	var before_arrow: int = game.player.hp
 	field._tick_enemy(archer, 0.16)
@@ -2815,7 +2844,7 @@ func test_field_loot() -> void:
 	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
 	check(game.data.drops.bandit_leader.size() == 3 and not game.data.drops.bandit_leader.any(
 		func(rule): return rule.type == "chain_boots"), "bandit leader no longer drops boots")
-	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "skeleton", "skeleton_elite", "skeleton_knight"]:
 		var code: String = game.data.monsters[kind].monsterCode
 		var expected: PackedStringArray = rules[code].split(",", false)
 		var drops: Array = game.data.drops.get(kind, [])
@@ -2823,8 +2852,8 @@ func test_field_loot() -> void:
 		for i in mini(expected.size(), drops.size()):
 			var parts := expected[i].strip_edges().rsplit(" ", false, 1)
 			var id: String = drops[i].type
-			var name: String = "자신이 착용한 무기" if id == game.EQUIPPED_DROP else game.data.items[id].name
-			check(name.replace(" ", "") == parts[0].trim_prefix("투구는 ").replace(" ", ""), kind + " drop name " + name)
+			var name: String = "착용한 무기" if id == game.EQUIPPED_DROP else game.data.items[id].name
+			check(name.replace(" ", "") == parts[0].trim_prefix("투구는 ").trim_prefix("자신이 ").replace(" ", ""), kind + " drop name " + name)
 			check(drops[i].percent == parts[1].trim_suffix("%").to_float(), kind + " drop rate " + name)
 	var csv := "몬스터 코드,일반,화염,얼음,전기,드랍아이템\nBandit,0,0,0,0,\"슬라임 젤 100%, 슬라임 젤 100%,\n자신이 착용한 무기 100%, 슬라임 핵 0%, 미등록 100%\""
 	adventure.sheet._monster_completed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), csv.to_utf8_buffer())
@@ -3262,7 +3291,7 @@ func test_monster_behavior(field: Control) -> void:
 func test_monster_health_bars(field: Control) -> void:
 	var feet := Vector2(600, 400)
 	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar",
-			"redmane_boar", "bandit", "bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
+			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "skeleton", "skeleton_elite", "skeleton_knight"]:
 		var actor: Dictionary = field._spawn(kind, feet)
 		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		check(bar.x == feet.x and bar.y >= feet.y + 8 and bar.y <= feet.y + 16, "health bar just below feet: " + kind)

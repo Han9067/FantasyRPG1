@@ -85,6 +85,21 @@
       "y": 4,
       "equip_type": 0
     },
+    "BeardAxe": {
+      "label": "수염 도끼",
+      "y": 4,
+      "equip_type": 0
+    },
+    "BanditAxe": {
+      "label": "도적의 도끼",
+      "y": 4,
+      "equip_type": 0
+    },
+    "FootmanAxe": {
+      "label": "보병의 도끼",
+      "y": 4,
+      "equip_type": 0
+    },
     "LoggingAxe": {
       "label": "벌목 도끼",
       "y": 5,
@@ -160,6 +175,21 @@
       "y": 0,
       "equip_type": 3
     },
+    "MilitiaBow": {
+      "label": "민병대 활",
+      "y": 0,
+      "equip_type": 3
+    },
+    "HuntingBow": {
+      "label": "사냥용 활",
+      "y": 0,
+      "equip_type": 3
+    },
+    "Longbow": {
+      "label": "장궁",
+      "y": 0,
+      "equip_type": 3
+    },
     "Arrow": {
       "label": "화살",
       "y": 0,
@@ -198,6 +228,7 @@
     "BanditGambeson": "도적의 갬비슨",
     "ChainMail": "사슬 갑옷",
     "Brigandine": "브리간딘",
+    "RedBrigandine": "붉은 브리간딘",
     "PlateArmor": "판금 갑옷"
   },
   "helmets": {

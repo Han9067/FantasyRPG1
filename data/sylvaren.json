@@ -40336,6 +40336,30 @@
       "defense": 28,
       "magicDefense": 5
     },
+    "red_brigandine": {
+      "category": "equipment",
+      "equipmentSheet": true,
+      "equipmentClass": "중갑옷",
+      "name": "붉은 브리간딘",
+      "englishName": "Red Brigandine",
+      "grade": "D",
+      "appearanceChange": 1,
+      "maxDurability": 180,
+      "price": 9600,
+      "craftValue": 0,
+      "requirement": "근력 26, 민첩 14",
+      "effect": "방어력 +30, 마법 방어력 +8",
+      "saleLocation": "0",
+      "preferredLocation": "대장간",
+      "saleCity": "0",
+      "slots": [
+        "body"
+      ],
+      "iconType": "tunic",
+      "armorClass": "heavy",
+      "defense": 30,
+      "magicDefense": 8
+    },
     "plate_armor": {
       "category": "equipment",
       "equipmentSheet": true,
@@ -43619,10 +43643,10 @@
     },
     "red_hood_bandit": {
       "name": "붉은 두건 도적",
-      "max": 208,
+      "max": 148,
       "damage": 6,
-      "defense": 8,
-      "magicDefense": 6,
+      "defense": 28,
+      "magicDefense": 20,
       "attributes": {
         "vit": 32,
         "end": 28,
@@ -43636,20 +43660,20 @@
       "level": 103,
       "grade": "E",
       "monsterType": "인간",
-      "trait": "붉은 두건 도적 : HP +80, 방어력 +8, 마법 방어력 +6",
+      "trait": "붉은 두건 도적 : HP +20, 방어력 +28, 마법 방어력 +20",
       "traitBonus": {
-        "hp": 80,
+        "hp": 20,
         "attack": 0,
-        "defense": 8,
-        "magicDefense": 6
+        "defense": 28,
+        "magicDefense": 20
       },
-      "weaponDropChance": 0.2,
+      "weaponDropChance": 0.15,
       "attackInterval": 0.2,
       "taming": 1,
       "tameable": false,
       "englishName": "Red Hood Bandit",
       "monsterCode": "RedHoodBandit",
-      "features": "도적의 곡검,도적의 도끼, 민병대 활 중에 한개 착용",
+      "features": "무기 1: 도적의 곡검, 도적의 도끼, 민병대 활 중 한개 착용\n무기 2: 무기1이 근접 무기이면 카이트 실드, 원거리면 없음\n갑옷 : 사슬 갑옷",
       "baseKind": "bandit",
       "scale": 1,
       "bossAppearance": false,
@@ -43659,7 +43683,10 @@
         "bandit_curved_sword",
         "bandit_axe",
         "militia_bow"
-      ]
+      ],
+      "offhand": "kite_shield",
+      "armor": "ChainMail",
+      "helmetPath": "Monster/RedHoodBandit/Helmet"
     },
     "red_hood_bandit_leader": {
       "baseKind": "bandit",
