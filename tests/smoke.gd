@@ -1388,7 +1388,12 @@ func test_food_and_materials() -> void:
 		"water", "milk", "wheat", "barley", "rice", "rye", "butter", "cheese", "fish", "honey",
 		"olive_oil", "soybean_oil", "salt", "apple_cider", "grape_wine", "beer", "bread", "saffron", "lamb",
 	]
-	var materials := ["lumber", "iron_ore", "coal", "silver_ore", "gold_ore", "iron", "steel", "silver", "gold", "flax", "linen_cloth", "leather", "wool", "silk"]
+	var materials := [
+		"lumber", "iron_ore", "black_iron_ore", "meteoric_iron_ore", "coal", "copper_ore", "silver_ore", "gold_ore", "crimsonite",
+		"jade", "amethyst", "sapphire", "ruby", "emerald", "diamond", "mana_stone",
+		"iron", "steel", "black_iron", "meteoric_iron", "copper", "silver", "gold",
+		"cotton", "flax", "cotton_cloth", "linen_cloth", "leather", "wool", "silk",
+	]
 	for type: String in food + materials:
 		var definition: Dictionary = game.data.items[type]
 		var path: String = definition.get("image", "")
@@ -1397,8 +1402,15 @@ func test_food_and_materials() -> void:
 	check(game.data.items.iron_ore.inventoryId == "Iron Ore", "iron ore preserves the space in the sheet ID")
 	var market: Array = game.stock("market")
 	check("iron_ore" in market and "steel" in market and "lumber" not in market and "gold" not in market, "materials follow city and sale restrictions")
-	for type: String in ["wool", "silk"]:
-		check(game.add_item(type) and not game.use_item(game.player.items.back()), "textile stays in inventory " + type)
+	check("cotton" not in market and "cotton_cloth" not in market, "local stock excludes cotton in city 10")
+	game.player.city = 13
+	var textile_market: Array = game.stock("market")
+	check("cotton" in textile_market and "cotton_cloth" in textile_market and "crimsonite" not in textile_market, "cotton market follows sheet")
+	game.player.city = 10
+	var ore: Dictionary = game.data.items.crimsonite
+	check(ore.name == "진홍석" and ore.itemClass == "광석" and ore.price == 240 and ore.grade == "E", "crimsonite metadata")
+	for type: String in ["crimsonite", "mana_stone", "cotton", "cotton_cloth", "wool", "silk"]:
+		check(game.add_item(type) and not game.use_item(game.player.items.back()), "material stays in inventory " + type)
 	game.player.gold = 235
 	check(game.data.items.leather.name == "가공된 가죽" and game.data.items.leather.inventoryId == "Leather", "processed leather matches sheet")
 	check(game.buy("tailor", "leather") and game.player.gold == 35 and not game.use_item(game.player.items.back()), "tailor sells non-edible leather")

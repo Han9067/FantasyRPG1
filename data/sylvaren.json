@@ -42222,7 +42222,7 @@
       "saleLocation": "0",
       "preferredLocation": "시장",
       "saleCity": "0",
-      "itemClass": "귀금속",
+      "itemClass": "광석",
       "description": "구리 광석"
     },
     "silver_ore": {
@@ -42254,6 +42254,21 @@
       "saleCity": "0",
       "itemClass": "광석",
       "description": "금광석"
+    },
+    "crimsonite": {
+      "name": "진홍석",
+      "englishName": "Crimsonite",
+      "itemClass": "광석",
+      "grade": "E",
+      "price": 240,
+      "craftValue": 0,
+      "effect": "없음",
+      "saleLocation": "0",
+      "saleCity": "0",
+      "preferredLocation": "시장",
+      "description": "진홍석",
+      "category": "material",
+      "itemSheet": true
     },
     "jade": {
       "category": "material",
@@ -42297,7 +42312,7 @@
       "saleLocation": "0",
       "preferredLocation": "시장",
       "saleCity": "0",
-      "itemClass": "가공 귀금속",
+      "itemClass": "귀금속",
       "description": "구리"
     },
     "silver": {
@@ -42420,7 +42435,7 @@
       "itemSheet": true,
       "name": "흑철광석",
       "englishName": "Black Iron Ore",
-      "itemClass": "금속",
+      "itemClass": "광석",
       "grade": "D",
       "price": 600,
       "craftValue": 60,
@@ -42435,7 +42450,7 @@
       "itemSheet": true,
       "name": "운철광석",
       "englishName": "Meteoric Iron Ore",
-      "itemClass": "금속",
+      "itemClass": "광석",
       "grade": "C",
       "price": 1800,
       "craftValue": 80,
@@ -42525,7 +42540,7 @@
       "itemSheet": true,
       "name": "흑철",
       "englishName": "Black Iron",
-      "itemClass": "가공 금속",
+      "itemClass": "금속",
       "grade": "D",
       "price": 1800,
       "craftValue": 120,
@@ -42540,7 +42555,7 @@
       "itemSheet": true,
       "name": "운철",
       "englishName": "Meteoric Iron",
-      "itemClass": "가공 금속",
+      "itemClass": "금속",
       "grade": "C",
       "price": 5400,
       "craftValue": 160,
