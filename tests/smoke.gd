@@ -2152,6 +2152,64 @@ func test_knight_blades() -> void:
 	field.free()
 
 
+func test_red_hood_slam() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = field.BOSS_TEST.duplicate(true)
+	root.add_child(field)
+	field.set_process(false)
+	var saved_hp: int = game.player.hp
+	game.player.hp = 500
+	var start := Vector2(900, 900)
+	var boss: Dictionary = field._spawn("red_hood_bandit_leader", start, "", true)
+	var skill = boss.technique
+	field.position_on_map = start + Vector2(140, 0)
+	field._tick_enemy(boss, 0)
+	check(not skill.active(), "red hood waits for detection before a slam")
+	field.clock = 1.2
+	field._tick_enemy(boss, 0)
+	check(skill.active() and field._locked_in_skill(boss) and not boss.dash.active(), "slam takes priority once ready")
+	check(is_equal_approx(skill.impact, 2.2) and is_equal_approx(skill.ready_at, 11.2), "1s warning and 10s cooldown")
+	field.position_on_map = start + Vector2(264, 0)
+	var close: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(48, -48))
+	var far: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(384, 48))
+	var wide: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(160, 49))
+	var back: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(-5, 0))
+	var outside: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(385, 0))
+	field.clock = 2.19
+	field._tick_enemy(boss, .99)
+	check(close.hp == 100 and boss.at == start and boss.humanoid.duration == 0, "windup holds the attacker and deals no damage")
+	field.clock = 2.21
+	field._tick_enemy(boss, .02)
+	check(close.hp < 100 and close.get("stun_until", 0) == field.clock + 1 and game.player.hp == 500, "impact and stun begin at the axe")
+	field.clock = 2.45
+	field._tick_enemy(boss, .24)
+	var hp: int = game.player.hp
+	check(hp < 500 and field.player_stun_until == field.clock + 1 and far.hp == 100, "crack reaches player before far edge")
+	field.clock = 3.4
+	field._tick_enemy(boss, .95)
+	check(far.hp < 100 and wide.hp == 100 and back.hp == 100 and outside.hp == 100, "384 by 96 swept lane respects boundaries")
+	check(hp == game.player.hp and not skill.active() and not skill.try_skill(field, boss, 90), "a fading crack cannot deal a second hit")
+	field.field_companions.clear()
+	for action in ["sidestep", "dash", "stun", "hit"]:
+		field.clock = skill.ready_at + .1
+		field.position_on_map = start + Vector2(-120, 120)
+		check(skill.try_skill(field, boss, 170) and boss.humanoid.facing == -1, "diagonal downswing " + action)
+		match action:
+			"sidestep": field.position_on_map += Vector2(36, 36)
+			"dash": field.skills.dodge_until = skill.impact + .5
+			"stun": boss.status = {"type":"기절","until":skill.impact + .5}
+		field.clock = skill.impact + .4
+		skill.advance(field, boss)
+		if action == "stun":
+			check(not skill.active(), "stun cancels unreleased strike")
+			boss.erase("status")
+		field.clock += 1.0
+		skill.advance(field, boss)
+		check(game.player.hp < hp if action == "hit" else game.player.hp == hp, "fixed diagonal aim " + action)
+	game.player.hp = saved_hp
+	field.free()
+
+
 func test_red_hood_dash() -> void:
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = field.BOSS_TEST.duplicate(true)
@@ -2958,6 +3016,7 @@ func test_field_attack() -> void:
 	test_slime_king_volley()
 	test_hobgoblin_dash()
 	test_red_hood_dash()
+	test_red_hood_slam()
 	test_skeleton_knight_dash()
 	test_knight_smash()
 	test_knight_blades()

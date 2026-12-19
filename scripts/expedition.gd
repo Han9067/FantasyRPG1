@@ -48,6 +48,7 @@ const WhiteMane := preload("res://scripts/field_white_mane.gd")
 const RedWolfSkills := preload("res://scripts/field_red_wolf.gd")
 const FieldAnimal := preload("res://scripts/field_animal.gd")
 const BanditLeaderSkills := preload("res://scripts/field_bandit_leader.gd")
+const RedHoodSlam := preload("res://scripts/field_red_hood_slam.gd")
 const KnightSmash := preload("res://scripts/field_knight_smash.gd")
 const HobgoblinSkills := preload("res://scripts/field_hobgoblin_skills.gd")
 const HumanoidDash := preload("res://scripts/field_hobgoblin_dash.gd")
@@ -743,6 +744,8 @@ func _reset_behavior(enemy: Dictionary) -> void:
 		enemy.dash = HumanoidDash.new()
 	if enemy.kind in ["hobgoblin", "bandit_leader"]:
 		enemy.technique = BanditLeaderSkills.new() if enemy.kind == "bandit_leader" else HobgoblinSkills.new()
+	elif enemy.kind == "red_hood_bandit_leader":
+		enemy.technique = RedHoodSlam.new()
 	elif enemy.kind == "skeleton_knight":
 		enemy.technique = KnightSmash.new()
 	elif enemy.kind == "redmane_boar":
@@ -904,7 +907,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var technique = enemy.get("technique")
 	if technique:
 		# A released projectile can still be travelling after its caster recovers.
-		var was_casting: bool = enemy.kind in ["bandit_leader", "skeleton_knight"] and technique.active()
+		var was_casting: bool = enemy.kind in ["bandit_leader", "skeleton_knight", "red_hood_bandit_leader"] and technique.active()
 		technique.advance(self, enemy)
 		if closed or was_casting or technique.active():
 			return

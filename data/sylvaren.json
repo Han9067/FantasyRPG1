@@ -43778,7 +43778,8 @@
       "features": "무기 1: 도적의 양손도끼\n갑옷 : 붉은 브리간딘",
       "sheetOrder": 14,
       "skills": [
-        "질주"
+        "질주",
+        "내려찍기"
       ],
       "defaultWeapon": "bandit_longaxe",
       "armor": "RedBrigandine",
