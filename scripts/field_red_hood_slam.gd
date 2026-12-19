@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Flurry := preload("res://scripts/field_red_hood_flurry.gd")
 const Visuals := preload("res://scripts/field_red_hood_slam_fx.gd")
 const WINDUP := 1.0
 const COOLDOWN := 10.0
@@ -7,6 +8,7 @@ const RECOVERY := 1.18
 const DAMAGE := 2.5
 const STUN := 1.0
 
+var flurry := Flurry.new()
 var ready_at := 0.0
 var impact := -1.0
 var fx: Visuals
@@ -15,13 +17,17 @@ var previous_front := -1.0
 
 
 func active() -> bool:
-	return impact >= 0.0
+	return impact >= 0.0 or flurry.active()
 
 
 func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
-	if active() or field.clock < maxf(ready_at, actor.notice_until) or gap > Visuals.LENGTH:
+	if active() or field.clock < actor.notice_until or gap > Visuals.LENGTH:
 		return false
 	if actor.humanoid.duration > 0 or actor.dash.active() or field.clock < actor.dash.recovery_until:
+		return false
+	if flurry.try_skill(field, actor, gap):
+		return true
+	if field.clock < ready_at:
 		return false
 	var origin: Vector2 = actor.at
 	var direction := origin.direction_to(field.position_on_map)
@@ -83,6 +89,9 @@ func _wave(field: Control, actor: Dictionary, age: float) -> void:
 
 
 func advance(field: Control, actor: Dictionary) -> void:
+	if flurry.active():
+		flurry.advance(field, actor)
+		return
 	if not active():
 		return
 	var age: float = field.clock - impact
@@ -108,12 +117,17 @@ func advance(field: Control, actor: Dictionary) -> void:
 
 
 func draw_ground(canvas: Node2D, _actor: Dictionary, now: float) -> void:
-	if active():
+	if flurry.active():
+		flurry.draw_ground(canvas, now)
+	elif impact >= 0:
 		fx.ground(canvas, now - impact, WINDUP)
 
 
 func draw_body(canvas: Node2D, actor: Dictionary, now: float, tint: Color) -> void:
-	fx.swing(canvas, actor.humanoid, now - impact, tint)
+	if flurry.active():
+		flurry.draw_body(canvas, actor, now, tint)
+	else:
+		fx.swing(canvas, actor.humanoid, now - impact, tint)
 
 
 func draw_front(_canvas: Node2D, _now: float) -> void:

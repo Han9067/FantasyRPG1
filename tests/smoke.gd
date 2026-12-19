@@ -2152,6 +2152,86 @@ func test_knight_blades() -> void:
 	field.free()
 
 
+func test_red_hood_flurry() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = field.BOSS_TEST.duplicate(true)
+	root.add_child(field)
+	field.set_process(false)
+	var saved_hp: int = game.player.hp
+	game.player.hp = 500
+	var start := Vector2(900, 900)
+	var boss: Dictionary = field._spawn("red_hood_bandit_leader", start, "", true)
+	boss.hp = 150
+	var skill = boss.technique
+	var combo = skill.flurry
+	field.position_on_map = start + Vector2(108, 0)
+	field._tick_enemy(boss, 0)
+	check(not skill.active(), "flurry waits for the detection marker")
+	field.clock = 1.2
+	field._tick_enemy(boss, 0)
+	var began: float = field.clock
+	check(combo.active() and skill.impact < 0 and field._locked_in_skill(boss), "half HP prioritizes flurry")
+	check(is_equal_approx(combo.ready_at, began + 18) and skill.ready_at == 0, "independent flurry cooldown")
+	var front: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(110, 0))
+	var back: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start - Vector2(30, 0))
+	field.clock = began + .79
+	field._tick_enemy(boss, 0)
+	check(game.player.hp == 500 and boss.at == start, "warning precedes movement and damage")
+	var hp := 500
+	for i in 3:
+		field.clock = began + .96 + i * .35
+		field._tick_enemy(boss, 0)
+		check(boss.at.is_equal_approx(start + Vector2.RIGHT * (i + 1) * 48), "one step per opening swing")
+		check(game.player.hp < hp and combo.hits == i + 1, "one contact per opening swing")
+		hp = game.player.hp
+	var planted: Vector2 = boss.at
+	field.clock = began + 2.43
+	field._tick_enemy(boss, 0)
+	check(game.player.hp == hp and boss.at == planted, "third hit gives way to a stationary warning")
+	field.clock = began + 2.46
+	field._tick_enemy(boss, 0)
+	check(game.player.hp < hp and boss.at == planted and combo.hits == 4, "planted finisher")
+	check(front.hp < 100 and back.hp == 100, "flurry only damages companions within the cone")
+	hp = game.player.hp
+	field.clock = began + 3.90
+	field._tick_enemy(boss, 0)
+	check(combo.active() and boss.at == planted and game.player.hp == hp, "stationary recovery without extra hits")
+	field.clock = began + 3.96
+	field._tick_enemy(boss, 0)
+	check(not skill.active() and skill.try_skill(field, boss, 120) and skill.impact > 0, "slam available during flurry cooldown")
+	field.field_companions.clear()
+	for action in ["healthy", "distant", "side", "dodge", "stun"]:
+		boss = field._spawn("red_hood_bandit_leader", start, "", true)
+		boss.hp = 151 if action == "healthy" else 150
+		skill = boss.technique
+		var gap := 171 if action == "distant" else 170
+		field.position_on_map = start + Vector2.LEFT * gap
+		check(skill.try_skill(field, boss, gap), "leader attack " + action)
+		if action in ["healthy", "distant"]:
+			check(not skill.flurry.active() and skill.impact > 0, "outside flurry conditions " + action)
+			continue
+		if action == "stun":
+			boss.status = {"type":"기절","until":field.clock + 1}
+			skill.advance(field, boss)
+			check(not skill.active(), "stun cancels the flurry")
+			continue
+		field.clock += 2.3
+		skill.advance(field, boss)
+		check(skill.flurry.hits == 3, "a slow frame resolves all three opening swings")
+		planted = boss.at
+		hp = game.player.hp
+		if action == "side":
+			field.position_on_map = planted + Vector2.DOWN * 80
+		else:
+			field.position_on_map = planted + Vector2.LEFT * 80
+			field.skills.dodge_until = field.clock + .3
+		field.clock += .2
+		skill.advance(field, boss)
+		check(game.player.hp == hp and boss.at == planted, "evade locked finisher " + action)
+	game.player.hp = saved_hp
+	field.free()
+
+
 func test_red_hood_slam() -> void:
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = field.BOSS_TEST.duplicate(true)
@@ -3016,6 +3096,7 @@ func test_field_attack() -> void:
 	test_slime_king_volley()
 	test_hobgoblin_dash()
 	test_red_hood_dash()
+	test_red_hood_flurry()
 	test_red_hood_slam()
 	test_skeleton_knight_dash()
 	test_knight_smash()
