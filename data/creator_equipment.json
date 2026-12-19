@@ -160,6 +160,11 @@
       "y": 0,
       "equip_type": 3
     },
+    "Arrow": {
+      "label": "화살",
+      "y": 0,
+      "equip_type": 0
+    },
     "RoundShield": {
       "label": "원형 방패",
       "y": 0,

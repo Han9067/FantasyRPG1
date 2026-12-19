@@ -1087,6 +1087,8 @@ func _outfit_preview(body: VBoxContainer) -> void:
 		weapons.assign([""])
 		shields.assign([""])
 		for id: String in sheet.weapons:
+			if sheet.weapons[id].family == "projectile":
+				continue
 			if sheet.weapons[id].family == "one_shield":
 				shields.append(id)
 			else:

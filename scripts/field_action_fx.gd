@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Weapon := preload("res://scripts/field_weapon.gd")
-const ARROW := preload("res://resource/Sprites/Weapons/Arrow1.png")
+const ARROW := preload("res://resource/Sprites/Weapons/projectile/Arrow.png")
 const DASH_SPEED := 960.0
 const ECHO_GAP := 24.0
 const ECHO_LIFE := 0.22

@@ -87,7 +87,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 36 and sheet.weapons.TrainingSword.label == "훈련용 검", "verified starting weapon options")
+	check(sheet.weapons.size() == 37 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 11, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
@@ -119,6 +119,8 @@ func run() -> void:
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
 	check(book_ids.size() == 20, "distinct skill books retain individual IDs")
 	test_new_weapons(sheet)
+	sheet.read_table("ID,이름(한글),종류,가격,효과,판매 장소,판매 도시\nTrainingSword,훈련용 검,한손검,200,공격력 +5,대장간,-11\nArrow,화살,화살,10,공격력 +2,대장간,0")
+	check(sheet.weapons.Arrow.trade.attack == 2 and game.weapon_types.Arrow == "arrow", "live arrow effect and stable ammo ID")
 	sheet.read_table("ID,Y,착용 타입,공격속도(초 단위)\nLoggingAxe,-2,0,0.81")
 	check(is_equal_approx(game.data.items.logging_axe.attackInterval, 0.81), "live weapon cooldown in seconds")
 	check(sheet.weapons.LoggingAxe.y == -2 and sheet.weapons.LoggingAxe.equip_type == 0, "live sheet overrides packaged grip")
@@ -1300,6 +1302,10 @@ func test_held_weapons(sheet: Node) -> void:
 		var sprite: Dictionary = sheet.weapons[id]
 		var item: Dictionary = game.data.items[game.weapon_types[id]]
 		var art: Texture2D = game.texture(item.image)
+		if sprite.family == "projectile":
+			check(id == "Arrow" and item.category == "ammo" and not item.melee and item.slots == ["right"], "projectile stays offhand ammo")
+			check(art == adventure.Expedition.FieldActionFx.ARROW and art.resource_path.ends_with("/Weapons/projectile/Arrow.png"), "inventory and field share arrow artwork")
+			continue
 		var rect := Weapon.held_rect(art, sprite)
 		var origin := Weapon.image_origin(art, sprite)
 		if not item.melee:
@@ -1382,6 +1388,8 @@ func test_new_weapons(sheet: Node) -> void:
 	field.region = game.data.regions[0]
 	identity.weapon = sheet.weapons.TrainingSword
 	game.start(identity, 1)
+	check("arrow" in game.stock("smith") and game.data.items.arrow.price == 10 and game.data.items.arrow.attack == 2, "packaged F-grade arrow available at smith")
+	check(game.buy("smith", "arrow") and not game.equip(game.player.items.back()), "arrows require a bow")
 	test_shields(sheet)
 	test_one_handed_swords(sheet)
 	check(sheet.armor.ChainMail == "사슬 갑옷" and sheet.armor.PlateArmor == "판금 갑옷", "armor sheet spacing")
@@ -1445,6 +1453,7 @@ func test_new_weapons(sheet: Node) -> void:
 			check(field.action_fx.sparks.is_empty(), "thrust flash expires " + id)
 		if id == "Shortbow":
 			check(starting_arrows == 200 and not game.data.items[type].melee, "archer starts with equipped arrows")
+			check(game.attack_weapon("right").is_empty() and adventure.AdventurerPreview.offhand_sprite("arrow").is_empty(), "arrows are never wielded as a second weapon")
 			var weapon: Script = load("res://scripts/field_weapon.gd")
 			for angle in range(0, 360, 15):
 				var aim := Vector2.from_angle(deg_to_rad(angle))
@@ -2852,7 +2861,7 @@ func test_field_attack() -> void:
 	test_animal_frames(field, "wolf", "Wolf", Vector2(40, 32), 82.5)
 	test_animal_frames(field, "boar", "Boar", Vector2(52, 36), 72.0)
 	test_animal_frames(field, "redmane_boar", "WhiteMane", Vector2(68, 48), 96.0)
-	test_animal_frames(field, "gray_wolf", "Red Wolf", Vector2(48, 40), 96.0)
+	test_animal_frames(field, "gray_wolf", "RedWolf", Vector2(48, 40), 96.0)
 	test_goblins(field)
 	test_monster_variants(field)
 	test_monster_health_bars(field)

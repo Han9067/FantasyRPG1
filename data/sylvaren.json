@@ -43955,7 +43955,7 @@
   },
   "monster_art": {
     "wolf": "resource/Sprites/Monster/Wolf/1.png",
-    "gray_wolf": "resource/Sprites/Monster/Red Wolf/1.png",
+    "gray_wolf": "resource/Sprites/Monster/RedWolf/1.png",
     "boar": "resource/Sprites/Monster/Boar/1.png",
     "redmane_boar": "resource/Sprites/Monster/WhiteMane/1.png",
     "warg": "assets/monsters/warg-218.png",

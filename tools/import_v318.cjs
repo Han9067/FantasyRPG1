@@ -225,7 +225,7 @@ const dataset = {
   attributes: core.ATTRIBUTES, slots, reputation: core.REPUTATION,
   merchants: core.SHOP_LOCATIONS, monsters: monsterDefinitions, monster_art: { ...monsters,
     slime_king: "resource/Sprites/Monster/SlimeKing/1.png", hobgoblin: "resource/Sprites/Monster/Hobgoblin/1.png",
-    gray_wolf: "resource/Sprites/Monster/Red Wolf/1.png",
+    gray_wolf: "resource/Sprites/Monster/RedWolf/1.png",
     boar: "resource/Sprites/Monster/Boar/1.png",
     redmane_boar: "resource/Sprites/Monster/WhiteMane/1.png",
     wolf: "resource/Sprites/Monster/Wolf/1.png", goblin: "resource/Sprites/Monster/Goblin/1.png", slime: "resource/Sprites/Monster/Slime/1.png" },

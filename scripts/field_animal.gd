@@ -7,10 +7,10 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Wolf/4.png"),
 ]
 const RED_FRAMES: Array[Texture2D] = [
-	preload("res://resource/Sprites/Monster/Red Wolf/1.png"),
-	preload("res://resource/Sprites/Monster/Red Wolf/2.png"),
-	preload("res://resource/Sprites/Monster/Red Wolf/3.png"),
-	preload("res://resource/Sprites/Monster/Red Wolf/4.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/1.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/2.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/3.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/4.png"),
 ]
 const RUN_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Wolf/5.png"),
@@ -23,14 +23,14 @@ const RUN_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Wolf/12.png"),
 ]
 const RED_RUN_FRAMES: Array[Texture2D] = [
-	preload("res://resource/Sprites/Monster/Red Wolf/5.png"),
-	preload("res://resource/Sprites/Monster/Red Wolf/6.png"),
-	preload("res://resource/Sprites/Monster/Red Wolf/7.png"),
-	preload("res://resource/Sprites/Monster/Red Wolf/8.png"),
-	preload("res://resource/Sprites/Monster/Red Wolf/9.png"),
-	preload("res://resource/Sprites/Monster/Red Wolf/10.png"),
-	preload("res://resource/Sprites/Monster/Red Wolf/11.png"),
-	preload("res://resource/Sprites/Monster/Red Wolf/12.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/5.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/6.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/7.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/8.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/9.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/10.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/11.png"),
+	preload("res://resource/Sprites/Monster/RedWolf/12.png"),
 ]
 const BOAR_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Boar/1.png"),

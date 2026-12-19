@@ -208,7 +208,7 @@ func _parse_table(table: String) -> Dictionary:
 		var item := {"label": Game.comma_separated(row[label_col].strip_edges()) if label_col >= 0 and label_col < row.size() else ""}
 		if kind_col >= 0 and kind_col < row.size():
 			item.kind = row[kind_col].strip_edges()
-			if Game.INVENTORY_GEAR.has(item.kind) or item.kind in ["방패", "중갑옷", "한손검", "양손검"]:
+			if Game.INVENTORY_GEAR.has(item.kind) or item.kind in ["방패", "중갑옷", "한손검", "양손검", "화살"]:
 				for key: String in gear_columns:
 					var col: int = gear_columns[key]
 					if col < row.size() and not row[col].strip_edges().is_empty():
@@ -234,7 +234,7 @@ func _parse_table(table: String) -> Dictionary:
 			if seconds.is_valid_float() and seconds.to_float() > 0 and is_finite(seconds.to_float()):
 				trade.attackInterval = seconds.to_float()
 		var kind: String = item.get("kind", "")
-		if kind in ["한손검", "양손검", "방패"] and item.has("requirement"):
+		if kind in ["한손검", "양손검", "방패", "화살"] and item.has("requirement"):
 			trade.requirement = item.requirement
 		if kind in ["한손검", "양손검"]:
 			var effects := str(item.get("effect", "")).replace(" ", "").split(",")
@@ -245,11 +245,13 @@ func _parse_table(table: String) -> Dictionary:
 					trade.attack = int(attack)
 					trade.spCost = int(cost)
 					trade.effect = item.effect
-		elif kind == "방패":
+		elif kind in ["방패", "화살"]:
 			var effect: String = item.get("effect", "")
-			var bonus := effect.replace(" ", "").trim_prefix("방어력+")
-			if effect.begins_with("방어력") and bonus.is_valid_int():
-				trade.defense = int(bonus)
+			var prefix := "방어력+" if kind == "방패" else "공격력+"
+			var compact := effect.replace(" ", "")
+			var bonus := compact.trim_prefix(prefix)
+			if compact.begins_with(prefix) and bonus.is_valid_int():
+				trade["defense" if kind == "방패" else "attack"] = int(bonus)
 				trade.effect = effect
 		item.trade = trade
 		items[id] = item

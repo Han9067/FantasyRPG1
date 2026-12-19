@@ -40,7 +40,6 @@ func _ready() -> void:
 		var folder: String = INVENTORY_GEAR.get(item.get("equipmentClass", ""), "Item")
 		var icon: String = "SkillBook" if item.has("learnSkill") else item.inventoryId
 		item.image = "resource/Sprites/Inventory/%s/%s.png" % [folder, icon]
-	data.items.arrow.image = "resource/Sprites/Weapons/Arrow1.png"
 	assert(data.map.cities.size() == 14 and data.looks.size() == 64)
 
 
@@ -135,7 +134,7 @@ func sync_equipment(weapons: Dictionary, armors: Dictionary, helmets: Dictionary
 		var definition: Dictionary = data.items.get(type, {"category": "equipment", "weaponSheet": true, "englishName": id})
 		definition.name = row.label
 		definition.image = "resource/Sprites/%s.png" % row.path
-		definition.melee = row.family not in ["two_bow", "crossbow"]
+		definition.melee = definition.category != "ammo" and row.family not in ["two_bow", "crossbow"]
 		if definition.category != "ammo":
 			definition.hands = 1 if row.equip_type == 0 else 2
 			definition.slots = ["left", "right"] if definition.hands == 1 else ["left"]
