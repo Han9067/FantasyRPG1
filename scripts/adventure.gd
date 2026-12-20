@@ -23,6 +23,16 @@ const POPUP_TITLE_SIZE := 28
 const WORLD_HEADER_HEIGHT := 50
 const CITY_PANEL_SIZE := Vector2(290, 870)
 const PLACE_ICON_SPACE := 80
+const PLACE_ICONS := {
+	"guild": preload("res://resource/UI/Places/Guild.png"),
+	"inn": preload("res://resource/UI/Places/Inn.png"),
+	"smith": preload("res://resource/UI/Places/Smith.png"),
+	"tailor": preload("res://resource/UI/Places/Tailor.png"),
+	"merchant": preload("res://resource/UI/Places/Apothecary.png"),
+	"bookstore": preload("res://resource/UI/Places/Bookstore.png"),
+	"market": preload("res://resource/UI/Places/Market.png"),
+	"explore": preload("res://resource/UI/Places/Explore.png"),
+}
 const QUEST_CARD_SIZE := Vector2(308, 190)
 const POPUP_TITLE_HEIGHT := 50
 const POPUP_FRAME := 4
@@ -1029,7 +1039,7 @@ func _city_services(parent: VBoxContainer) -> void:
 	row_style.border_color = Color("#946039")
 	row_style.border_width_bottom = 2
 	row_style.content_margin_left = PLACE_ICON_SPACE
-	for destination: String in ["guild", "inn", "smith", "tailor", "merchant", "bookstore", "market", "explore"]:
+	for destination: String in PLACE_ICONS:
 		var caption: String = Game.data.merchants.get(destination, "탐험")
 		var action := show_city.bind(destination) if destination in ["guild", "inn", "explore"] else _open_shop.bind(destination)
 		var button := _button(places, caption, action)
@@ -1044,6 +1054,13 @@ func _city_services(parent: VBoxContainer) -> void:
 			button.add_theme_color_override(state, INK)
 		for state in ["font_hover_color", "font_focus_color"]:
 			button.add_theme_color_override(state, Color("#983d14"))
+		var art: Texture2D = PLACE_ICONS[destination]
+		var icon := _texture_rect(button, art, art.get_size() * 2, TextureRect.STRETCH_SCALE)
+		icon.name = "PlaceIcon"
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.size = icon.custom_minimum_size
+		var slot := Vector2(PLACE_ICON_SPACE, button.custom_minimum_size.y - row_style.border_width_bottom)
+		icon.position = ((slot - icon.size) / 2).floor()
 		if destination == "guild" and Guild.has_notice():
 			_place_notice(button)
 
@@ -1141,6 +1158,7 @@ func _refresh_personal_notice(section: String) -> void:
 func _place_notice(button: Button) -> TextureRect:
 	const GAP := 6
 	var notice := _texture_rect(button, NOTICE_ICON, NOTICE_ICON.get_size())
+	notice.name = "PlaceNotice"
 	var font := button.get_theme_font("font")
 	var text_width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_CENTER, -1, button.get_theme_font_size("font_size")).x
 	notice.size = NOTICE_ICON.get_size()

@@ -192,6 +192,7 @@ func run() -> void:
 		await process_frame
 	check(adventure.path == "city" and game.player.city == 2, "enter selected city")
 	var city_actions := []
+	var place_icons := ["Guild", "Inn", "Smith", "Tailor", "Apothecary", "Bookstore", "Market", "Explore"]
 	for button: BaseButton in adventure.screen.find_children("*", "BaseButton", true, false):
 		check(not button.disabled, "world map control enabled: " + button.text)
 		if button.is_in_group("personal_menu_buttons"):
@@ -203,8 +204,12 @@ func run() -> void:
 			check(style.bg_color == adventure.IVORY and style.border_width_bottom == 2, "ivory row and underline " + button.text)
 			check(button.alignment == HORIZONTAL_ALIGNMENT_LEFT and style.content_margin_left == 80, "space for place icon " + button.text)
 			check(button.position == Vector2(0, (city_actions.size() - 1) * 68), "single column and row spacing " + button.text)
+			var icon := button.get_node("PlaceIcon") as TextureRect
+			check(icon.texture.resource_path.get_file() == place_icons[city_actions.size() - 1] + ".png", "place artwork " + button.text)
+			check(icon.texture.get_size() == Vector2(20, 20) and icon.get_rect() == Rect2(20, 10, 40, 40), "double-size place icon " + button.text)
+			check(icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and icon.mouse_filter == Control.MOUSE_FILTER_IGNORE, "pixel icon passes clicks through " + button.text)
 			if button.text == "길드":
-				var notice := button.get_child(0) as TextureRect
+				var notice := button.get_node("PlaceNotice") as TextureRect
 				var font := button.get_theme_font("font")
 				var width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 				check(notice.mouse_filter == Control.MOUSE_FILTER_IGNORE, "guild notice passes clicks through")
