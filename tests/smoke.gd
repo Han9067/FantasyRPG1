@@ -196,15 +196,19 @@ func run() -> void:
 		check(not button.disabled, "world map control enabled: " + button.text)
 		if button.is_in_group("personal_menu_buttons"):
 			check(button.get_theme_font_size("font_size") == 22 and button.size.y == 45, "personal action dimensions: " + button.text)
-		if button.get_parent() is GridContainer:
+		if button.is_in_group("city_service_buttons"):
 			city_actions.append(button.text)
-			check(button.get_theme_font_size("font_size") == 24 and button.size.y == 61, "city action dimensions: " + button.text)
+			check(button.get_theme_font_size("font_size") == 28 and button.size == Vector2(262, 62), "city action dimensions: " + button.text)
+			var style := button.get_theme_stylebox("normal") as StyleBoxFlat
+			check(style.bg_color == adventure.IVORY and style.border_width_bottom == 2, "ivory row and underline " + button.text)
+			check(button.alignment == HORIZONTAL_ALIGNMENT_LEFT and style.content_margin_left == 80, "space for place icon " + button.text)
+			check(button.position == Vector2(0, (city_actions.size() - 1) * 68), "single column and row spacing " + button.text)
 			if button.text == "길드":
 				var notice := button.get_child(0) as TextureRect
 				var font := button.get_theme_font("font")
-				var width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+				var width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 				check(notice.mouse_filter == Control.MOUSE_FILTER_IGNORE, "guild notice passes clicks through")
-				check(absf(notice.position.x - (button.size.x + width) / 2.0 - 6) <= 1, "guild notice follows the caption")
+				check(absf(notice.position.x - 80 - width - 6) <= 1, "guild notice follows the caption")
 				check(absf(notice.get_rect().get_center().y - button.size.y / 2.0) <= 1, "guild notice centered vertically")
 	check(city_actions == ["길드", "여관", "대장간", "재단소", "약재상", "서점", "시장", "탐험"], "city action captions")
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "shirt", "creator equipment preserved")
@@ -866,8 +870,8 @@ func test_boss_arena() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var journal: Array = game.log_entries.duplicate()
 	var city_button: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.text == "테스트")[0]
-	var town: Control = city_button.get_parent().get_parent()
-	check(city_button.get_global_rect().end.y == town.get_global_rect().end.y, "test shortcut at bottom of city panel")
+	var header: Control = city_button.get_parent().get_parent()
+	check(header.size.y == 50 and header.get_global_rect().encloses(city_button.get_global_rect()), "boss test in calendar header")
 	game.player.actionPoints = 0
 	city_button.pressed.emit()
 	check(not adventure.fading and not adventure._top_modal(), "no action points keeps test shortcut in city")
@@ -1181,8 +1185,13 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	check(sidebar.get_child(0).size.y == 157 and sidebar.get_child(1).get_global_rect().end.y == map_panel.get_global_rect().end.y, "city panel fills the remaining height")
 	var calendar: Label = adventure.screen.find_children("*", "Label", true, false).filter(func(l): return l.text == game.date_label())[0]
 	var header := calendar.get_parent() as PanelContainer
-	var menu_button := header.find_children("*", "Button", false, false)[0] as Button
-	check(menu_button.text == "메뉴" and menu_button.size == Vector2(91, 37), "world menu button dimensions")
+	var town: Control = sidebar.get_child(1)
+	check(town.size == Vector2(290, 870) and town.global_position.x == sidebar.global_position.x, "fixed half-width city panel")
+	var shortcuts := header.find_children("*", "Button", true, false)
+	check(shortcuts.map(func(b): return b.text) == ["테스트", "외형 편집", "메뉴"], "calendar shortcuts in order")
+	for button: Button in shortcuts:
+		check(button.size == Vector2(114 if button.text == "외형 편집" else 91, 37), "calendar action dimensions " + button.text)
+		check(absf(button.get_global_rect().get_center().y - header.get_global_rect().get_center().y) <= 1, "calendar action centered")
 	check(header.get_parent() == map.get_parent() and header.position == Vector2.ZERO, "calendar starts inside the left map panel")
 	check(header.size == Vector2(map.size.x, 50) and header.get_rect().end.y == map.position.y, "50px calendar fits exactly above the map")
 	check(sidebar.global_position.y == map_panel.global_position.y, "sidebar starts alongside the calendar")

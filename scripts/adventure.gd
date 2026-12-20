@@ -21,6 +21,8 @@ const STAT_VALUE := Color("#c59a64")
 const IVORY := Color("#fff3d8")
 const POPUP_TITLE_SIZE := 28
 const WORLD_HEADER_HEIGHT := 50
+const CITY_PANEL_SIZE := Vector2(290, 870)
+const PLACE_ICON_SPACE := 80
 const QUEST_CARD_SIZE := Vector2(308, 190)
 const POPUP_TITLE_HEIGHT := 50
 const POPUP_FRAME := 4
@@ -855,11 +857,16 @@ func _world(in_game: bool) -> void:
 	var header_height := WORLD_HEADER_HEIGHT if in_game else 0
 	if in_game:
 		var header := _title_band(left, Game.date_label(), header_height, POPUP_TITLE_SIZE)
-		var menu := _button(header, "메뉴", _world_menu)
-		menu.add_theme_font_size_override("font_size", 20)
-		menu.custom_minimum_size.x = 91
-		menu.size_flags_horizontal = Control.SIZE_SHRINK_END
-		menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var controls := _row(header)
+		controls.size_flags_horizontal = Control.SIZE_SHRINK_END
+		controls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		controls.add_theme_constant_override("separation", 7)
+		var test := _button(controls, "테스트", start_field.bind(Expedition.BOSS_TEST))
+		var outfit := _button(controls, "외형 편집", _service_popup.bind("outfit"))
+		var menu := _button(controls, "메뉴", _world_menu)
+		for action: Button in [test, outfit, menu]:
+			action.add_theme_font_size_override("font_size", 20)
+			action.custom_minimum_size.x = 114 if action == outfit else 91
 	var map := KingdomMap.new()
 	map.custom_minimum_size = Vector2(580, 490)
 	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -885,8 +892,12 @@ func _world(in_game: bool) -> void:
 			personal_notices[entry[0]] = _place_notice(button)
 			_refresh_personal_notice(entry[0])
 	_world_resources(top)
-	var town := _panel(sidebar, 17)
-	town.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var town := _panel(sidebar, 14)
+	var frame := town.get_parent() as PanelContainer
+	frame.custom_minimum_size = CITY_PANEL_SIZE
+	frame.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	town.add_theme_constant_override("separation", 0)
 	_city_services(town)
 
 
@@ -998,36 +1009,43 @@ func _start_journey() -> void:
 	show_city()
 
 
-func _city_services(parent: Node) -> void:
-	_label(parent, Game.city(Game.player.city).name, 36)
+func _city_services(parent: VBoxContainer) -> void:
+	var title := _label(parent, Game.city(Game.player.city).name, 30, DARK_BROWN)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.custom_minimum_size.y = 58
 	var rule := ColorRect.new()
 	rule.color = DARK_BROWN
 	rule.custom_minimum_size.y = 4
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(rule)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	parent.add_child(grid)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 10
+	parent.add_child(gap)
+	var places := _column(parent)
+	places.add_theme_constant_override("separation", 6)
+	var row_style := StyleBoxFlat.new()
+	row_style.bg_color = IVORY
+	row_style.border_color = Color("#946039")
+	row_style.border_width_bottom = 2
+	row_style.content_margin_left = PLACE_ICON_SPACE
 	for destination: String in ["guild", "inn", "smith", "tailor", "merchant", "bookstore", "market", "explore"]:
 		var caption: String = Game.data.merchants.get(destination, "탐험")
 		var action := show_city.bind(destination) if destination in ["guild", "inn", "explore"] else _open_shop.bind(destination)
-		var button := _button(grid, caption, action)
-		button.add_theme_font_size_override("font_size", 24)
-		button.custom_minimum_size.y = 61
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var button := _button(places, caption, action)
+		button.add_to_group("city_service_buttons")
+		button.custom_minimum_size.y = 62
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.add_theme_font_size_override("font_size", 28)
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			button.add_theme_stylebox_override(state, row_style)
+		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		for state in ["font_color", "font_pressed_color", "font_hover_pressed_color"]:
+			button.add_theme_color_override(state, INK)
+		for state in ["font_hover_color", "font_focus_color"]:
+			button.add_theme_color_override(state, Color("#983d14"))
 		if destination == "guild" and Guild.has_notice():
 			_place_notice(button)
-	_spacer(parent, false)
-	var footer := _row(parent)
-	var test := _button(footer, "테스트", start_field.bind(Expedition.BOSS_TEST))
-	test.add_theme_font_size_override("font_size", 24)
-	test.custom_minimum_size.y = 54
-	test.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var outfit := _button(footer, "외형 편집", _service_popup.bind("outfit"))
-	outfit.add_theme_font_size_override("font_size", 24)
-	outfit.custom_minimum_size.y = 54
-	outfit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_spacer(footer)
 
 
 func _outfit_preview(body: VBoxContainer) -> void:
@@ -1125,10 +1143,15 @@ func _place_notice(button: Button) -> TextureRect:
 	var notice := _texture_rect(button, NOTICE_ICON, NOTICE_ICON.get_size())
 	var font := button.get_theme_font("font")
 	var text_width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_CENTER, -1, button.get_theme_font_size("font_size")).x
-	# Anchor to the centered caption so a wider button doesn't increase the gap.
-	notice.set_anchors_preset(Control.PRESET_CENTER)
 	notice.size = NOTICE_ICON.get_size()
-	notice.position = button.size / 2.0 + Vector2(ceilf(text_width / 2.0) + GAP, -notice.size.y / 2.0)
+	if button.alignment == HORIZONTAL_ALIGNMENT_LEFT:
+		var skin := button.get_theme_stylebox("normal")
+		notice.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		notice.position.x = skin.get_margin(SIDE_LEFT) + ceilf(text_width) + GAP
+		notice.position.y = (button.size.y - skin.get_margin(SIDE_BOTTOM) - notice.size.y) / 2.0
+	else:
+		notice.set_anchors_preset(Control.PRESET_CENTER)
+		notice.position = button.size / 2.0 + Vector2(ceilf(text_width / 2.0) + GAP, -notice.size.y / 2.0)
 	return notice
 
 
