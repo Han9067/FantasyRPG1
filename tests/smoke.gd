@@ -659,10 +659,10 @@ func test_slot_actions_and_guild() -> void:
 		check(windows.size() == 1 and registration.get_meta("section") == "guild_registration", "nonmember sees only registration")
 		var size_before := registration.size
 		await process_frame
-		check_fixed_popup(registration, Vector2i(606, 234), "길드 가입")
+		check_fixed_popup(registration, Vector2i(606, 276), "길드 가입")
 		var choices := registration.find_children("*", "Button", true, false)
 		check(choices.map(func(b): return b.text) == ["X", "예", "아니오"], "registration choices")
-		check(choices[1].size == Vector2(101, 49) and choices[2].size == choices[1].size, "compact registration choices")
+		check(choices[1].size == choices[2].size, "equal registration choices")
 		if choice == "Esc":
 			var cancel := InputEventKey.new()
 			cancel.keycode = KEY_ESCAPE
@@ -674,7 +674,7 @@ func test_slot_actions_and_guild() -> void:
 		await process_frame
 		if choice == "예":
 			await process_frame
-			check_fixed_popup(registration, Vector2i(606, 234), "길드 가입")
+			check_fixed_popup(registration, Vector2i(606, 276), "길드 가입")
 			choices = registration.find_children("*", "Button", true, false)
 			check(game.player.adventurerRank == "G" and registration.size == size_before and choices.map(func(b): return b.text) == ["X", "확인"], "joining shows confirmation in the same registration window")
 			choices[1].pressed.emit()
@@ -872,10 +872,12 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 		if large or widget == heading or widget == close:
 			continue
 		if widget is Label:
-			check(widget.get_theme_font_size("font_size") == 24 and widget.get_minimum_size().y <= widget.get_parent().size.y, "dialog message fits: " + title)
+			check(widget.get_theme_font_size("font_size") == (27 if registration else 24) and widget.get_minimum_size().y <= widget.get_parent().size.y, "dialog message fits: " + title)
+			if registration:
+				check(widget.get_line_count() == 2 and widget.get_visible_line_count() == 2, "both registration lines fit")
 		if widget is Button:
-			var height := 45 if popup.get_meta("section") == "rescue" else 49
-			check(widget.size == Vector2(101, height) and widget.get_theme_font_size("font_size") == (24 if registration else 25), "dialog button: " + widget.text)
+			var expected_size := Vector2(112, 54) if registration else Vector2(101, 45)
+			check(widget.size == expected_size and widget.get_theme_font_size("font_size") == (27 if registration else 25), "dialog button: " + widget.text)
 			if registration and widget.text in ["예", "확인"]:
 				check(widget.get_theme_color("font_focus_color") == adventure.OUTER, "dark text on focused gold button")
 

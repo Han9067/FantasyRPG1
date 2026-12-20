@@ -76,7 +76,7 @@ const FIXED_POPUP_SIZES := {
 	"explore": EXPLORATION_SIZE,
 	"outfit": Vector2i(702, 444),
 	# Multiples of 6 keep the centered window on whole pixels at QHD (4/3).
-	"guild_registration": Vector2i(606, 234),
+	"guild_registration": Vector2i(606, 276),
 	"rescue": Vector2i(614, 311),
 	"unarmed": Vector2i(670, 334),
 }
@@ -1236,11 +1236,12 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 		popup.theme.set_constant("separation", "HBoxContainer", 11)
 		popup.theme.set_font_size("font_size", "Button", 25)
 		if section == "guild_registration":
-			# Ramche uses a 12px grid. Keep glyphs on whole pixels in this dialog.
+			# At QHD, 27px renders on Ramche's 12px grid at 36px.
 			layout = DIALOG_LAYOUT.duplicate()
 			layout.title_font = 36
 			layout.close_font = 24
-			popup.theme.set_font_size("font_size", "Button", 24)
+			popup.theme.set_font_size("font_size", "Button", 27)
+			popup.theme.set_constant("line_spacing", "Label", 8)
 			popup.theme.default_font = _registration_font()
 	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, layout.frame))
 	root_box.add_theme_constant_override("separation", 0)
@@ -1726,11 +1727,11 @@ func _inn_rest(parent: VBoxContainer) -> void:
 	update.call(days.value)
 
 
-func _dialog_message(body: VBoxContainer, message: String) -> void:
+func _dialog_message(body: VBoxContainer, message: String, font_size := 24) -> void:
 	var message_area := Control.new()
 	message_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(message_area)
-	var prompt := _label(message_area, message, 24, INK, true)
+	var prompt := _label(message_area, message, font_size, INK, true)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1750,7 +1751,7 @@ func _registration_font() -> FontVariation:
 func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 	var joined := Guild.rank_index() >= 0
 	var message := "축하합니다! 지금부터 G등급 모험가입니다.\n다양한 활약을 통해 더 높은 등급으로 승급하세요." if joined else "아직 모험가 길드에 가입하지 않았습니다.\n길드에 가입하시겠습니까?"
-	_dialog_message(body, message)
+	_dialog_message(body, message, 27)
 	var choices := _row(body)
 	choices.alignment = BoxContainer.ALIGNMENT_CENTER
 	var primary: Button
@@ -1764,7 +1765,7 @@ func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 		, true)
 		_button(choices, "아니오", popup.hide)
 	for button: Button in choices.get_children():
-		button.custom_minimum_size = Vector2(101, 49)
+		button.custom_minimum_size = Vector2(112, 54)
 	primary.add_theme_color_override("font_focus_color", OUTER)
 	primary.add_theme_color_override("font_hover_pressed_color", INK)
 	primary.grab_focus.call_deferred()
