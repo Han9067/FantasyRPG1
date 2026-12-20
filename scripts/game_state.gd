@@ -9,6 +9,9 @@ const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
+const INN_MAX_DAYS := 30
+const INN_DAILY_COST := 40
+const INN_DAILY_RECOVERY := 20
 const TEST_DASH := true
 const MAGIC_ELEMENTS := {"일반": "normal", "화염": "fire", "얼음": "ice", "전기": "electric"}
 # Map remaining v318 codes to current sheet codes.
@@ -609,7 +612,9 @@ func stock(merchant: String) -> Array[String]:
 			if reputation.value < required:
 				continue
 		elif not reputation.grades.has(definition.get("grade")):
-			continue
+			# Keep basic food and drinks on the inn menu even at high reputation.
+			if merchant != "inn" or definition.get("heal") != "actionPoints" or definition.get("grade") not in ["G", "F"]:
+				continue
 		if definition.get("pricePending", false) or definition.get("saleCityPending", false):
 			continue
 		if not _city_sells(definition, int(player.city)):
@@ -778,14 +783,11 @@ func sell(merchant: String, item: Dictionary) -> bool:
 
 
 func rest(days: int) -> bool:
-	var maximum := stats()
-	if days < 1 or int(player.gold) < days * 40 or int(player.actionPoints) >= maximum.actionPoints:
+	if days < 1 or days > INN_MAX_DAYS or int(player.gold) < days * INN_DAILY_COST:
 		return false
-	if days > ceili((maximum.actionPoints - int(player.actionPoints)) / 20.0):
-		return false
-	player.gold -= days * 40
+	player.gold -= days * INN_DAILY_COST
 	player.elapsedDays += days
-	player.actionPoints = mini(maximum.actionPoints, int(player.actionPoints) + days * 20)
+	player.actionPoints = mini(stats().actionPoints, int(player.actionPoints) + days * INN_DAILY_RECOVERY)
 	record("여관에서 %d일 쉬었습니다." % days)
 	return true
 

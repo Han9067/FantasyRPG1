@@ -51,6 +51,7 @@ const STARTING_SLOT_SIZE := 70
 const STAT_SIZE := Vector2(52, 40)
 const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
 const FIXED_POPUP_SIZES := {
+	"inn": Vector2i(404, 333),
 	"character": CharacterInfo.WINDOW_SIZE,
 	"inventory": Vector2i(1227, 834),
 	"journal": Vector2i(1140, 800),
@@ -1205,9 +1206,6 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 
 
 func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
-	if section == "inn_rest" and Game.player.actionPoints >= Game.stats().actionPoints:
-		Toast.post("행동력이 최대치입니다.")
-		return
 	if section == "guild" and Guild.rank_index() < 0:
 		section = "guild_registration"
 	var personal := section in PERSONAL_SECTIONS
@@ -1310,11 +1308,12 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		"inventory": _inventory(stack)
 		"outfit": _outfit_preview(stack)
 		"inn":
-			stack.custom_minimum_size.x = 256
+			stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			stack.alignment = BoxContainer.ALIGNMENT_CENTER
 			var actions := _column(stack)
 			actions.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			actions.custom_minimum_size.x = 200
+			actions.custom_minimum_size.x = 256
+			actions.add_theme_constant_override("separation", 14)
 			_button(actions, "휴식", _service_popup.bind("inn_rest", popup))
 			_button(actions, "거래", func():
 				merchant = "inn"
@@ -1322,8 +1321,11 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 				_service_popup("shops", popup)
 			)
 			_button(actions, "나가기", popup.hide)
+			for button: Button in actions.get_children():
+				button.custom_minimum_size.y = 54
+				button.add_theme_font_size_override("font_size", 25)
 		"inn_rest":
-			stack.custom_minimum_size.x = 256
+			stack.custom_minimum_size.x = 356
 			_inn_rest(stack)
 		"guild_registration": _guild_registration(stack, popup)
 		"guild":
@@ -1607,22 +1609,42 @@ func _potion_picker(body: VBoxContainer, popup: PopupPanel, key: String) -> void
 	_label(body, "소진 시 남은 물약 중 낮은 등급부터 사용합니다." if enabled else "선택한 등급의 물약만 사용합니다.", 18, MUTED)
 
 
-func _inn_rest(parent: Node) -> void:
-	_label(parent, "1일 40실링, 행동력 20 회복", 21, MUTED)
-	var missing := int(Game.stats().actionPoints) - int(Game.player.actionPoints)
-	var max_days := mini(ceili(missing / 20.0), floori(float(Game.player.gold) / 40))
-	if max_days < 1:
-		_label(parent, "숙박비가 부족합니다.", 20, MUTED)
-	else:
-		var days := SpinBox.new()
-		days.min_value = 1
-		days.max_value = max_days
-		parent.add_child(days)
-		_button(parent, "휴식", func():
-			if Game.rest(int(days.value)):
-				Toast.post("여관에서 %d일 쉬었습니다." % int(days.value))
+func _inn_rest(parent: VBoxContainer) -> void:
+	parent.add_theme_constant_override("separation", 12)
+	var rate := _label(parent, "하루 %d실링, 행동력 %d 회복" % [Game.INN_DAILY_COST, Game.INN_DAILY_RECOVERY], 20, MUTED)
+	rate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var duration := _label(parent, "", 26)
+	duration.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var row := _row(parent)
+	_label(row, "1일", 18)
+	var days := HSlider.new()
+	days.min_value = 1
+	days.max_value = Game.INN_MAX_DAYS
+	days.step = 1
+	days.value = 1
+	days.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(days)
+	_label(row, "%d일" % Game.INN_MAX_DAYS, 18)
+	_separator(parent)
+	var cost := _label(parent, "", 20)
+	var recovery := _label(parent, "", 20)
+	var confirm := _button(parent, "휴식", func():
+		var count := int(days.value)
+		if Game.rest(count):
+			Toast.post("여관에서 %d일 쉬었습니다." % count)
 			show_city("inn")
-		, true)
+	, true)
+	var update := func(value: float):
+		var count := int(value)
+		var total := count * Game.INN_DAILY_COST
+		var after := mini(Game.stats().actionPoints, int(Game.player.actionPoints) + count * Game.INN_DAILY_RECOVERY)
+		duration.text = "%d일" % count
+		cost.text = "숙박비 %d실링  /  소지금 %d실링" % [total, Game.player.gold]
+		recovery.text = "행동력 %d → %d" % [Game.player.actionPoints, after]
+		confirm.disabled = total > Game.player.gold
+		confirm.text = "숙박비 부족" if confirm.disabled else "휴식"
+	days.value_changed.connect(update)
+	update.call(days.value)
 
 
 func _dialog_message(body: VBoxContainer, message: String) -> void:

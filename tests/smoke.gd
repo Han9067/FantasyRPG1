@@ -990,33 +990,50 @@ func test_inn() -> void:
 	await process_frame
 	var inn: PopupPanel = adventure._top_modal()
 	var actions := inn.find_children("*", "Button", true, false)
-	check(actions.map(func(b): return b.text) == ["휴식", "거래", "나가기"] and inn.size.x < 350, "compact inn actions")
+	check(actions.map(func(b): return b.text) == ["휴식", "거래", "나가기"] and inn.size == Vector2i(404, 333), "enlarged inn actions")
 	for button: Button in actions:
 		check(button.get_global_rect().get_center().x == inn.size.x / 2.0, "centered inn action " + button.text)
 	actions[0].pressed.emit()
 	await process_frame
 	await process_frame
-	var toast := root.get_node("Toast")
-	check(adventure._top_modal() == inn and toast.visible and toast.caption.text == "행동력이 최대치입니다.", "full action points only show a toast")
-	check(game.player.gold == 120 and game.player.elapsedDays == saved.elapsedDays and game.player.actionPoints == maximum, "blocked rest costs nothing")
+	var rest: PopupPanel = adventure._top_modal()
+	check(rest != inn and rest.get_meta("section") == "inn_rest", "full action points allow paid rest")
+	var days := rest.find_children("*", "HSlider", true, false)[0] as HSlider
+	check(days.min_value == 1 and days.max_value == 30 and days.step == 1 and days.value == 1, "select one to thirty whole days")
+	var confirm: Button = rest.find_children("*", "Button", true, false).filter(func(b): return b.text == "휴식")[0]
+	days.value = 30
+	check(confirm.disabled and not game.rest(30), "preview all days but refuse unaffordable stays")
+	check(not game.rest(0) and game.player.gold == 120 and game.player.elapsedDays == saved.elapsedDays, "invalid rest does not cost time or money")
+	days.value = 1
+	check(not confirm.disabled, "single day is affordable")
+	confirm.pressed.emit()
+	await process_frame
+	await process_frame
+	check(game.player.actionPoints == maximum and game.player.gold == 80 and game.player.elapsedDays == saved.elapsedDays + 1, "one full-AP day advances the calendar and costs 40")
+	inn = adventure._top_modal()
+	actions = inn.find_children("*", "Button", true, false)
 	actions[2].pressed.emit()
 	await process_frame
 	await process_frame
 	check(adventure._top_modal() == null and adventure.path == "city", "leaving the inn returns to the city")
+	game.player.gold = 120
 	game.player.actionPoints = 0
 	adventure.show_city("inn")
 	inn = adventure._top_modal()
 	inn.find_children("*", "Button", true, false)[0].pressed.emit()
 	await process_frame
 	await process_frame
-	var rest: PopupPanel = adventure._top_modal()
-	var days := rest.find_children("*", "SpinBox", true, false)[0] as SpinBox
+	rest = adventure._top_modal()
+	days = rest.find_children("*", "HSlider", true, false)[0] as HSlider
 	days.value = 2
 	rest.find_children("*", "Button", true, false).filter(func(b): return b.text == "휴식")[0].pressed.emit()
 	await process_frame
 	await process_frame
 	check(adventure.world_gold.text == "40", "world balance reflects inn payment")
-	check(game.player.gold == 40 and game.player.actionPoints == 40 and game.player.elapsedDays == saved.elapsedDays + 2, "two inn nights charge, recover, and advance the calendar")
+	check(game.player.gold == 40 and game.player.actionPoints == 40 and game.player.elapsedDays == saved.elapsedDays + 3, "two inn nights charge, recover, and advance the calendar")
+	game.player.gold = 1240
+	check(not game.rest(31) and game.rest(30), "stay capped at thirty days")
+	check(game.player.gold == 40 and game.player.actionPoints == maximum and game.player.elapsedDays == saved.elapsedDays + 33, "thirty nights bill fully and cap recovery")
 	game.player = saved
 	game.log_entries.assign(logs)
 	adventure.show_city()
@@ -1457,18 +1474,24 @@ func test_city_markets() -> void:
 	game.start(adventure.identity.duplicate(true), 1)
 	# Expected counts are base supplies, new A goods and new B goods.
 	var counts := [
-		[10,3,0], [11,1,0], [7,2,2], [8,0,1], [9,2,1], [8,2,0], [8,1,1],
-		[4,3,0], [6,0,1], [6,2,0], [10,2,2], [4,1,1], [8,0,1], [4,0,1],
+		[9,3,0], [10,1,0], [6,2,2], [6,0,1], [9,2,1], [7,2,0], [6,0,1],
+		[4,3,0], [5,0,1], [6,2,0], [7,2,2], [3,1,1], [8,0,1], [4,0,1],
 	]
 	for city in range(1, 15):
 		game.player.city = city
 		for deferred in ["platinum", "platinum_ore", "crimsonite"]:
 			check(not game.is_trade_good(deferred) and not game.buy("market", deferred), "deferred market item " + deferred)
+		var inn: Array = game.stock("inn")
+		check("bread" in inn and "beer" in inn and "water" in inn and "honey" not in inn, "common inn food and drink")
+		check(("milk" in inn) == (city in [7, 11]) and ("apple_cider" in inn) == (city == 3) and ("grape_wine" in inn) == (city == 7), "local inn drinks by city")
 		var tiers: Array = counts[city - 1]
 		var previous := []
 		for value in [0, 999, 1000, 1999, 2000, 5001]:
 			game.player.cityReputation[str(city)] = value
+			check(game.stock("inn") == inn, "basic inn food remains available at every reputation level")
 			var stock: Array = game.stock("market")
+			for drink in ["milk", "water", "beer", "apple_cider", "grape_wine"]:
+				check(drink not in stock and not game.is_trade_good(drink), "inn drinks stay out of markets")
 			var expected: int = tiers[0] + (tiers[1] if value >= 1000 else 0) + (tiers[2] if value >= 2000 else 0)
 			check(stock.size() == expected, "city %d market at %d" % [city, value])
 			for item in previous:
@@ -1598,8 +1621,9 @@ func test_food_and_materials() -> void:
 		var stack: Dictionary = game.player.items.back()
 		var before: int = game.player.actionPoints
 		check(stack.type == type and stack.quantity == 2 and game.use_item(stack) and stack.quantity == 1 and game.player.actionPoints == before + 1, "one food item restores one action point " + type)
-		var market_price: int = floori(game.data.items[type].price * 0.4) if type == "bread" else game.market_unit_price(type, false)
-		var inn_rate := 0.6 if type == "bread" else 0.4
+		var inn_food := type in ["water", "milk", "beer", "apple_cider", "grape_wine", "bread"]
+		var market_price: int = floori(game.data.items[type].price * 0.4) if inn_food else game.market_unit_price(type, false)
+		var inn_rate := 0.6 if inn_food else 0.4
 		var price: int = game.data.items[type].price
 		check(game.sale_price("market", stack) == market_price, "market resale " + type)
 		check(game.sale_price("inn", stack) == floori(price * inn_rate), "inn resale " + type)

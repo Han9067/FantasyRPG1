@@ -73,6 +73,8 @@ func describe(item: Dictionary, merchant: String, stock: bool) -> void:
 	var info: Dictionary = Game.data.items[item.type]
 	var grade: String = info.get("grade", "G")
 	_row("이름", info.name)
+	if info.get("heal") == "actionPoints" and info.has("itemClass"):
+		_row("종류", info.itemClass)
 	var grade_label := _row("등급", grade + "등급", Color(GRADES.get(grade, "#ffffff")))
 	# Keep light ranks (especially white F) legible on the same ivory as other values.
 	grade_label.add_theme_color_override("font_outline_color", EDGE)
