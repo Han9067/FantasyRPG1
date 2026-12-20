@@ -92,7 +92,8 @@ func describe(item: Dictionary, merchant: String, stock: bool) -> void:
 	var quantity := int(item.get("quantity", 1))
 	var price := int(info.get("price", 0)) * quantity
 	var caption := "가격"
-	if merchant == "market" and Game.is_trade_good(item.type):
+	var trade_good := merchant == "market" and Game.is_trade_good(item.type)
+	if trade_good:
 		_row("재고" if stock else "보유", "%d개" % quantity)
 		caption = "구매가" if stock else "판매가"
 		price = Game.market_unit_price(item.type, stock)
@@ -101,7 +102,10 @@ func describe(item: Dictionary, merchant: String, stock: bool) -> void:
 	elif not merchant.is_empty():
 		caption = "판매가"
 		price = Game.sale_price(merchant, item)
-	_row(caption, "%d 실링" % price)
+	var quote := "%d 실링" % price
+	if trade_good:
+		quote += " (기본 가격 : %d)" % int(info.price)
+	_row(caption, quote, trade_good)
 	if str(info.get("requirement", "")) not in ["", "0", "없음"]:
 		_row("착용 조건", str(info.requirement))
 	reset_size()
@@ -118,15 +122,18 @@ func place(pointer: Vector2) -> void:
 	global_position = at.clamp(Vector2(8, 8), (bounds - size - Vector2(8, 8)).max(Vector2(8, 8))).round()
 
 
-func _row(title: String, value: String) -> void:
+func _row(title: String, value: String, single_line := false) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", RULE_WIDTH)
 	rows.add_child(row)
 	_cell(row, title, 144 if large else 96, PARCHMENT)
-	_cell(row, value, 361 if large else 255, IVORY)
+	var cell := _cell(row, value, 361 if large else 255, IVORY)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if single_line:
+		cell.autowrap_mode = TextServer.AUTOWRAP_OFF
 
 
-func _cell(row: HBoxContainer, text: String, width: int, paper: Color) -> void:
+func _cell(row: HBoxContainer, text: String, width: int, paper: Color) -> Label:
 	var label := Label.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = paper
@@ -140,3 +147,4 @@ func _cell(row: HBoxContainer, text: String, width: int, paper: Color) -> void:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.text = text
 	row.add_child(label)
+	return label

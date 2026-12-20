@@ -1484,7 +1484,7 @@ func test_market_popup() -> void:
 	grid.card.describe(item, "market", true)
 	var text: Array = grid.card.find_children("*", "Label", true, false).map(func(l): return l.text)
 	check("과일" in text and "내구도" not in text and "구매가" in text, "market item details")
-	check("%d 실링" % game.market_unit_price("apple", true) in text, "plain purchase quote without a unit suffix")
+	check("%d 실링 (기본 가격 : 12)" % game.market_unit_price("apple", true) in text, "purchase quote with base unit price")
 	grid._clear_hover()
 	grid.item_selected.emit(item)
 	await process_frame
@@ -1523,7 +1523,10 @@ func test_market_popup() -> void:
 	var apples: Dictionary = game.player.items.filter(func(i): return i.type == "apple")[0]
 	bag.card.describe(apples, "market", false)
 	text = bag.card.find_children("*", "Label", true, false).map(func(l): return l.text)
-	check("판매가" in text and "32 실링" in text, "full first sale price without a unit suffix")
+	check("판매가" in text and "32 실링 (기본 가격 : 12)" in text, "sale quote with base unit price")
+	for example in [[apples, "inn"], [{"type": "bread"}, "market"], [apples, ""]]:
+		bag.card.describe(example[0], example[1], false)
+		check(not bag.card.find_children("*", "Label", true, false).any(func(l): return "기본 가격" in l.text), "base price limited to market goods at market")
 	bag._clear_hover()
 	await click_window(Vector2(24, 150))
 	check(adventure._top_modal() == null, "market still closes on its own backdrop")
@@ -1553,6 +1556,12 @@ func test_city_markets() -> void:
 		check("bread" in inn and "beer" in inn and "water" in inn and "honey" not in inn, "common inn food and drink")
 		check(("milk" in inn) == (city in [7, 11]) and ("apple_cider" in inn) == (city == 3) and ("grape_wine" in inn) == (city == 7), "local inn drinks by city")
 		var tiers: Array = counts[city - 1]
+		var imports: Array = game.player.marketImports[str(city)]
+		check(imports.size() in range(4, 7), "four to six imports per market")
+		for item in imports:
+			var info: Dictionary = game.data.items[item]
+			check(not game._city_sells(info, city) and game.market_count(item) in range(1, 9), "small nonlocal stock " + item)
+			check(game.data.map.cities.any(func(t): return game._city_sells(info, int(t.id)) and not info.get("marketReputation", {}).has(str(int(t.id)))), "ordinary supply at origin " + item)
 		var previous := []
 		for value in [0, 999, 1000, 1999, 2000, 5001]:
 			game.player.cityReputation[str(city)] = value
@@ -1561,7 +1570,7 @@ func test_city_markets() -> void:
 			for drink in ["milk", "water", "beer", "apple_cider", "grape_wine"]:
 				check(drink not in stock and not game.is_trade_good(drink), "inn drinks stay out of markets")
 			var expected: int = tiers[0] + (tiers[1] if value >= 1000 else 0) + (tiers[2] if value >= 2000 else 0)
-			check(stock.size() == expected, "city %d market at %d" % [city, value])
+			check(stock.size() == expected + imports.size() and imports.all(func(t): return t in stock.slice(expected)), "city %d local goods then imports at %d" % [city, value])
 			for item in previous:
 				check(item in stock, "market stock persists with reputation " + item)
 			previous = stock
@@ -1587,7 +1596,7 @@ func test_city_markets() -> void:
 	game.player.city = 5
 	game.player.cityReputation["5"] = 0
 	var supplies: Array = game.stock("market")
-	check("cotton" in supplies and "flax" in supplies and "honey" not in supplies and "linen_cloth" not in supplies, "Brien updated supplies")
+	check("cotton" in supplies and "flax" in supplies and ("honey" in supplies) == ("honey" in game.player.marketImports["5"]) and "linen_cloth" not in supplies, "Brien updated supplies")
 	game.player.cityReputation["5"] = 1000
 	check("cotton_cloth" in game.stock("market") and "linen_cloth" in game.stock("market"), "Brien textile specialties")
 	for type: String in game.data.items:
@@ -1650,6 +1659,18 @@ func test_market_restock() -> void:
 func test_market_trades() -> void:
 	var saved: Dictionary = game.player
 	game.start(adventure.identity.duplicate(true), 8)
+	game.player.gold = 100000
+	var imports: Dictionary = game.player.marketImports.duplicate(true)
+	var imported: String = imports["8"][0]
+	var count: int = game.market_count(imported)
+	check(game.trade_market({"type": imported}, true, count) > 0 and imported not in game.stock("market"), "import can be bought until sold out")
+	check(game.save_slot(3) == OK and game.load_slot(3) and imports == game.player.marketImports, "save preserves all import selections")
+	check(game.rest(30) and game.rest(1) and game.market_count(imported) == 0 and imported not in game.stock("market"), "no monthly refill for sold-out import")
+	check(game.sell("market", game.player.items.back()) and game.market_count(imported) == count and imported in game.stock("market"), "resale returns imported goods to display")
+	var original: Dictionary = game.player.marketStock.duplicate(true)
+	game.player.erase("marketImports")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.marketStock == original, "old saves gain listings without changing quantities")
+	game.start(adventure.identity.duplicate(true), 8)
 	var stock: Dictionary = game.player.marketStock
 	check(stock.size() == 14 and stock["8"].saffron >= 100 and stock["8"].saffron <= 200, "campaign rolls local supply")
 	check(stock["1"].saffron >= 1 and stock["1"].saffron <= 20, "remote demand stock")
@@ -1706,6 +1727,9 @@ func test_market_trades() -> void:
 func test_food_and_materials() -> void:
 	var saved: Dictionary = game.player
 	game.start(adventure.identity.duplicate(true), 10)
+	# Isolate local food and material rules from random imports tested in test_city_markets.
+	game.player.marketImports["10"] = []
+	game.player.marketImports["13"] = []
 	for type: String in game.data.items:
 		var item: Dictionary = game.data.items[type]
 		if item.get("heal") != "actionPoints":

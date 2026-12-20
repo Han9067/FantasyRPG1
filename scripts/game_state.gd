@@ -10,6 +10,7 @@ const QUEST_TARGET := 3
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const SUPPLY_STOCK_TARGET := 150
+const IMPORT_STOCK_MAX := 8
 const MONTHLY_SURPLUS_CONSUMPTION := 0.20
 const INN_MAX_DAYS := 30
 const INN_DAILY_COST := 40
@@ -597,6 +598,7 @@ func stock(merchant: String) -> Array[String]:
 	var place: String = data.merchants[merchant]
 	var reputation := city_reputation(int(player.city))
 	var result: Array[String] = []
+	var imports: Array[String] = []
 	for id: String in data.items:
 		var definition: Dictionary = data.items[id]
 		if INVENTORY_GEAR.has(definition.get("equipmentClass", "")) and not definition.has("inventoryId"):
@@ -620,9 +622,12 @@ func stock(merchant: String) -> Array[String]:
 		if definition.get("pricePending", false) or definition.get("saleCityPending", false):
 			continue
 		if not _city_sells(definition, int(player.city)):
+			if merchant == "market" and id in player.marketImports[str(player.city)] and market_count(id) > 0:
+				imports.append(id)
 			continue
 		if merchant != "market" or market_count(id) > 0:
 			result.append(id)
+	result.append_array(imports)
 	return result
 
 
@@ -652,19 +657,49 @@ func is_trade_good(type: String) -> bool:
 			and not info.get("saleCityPending", false))
 
 
+# Only ordinary supplies can travel. Local specialties retain their reputation gates.
+func _regular_supplies() -> Array[String]:
+	var supplies: Array[String] = []
+	for type: String in data.items:
+		if not is_trade_good(type):
+			continue
+		var item: Dictionary = data.items[type]
+		for town: Dictionary in data.map.cities:
+			var id := int(town.id)
+			if _city_sells(item, id) and int(item.get("marketReputation", {}).get(str(id), 0)) == 0:
+				supplies.append(type)
+				break
+	return supplies
+
+
 # Save the opening stock for every city, including goods still locked by reputation.
 # Loading an older save or adding goods only populates missing entries, never sold-out ones.
 func _init_markets() -> void:
 	var markets: Dictionary = player.get_or_add("marketStock", {})
+	var imports: Dictionary = player.get_or_add("marketImports", {})
+	var supplies := _regular_supplies()
 	var rng := RandomNumberGenerator.new()
 	for town: Dictionary in data.map.cities:
 		var city_id := int(town.id)
-		var quantities: Dictionary = markets.get_or_add(str(city_id), {})
+		var key := str(city_id)
+		var quantities: Dictionary = markets.get_or_add(key, {})
+		if not imports.has(key):
+			var pool: Array[String] = []
+			for type in supplies:
+				# For pre-import saves, offer existing small lots without changing their stock.
+				var available := int(quantities.get(type, 1))
+				if available > 0 and available <= IMPORT_STOCK_MAX and not _city_sells(data.items[type], city_id):
+					pool.append(type)
+			pool.shuffle()
+			imports[key] = pool.slice(0, rng.randi_range(4, 6))
 		for type: String in data.items:
 			if quantities.has(type) or not is_trade_good(type):
 				continue
 			var local := _city_sells(data.items[type], city_id)
-			quantities[type] = rng.randi_range(100, 200) if local else rng.randi_range(1, 20)
+			if local:
+				quantities[type] = rng.randi_range(100, 200)
+			else:
+				quantities[type] = rng.randi_range(1, IMPORT_STOCK_MAX if type in imports[key] else 20)
 
 
 # Cities consume surplus from all market goods, but replenish only regular local supplies.
