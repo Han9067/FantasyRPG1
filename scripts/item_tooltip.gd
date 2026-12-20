@@ -41,6 +41,8 @@ const OPTION_TEXT := {
 	"cha": "매력 향상 +{value}",
 	"luk": "행운 향상 +{value}",
 }
+# One logical pixel can disappear between samples when a 1920-wide view is downscaled.
+const RULE_WIDTH := 2
 const EDGE := Color("#49321d")
 const IVORY := Color("#fff8e7")
 const PARCHMENT := Color("#e3cca6")
@@ -57,7 +59,7 @@ func _ready() -> void:
 	border.bg_color = EDGE
 	border.set_content_margin_all(2)
 	add_theme_stylebox_override("panel", border)
-	rows.add_theme_constant_override("separation", 1)
+	rows.add_theme_constant_override("separation", RULE_WIDTH)
 	add_child(rows)
 	resized.connect(func():
 		if visible:
@@ -71,14 +73,9 @@ func describe(item: Dictionary, merchant: String, stock: bool) -> void:
 		rows.remove_child(row)
 		row.queue_free()
 	var info: Dictionary = Game.data.items[item.type]
-	var grade: String = info.get("grade", "G")
 	_row("이름", info.name)
-	if info.get("heal") == "actionPoints" and info.has("itemClass"):
-		_row("종류", info.itemClass)
-	var grade_label := _row("등급", grade + "등급", Color(GRADES.get(grade, "#ffffff")))
-	# Keep light ranks (especially white F) legible on the same ivory as other values.
-	grade_label.add_theme_color_override("font_outline_color", EDGE)
-	grade_label.add_theme_constant_override("outline_size", 3 if large else 2)
+	_row("종류", info.get("weaponClass", info.get("equipmentClass", info.get("itemClass", "기타"))))
+	_row("등급", info.get("grade", "G"))
 	var effects := PackedStringArray()
 	if info.get("effect", "") not in ["", "없음"]:
 		effects.append(info.effect)
@@ -90,7 +87,8 @@ func describe(item: Dictionary, merchant: String, stock: bool) -> void:
 	_row("능력치", ", ".join(effects) if not effects.is_empty() else "없음")
 	_row("제작 가치", str(int(info.get("craftValue", 0))))
 	var maximum := int(info.get("maxDurability", 0))
-	_row("내구도", "%d / %d" % [item.get("durability", maximum), maximum] if maximum > 0 else "해당 없음")
+	if info.get("category") == "equipment" and maximum > 0:
+		_row("내구도", "%d / %d" % [item.get("durability", maximum), maximum])
 	var quantity := int(item.get("quantity", 1))
 	var price := int(info.get("price", 0)) * quantity
 	var caption := "가격"
@@ -122,21 +120,21 @@ func place(pointer: Vector2) -> void:
 	global_position = at.clamp(Vector2(8, 8), (bounds - size - Vector2(8, 8)).max(Vector2(8, 8))).round()
 
 
-func _row(title: String, value: String, ink := EDGE) -> Label:
+func _row(title: String, value: String) -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 1)
+	row.add_theme_constant_override("separation", RULE_WIDTH)
 	rows.add_child(row)
-	_cell(row, title, 144 if large else 80, EDGE, PARCHMENT)
-	return _cell(row, value, 361 if large else 255, ink, IVORY)
+	_cell(row, title, 144 if large else 96, PARCHMENT)
+	_cell(row, value, 361 if large else 255, IVORY)
 
 
-func _cell(row: HBoxContainer, text: String, width: int, ink: Color, paper: Color) -> Label:
+func _cell(row: HBoxContainer, text: String, width: int, paper: Color) -> void:
 	var label := Label.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = paper
 	style.set_content_margin_all(9 if large else 6)
 	label.add_theme_stylebox_override("normal", style)
-	label.add_theme_color_override("font_color", ink)
+	label.add_theme_color_override("font_color", EDGE)
 	label.add_theme_font_size_override("font_size", 27 if large else 18)
 	label.custom_minimum_size.x = width
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -144,4 +142,3 @@ func _cell(row: HBoxContainer, text: String, width: int, ink: Color, paper: Colo
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.text = text
 	row.add_child(label)
-	return label

@@ -16,6 +16,7 @@ var page := 0
 var tile := StyleBoxTexture.new()
 
 var merchant := ""
+var large_slots := false
 var cell_size := 50
 var stride := 52
 var card := ItemTooltip.new()
@@ -35,10 +36,11 @@ func _columns() -> int:
 
 
 func _ready() -> void:
-	if merchant.is_empty():
+	large_slots = merchant.is_empty() or merchant == "market"
+	card.large = large_slots
+	if large_slots:
 		cell_size = 75
 		stride = 78
-		card.large = true
 	custom_minimum_size = Vector2.ONE * ((_columns() - 1) * stride + cell_size)
 	add_child(card)
 	mouse_exited.connect(_clear_hover)
@@ -88,7 +90,7 @@ func _draw() -> void:
 
 func _text(box: Rect2, caption: String) -> void:
 	var font_size := 16 if layout == Layout.EQUIPMENT else 14
-	if merchant.is_empty():
+	if large_slots:
 		font_size = 24 if layout == Layout.EQUIPMENT else 21
 	while font_size > 12 and FONT.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > box.size.x - 6:
 		font_size -= 1
@@ -141,7 +143,7 @@ static func draw_icon(canvas: CanvasItem, box: Rect2, type: String, large: bool)
 
 
 func _draw_item(box: Rect2, item: Dictionary) -> void:
-	var large := merchant.is_empty()
+	var large := large_slots
 	var def: Dictionary = Game.data.items[item.type]
 	if not draw_icon(self, box, item.type, large):
 		if def.has("heal"):
@@ -165,12 +167,12 @@ func _draw_item(box: Rect2, item: Dictionary) -> void:
 				_text(Rect2(box.position + offset, box.size), rest if rest.length() <= 4 else rest.left(3) + "…")
 	if int(item.get("quantity", 1)) > 1 or (merchant == "market" and item.has("quantity")):
 		var count := str(int(item.quantity))
-		var font_size := 24 if large else (17 if merchant == "market" else 16)
+		var font_size := 24 if large else 16
 		while font_size > 10 and FONT.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > box.size.x - 6:
 			font_size -= 1
 		var baseline := box.position + Vector2(1, box.size.y - (7 if large else 5))
 		var width := box.size.x - (9 if large else 6)
-		draw_string_outline(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, 4 if large or merchant == "market" else 3, INK)
+		draw_string_outline(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, 4 if large else 3, INK)
 		draw_string(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, Color.WHITE)
 
 

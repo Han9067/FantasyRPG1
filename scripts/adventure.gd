@@ -1171,7 +1171,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 	popup.theme = theme.duplicate()
 	var section: String = popup.get_meta("section")
 	var layout := LARGE_LAYOUT if large_header else STANDARD_LAYOUT
-	if section in PERSONAL_SECTIONS:
+	if section in PERSONAL_SECTIONS or (section == "shops" and merchant == "market"):
 		layout = LARGE_LAYOUT
 		popup.theme.set_constant("separation", "VBoxContainer", 14)
 		popup.theme.set_constant("separation", "HBoxContainer", 14)
@@ -1407,8 +1407,9 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	menu.name = "ItemActions"
 	var column := _column(menu)
 	var inventory := grid.merchant.is_empty()
-	column.custom_minimum_size.x = 225 if inventory else 150
-	if inventory:
+	var large := grid.large_slots
+	column.custom_minimum_size.x = 225 if large else 150
+	if large:
 		column.add_theme_constant_override("separation", 14)
 	var actions: Dictionary = {}
 	var definition: Dictionary = Game.data.items[item.type]
@@ -1429,9 +1430,9 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 		if action in ["buy", "sell"]:
 			button.icon = preload("res://resource/UI/silver_coin.png")
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			button.add_theme_constant_override("icon_max_width", 24)
+			button.add_theme_constant_override("icon_max_width", 36 if large else 24)
 	_button(column, "그만두기", menu.hide)
-	if inventory:
+	if large:
 		for button: Button in column.get_children():
 			button.custom_minimum_size.y = 59
 			button.add_theme_font_size_override("font_size", 33)
@@ -1468,16 +1469,16 @@ func _market_order(item: Dictionary, grid: BagGrid, popup: PopupPanel) -> void:
 		var shade := _modal_scrim(popup, menu, Color(0, 0, 0, 0.75))
 		shade.top_level = true
 	var column := _column(menu)
-	column.custom_minimum_size.x = 366
-	column.add_theme_constant_override("separation", 10)
+	column.custom_minimum_size.x = 549
+	column.add_theme_constant_override("separation", 15)
 	var verb := "구매" if buying else "판매"
-	var title := _label(column, "%s %s" % [Game.data.items[item.type].name, verb], 26)
+	var title := _label(column, "%s %s" % [Game.data.items[item.type].name, verb], 39)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_separator(column)
 	var info := _row(column)
-	_label(info, "%s %d개" % ["시장 재고" if buying else "보유 수량", item.quantity], 20)
+	_label(info, "%s %d개" % ["시장 재고" if buying else "보유 수량", item.quantity], 30)
 	_spacer(info)
-	_label(info, "첫 단가 %d 실링" % totals[0], 20)
+	_label(info, "첫 단가 %d 실링" % totals[0], 30)
 	var line := _row(column)
 	var slider := HSlider.new()
 	slider.min_value = 1
@@ -1485,14 +1486,21 @@ func _market_order(item: Dictionary, grid: BagGrid, popup: PopupPanel) -> void:
 	slider.step = 1
 	slider.value = 1
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size.y = 42
+	var grip := preload("res://resource/UI/slider_knob.png").get_image()
+	grip.resize(24, 24, Image.INTERPOLATE_NEAREST)
+	var knob := ImageTexture.create_from_image(grip)
+	slider.add_theme_icon_override("grabber", knob)
+	slider.add_theme_icon_override("grabber_highlight", knob)
+	slider.add_theme_stylebox_override("slider", _skin("meter", 3, 5, MUTED))
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_button(line, "-", func(): slider.value -= 1)
 	line.add_child(slider)
 	_button(line, "+", func(): slider.value += 1)
 	_button(line, "최대", func(): slider.value = slider.max_value)
-	var summary := _label(column, "", 22)
+	var summary := _label(column, "", 33)
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var balance := _label(column, "", 19, MUTED)
+	var balance := _label(column, "", 29, MUTED)
 	balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var update := func(value: float):
 		var count := int(value)
@@ -1516,6 +1524,12 @@ func _market_order(item: Dictionary, grid: BagGrid, popup: PopupPanel) -> void:
 	, true)
 	confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(actions, "그만두기", menu.hide).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for row in [line, actions]:
+		row.add_theme_constant_override("separation", 14)
+		for control in row.get_children():
+			if control is Button:
+				control.custom_minimum_size = Vector2(58, 58)
+				control.add_theme_font_size_override("font_size", 33)
 	menu.popup_hide.connect(func():
 		if is_instance_valid(grid):
 			grid.selected = {}
@@ -1804,20 +1818,29 @@ func _quest_row(table: GridContainer, caption: String, value: String, value_size
 
 
 func _shop(parent: Control) -> void:
+	var market := merchant == "market"
+	var inset := 24 if market else 16
+	var heading_height := 57 if market else 38
 	var row := _row(parent)
-	var stock_box := _panel(row)
+	var stock_box := _panel(row, inset)
 	var heading := _row(stock_box)
-	heading.custom_minimum_size.y = 38
+	heading.custom_minimum_size.y = heading_height
 	var choice := OptionButton.new()
 	for key: String in Game.data.merchants:
 		choice.add_item(Game.data.merchants[key])
 		choice.set_item_metadata(choice.item_count - 1, key)
 		if key == merchant:
 			choice.select(choice.item_count - 1)
+	if market:
+		choice.add_theme_font_size_override("font_size", 33)
+		choice.get_popup().add_theme_font_size_override("font_size", 30)
 	heading.add_child(choice)
 	_button(heading, "제작", show_city.bind("craft"))
 	choice.item_selected.connect(func(index: int):
 		merchant = choice.get_item_metadata(index)
+		# Switching to or from the larger market needs a new fit, unlike a trade refresh.
+		if market != (merchant == "market"):
+			parent.get_window().remove_meta("fitted_section")
 		stock_page = 0
 		_refresh_service(parent.get_window())
 	, CONNECT_DEFERRED)
@@ -1833,13 +1856,13 @@ func _shop(parent: Control) -> void:
 	var catalog := _bag(stock_box, BagGrid.Layout.STOCK, merchant)
 	catalog.stock = stock
 	catalog.page = stock_page
-	if merchant == "market":
+	if market:
 		_spacer(heading)
-		_label(heading, "판매 품목 %d종" % stock.size(), 19)
-	var bag := _panel(row)
+		_label(heading, "판매 품목 %d종" % stock.size(), 29)
+	var bag := _panel(row, inset)
 	var bag_heading := _row(bag)
-	bag_heading.custom_minimum_size.y = 38
-	_label(bag_heading, "소지금  %d 실링" % Game.player.gold, 21)
+	bag_heading.custom_minimum_size.y = heading_height
+	_label(bag_heading, "소지금  %d 실링" % Game.player.gold, 32 if market else 21)
 	_bag(bag, BagGrid.Layout.BAG, merchant)
 
 

@@ -37500,6 +37500,7 @@
     "glass": {
       "name": "유리 파편",
       "price": 12,
+      "itemClass": "전리품",
       "category": "loot",
       "description": "폐허에서 발견한 유리 파편.",
       "lootIcon": "glass"
@@ -37507,7 +37508,7 @@
     "cabbage": {
       "name": "양배추",
       "englishName": "Cabbage",
-      "itemClass": "교역품",
+      "itemClass": "채소",
       "grade": "G",
       "price": 14,
       "craftValue": 0,
@@ -37525,7 +37526,7 @@
     "grapes": {
       "name": "포도",
       "englishName": "Grapes",
-      "itemClass": "교역품",
+      "itemClass": "과일",
       "grade": "G",
       "price": 18,
       "craftValue": 0,
@@ -37543,7 +37544,7 @@
     "apple": {
       "name": "사과",
       "englishName": "Apple",
-      "itemClass": "교역품",
+      "itemClass": "과일",
       "grade": "G",
       "price": 12,
       "craftValue": 0,
@@ -37561,7 +37562,7 @@
     "bean": {
       "name": "완두콩",
       "englishName": "Bean",
-      "itemClass": "교역품",
+      "itemClass": "채소",
       "grade": "G",
       "price": 10,
       "craftValue": 0,
@@ -37579,7 +37580,7 @@
     "blueberry": {
       "name": "블루베리",
       "englishName": "Blueberry",
-      "itemClass": "교역품",
+      "itemClass": "과일",
       "grade": "G",
       "price": 16,
       "craftValue": 0,
@@ -37597,7 +37598,7 @@
     "carrot": {
       "name": "당근",
       "englishName": "Carrot",
-      "itemClass": "교역품",
+      "itemClass": "채소",
       "grade": "G",
       "price": 10,
       "craftValue": 0,
@@ -37615,7 +37616,7 @@
     "cherry": {
       "name": "체리",
       "englishName": "Cherry",
-      "itemClass": "교역품",
+      "itemClass": "과일",
       "grade": "G",
       "price": 16,
       "craftValue": 0,
@@ -37633,7 +37634,7 @@
     "olives": {
       "name": "올리브",
       "englishName": "Olives",
-      "itemClass": "교역품",
+      "itemClass": "채소",
       "grade": "G",
       "price": 15,
       "craftValue": 0,
@@ -37651,7 +37652,7 @@
     "onion": {
       "name": "양파",
       "englishName": "Onion",
-      "itemClass": "교역품",
+      "itemClass": "채소",
       "grade": "G",
       "price": 10,
       "craftValue": 0,
@@ -37669,7 +37670,7 @@
     "potato": {
       "name": "감자",
       "englishName": "Potato",
-      "itemClass": "교역품",
+      "itemClass": "채소",
       "grade": "G",
       "price": 12,
       "craftValue": 0,
@@ -37687,7 +37688,7 @@
     "raspberry": {
       "name": "라즈베리",
       "englishName": "Raspberry",
-      "itemClass": "교역품",
+      "itemClass": "과일",
       "grade": "G",
       "price": 16,
       "craftValue": 0,
@@ -37705,7 +37706,7 @@
     "turnip": {
       "name": "순무",
       "englishName": "Turnip",
-      "itemClass": "교역품",
+      "itemClass": "채소",
       "grade": "G",
       "price": 10,
       "craftValue": 0,
@@ -37723,7 +37724,7 @@
     "lamb": {
       "name": "양고기",
       "englishName": "Lamb",
-      "itemClass": "교역품",
+      "itemClass": "음식",
       "grade": "G",
       "price": 35,
       "craftValue": 0,
@@ -37741,7 +37742,7 @@
     "water": {
       "name": "물",
       "englishName": "Water",
-      "itemClass": "음식",
+      "itemClass": "음료",
       "grade": "G",
       "price": 5,
       "craftValue": 0,
@@ -37759,7 +37760,7 @@
     "milk": {
       "name": "우유",
       "englishName": "Milk",
-      "itemClass": "음식",
+      "itemClass": "음료",
       "grade": "G",
       "price": 15,
       "craftValue": 0,
@@ -37777,7 +37778,7 @@
     "wheat": {
       "name": "밀",
       "englishName": "Wheat",
-      "itemClass": "교역품",
+      "itemClass": "곡물",
       "grade": "G",
       "price": 10,
       "craftValue": 0,
@@ -37795,7 +37796,7 @@
     "barley": {
       "name": "보리",
       "englishName": "Barley",
-      "itemClass": "교역품",
+      "itemClass": "곡물",
       "grade": "G",
       "price": 8,
       "craftValue": 0,
@@ -37813,7 +37814,7 @@
     "rice": {
       "name": "쌀",
       "englishName": "Rice",
-      "itemClass": "교역품",
+      "itemClass": "곡물",
       "grade": "G",
       "price": 14,
       "craftValue": 0,
@@ -37831,7 +37832,7 @@
     "rye": {
       "name": "호밀",
       "englishName": "Rye",
-      "itemClass": "교역품",
+      "itemClass": "곡물",
       "grade": "G",
       "price": 9,
       "craftValue": 0,
@@ -37849,7 +37850,7 @@
     "butter": {
       "name": "버터",
       "englishName": "Butter",
-      "itemClass": "교역품",
+      "itemClass": "유제품",
       "grade": "G",
       "price": 20,
       "craftValue": 0,
@@ -37867,7 +37868,7 @@
     "cheese": {
       "name": "치즈",
       "englishName": "Cheese",
-      "itemClass": "교역품",
+      "itemClass": "유제품",
       "grade": "G",
       "price": 25,
       "craftValue": 0,
@@ -37885,7 +37886,7 @@
     "fish": {
       "name": "생선",
       "englishName": "Fish",
-      "itemClass": "교역품",
+      "itemClass": "고기",
       "grade": "G",
       "price": 25,
       "craftValue": 0,
@@ -37903,7 +37904,7 @@
     "honey": {
       "name": "꿀",
       "englishName": "Honey",
-      "itemClass": "교역품",
+      "itemClass": "조미료",
       "grade": "G",
       "price": 30,
       "craftValue": 0,
@@ -37921,7 +37922,7 @@
     "olive_oil": {
       "name": "올리브유",
       "englishName": "Olive Oil",
-      "itemClass": "교역품",
+      "itemClass": "기름",
       "grade": "G",
       "price": 24,
       "craftValue": 0,
@@ -37942,7 +37943,7 @@
     "soybean_oil": {
       "name": "콩기름",
       "englishName": "Soybean Oil",
-      "itemClass": "교역품",
+      "itemClass": "기름",
       "grade": "G",
       "price": 18,
       "craftValue": 0,
@@ -37963,7 +37964,7 @@
     "salt": {
       "name": "소금",
       "englishName": "Salt",
-      "itemClass": "교역품",
+      "itemClass": "조미료",
       "grade": "G",
       "price": 8,
       "craftValue": 0,
@@ -37981,7 +37982,7 @@
     "apple_cider": {
       "name": "사과주",
       "englishName": "Apple Cider",
-      "itemClass": "음식",
+      "itemClass": "주류",
       "grade": "G",
       "price": 25,
       "craftValue": 0,
@@ -37999,7 +38000,7 @@
     "grape_wine": {
       "name": "포도주",
       "englishName": "Grape Wine",
-      "itemClass": "음식",
+      "itemClass": "주류",
       "grade": "G",
       "price": 35,
       "craftValue": 0,
@@ -38017,7 +38018,7 @@
     "beer": {
       "name": "맥주",
       "englishName": "Beer",
-      "itemClass": "음식",
+      "itemClass": "주류",
       "grade": "G",
       "price": 18,
       "craftValue": 0,
@@ -38053,7 +38054,7 @@
     "saffron": {
       "name": "사프란",
       "englishName": "Saffron",
-      "itemClass": "교역품",
+      "itemClass": "향신료",
       "grade": "E",
       "price": 100,
       "craftValue": 0,
@@ -38074,6 +38075,7 @@
     "pear": {
       "name": "배",
       "price": 14,
+      "itemClass": "과일",
       "category": "consumable",
       "description": "폐허에서 발견한 배.",
       "lootIcon": "pear"
@@ -38081,6 +38083,7 @@
     "orange": {
       "name": "오렌지",
       "price": 16,
+      "itemClass": "과일",
       "category": "consumable",
       "description": "폐허에서 발견한 오렌지.",
       "lootIcon": "orange"
@@ -38088,7 +38091,7 @@
     "chicken": {
       "name": "닭고기",
       "englishName": "Chicken",
-      "itemClass": "교역품",
+      "itemClass": "음식",
       "grade": "G",
       "price": 25,
       "craftValue": 15,
@@ -38106,7 +38109,7 @@
     "pork": {
       "name": "돼지고기",
       "englishName": "Pork",
-      "itemClass": "교역품",
+      "itemClass": "음식",
       "grade": "G",
       "price": 30,
       "craftValue": 20,
@@ -38124,7 +38127,7 @@
     "beef": {
       "name": "소고기",
       "englishName": "Beef",
-      "itemClass": "교역품",
+      "itemClass": "음식",
       "grade": "G",
       "price": 50,
       "craftValue": 30,
@@ -38142,6 +38145,7 @@
     "smoked_chicken": {
       "name": "훈제 닭고기",
       "price": 45,
+      "itemClass": "음식",
       "category": "consumable",
       "description": "폐허에서 발견한 훈제 닭고기.",
       "lootIcon": "smoked_chicken"
@@ -38149,6 +38153,7 @@
     "smoked_pork": {
       "name": "훈제 돼지고기",
       "price": 50,
+      "itemClass": "음식",
       "category": "consumable",
       "description": "폐허에서 발견한 훈제 돼지고기.",
       "lootIcon": "smoked_pork"
@@ -38156,6 +38161,7 @@
     "smoked_beef": {
       "name": "훈제 소고기",
       "price": 60,
+      "itemClass": "음식",
       "category": "consumable",
       "description": "폐허에서 발견한 훈제 소고기.",
       "lootIcon": "smoked_beef"
@@ -38194,12 +38200,14 @@
     },
     "bone": {
       "name": "부서진 뼈",
+      "itemClass": "전리품",
       "category": "loot",
       "price": 18,
       "description": "해골 병사에게서 얻은 뼛조각."
     },
     "cloth": {
       "name": "옷 조각",
+      "itemClass": "전리품",
       "category": "loot",
       "price": 15,
       "description": "폐허에서 발견한 낡은 천 조각."
@@ -38222,6 +38230,7 @@
     },
     "trinket": {
       "name": "고블린 장식",
+      "itemClass": "전리품",
       "category": "loot",
       "price": 22,
       "description": "고블린이 모으던 작은 장식품."
@@ -41611,7 +41620,7 @@
     "egg": {
       "name": "달걀",
       "englishName": "Egg",
-      "itemClass": "교역품",
+      "itemClass": "음식",
       "grade": "G",
       "price": 15,
       "craftValue": 10,
@@ -41629,7 +41638,7 @@
     "rabbit_meat": {
       "name": "토끼 고기",
       "englishName": "Rabbit Meat",
-      "itemClass": "교역품",
+      "itemClass": "음식",
       "grade": "G",
       "price": 30,
       "craftValue": 0,
@@ -41647,7 +41656,7 @@
     "venison": {
       "name": "사슴 고기",
       "englishName": "Venison",
-      "itemClass": "교역품",
+      "itemClass": "음식",
       "grade": "G",
       "price": 45,
       "craftValue": 0,

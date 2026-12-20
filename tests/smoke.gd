@@ -533,11 +533,23 @@ func test_inventory_hover() -> void:
 		var item: Dictionary = gear._item_at(cell)
 		gear.card.describe(item, "", false)
 		var rows: VBoxContainer = gear.card.rows
-		var rank: Label = rows.get_child(1).get_child(1)
+		var rank: Label = rows.get_child(2).get_child(1)
 		var name_value: Label = rows.get_child(0).get_child(1)
 		var grade: String = game.data.items[item.type].get("grade", "G")
 		check(rank.get_theme_stylebox("normal").bg_color == name_value.get_theme_stylebox("normal").bg_color, "gear grade uses the same paper as other values")
-		check(rank.get_theme_color("font_color") == Color(gear.card.GRADES[grade]) and rank.get_theme_constant("outline_size") > 0, "grade text keeps its rank color and contrast")
+		check(rank.text == grade and rank.get_theme_color("font_color") == name_value.get_theme_color("font_color") and rank.get_theme_constant("outline_size") == 0, "plain matching grade letter")
+	for type: String in game.data.items:
+		var info: Dictionary = game.data.items[type]
+		var kind: String = info.get("weaponClass", info.get("equipmentClass", info.get("itemClass", "")))
+		check(not kind.is_empty(), "item classification " + type)
+	for type in ["sword", "shirt", "arrow", "health", "apple", "book_dash", "slime_gel", "iron_ore"]:
+		gear.card.describe({"type": type}, "", false)
+		var values := {}
+		for row in gear.card.rows.get_children():
+			values[row.get_child(0).text] = row.get_child(1).text
+		check(values.has("내구도") == (type in ["sword", "shirt"]), "equipment-only durability " + type)
+		check(values.has("종류") and values["등급"].length() == 1, "kind and plain grade " + type)
+	check(gear.card.rows.get_theme_constant("separation") >= 2, "tooltip rules survive downscaling")
 	gear._clear_hover()
 	bag.item_selected.emit(game.bag_item_at(Vector2i.ZERO))
 	await process_frame
@@ -1432,6 +1444,12 @@ func test_market_popup() -> void:
 	var grid: Control = popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved") and c.layout == 2)[0]
 	var item: Dictionary = grid._item_at(Vector2i.ZERO)
 	check(item.type == "apple" and item.quantity == 2, "market slot displays city stock")
+	var grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved"))
+	check(grids.size() == 2 and grids.all(func(g): return g.size == Vector2(621,621) and g._cell_at(Vector2(74,74)) == Vector2i.ZERO and g._cell_at(Vector2(77,10)).x < 0 and g._cell_at(Vector2(78,0)).x == 1 and g.card.large), "market uses inventory slots, icons and gaps on both sides")
+	grid.card.describe(item, "market", true)
+	var text: Array = grid.card.find_children("*", "Label", true, false).map(func(l): return l.text)
+	check("과일" in text and "내구도" not in text and "구매가" in text, "market item details")
+	grid._clear_hover()
 	grid.item_selected.emit(item)
 	await process_frame
 	await process_frame
@@ -1465,6 +1483,12 @@ func test_market_popup() -> void:
 	check(game.market_count("apple") == 0 and game.player.gold == 300 - cost and popup.size == size_before, "market settles visible quote without resizing")
 	check(adventure.world_gold.text == str(300 - cost), "market updates world money")
 	check(not is_instance_valid(shade), "purchase removes the dim on settlement")
+	for shop in ["smith", "market"]:
+		var choice: OptionButton = popup.find_children("*", "OptionButton", true, false)[0]
+		choice.item_selected.emit(game.data.merchants.keys().find(shop))
+		await process_frame
+		await process_frame
+		check(popup.size == size_before if shop == "market" else popup.size.x < size_before.x, "shop selector refits " + shop)
 	await click_window(Vector2(24, 150))
 	check(adventure._top_modal() == null, "market still closes on its own backdrop")
 
@@ -1582,9 +1606,12 @@ func test_food_and_materials() -> void:
 		if item.get("heal") != "actionPoints":
 			continue
 		if item.saleLocation == "시장":
-			check(item.itemClass == "교역품" and game.is_trade_good(type), "edible trade good " + type)
+			check(game.is_trade_good(type), "edible trade good " + type)
 		elif item.saleLocation == "여관":
-			check(item.itemClass == "음식" and not game.is_trade_good(type), "inn food " + type)
+			check(not game.is_trade_good(type), "inn food " + type)
+	var classes := {"apple": "과일", "olives": "채소", "wheat": "곡물", "fish": "고기", "pork": "음식", "butter": "유제품", "salt": "조미료", "olive_oil": "기름", "saffron": "향신료", "milk": "음료", "beer": "주류"}
+	for type in classes:
+		check(game.data.items[type].itemClass == classes[type], "sheet item class " + type)
 	var food := [
 		"apple", "bean", "blueberry", "cabbage", "carrot", "cherry", "grapes", "olives", "onion", "potato", "raspberry", "turnip",
 		"water", "milk", "wheat", "barley", "rice", "rye", "butter", "cheese", "fish", "honey",
