@@ -1741,7 +1741,7 @@ func _registration_font() -> FontVariation:
 	if not registration_font:
 		registration_font = FONT.duplicate()
 		var pixels: FontFile = registration_font.base_font.duplicate()
-		pixels.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		pixels.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		pixels.hinting = TextServer.HINTING_NONE
 		pixels.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 		registration_font.base_font = pixels

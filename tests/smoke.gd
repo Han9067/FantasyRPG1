@@ -865,7 +865,7 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 	check(close.text == "X" and close.size == Vector2(close_size, close_size), "close button: " + title)
 	if registration:
 		check(close.get_theme_font_size("font_size") == 24, "registration close text fits the pixel grid")
-		check(popup.theme.default_font.base_font.antialiasing == TextServer.FONT_ANTIALIASING_NONE and popup.theme.default_font != adventure.FONT, "registration uses a separate crisp font")
+		check(popup.theme.default_font.base_font.antialiasing == TextServer.FONT_ANTIALIASING_GRAY and popup.theme.default_font != adventure.FONT, "registration uses a separate antialiased font")
 	for widget: Control in popup.find_children("*", "Control", true, false):
 		if widget is Label or widget is Button:
 			check(popup.get_visible_rect().encloses(widget.get_global_rect()), "popup content fits: " + widget.text)
