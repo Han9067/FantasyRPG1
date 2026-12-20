@@ -673,7 +673,7 @@ func _on_scrim_click(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
 		return
 	var top := _top_modal()
-	if not top or not top.is_embedded():
+	if not top or not top.is_embedded() or not top.get_meta("dismiss_on_scrim", true):
 		return
 	var point: Vector2 = get_window().get_final_transform().affine_inverse() * event.position
 	var window := top
@@ -1460,6 +1460,11 @@ func _market_order(item: Dictionary, grid: BagGrid, popup: PopupPanel) -> void:
 	grid.queue_redraw()
 	var menu := _modal("", popup)
 	menu.name = "ItemActions"
+	if buying:
+		# The city is already dimmed. Cover the market too and ignore clicks on either layer.
+		menu.set_meta("dismiss_on_scrim", false)
+		var shade := _modal_scrim(popup, menu, Color(0, 0, 0, 0.75))
+		shade.top_level = true
 	var column := _column(menu)
 	column.custom_minimum_size.x = 366
 	column.add_theme_constant_override("separation", 10)

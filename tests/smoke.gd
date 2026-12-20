@@ -1419,6 +1419,24 @@ func test_market_popup() -> void:
 	await process_frame
 	await process_frame
 	var order := popup.get_node("ItemActions")
+	var shade: ColorRect = order.get_meta("scrim")
+	check(shade.color == Color(0, 0, 0, 0.75) and shade.size == Vector2(popup.size), "purchase dim covers the market")
+	await click_window(Vector2(popup.position) + Vector2(45, 75))
+	await click_window(Vector2(24, 150))
+	check(adventure._top_modal() == order, "clicks on either dim keep the purchase open")
+	var cancel := InputEventKey.new()
+	cancel.keycode = KEY_ESCAPE
+	cancel.pressed = true
+	order.window_input.emit(cancel)
+	await process_frame
+	await process_frame
+	check(adventure._top_modal() == popup and not is_instance_valid(shade), "Escape closes only the purchase and removes its dim")
+	check(game.market_count("apple") == 2 and game.player.gold == 300, "cancel leaves money and stock unchanged")
+	grid.item_selected.emit(item)
+	await process_frame
+	await process_frame
+	order = popup.get_node("ItemActions")
+	shade = order.get_meta("scrim")
 	var slider: HSlider = order.find_children("*", "HSlider", true, false)[0]
 	check(slider.max_value == 2 and slider.value == 1, "market order starts at one and caps by available stock")
 	slider.value = 2
@@ -1429,6 +1447,9 @@ func test_market_popup() -> void:
 	await process_frame
 	check(game.market_count("apple") == 0 and game.player.gold == 300 - cost and popup.size == size_before, "market settles visible quote without resizing")
 	check(adventure.world_gold.text == str(300 - cost), "market updates world money")
+	check(not is_instance_valid(shade), "purchase removes the dim on settlement")
+	await click_window(Vector2(24, 150))
+	check(adventure._top_modal() == null, "market still closes on its own backdrop")
 
 
 func test_city_markets() -> void:
