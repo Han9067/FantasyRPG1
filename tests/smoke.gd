@@ -874,6 +874,8 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 		if widget is Label:
 			check(widget.get_theme_font_size("font_size") == (27 if registration else 24) and widget.get_minimum_size().y <= widget.get_parent().size.y, "dialog message fits: " + title)
 			if registration:
+				check(widget.get_theme_font("font").spacing_glyph == 2 and popup.theme.default_font.spacing_glyph == 0, "registration spacing only affects body text")
+				check(widget.get_theme_color("font_color") == Color("#251b13") and widget.get_theme_stylebox("normal").bg_color == adventure.IVORY, "registration uses dark text on ivory")
 				check(widget.get_line_count() == 2 and widget.get_visible_line_count() == 2, "both registration lines fit")
 		if widget is Button:
 			var expected_size := Vector2(112, 54) if registration else Vector2(101, 45)

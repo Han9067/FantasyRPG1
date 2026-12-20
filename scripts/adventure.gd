@@ -1727,7 +1727,7 @@ func _inn_rest(parent: VBoxContainer) -> void:
 	update.call(days.value)
 
 
-func _dialog_message(body: VBoxContainer, message: String, font_size := 24) -> void:
+func _dialog_message(body: VBoxContainer, message: String, font_size := 24) -> Label:
 	var message_area := Control.new()
 	message_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(message_area)
@@ -1735,6 +1735,7 @@ func _dialog_message(body: VBoxContainer, message: String, font_size := 24) -> v
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return prompt
 
 
 func _registration_font() -> FontVariation:
@@ -1750,8 +1751,13 @@ func _registration_font() -> FontVariation:
 
 func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 	var joined := Guild.rank_index() >= 0
-	var message := "축하합니다! 지금부터 G등급 모험가입니다.\n다양한 활약을 통해 더 높은 등급으로 승급하세요." if joined else "아직 모험가 길드에 가입하지 않았습니다.\n길드에 가입하시겠습니까?"
-	_dialog_message(body, message, 27)
+	var message := "축하합니다! 지금부터 G등급 모험가입니다.\n길드에서 활약해 더 높은 등급에 도전하세요." if joined else "아직 모험가 길드에 가입하지 않았습니다.\n길드에 가입하시겠습니까?"
+	var prompt := _dialog_message(body, message, 27)
+	var body_font: FontVariation = _registration_font().duplicate()
+	body_font.spacing_glyph = 2
+	prompt.add_theme_font_override("font", body_font)
+	prompt.add_theme_color_override("font_color", Color("#251b13"))
+	prompt.add_theme_stylebox_override("normal", _style(IVORY, IVORY, 0, 0))
 	var choices := _row(body)
 	choices.alignment = BoxContainer.ALIGNMENT_CENTER
 	var primary: Button
