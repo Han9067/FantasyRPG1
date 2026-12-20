@@ -123,7 +123,9 @@ static func draw_icon(canvas: CanvasItem, box: Rect2, type: String, large: bool)
 		var diagonal: bool = def.get("melee", false) or Game.weapon_sprites.get(type, {}).get("family") == "two_bow"
 		var enlarged: bool = diagonal or def.get("equipmentClass") == "투구"
 		var zoom := 1.5 if large else 1.0
-		if enlarged:
+		if large and def.get("shield", false):
+			zoom = 2.0
+		elif enlarged:
 			zoom *= 1.5
 		else:
 			zoom = minf(zoom, (box.size.x - (12 if large else 8)) / maxf(dimensions.x, dimensions.y))
@@ -167,11 +169,11 @@ func _draw_item(box: Rect2, item: Dictionary) -> void:
 	if int(item.get("quantity", 1)) > 1 or (merchant == "market" and item.has("quantity")):
 		var count := str(int(item.quantity))
 		var font_size := 24 if large else 16
-		while font_size > 10 and FONT.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > box.size.x - 6:
-			font_size -= 1
-		var baseline := box.position + Vector2(1, box.size.y - (7 if large else 5))
+		var baseline := box.position + Vector2(3, box.size.y - (9 if large else 7))
 		var width := box.size.x - (9 if large else 6)
-		draw_string_outline(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, 4 if large else 3, INK)
+		while font_size > 10 and FONT.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+			font_size -= 1
+		draw_string_outline(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, 8 if large else 5, Color("#26190f"))
 		draw_string(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, Color.WHITE)
 
 

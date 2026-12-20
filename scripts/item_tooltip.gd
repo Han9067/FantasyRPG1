@@ -92,18 +92,16 @@ func describe(item: Dictionary, merchant: String, stock: bool) -> void:
 	var quantity := int(item.get("quantity", 1))
 	var price := int(info.get("price", 0)) * quantity
 	var caption := "가격"
-	var unit := "실링"
 	if merchant == "market" and Game.is_trade_good(item.type):
 		_row("재고" if stock else "보유", "%d개" % quantity)
 		caption = "구매가" if stock else "판매가"
 		price = Game.market_unit_price(item.type, stock)
-		unit = "실링 / 개"
 	elif stock:
 		caption = "구매가"
 	elif not merchant.is_empty():
 		caption = "판매가"
 		price = Game.sale_price(merchant, item)
-	_row(caption, "%d %s" % [price, unit])
+	_row(caption, "%d 실링" % price)
 	if str(info.get("requirement", "")) not in ["", "0", "없음"]:
 		_row("착용 조건", str(info.requirement))
 	reset_size()

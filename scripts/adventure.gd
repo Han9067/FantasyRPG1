@@ -921,7 +921,7 @@ func _world_resources(parent: Control) -> void:
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	number.add_theme_color_override("font_outline_color", DARK_BROWN)
-	number.add_theme_constant_override("outline_size", 4)
+	number.add_theme_constant_override("outline_size", 7)
 	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_label(rows, "소지금", 25)

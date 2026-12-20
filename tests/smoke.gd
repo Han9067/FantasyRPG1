@@ -1164,6 +1164,7 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	for title: Label in [resources.get_child(0), resources.get_child(2)]:
 		check(title.get_theme_font_size("font_size") == 25 and title.get_theme_font("font").variation_embolden == 0, "regular world resource label " + title.text)
 	check(gauge.size.y == 32 and gauge.get_child(0).get_theme_font_size("font_size") == 24, "larger action gauge and value")
+	check(gauge.get_child(0).get_theme_constant("outline_size") > 4, "stronger contrast for action points")
 	check(balance.text == "%d" % game.player.gold and balance.global_position.x == gauge.global_position.x and balance.global_position.y > gauge.get_global_rect().end.y, "gold aligned below action points")
 	check(coin.texture == preload("res://resource/UI/silver_coin.png") and coin.global_position.x == balance.get_global_rect().end.x + 6, "silver coin follows amount")
 	check(sidebar.get_child(0).size.y == 157 and sidebar.get_child(1).get_global_rect().end.y == map_panel.get_global_rect().end.y, "city panel fills the remaining height")
@@ -1460,6 +1461,7 @@ func test_market_popup() -> void:
 	grid.card.describe(item, "market", true)
 	var text: Array = grid.card.find_children("*", "Label", true, false).map(func(l): return l.text)
 	check("과일" in text and "내구도" not in text and "구매가" in text, "market item details")
+	check("%d 실링" % game.market_unit_price("apple", true) in text, "plain purchase quote without a unit suffix")
 	grid._clear_hover()
 	grid.item_selected.emit(item)
 	await process_frame
@@ -1494,6 +1496,12 @@ func test_market_popup() -> void:
 	check(game.market_count("apple") == 0 and game.player.gold == 300 - cost and popup.size == size_before, "market settles visible quote without resizing")
 	check(adventure.world_gold.text == str(300 - cost), "market updates world money")
 	check(not is_instance_valid(shade), "purchase removes the dim on settlement")
+	var bag: Control = popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved") and c.layout == 0)[0]
+	var apples: Dictionary = game.player.items.filter(func(i): return i.type == "apple")[0]
+	bag.card.describe(apples, "market", false)
+	text = bag.card.find_children("*", "Label", true, false).map(func(l): return l.text)
+	check("판매가" in text and "32 실링" in text, "full first sale price without a unit suffix")
+	bag._clear_hover()
 	await click_window(Vector2(24, 150))
 	check(adventure._top_modal() == null, "market still closes on its own backdrop")
 	for shop in ["tailor", "merchant", "bookstore"]:
@@ -1587,11 +1595,13 @@ func test_market_trades() -> void:
 	check(game.trade_market(offer, true, 10) == 952 and game.player.gold == 0 and game.quantity("saffron") == 10, "per-unit progressive cost")
 	check(game.market_count("saffron") == 140, "buy reduces stock")
 	var stack: Dictionary = game.player.items.back()
-	check(game.sale_price("market", stack) < 952, "no same-city round trip profit")
+	check(game.sale_price("market", stack) == 798, "local sale uses full market value without the purchase markup")
 	game.player.city = 1
-	check(game.sale_price("market", stack) == 1612, "ten units at the destination")
-	check(game.trade_market(stack, false, 3) > 0 and stack.quantity == 7 and game.market_count("saffron") == 13, "partial sale")
-	check(game.sell("market", stack) and game.player.gold == 1612 and game.market_count("saffron") == 20, "split sale matches quote")
+	check(game.market_unit_price("saffron", false) == 214, "full market price at ten in stock")
+	check(game.market_totals(stack, false)[2] == 628, "order quotes full prices at successive stock levels")
+	check(game.sale_price("market", stack) == 1968, "ten units at the destination")
+	check(game.trade_market(stack, false, 3) == 628 and stack.quantity == 7 and game.market_count("saffron") == 13, "partial sale")
+	check(game.sell("market", stack) and game.player.gold == 1968 and game.market_count("saffron") == 20, "split sale matches quote")
 	check(not game.sell("market", stack) and not game.buy("market", "saffron"), "cannot resell or bypass local supply list")
 	game.player.city = 8
 	stock["8"].saffron = 1
