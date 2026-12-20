@@ -1577,6 +1577,14 @@ func test_market_trades() -> void:
 func test_food_and_materials() -> void:
 	var saved: Dictionary = game.player
 	game.start(adventure.identity.duplicate(true), 10)
+	for type: String in game.data.items:
+		var item: Dictionary = game.data.items[type]
+		if item.get("heal") != "actionPoints":
+			continue
+		if item.saleLocation == "시장":
+			check(item.itemClass == "교역품" and game.is_trade_good(type), "edible trade good " + type)
+		elif item.saleLocation == "여관":
+			check(item.itemClass == "음식" and not game.is_trade_good(type), "inn food " + type)
 	var food := [
 		"apple", "bean", "blueberry", "cabbage", "carrot", "cherry", "grapes", "olives", "onion", "potato", "raspberry", "turnip",
 		"water", "milk", "wheat", "barley", "rice", "rye", "butter", "cheese", "fish", "honey",
