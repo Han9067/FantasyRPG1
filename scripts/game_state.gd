@@ -10,6 +10,7 @@ const QUEST_TARGET := 3
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const SUPPLY_STOCK_TARGET := 150
+const MONTHLY_SURPLUS_CONSUMPTION := 0.20
 const INN_MAX_DAYS := 30
 const INN_DAILY_COST := 40
 const INN_DAILY_RECOVERY := 20
@@ -666,14 +667,19 @@ func _init_markets() -> void:
 			quantities[type] = rng.randi_range(100, 200) if local else rng.randi_range(1, 20)
 
 
-# Only the city’s regular supplies are replenished. The same good may be a specialty elsewhere.
-func _restock_supplies() -> void:
+# Cities consume surplus from all market goods, but replenish only regular local supplies.
+func _update_monthly_markets() -> void:
 	for town: Dictionary in data.map.cities:
 		var id := str(int(town.id))
 		var quantities: Dictionary = player.marketStock[id]
 		for type: String in quantities:
 			var count := int(quantities[type])
-			if count >= SUPPLY_STOCK_TARGET or not is_trade_good(type):
+			if count == SUPPLY_STOCK_TARGET or not is_trade_good(type):
+				continue
+			if count > SUPPLY_STOCK_TARGET:
+				var surplus := count - SUPPLY_STOCK_TARGET
+				# Consume at least one unit so small surpluses eventually clear.
+				quantities[type] = count - maxi(1, roundi(surplus * MONTHLY_SURPLUS_CONSUMPTION))
 				continue
 			var item: Dictionary = data.items[type]
 			if not _city_sells(item, int(town.id)) or int(item.get("marketReputation", {}).get(id, 0)) > 0:
@@ -823,7 +829,7 @@ func _advance_days(days: int) -> void:
 	# A single journey or stay can cross more than one first of the month.
 	var months := int(after.year - before.year) * 12 + int(after.month - before.month)
 	for month in range(months):
-		_restock_supplies()
+		_update_monthly_markets()
 
 
 func date_label() -> String:

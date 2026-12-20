@@ -1609,13 +1609,15 @@ func test_market_restock() -> void:
 	var stock: Dictionary = game.player.marketStock
 	var local: Dictionary = stock["1"]
 	var cases := {"apple": [0, 60], "wheat": [49, 109], "rice": [50, 90], "beef": [99, 139],
-		"chicken": [100, 120], "pork": [149, 150], "egg": [150, 150], "cotton": [210, 210]}
+		"chicken": [100, 120], "pork": [149, 150], "egg": [150, 150], "cotton": [250, 230]}
 	for type in cases:
 		local[type] = cases[type][0]
 	stock["4"].olive_oil = 20
 	stock["8"].olive_oil = 20
 	stock["9"].mana_stone = 20
 	stock["1"].saffron = 15
+	stock["2"].saffron = 151
+	stock["3"].apple = 152
 	game.player.cityReputation["8"] = 2000
 	game.player.cityReputation["9"] = 2000
 	var before := stock.duplicate(true)
@@ -1623,17 +1625,24 @@ func test_market_restock() -> void:
 	check("apple" not in game.stock("market"), "sold-out goods stay hidden before delivery")
 	check(game.rest(1) and game.date_label() == "526년 4월 1일", "arrive at first day of April")
 	for type in cases:
-		check(local[type] == cases[type][1], "restock tier or cap " + type)
+		check(local[type] == cases[type][1], "monthly stock adjustment " + type)
+	check(stock["2"].saffron == 150 and stock["3"].apple == 151, "small surpluses shrink by one")
 	check("apple" in game.stock("market"), "delivery makes a sold-out supply available")
 	check(stock["4"].olive_oil == 80 and stock["8"].olive_oil == 20, "only ordinary local supplies refill, even when specialty A is unlocked")
 	check(stock["9"].mana_stone == 20 and stock["1"].saffron == 15, "specialty B and imported goods unchanged")
 	check(game.save_slot(3) == OK and game.load_slot(3) and game.market_count("apple") == 60, "loading on the first does not repeat deliveries")
 	check(game.rest(1) and game.market_count("apple") == 60, "no duplicate delivery the day after")
+	check(game.market_count("cotton") == 230, "loading and resting within the month do not repeat consumption")
 	game.player.elapsedDays = 305 # December 31
 	check(game.travel(5) and game.player.marketStock["1"].apple == 100, "travel over New Year replenishes the previous city")
+	check(game.player.marketStock["1"].cotton == 214, "travel consumes the previous city's surplus")
 	game.player.elapsedDays = 336 # January 31, 527
 	game.player.marketStock["1"].apple = 0
+	game.player.marketStock["1"].saffron = 230
+	game.player.marketStock["8"].olive_oil = 230
 	check(game.rest(30) and game.player.marketStock["1"].apple == 100, "February and March deliveries in one long stay")
+	check(game.player.marketStock["1"].saffron == 201 and game.player.marketStock["8"].olive_oil == 201,
+		"import and specialty surpluses compound monthly, rounding to whole units")
 	game.player = saved
 	game.log_entries.assign(journal)
 
