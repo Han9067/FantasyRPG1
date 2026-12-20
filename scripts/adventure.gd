@@ -75,7 +75,8 @@ const FIXED_POPUP_SIZES := {
 	"companions": Vector2i(882, 822),
 	"explore": EXPLORATION_SIZE,
 	"outfit": Vector2i(702, 444),
-	"guild_registration": Vector2i(608, 234),
+	# Multiples of 6 keep the centered window on whole pixels at QHD (4/3).
+	"guild_registration": Vector2i(606, 234),
 	"rescue": Vector2i(614, 311),
 	"unarmed": Vector2i(670, 334),
 }
@@ -97,6 +98,7 @@ var stock_page := 0
 var selected_recipe := ""
 var personal_popup: PopupPanel
 var personal_notices: Dictionary[String, TextureRect] = {}
+var registration_font: FontVariation
 var world_gold: Label
 var journal_tab := 0
 var field: Control
@@ -1063,7 +1065,7 @@ func _city_services(parent: VBoxContainer) -> void:
 		var slot := Vector2(PLACE_ICON_SPACE, button.custom_minimum_size.y - row_style.border_width_bottom)
 		icon.position = ((slot - icon.size) / 2).floor()
 		if destination == "guild" and Guild.has_notice():
-			_place_notice(button, PLACE_ICON_SCALE)
+			_place_notice(button, PLACE_ICON_SCALE, 18)
 
 
 func _outfit_preview(body: VBoxContainer) -> void:
@@ -1156,8 +1158,7 @@ func _refresh_personal_notice(section: String) -> void:
 		personal_notices[section].visible = Game.has_personal_notice(section)
 
 
-func _place_notice(button: Button, magnification := 1.0) -> TextureRect:
-	const GAP := 6
+func _place_notice(button: Button, magnification := 1.0, gap := 6) -> TextureRect:
 	var notice_size := NOTICE_ICON.get_size() * magnification
 	var notice := _texture_rect(button, NOTICE_ICON, notice_size, TextureRect.STRETCH_SCALE)
 	notice.name = "PlaceNotice"
@@ -1168,11 +1169,11 @@ func _place_notice(button: Button, magnification := 1.0) -> TextureRect:
 	if button.alignment == HORIZONTAL_ALIGNMENT_LEFT:
 		var skin := button.get_theme_stylebox("normal")
 		notice.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-		notice.position.x = skin.get_margin(SIDE_LEFT) + ceilf(text_width) + GAP
+		notice.position.x = skin.get_margin(SIDE_LEFT) + ceilf(text_width) + gap
 		notice.position.y = roundf((button.size.y - skin.get_margin(SIDE_BOTTOM) - notice.size.y) / 2.0)
 	else:
 		notice.set_anchors_preset(Control.PRESET_CENTER)
-		notice.position = button.size / 2.0 + Vector2(ceilf(text_width / 2.0) + GAP, -notice.size.y / 2.0)
+		notice.position = button.size / 2.0 + Vector2(ceilf(text_width / 2.0) + gap, -notice.size.y / 2.0)
 	return notice
 
 
@@ -1233,6 +1234,13 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 		popup.theme.set_constant("separation", "VBoxContainer", 11)
 		popup.theme.set_constant("separation", "HBoxContainer", 11)
 		popup.theme.set_font_size("font_size", "Button", 25)
+		if section == "guild_registration":
+			# Ramche uses a 12px grid. Keep glyphs on whole pixels in this dialog.
+			layout = DIALOG_LAYOUT.duplicate()
+			layout.title_font = 36
+			layout.close_font = 24
+			popup.theme.set_font_size("font_size", "Button", 24)
+			popup.theme.default_font = _registration_font()
 	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, layout.frame))
 	root_box.add_theme_constant_override("separation", 0)
 	var band := _title_band(root_box, title, layout.title_height, layout.title_font, layout.inset)
@@ -1340,7 +1348,7 @@ func _refresh_service(popup: PopupPanel) -> void:
 func _fill_service(popup: PopupPanel, section: String) -> void:
 	if section in ["journal", "companions"]:
 		Game.mark_read(section)
-	var titles := {"outfit": "외형 편집", "inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "모험가 길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
+	var titles := {"outfit": "외형 편집", "inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
 	titles.hp_potion = "체력 물약 선택"
 	titles.mp_potion = "마나 물약 선택"
 	var title: String = titles.get(section, Game.data.merchants[merchant])
@@ -1727,6 +1735,17 @@ func _dialog_message(body: VBoxContainer, message: String) -> void:
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
+func _registration_font() -> FontVariation:
+	if not registration_font:
+		registration_font = FONT.duplicate()
+		var pixels: FontFile = registration_font.base_font.duplicate()
+		pixels.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		pixels.hinting = TextServer.HINTING_NONE
+		pixels.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		registration_font.base_font = pixels
+	return registration_font
+
+
 func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 	var joined := Guild.rank_index() >= 0
 	var message := "축하합니다! 지금부터 G등급 모험가입니다.\n다양한 활약을 통해 더 높은 등급으로 승급하세요." if joined else "아직 모험가 길드에 가입하지 않았습니다.\n길드에 가입하시겠습니까?"
@@ -1745,6 +1764,8 @@ func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 		_button(choices, "아니오", popup.hide)
 	for button: Button in choices.get_children():
 		button.custom_minimum_size = Vector2(101, 49)
+	primary.add_theme_color_override("font_focus_color", OUTER)
+	primary.add_theme_color_override("font_hover_pressed_color", INK)
 	primary.grab_focus.call_deferred()
 
 

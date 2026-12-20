@@ -214,7 +214,7 @@ func run() -> void:
 				var font := button.get_theme_font("font")
 				var width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 				check(notice.mouse_filter == Control.MOUSE_FILTER_IGNORE, "guild notice passes clicks through")
-				check(absf(notice.position.x - 80 - width - 6) <= 1, "guild notice follows the caption")
+				check(notice.position.x == 80 + ceilf(width) + 18, "guild notice sits 18px after the caption")
 				check(absf(notice.get_rect().get_center().y - button.size.y / 2.0) <= 1, "guild notice centered vertically")
 	check(city_actions == ["길드", "여관", "대장간", "재단소", "약재상", "서점", "시장", "탐험"], "city action captions")
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "shirt", "creator equipment preserved")
@@ -657,7 +657,7 @@ func test_slot_actions_and_guild() -> void:
 		check(windows.size() == 1 and registration.get_meta("section") == "guild_registration", "nonmember sees only registration")
 		var size_before := registration.size
 		await process_frame
-		check_fixed_popup(registration, Vector2i(608, 234), "모험가 길드 가입")
+		check_fixed_popup(registration, Vector2i(606, 234), "길드 가입")
 		var choices := registration.find_children("*", "Button", true, false)
 		check(choices.map(func(b): return b.text) == ["X", "예", "아니오"], "registration choices")
 		check(choices[1].size == Vector2(101, 49) and choices[2].size == choices[1].size, "compact registration choices")
@@ -672,7 +672,7 @@ func test_slot_actions_and_guild() -> void:
 		await process_frame
 		if choice == "예":
 			await process_frame
-			check_fixed_popup(registration, Vector2i(608, 234), "모험가 길드 가입")
+			check_fixed_popup(registration, Vector2i(606, 234), "길드 가입")
 			choices = registration.find_children("*", "Button", true, false)
 			check(game.player.adventurerRank == "G" and registration.size == size_before and choices.map(func(b): return b.text) == ["X", "확인"], "joining shows confirmation in the same registration window")
 			choices[1].pressed.emit()
@@ -856,9 +856,14 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 	var heading := header.get_child(0) as Label
 	var close := header.get_child(1) as Button
 	var large: bool = popup.get_meta("section") in ["explore", "shops"]
+	var registration: bool = popup.get_meta("section") == "guild_registration"
+	var title_size := 42 if large else (36 if registration else 32)
 	var close_size := 57 if large else 43
-	check(header.size.y == (75 if large else 56) and heading.text == title and heading.get_theme_font_size("font_size") == (42 if large else 32), "title: " + title)
+	check(header.size.y == (75 if large else 56) and heading.text == title and heading.get_theme_font_size("font_size") == title_size, "title: " + title)
 	check(close.text == "X" and close.size == Vector2(close_size, close_size), "close button: " + title)
+	if registration:
+		check(close.get_theme_font_size("font_size") == 24, "registration close text fits the pixel grid")
+		check(popup.theme.default_font.base_font.antialiasing == TextServer.FONT_ANTIALIASING_NONE and popup.theme.default_font != adventure.FONT, "registration uses a separate crisp font")
 	for widget: Control in popup.find_children("*", "Control", true, false):
 		if widget is Label or widget is Button:
 			check(popup.get_visible_rect().encloses(widget.get_global_rect()), "popup content fits: " + widget.text)
@@ -868,7 +873,9 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 			check(widget.get_theme_font_size("font_size") == 24 and widget.get_minimum_size().y <= widget.get_parent().size.y, "dialog message fits: " + title)
 		if widget is Button:
 			var height := 45 if popup.get_meta("section") == "rescue" else 49
-			check(widget.size == Vector2(101, height) and widget.get_theme_font_size("font_size") == 25, "dialog button: " + widget.text)
+			check(widget.size == Vector2(101, height) and widget.get_theme_font_size("font_size") == (24 if registration else 25), "dialog button: " + widget.text)
+			if registration and widget.text in ["예", "확인"]:
+				check(widget.get_theme_color("font_focus_color") == adventure.OUTER, "dark text on focused gold button")
 
 
 func test_boss_arena() -> void:
