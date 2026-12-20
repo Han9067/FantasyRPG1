@@ -1587,15 +1587,26 @@ func test_market_trades() -> void:
 	stock["8"].saffron = 150
 	stock["1"].saffron = 10
 	game.player.cityReputation["8"] = 1000
+	var bread := {"type": "bread", "quantity": 1}
+	check(not game.is_trade_good("bread") and game.market_unit_price("bread", false) == 0, "inn goods have no market quote")
+	check(game.sale_price("market", bread) == 24 and game.sale_price("inn", bread) == 36, "inn goods retain ordinary resale rates")
+	check(game.sale_price("inn", {"type": "saffron"}) == 40, "market goods use ordinary resale rates outside the market")
 	var offer := {"type":"saffron"}
-	game.player.gold = 951
+	game.player.gold = 797
 	check(game.market_totals(offer, true).size() == 9, "slider capped by money")
-	check(game.trade_market(offer, true, 10) == 0 and game.market_count("saffron") == 150 and game.player.gold == 951, "unaffordable order is atomic")
-	game.player.gold = 952
-	check(game.trade_market(offer, true, 10) == 952 and game.player.gold == 0 and game.quantity("saffron") == 10, "per-unit progressive cost")
+	check(game.trade_market(offer, true, 10) == 0 and game.market_count("saffron") == 150 and game.player.gold == 797, "unaffordable order is atomic")
+	game.player.gold = 798
+	check(game.trade_market(offer, true, 10) == 798 and game.player.gold == 0 and game.quantity("saffron") == 10, "per-unit progressive cost")
 	check(game.market_count("saffron") == 140, "buy reduces stock")
 	var stack: Dictionary = game.player.items.back()
-	check(game.sale_price("market", stack) == 798, "local sale uses full market value without the purchase markup")
+	check(game.sale_price("market", stack) == 798, "local resale quote equals purchase cost")
+	check(game.sell("market", stack) and game.player.gold == 798 and game.market_count("saffron") == 150, "bulk resale restores cash and stock")
+	var paid: int = game.trade_market(offer, true, 10)
+	stack = game.player.items.back()
+	check(game.trade_market(stack, false, 3) == 242 and game.sell("market", stack), "split resale at successive stock levels")
+	check(game.player.gold == paid and game.market_count("saffron") == 150, "split resale restores cash and stock")
+	check(game.trade_market(offer, true, 10) == 798, "repeat trades do not create profit")
+	stack = game.player.items.back()
 	game.player.city = 1
 	check(game.market_unit_price("saffron", false) == 214, "full market price at ten in stock")
 	check(game.market_totals(stack, false)[2] == 628, "order quotes full prices at successive stock levels")
@@ -1605,9 +1616,11 @@ func test_market_trades() -> void:
 	check(not game.sell("market", stack) and not game.buy("market", "saffron"), "cannot resell or bypass local supply list")
 	game.player.city = 8
 	stock["8"].saffron = 1
+	var last_price: int = game.market_unit_price("saffron", true)
 	check(game.buy("market", "saffron") and not game.buy("market", "saffron"), "last unit sells once")
 	check(game.save_slot(3) == OK and game.load_slot(3) and game.market_count("saffron") == 0 and game.player.marketStock["1"].saffron == 20, "sold out and remote stocks survive reload")
-	check(game.sell("market", game.player.items.back()) and game.market_count("saffron") == 1, "sale restores local listing")
+	check(game.market_unit_price("saffron", false) == last_price, "last unit retains its sale price after loading")
+	check(game.sell("market", game.player.items.back()) and game.market_count("saffron") == 1 and game.player.gold == 1968, "sale restores local listing and purchase amount")
 	game.player.erase("marketStock")
 	check(game.save_slot(3) == OK and game.load_slot(3) and game.market_count("saffron") >= 100, "legacy save initializes markets")
 	game.player.gold = 10000

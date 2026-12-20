@@ -669,12 +669,14 @@ func market_count(type: String) -> int:
 	return int(player.marketStock[str(player.city)].get(type, 0))
 
 
-# Price each unit at the stock midpoint. Only purchases carry the market markup.
+# Buying and selling across the same stock levels must quote identical whole shillings.
 func market_unit_price(type: String, buying: bool, offset := 0) -> int:
+	if not is_trade_good(type):
+		return 0
 	var count := market_count(type)
 	var midpoint := maxf(0.0, count + (-1 if buying else 1) * (offset + 0.5))
 	var value := float(data.items[type].price) * (0.40 + 70.5 / (30.0 + midpoint))
-	return maxi(2, ceili(value * 1.18)) if buying else maxi(1, floori(value))
+	return maxi(1, floori(value))
 
 
 func _bag_capacity(type: String) -> int:
