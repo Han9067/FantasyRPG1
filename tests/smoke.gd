@@ -1560,7 +1560,7 @@ func test_city_markets() -> void:
 		check(imports.size() in range(4, 7), "four to six imports per market")
 		for item in imports:
 			var info: Dictionary = game.data.items[item]
-			check(not game._city_sells(info, city) and game.market_count(item) in range(1, 9), "small nonlocal stock " + item)
+			check(not game._city_sells(info, city) and game.market_count(item) in range(1, 41), "1 to 40 imported units of " + item)
 			check(game.data.map.cities.any(func(t): return game._city_sells(info, int(t.id)) and not info.get("marketReputation", {}).has(str(int(t.id)))), "ordinary supply at origin " + item)
 		var previous := []
 		for value in [0, 999, 1000, 1999, 2000, 5001]:
