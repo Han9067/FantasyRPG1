@@ -1391,11 +1391,16 @@ func _inventory(parent: Control) -> void:
 	for column in [party, gear, bag]:
 		var panel: PanelContainer = column.get_parent()
 		panel.get_theme_stylebox("panel").content_margin_bottom *= 0.5
+	_inventory_footer(bag)
+
+
+func _inventory_footer(bag: Control, height := 0) -> void:
 	var footer := _row(bag)
+	footer.custom_minimum_size.y = height
 	_label(footer, "무게 : 0/100kg", 30)
 	_spacer(footer)
 	_label(footer, "소지금 : %d" % Game.player.gold, 30)
-	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(42, 42))
+	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(42, 42)).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
 func _item_menu(item: Dictionary, grid: BagGrid) -> void:
@@ -1827,32 +1832,40 @@ func _quest_row(table: GridContainer, caption: String, value: String, value_size
 func _shop(parent: Control) -> void:
 	var large := merchant in LARGE_SHOPS
 	var inset := 24 if large else 16
-	var heading_height := 57 if large else 38
 	var row := _row(parent)
 	var stock_box := _panel(row, inset)
-	var heading := _row(stock_box)
-	heading.custom_minimum_size.y = heading_height
 	var stock := Game.stock(merchant)
 	var pages := maxi(1, ceili(stock.size() / float(Game.BAG_SIDE * Game.BAG_SIDE)))
 	stock_page = clampi(stock_page, 0, pages - 1)
-	_label(heading, "판매 품목 %d종" % stock.size(), 29 if large else 19)
-	_spacer(heading)
-	if merchant != "market":
+	if not large:
+		var heading := _row(stock_box)
+		heading.custom_minimum_size.y = 38
+		_label(heading, "판매 품목 %d종" % stock.size(), 19)
+		_spacer(heading)
 		_button(heading, "제작", show_city.bind("craft"))
-	if pages > 1:
-		for step: int in [-1, 1]:
-			_button(heading, "<" if step < 0 else ">", func():
-				stock_page = posmod(stock_page + step, pages)
-				_refresh_service(parent.get_window())
-			)
 	var catalog := _bag(stock_box, BagGrid.Layout.STOCK, merchant)
 	catalog.stock = stock
 	catalog.page = stock_page
+	if pages > 1 or merchant == "market":
+		var controls := _row(stock_box)
+		controls.alignment = BoxContainer.ALIGNMENT_CENTER
+		controls.custom_minimum_size.y = 57 if large else 38
+		if merchant == "market":
+			_button(controls, "최근 소문", Callable()).custom_minimum_size.x = 210
+		if pages > 1:
+			for step: int in [-1, 1]:
+				_button(controls, "<" if step < 0 else ">", func():
+					stock_page = posmod(stock_page + step, pages)
+					_refresh_service(parent.get_window())
+				)
 	var bag := _panel(row, inset)
-	var bag_heading := _row(bag)
-	bag_heading.custom_minimum_size.y = heading_height
-	_label(bag_heading, "소지금  %d 실링" % Game.player.gold, 32 if large else 21)
+	if not large:
+		var heading := _row(bag)
+		heading.custom_minimum_size.y = 38
+		_label(heading, "소지금  %d 실링" % Game.player.gold, 21)
 	_bag(bag, BagGrid.Layout.BAG, merchant)
+	if large:
+		_inventory_footer(bag, 57)
 
 
 func _craft(parent: Node) -> void:

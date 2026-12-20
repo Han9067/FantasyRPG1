@@ -9,6 +9,7 @@ const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
+const SUPPLY_STOCK_TARGET := 150
 const INN_MAX_DAYS := 30
 const INN_DAILY_COST := 40
 const INN_DAILY_RECOVERY := 20
@@ -665,6 +666,22 @@ func _init_markets() -> void:
 			quantities[type] = rng.randi_range(100, 200) if local else rng.randi_range(1, 20)
 
 
+# Only the city’s regular supplies are replenished. The same good may be a specialty elsewhere.
+func _restock_supplies() -> void:
+	for town: Dictionary in data.map.cities:
+		var id := str(int(town.id))
+		var quantities: Dictionary = player.marketStock[id]
+		for type: String in quantities:
+			var count := int(quantities[type])
+			if count >= SUPPLY_STOCK_TARGET or not is_trade_good(type):
+				continue
+			var item: Dictionary = data.items[type]
+			if not _city_sells(item, int(town.id)) or int(item.get("marketReputation", {}).get(id, 0)) > 0:
+				continue
+			var delivery := 60 if count < 50 else (40 if count < 100 else 20)
+			quantities[type] = mini(SUPPLY_STOCK_TARGET, count + delivery)
+
+
 func market_count(type: String) -> int:
 	return int(player.marketStock[str(player.city)].get(type, 0))
 
@@ -788,15 +805,29 @@ func rest(days: int) -> bool:
 	if days < 1 or days > INN_MAX_DAYS or int(player.gold) < days * INN_DAILY_COST:
 		return false
 	player.gold -= days * INN_DAILY_COST
-	player.elapsedDays += days
+	_advance_days(days)
 	player.actionPoints = mini(stats().actionPoints, int(player.actionPoints) + days * INN_DAILY_RECOVERY)
 	record("여관에서 %d일 쉬었습니다." % days)
 	return true
 
 
-func date_label() -> String:
+func _calendar_date() -> Dictionary:
 	var epoch := Time.get_unix_time_from_datetime_string("0526-03-01T00:00:00")
-	var date := Time.get_datetime_dict_from_unix_time(int(epoch) + int(player.elapsedDays) * 86400)
+	return Time.get_date_dict_from_unix_time(epoch + int(player.elapsedDays) * 86400)
+
+
+func _advance_days(days: int) -> void:
+	var before := _calendar_date()
+	player.elapsedDays += days
+	var after := _calendar_date()
+	# A single journey or stay can cross more than one first of the month.
+	var months := int(after.year - before.year) * 12 + int(after.month - before.month)
+	for month in range(months):
+		_restock_supplies()
+
+
+func date_label() -> String:
+	var date := _calendar_date()
 	return "%d년 %d월 %d일" % [date.year, date.month, date.day]
 
 
@@ -839,7 +870,7 @@ func travel(destination: int) -> bool:
 	if days < 1:
 		return false
 	player.city = destination
-	player.elapsedDays += days
+	_advance_days(days)
 	if not player.visits.has(destination):
 		player.visits.append(destination)
 	record("%s에 도착했습니다. 여정 %d일." % [city(destination).name, days])

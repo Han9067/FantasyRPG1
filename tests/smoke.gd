@@ -120,6 +120,7 @@ func run() -> void:
 	check(book_ids.size() == 20, "distinct skill books retain individual IDs")
 	test_city_markets()
 	test_market_trades()
+	test_market_restock()
 	test_food_and_materials()
 	test_new_weapons(sheet)
 	sheet.read_table("ID,이름(한글),종류,가격,효과,판매 장소,판매 도시\nTrainingSword,훈련용 검,한손검,200,공격력 +5,대장간,-11\nArrow,화살,화살,10,공격력 +2,대장간,0")
@@ -601,6 +602,7 @@ func test_slot_actions_and_guild() -> void:
 	await process_frame
 	await process_frame
 	adventure._open_shop("smith")
+	await process_frame
 	popup = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
 	var shop_size := popup.size
 	check_trade_layout(popup, "smith")
@@ -1006,6 +1008,15 @@ func test_inn() -> void:
 	check(actions.map(func(b): return b.text) == ["휴식", "거래", "나가기"] and inn.size == Vector2i(418, 372), "enlarged inn actions")
 	for button: Button in actions:
 		check(button.get_global_rect().get_center().x == inn.size.x / 2.0, "centered inn action " + button.text)
+	actions[1].pressed.emit()
+	await process_frame
+	await process_frame
+	var trade: PopupPanel = adventure._top_modal()
+	check_trade_layout(trade, "inn")
+	trade.hide()
+	await process_frame
+	await process_frame
+	actions = inn.find_children("*", "Button", true, false)
 	actions[0].pressed.emit()
 	await process_frame
 	await process_frame
@@ -1440,7 +1451,19 @@ func check_trade_layout(popup: PopupPanel, shop: String) -> void:
 	check(popup.find_children("*", "OptionButton", true, false).is_empty(), "no location switcher in " + shop)
 	var grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved"))
 	check(grids.size() == 2, "stock and bag in " + shop)
+	var buttons := popup.find_children("*", "Button", true, false)
+	var labels := popup.find_children("*", "Label", true, false)
+	check(not buttons.any(func(b): return b.text == "제작") and not labels.any(func(l): return l.text.begins_with("판매 품목") or l.text.ends_with("실링")), "no legacy trade headers " + shop)
+	var rumors := buttons.filter(func(b): return b.text == "최근 소문")
+	check(rumors.size() == (1 if shop == "market" else 0), "only the market offers rumors")
+	if not rumors.is_empty():
+		check(rumors[0].pressed.get_connections().is_empty() and rumors[0].global_position.y >= grids[0].get_global_rect().end.y, "rumors is an inactive action below market stock")
+	check(grids[0].global_position.y == grids[1].global_position.y, "aligned stock and bag " + shop)
+	var footer: HBoxContainer = grids[1].get_parent().get_child(1)
+	check(footer.global_position.y >= grids[1].get_global_rect().end.y and footer.get_child(0).text == "무게 : 0/100kg", "weight below slots " + shop)
+	check(footer.get_child(2).text == "소지금 : %d" % game.player.gold and footer.get_child(3).texture == preload("res://resource/UI/silver_coin.png"), "balance with silver coin " + shop)
 	for grid in grids:
+		check(grid.get_index() == 0, "slots begin at top " + shop)
 		check(grid.merchant == shop and grid.size == Vector2(621, 621) and grid.card.large, "inventory geometry in " + shop)
 		check(grid._cell_at(Vector2(74,74)) == Vector2i.ZERO and grid._cell_at(Vector2(77,10)).x < 0 and grid._cell_at(Vector2(78,0)).x == 1, "75px slots with 3px gaps in " + shop)
 
@@ -1576,6 +1599,43 @@ func test_city_markets() -> void:
 		var texture: Texture2D = game.texture(info.image)
 		check(texture != null and texture.get_size() == Vector2(32, 32), "market icon " + type)
 	game.player = saved
+
+
+func test_market_restock() -> void:
+	var saved: Dictionary = game.player
+	var journal: Array = game.log_entries.duplicate()
+	game.start(adventure.identity.duplicate(true), 1)
+	game.player.gold = 100000
+	var stock: Dictionary = game.player.marketStock
+	var local: Dictionary = stock["1"]
+	var cases := {"apple": [0, 60], "wheat": [49, 109], "rice": [50, 90], "beef": [99, 139],
+		"chicken": [100, 120], "pork": [149, 150], "egg": [150, 150], "cotton": [210, 210]}
+	for type in cases:
+		local[type] = cases[type][0]
+	stock["4"].olive_oil = 20
+	stock["8"].olive_oil = 20
+	stock["9"].mana_stone = 20
+	stock["1"].saffron = 15
+	game.player.cityReputation["8"] = 2000
+	game.player.cityReputation["9"] = 2000
+	var before := stock.duplicate(true)
+	check(game.rest(30) and game.date_label() == "526년 3월 31일" and stock == before, "no automatic deliveries within March")
+	check("apple" not in game.stock("market"), "sold-out goods stay hidden before delivery")
+	check(game.rest(1) and game.date_label() == "526년 4월 1일", "arrive at first day of April")
+	for type in cases:
+		check(local[type] == cases[type][1], "restock tier or cap " + type)
+	check("apple" in game.stock("market"), "delivery makes a sold-out supply available")
+	check(stock["4"].olive_oil == 80 and stock["8"].olive_oil == 20, "only ordinary local supplies refill, even when specialty A is unlocked")
+	check(stock["9"].mana_stone == 20 and stock["1"].saffron == 15, "specialty B and imported goods unchanged")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.market_count("apple") == 60, "loading on the first does not repeat deliveries")
+	check(game.rest(1) and game.market_count("apple") == 60, "no duplicate delivery the day after")
+	game.player.elapsedDays = 305 # December 31
+	check(game.travel(5) and game.player.marketStock["1"].apple == 100, "travel over New Year replenishes the previous city")
+	game.player.elapsedDays = 336 # January 31, 527
+	game.player.marketStock["1"].apple = 0
+	check(game.rest(30) and game.player.marketStock["1"].apple == 100, "February and March deliveries in one long stay")
+	game.player = saved
+	game.log_entries.assign(journal)
 
 
 func test_market_trades() -> void:
