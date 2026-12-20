@@ -1444,6 +1444,17 @@ func test_food_and_materials() -> void:
 		var stack: Dictionary = game.player.items.back()
 		var before: int = game.player.actionPoints
 		check(stack.type == type and stack.quantity == 2 and game.use_item(stack) and stack.quantity == 1 and game.player.actionPoints == before + 1, "one food item restores one action point " + type)
+		var market_rate := 0.4 if type == "bread" else 0.6
+		var inn_rate := 0.6 if type == "bread" else 0.4
+		var price: int = game.data.items[type].price
+		check(game.sale_price("market", stack) == floori(price * market_rate), "market resale " + type)
+		check(game.sale_price("inn", stack) == floori(price * inn_rate), "inn resale " + type)
+	check(game.add_item("apple"), "stack two apples for resale")
+	for item: Dictionary in game.player.items:
+		if item.type == "apple":
+			check(game.sale_price("market", item) == 14 and game.sale_price("inn", item) == 9, "round after multiplying quantity")
+			check(game.sell("market", item) and game.player.gold == 14, "market pays the quoted amount")
+			break
 	game.player = saved
 
 
