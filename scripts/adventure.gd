@@ -905,13 +905,21 @@ func _world(in_game: bool) -> void:
 			personal_notices[entry[0]] = _place_notice(button)
 			_refresh_personal_notice(entry[0])
 	_world_resources(top)
-	var town := _panel(sidebar, 14)
-	var frame := town.get_parent() as PanelContainer
-	frame.custom_minimum_size = CITY_PANEL_SIZE
-	frame.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	# Extend only the city row into the space beside the centered map and sidebar.
+	var city_area := Control.new()
+	city_area.custom_minimum_size.y = CITY_PANEL_SIZE.y
+	sidebar.add_child(city_area)
+	var city_row := _row(city_area)
+	city_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	body.sort_children.connect(func():
+		city_row.offset_right = body.size.x - sidebar.get_rect().end.x
+	)
+	var town := _panel(city_row, 14)
+	town.get_parent().custom_minimum_size = CITY_PANEL_SIZE
 	town.add_theme_constant_override("separation", 0)
 	_city_services(town)
+	var extra := _panel(city_row, 14)
+	extra.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func _size_world_panels(body: HBoxContainer, map_panel: PanelContainer, sidebar: Control, header_height: int) -> void:

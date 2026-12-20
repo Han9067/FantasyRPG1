@@ -1205,8 +1205,12 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	check(sidebar.get_child(0).size.y == 157 and sidebar.get_child(1).get_global_rect().end.y == map_panel.get_global_rect().end.y, "city panel fills the remaining height")
 	var calendar: Label = adventure.screen.find_children("*", "Label", true, false).filter(func(l): return l.text == game.date_label())[0]
 	var header := calendar.get_parent() as PanelContainer
-	var town: Control = sidebar.get_child(1)
+	var city_row: HBoxContainer = sidebar.get_child(1).get_child(0)
+	var town: Control = city_row.get_child(0)
 	check(town.size == Vector2(290, 870) and town.global_position.x == sidebar.global_position.x, "fixed half-width city panel")
+	var extra: PanelContainer = city_row.get_child(1)
+	check(extra.global_position == town.global_position + Vector2(town.size.x + 9, 0) and extra.size == Vector2(371, 870), "empty city panel aligns beside the city services")
+	check(extra.get_global_rect().end.x == adventure.screen.size.x - 28 and extra.get_child(0).get_child_count() == 0, "empty city panel reaches the world frame margin")
 	var shortcuts := header.find_children("*", "Button", true, false)
 	check(shortcuts.map(func(b): return b.text) == ["테스트", "외형 편집", "메뉴"], "calendar shortcuts in order")
 	for button: Button in shortcuts:
