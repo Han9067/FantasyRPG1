@@ -1062,7 +1062,7 @@ func _city_services(parent: VBoxContainer) -> void:
 		var slot := Vector2(PLACE_ICON_SPACE, button.custom_minimum_size.y - row_style.border_width_bottom)
 		icon.position = ((slot - icon.size) / 2).floor()
 		if destination == "guild" and Guild.has_notice():
-			_place_notice(button)
+			_place_notice(button, 2)
 
 
 func _outfit_preview(body: VBoxContainer) -> void:
@@ -1155,13 +1155,15 @@ func _refresh_personal_notice(section: String) -> void:
 		personal_notices[section].visible = Game.has_personal_notice(section)
 
 
-func _place_notice(button: Button) -> TextureRect:
+func _place_notice(button: Button, magnification := 1) -> TextureRect:
 	const GAP := 6
-	var notice := _texture_rect(button, NOTICE_ICON, NOTICE_ICON.get_size())
+	var notice_size := NOTICE_ICON.get_size() * magnification
+	var notice := _texture_rect(button, NOTICE_ICON, notice_size, TextureRect.STRETCH_SCALE)
 	notice.name = "PlaceNotice"
+	notice.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var font := button.get_theme_font("font")
 	var text_width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_CENTER, -1, button.get_theme_font_size("font_size")).x
-	notice.size = NOTICE_ICON.get_size()
+	notice.size = notice_size
 	if button.alignment == HORIZONTAL_ALIGNMENT_LEFT:
 		var skin := button.get_theme_stylebox("normal")
 		notice.set_anchors_preset(Control.PRESET_CENTER_LEFT)

@@ -210,6 +210,7 @@ func run() -> void:
 			check(icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and icon.mouse_filter == Control.MOUSE_FILTER_IGNORE, "pixel icon passes clicks through " + button.text)
 			if button.text == "길드":
 				var notice := button.get_node("PlaceNotice") as TextureRect
+				check(notice.size == Vector2(36, 36) and notice.stretch_mode == TextureRect.STRETCH_SCALE, "city guild notice doubles to 36px")
 				var font := button.get_theme_font("font")
 				var width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 				check(notice.mouse_filter == Control.MOUSE_FILTER_IGNORE, "guild notice passes clicks through")
@@ -372,6 +373,7 @@ func test_personal_notices() -> void:
 	for badge: TextureRect in notices.values():
 		check(not badge.visible and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "no unread starter gear or input interception")
 		check(badge.texture.resource_path.ends_with("/place_notice.png"), "shared notice artwork")
+		check(badge.size == Vector2(18, 18), "personal notice keeps native size")
 		var button := badge.get_parent() as Button
 		check(badge.position.x >= 0 and badge.get_rect().end.x <= button.size.x, "notice fits " + button.text)
 	game.gain_experience(game.level_cost() - 1)
