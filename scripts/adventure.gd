@@ -1396,6 +1396,9 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	if owner_popup.get_node_or_null("ItemActions"):
 		return
 	grid._clear_hover()
+	if grid.merchant == "market" and Game.is_trade_good(item.type):
+		_market_order(item, grid, owner_popup)
+		return
 	grid.selected = item
 	grid.queue_redraw()
 	var menu := _modal("", owner_popup)
@@ -1442,6 +1445,78 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	at = at.clamp(bounds.position, (bounds.end - menu.size).max(bounds.position))
 	menu.popup(Rect2i(at, menu.size))
 	column.get_child(0).grab_focus()
+
+
+func _market_order(item: Dictionary, grid: BagGrid, popup: PopupPanel) -> void:
+	var buying := grid.layout == BagGrid.Layout.STOCK
+	var totals := Game.market_totals(item, buying)
+	if totals.is_empty():
+		if buying and Game.player.gold < Game.market_unit_price(item.type, true):
+			Toast.post("소지금이 부족합니다.")
+		else:
+			Toast.post("가방에 빈 공간이 부족합니다." if buying else "판매할 수 없습니다.")
+		return
+	grid.selected = item
+	grid.queue_redraw()
+	var menu := _modal("", popup)
+	menu.name = "ItemActions"
+	var column := _column(menu)
+	column.custom_minimum_size.x = 366
+	column.add_theme_constant_override("separation", 10)
+	var verb := "구매" if buying else "판매"
+	var title := _label(column, "%s %s" % [Game.data.items[item.type].name, verb], 26)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_separator(column)
+	var info := _row(column)
+	_label(info, "%s %d개" % ["시장 재고" if buying else "보유 수량", item.quantity], 20)
+	_spacer(info)
+	_label(info, "첫 단가 %d 실링" % totals[0], 20)
+	var line := _row(column)
+	var slider := HSlider.new()
+	slider.min_value = 1
+	slider.max_value = totals.size()
+	slider.step = 1
+	slider.value = 1
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_button(line, "-", func(): slider.value -= 1)
+	line.add_child(slider)
+	_button(line, "+", func(): slider.value += 1)
+	_button(line, "최대", func(): slider.value = slider.max_value)
+	var summary := _label(column, "", 22)
+	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var balance := _label(column, "", 19, MUTED)
+	balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var update := func(value: float):
+		var count := int(value)
+		var total := totals[count - 1]
+		summary.text = "%d개  /  합계 %d 실링" % [count, total]
+		balance.text = "거래 후 소지금 %d 실링" % (Game.player.gold + (-total if buying else total))
+	slider.value_changed.connect(update)
+	update.call(1)
+	var actions := _row(column)
+	var confirm := _button(actions, verb, func():
+		if not menu.visible or not popup.visible:
+			return
+		var count := int(slider.value)
+		var total := Game.trade_market(item, buying, count)
+		menu.hide()
+		if total > 0:
+			Toast.post("%s %d개 %s, %d 실링" % [Game.data.items[item.type].name, count, verb, total])
+		else:
+			Toast.post("거래할 수 없습니다. 수량과 소지금을 확인하세요.")
+		_refresh_service(popup)
+	, true)
+	confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(actions, "그만두기", menu.hide).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu.popup_hide.connect(func():
+		if is_instance_valid(grid):
+			grid.selected = {}
+			grid.queue_redraw()
+		menu.queue_free()
+	)
+	menu.popup_centered()
+	slider.grab_focus()
 
 
 func _choose_item_action(menu: PopupPanel, popup: PopupPanel, action: String, item: Dictionary, shop: String) -> void:
@@ -1731,6 +1806,9 @@ func _shop(parent: Control) -> void:
 	var catalog := _bag(stock_box, BagGrid.Layout.STOCK, merchant)
 	catalog.stock = stock
 	catalog.page = stock_page
+	if merchant == "market":
+		_spacer(heading)
+		_label(heading, "판매 품목 %d종" % stock.size(), 19)
 	var bag := _panel(row)
 	var bag_heading := _row(bag)
 	bag_heading.custom_minimum_size.y = 38

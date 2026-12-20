@@ -208,6 +208,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 	var kind: String = data.items.get(weapon_type, {}).get("kind", "sword")
 	var template: Dictionary = data.templates.get(kind, data.templates.sword)
 	player = template.duplicate(true)
+	_init_markets()
 	_grant_test_dash()
 	player.items = []
 	player.appearance = identity.duplicate(true)
@@ -611,27 +612,135 @@ func stock(merchant: String) -> Array[String]:
 			continue
 		if definition.get("pricePending", false) or definition.get("saleCityPending", false):
 			continue
-		var raw: String = str(definition.get("saleCity", "0")).replace("、", ",").replace(" ", ",")
-		if raw == "없음":
+		if not _city_sells(definition, int(player.city)):
 			continue
-		var includes_city := false
-		var all_cities := false
-		var has_positive := false
-		var excluded := false
-		for entry in raw.split(",", false):
-			if not entry.is_valid_int():
-				continue
-			var id_in_rule := int(entry)
-			includes_city = includes_city or id_in_rule == int(player.city)
-			all_cities = all_cities or id_in_rule == 0
-			has_positive = has_positive or id_in_rule > 0
-			excluded = excluded or id_in_rule == -int(player.city)
-		if not excluded and (includes_city or all_cities or not has_positive):
+		if merchant != "market" or market_count(id) > 0:
 			result.append(id)
 	return result
 
 
+func _city_sells(definition: Dictionary, city_id: int) -> bool:
+	var raw: String = str(definition.get("saleCity", "0")).replace("、", ",").replace(" ", ",")
+	if raw == "없음":
+		return false
+	var includes_city := false
+	var all_cities := false
+	var has_positive := false
+	var excluded := false
+	for entry in raw.split(",", false):
+		if not entry.is_valid_int():
+			continue
+		var id_in_rule := int(entry)
+		includes_city = includes_city or id_in_rule == city_id
+		all_cities = all_cities or id_in_rule == 0
+		has_positive = has_positive or id_in_rule > 0
+		excluded = excluded or id_in_rule == -city_id
+	return not excluded and (includes_city or all_cities or not has_positive)
+
+
+func is_trade_good(type: String) -> bool:
+	var info: Dictionary = data.items.get(type, {})
+	return (info.get("saleLocation") == "시장" and info.get("saleCity") != "없음"
+			and info.has("price") and not info.get("pricePending", false)
+			and not info.get("saleCityPending", false))
+
+
+# Save the opening stock for every city, including goods still locked by reputation.
+# Loading an older save or adding goods only populates missing entries, never sold-out ones.
+func _init_markets() -> void:
+	var markets: Dictionary = player.get_or_add("marketStock", {})
+	var rng := RandomNumberGenerator.new()
+	for town: Dictionary in data.map.cities:
+		var city_id := int(town.id)
+		var quantities: Dictionary = markets.get_or_add(str(city_id), {})
+		for type: String in data.items:
+			if quantities.has(type) or not is_trade_good(type):
+				continue
+			var local := _city_sells(data.items[type], city_id)
+			quantities[type] = rng.randi_range(100, 200) if local else rng.randi_range(1, 20)
+
+
+func market_count(type: String) -> int:
+	return int(player.marketStock[str(player.city)].get(type, 0))
+
+
+# Opposite trades use the same stock midpoint, with an 18% margin in each direction.
+func market_unit_price(type: String, buying: bool, offset := 0) -> int:
+	var count := market_count(type)
+	var midpoint := maxf(0.0, count + (-1 if buying else 1) * (offset + 0.5))
+	var value := float(data.items[type].price) * (0.40 + 70.5 / (30.0 + midpoint))
+	return maxi(2, ceili(value * 1.18)) if buying else maxi(1, floori(value * 0.82))
+
+
+func _bag_capacity(type: String) -> int:
+	var space := BAG_SIDE * BAG_SIDE * STACK_LIMIT
+	for item: Dictionary in player.items:
+		if not item.has("slot"):
+			space -= int(item.get("quantity", 1)) if item.type == type else STACK_LIMIT
+	return space
+
+
+# Entry i is the total for i+1 units. The slider and settlement share the same quote.
+func market_totals(item: Dictionary, buying: bool, limit := STACK_LIMIT) -> Array[int]:
+	var totals: Array[int] = []
+	var type: String = item.get("type", "")
+	if not is_trade_good(type) or limit < 1:
+		return totals
+	if buying:
+		if type not in stock("market"):
+			return totals
+		limit = mini(limit, mini(market_count(type), _bag_capacity(type)))
+	else:
+		if item.has("slot") or not _owns(item):
+			return totals
+		limit = mini(limit, int(item.get("quantity", 1)))
+	var total := 0
+	for i in limit:
+		total += market_unit_price(type, buying, i)
+		if buying and total > player.gold:
+			break
+		totals.append(total)
+	return totals
+
+
+func trade_market(item: Dictionary, buying: bool, count: int) -> int:
+	var totals := market_totals(item, buying, count)
+	if count <= 0 or totals.size() != count:
+		return 0
+	var type: String = item.type
+	var total: int = totals.back()
+	if buying:
+		var remaining := count
+		for stack: Dictionary in player.items:
+			if stack.type == type and not stack.has("slot"):
+				var current := int(stack.get("quantity", 1))
+				var amount := mini(remaining, maxi(0, STACK_LIMIT - current))
+				stack.quantity = current + amount
+				remaining -= amount
+				if remaining == 0:
+					break
+		# The capacity check above reserves enough cells for all overflow.
+		while remaining > 0:
+			var extra := _new_item(type)
+			var at := first_fit(extra)
+			extra.x = at.x
+			extra.y = at.y
+			extra.quantity = mini(remaining, STACK_LIMIT)
+			player.items.append(extra)
+			remaining -= int(extra.quantity)
+	elif count == int(item.get("quantity", 1)):
+		remove_item(item)
+	else:
+		item.quantity -= count
+	player.marketStock[str(player.city)][type] += -count if buying else count
+	player.gold += -total if buying else total
+	record("%s %d개 %s, %d 실링" % [data.items[type].name, count, "구매" if buying else "판매", total])
+	return total
+
+
 func buy(merchant: String, type: String) -> bool:
+	if merchant == "market":
+		return trade_market({"type": type}, true, 1) > 0
 	if not data.merchants.has(merchant) or not stock(merchant).has(type):
 		return false
 	var price := int(data.items[type].price)
@@ -643,6 +752,11 @@ func buy(merchant: String, type: String) -> bool:
 
 
 func sale_price(merchant: String, item: Dictionary) -> int:
+	if merchant == "market" and is_trade_good(item.type):
+		var total := 0
+		for i in int(item.get("quantity", 1)):
+			total += market_unit_price(item.type, false, i)
+		return total
 	var definition: Dictionary = data.items[item.type]
 	var place: String = data.merchants[merchant]
 	var preferred: String = str(definition.get("preferredLocation", definition.get("saleLocation", "0")))
@@ -652,6 +766,8 @@ func sale_price(merchant: String, item: Dictionary) -> int:
 
 
 func sell(merchant: String, item: Dictionary) -> bool:
+	if merchant == "market" and is_trade_good(item.type):
+		return trade_market(item, false, int(item.get("quantity", 1))) > 0
 	if not _owns(item) or item.has("slot") or not data.merchants.has(merchant):
 		return false
 	var price := sale_price(merchant, item)
@@ -945,6 +1061,7 @@ func load_slot(slot: int) -> bool:
 	if not saved.appearance.weapon is Dictionary or int(saved.appearance.color) not in range(6):
 		return false
 	player = saved
+	_init_markets()
 	_grant_test_dash()
 	if legacy_appearance:
 		clamp_resources()

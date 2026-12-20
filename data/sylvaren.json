@@ -37909,7 +37909,7 @@
       "craftValue": 0,
       "effect": "행동력 회복 +1",
       "saleLocation": "시장",
-      "saleCity": "3,5,6,7",
+      "saleCity": "3,6,7",
       "preferredLocation": "시장",
       "description": "꿀",
       "category": "consumable",
@@ -42013,7 +42013,7 @@
       "craftValue": 10,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "없음",
+      "saleCity": "1,5",
       "preferredLocation": "시장",
       "description": "목화",
       "category": "material",
@@ -42029,7 +42029,7 @@
       "craftValue": 20,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "없음",
+      "saleCity": "1,5",
       "preferredLocation": "시장",
       "description": "아마",
       "category": "material",
@@ -42045,12 +42045,16 @@
       "craftValue": 20,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "없음",
+      "saleCity": "1,5",
       "preferredLocation": "시장",
       "description": "면",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 0,
+      "marketReputation": {
+        "1": 1000,
+        "5": 1000
+      }
     },
     "linen_cloth": {
       "name": "린넨",
@@ -42061,12 +42065,16 @@
       "craftValue": 40,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "없음",
+      "saleCity": "1,5",
       "preferredLocation": "시장",
       "description": "린넨",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 0,
+      "marketReputation": {
+        "1": 1000,
+        "5": 1000
+      }
     },
     "wool": {
       "name": "양모",
@@ -42677,10 +42685,13 @@
       "craftValue": 160,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "없음",
+      "saleCity": "7",
       "preferredLocation": "시장",
       "description": "에메랄드",
-      "weight": 0
+      "weight": 0,
+      "marketReputation": {
+        "7": 2000
+      }
     },
     "diamond": {
       "category": "material",

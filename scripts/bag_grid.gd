@@ -62,7 +62,12 @@ func _item_at(cell: Vector2i) -> Dictionary:
 			return Game.item_at_slot(Game.data.slots[index][0])
 		Layout.STOCK:
 			index += page * columns * columns
-			return {"type": stock[index]} if index < stock.size() else {}
+			if index >= stock.size():
+				return {}
+			var item := {"type": stock[index]}
+			if merchant == "market":
+				item.quantity = Game.market_count(item.type)
+			return item
 	return Game.bag_item_at(cell)
 
 
@@ -158,12 +163,14 @@ func _draw_item(box: Rect2, item: Dictionary) -> void:
 				_text(top, caption.left(4).strip_edges())
 				var rest := caption.substr(4).strip_edges()
 				_text(Rect2(box.position + offset, box.size), rest if rest.length() <= 4 else rest.left(3) + "…")
-	if int(item.get("quantity", 1)) > 1:
+	if int(item.get("quantity", 1)) > 1 or (merchant == "market" and item.has("quantity")):
 		var count := str(int(item.quantity))
-		var font_size := 24 if large else 16
+		var font_size := 24 if large else (17 if merchant == "market" else 16)
+		while font_size > 10 and FONT.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > box.size.x - 6:
+			font_size -= 1
 		var baseline := box.position + Vector2(1, box.size.y - (7 if large else 5))
 		var width := box.size.x - (9 if large else 6)
-		draw_string_outline(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, 4 if large else 3, INK)
+		draw_string_outline(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, 4 if large or merchant == "market" else 3, INK)
 		draw_string(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, Color.WHITE)
 
 

@@ -119,6 +119,7 @@ func run() -> void:
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
 	check(book_ids.size() == 20, "distinct skill books retain individual IDs")
 	test_city_markets()
+	test_market_trades()
 	test_food_and_materials()
 	test_new_weapons(sheet)
 	sheet.read_table("ID,이름(한글),종류,가격,효과,판매 장소,판매 도시\nTrainingSword,훈련용 검,한손검,200,공격력 +5,대장간,-11\nArrow,화살,화살,10,공격력 +2,대장간,0")
@@ -622,6 +623,8 @@ func test_slot_actions_and_guild() -> void:
 			start_gold += -expected if buying else expected
 		check(game.player.gold == start_gold and popup.size == shop_size, "exact trade amount and fixed shop geometry")
 		check(adventure.world_gold.text == str(start_gold), "world balance refreshes after " + action)
+	game.player = saved.duplicate(true)
+	await test_market_popup()
 	game.player = saved.duplicate(true)
 	for choice: String in ["아니오", "Esc", "예"]:
 		adventure.show_city("guild")
@@ -1401,16 +1404,45 @@ func test_swords_axes_and_bows(sheet: Node) -> void:
 	game.player = saved
 
 
+func test_market_popup() -> void:
+	game.player.city = 1
+	game.player.gold = 300
+	game.player.marketStock["1"].apple = 2
+	adventure._open_shop("market")
+	await process_frame
+	var popup: PopupPanel = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
+	var size_before := popup.size
+	var grid: Control = popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved") and c.layout == 2)[0]
+	var item: Dictionary = grid._item_at(Vector2i.ZERO)
+	check(item.type == "apple" and item.quantity == 2, "market slot displays city stock")
+	grid.item_selected.emit(item)
+	await process_frame
+	await process_frame
+	var order := popup.get_node("ItemActions")
+	var slider: HSlider = order.find_children("*", "HSlider", true, false)[0]
+	check(slider.max_value == 2 and slider.value == 1, "market order starts at one and caps by available stock")
+	slider.value = 2
+	var cost: int = game.market_totals(item, true)[1]
+	check(order.find_children("*", "Label", true, false).any(func(l): return l.text == "2개  /  합계 %d 실링" % cost), "quantity slider displays progressive total")
+	order.find_children("*", "Button", true, false).filter(func(b): return b.text == "구매")[0].pressed.emit()
+	await process_frame
+	await process_frame
+	check(game.market_count("apple") == 0 and game.player.gold == 300 - cost and popup.size == size_before, "market settles visible quote without resizing")
+	check(adventure.world_gold.text == str(300 - cost), "market updates world money")
+
+
 func test_city_markets() -> void:
 	var saved: Dictionary = game.player
 	game.start(adventure.identity.duplicate(true), 1)
 	# Expected counts are base supplies, new A goods and new B goods.
 	var counts := [
-		[8,1,0], [11,1,0], [7,2,2], [8,0,1], [8,0,1], [8,2,0], [8,1,0],
+		[10,3,0], [11,1,0], [7,2,2], [8,0,1], [9,2,1], [8,2,0], [8,1,1],
 		[4,3,0], [6,0,1], [6,2,0], [10,2,2], [4,1,1], [8,0,1], [4,0,1],
 	]
 	for city in range(1, 15):
 		game.player.city = city
+		for deferred in ["platinum", "platinum_ore", "crimsonite"]:
+			check(not game.is_trade_good(deferred) and not game.buy("market", deferred), "deferred market item " + deferred)
 		var tiers: Array = counts[city - 1]
 		var previous := []
 		for value in [0, 999, 1000, 1999, 2000, 5001]:
@@ -1435,7 +1467,17 @@ func test_city_markets() -> void:
 	check(not game.buy("market", "mana_stone"), "Luderia B locked at 1999")
 	game.player.cityReputation["9"] = 2000
 	check(game.buy("market", "mana_stone"), "Luderia B opens independently of A and grade")
-	check(not game.buy("market", "emerald"), "no city means no direct purchase")
+	game.player.city = 7
+	game.player.cityReputation["7"] = 1999
+	check(not game.buy("market", "emerald"), "Selden B locked below 2000")
+	game.player.cityReputation["7"] = 2000
+	check(game.buy("market", "emerald"), "Selden B sells emerald")
+	game.player.city = 5
+	game.player.cityReputation["5"] = 0
+	var supplies: Array = game.stock("market")
+	check("cotton" in supplies and "flax" in supplies and "honey" not in supplies and "linen_cloth" not in supplies, "Brien updated supplies")
+	game.player.cityReputation["5"] = 1000
+	check("cotton_cloth" in game.stock("market") and "linen_cloth" in game.stock("market"), "Brien textile specialties")
 	for type: String in game.data.items:
 		var info: Dictionary = game.data.items[type]
 		if info.get("saleLocation") != "시장" and type not in ["adamant_ore", "orichalcum_ore"]:
@@ -1444,6 +1486,47 @@ func test_city_markets() -> void:
 			check(info.price > 0 and info.grade != "" and info.craftValue >= 0, "market values " + type)
 		var texture: Texture2D = game.texture(info.image)
 		check(texture != null and texture.get_size() == Vector2(32, 32), "market icon " + type)
+	game.player = saved
+
+
+func test_market_trades() -> void:
+	var saved: Dictionary = game.player
+	game.start(adventure.identity.duplicate(true), 8)
+	var stock: Dictionary = game.player.marketStock
+	check(stock.size() == 14 and stock["8"].saffron >= 100 and stock["8"].saffron <= 200, "campaign rolls local supply")
+	check(stock["1"].saffron >= 1 and stock["1"].saffron <= 20, "remote demand stock")
+	stock["8"].saffron = 150
+	stock["1"].saffron = 10
+	game.player.cityReputation["8"] = 1000
+	var offer := {"type":"saffron"}
+	game.player.gold = 951
+	check(game.market_totals(offer, true).size() == 9, "slider capped by money")
+	check(game.trade_market(offer, true, 10) == 0 and game.market_count("saffron") == 150 and game.player.gold == 951, "unaffordable order is atomic")
+	game.player.gold = 952
+	check(game.trade_market(offer, true, 10) == 952 and game.player.gold == 0 and game.quantity("saffron") == 10, "per-unit progressive cost")
+	check(game.market_count("saffron") == 140, "buy reduces stock")
+	var stack: Dictionary = game.player.items.back()
+	check(game.sale_price("market", stack) < 952, "no same-city round trip profit")
+	game.player.city = 1
+	check(game.sale_price("market", stack) == 1612, "ten units at the destination")
+	check(game.trade_market(stack, false, 3) > 0 and stack.quantity == 7 and game.market_count("saffron") == 13, "partial sale")
+	check(game.sell("market", stack) and game.player.gold == 1612 and game.market_count("saffron") == 20, "split sale matches quote")
+	check(not game.sell("market", stack) and not game.buy("market", "saffron"), "cannot resell or bypass local supply list")
+	game.player.city = 8
+	stock["8"].saffron = 1
+	check(game.buy("market", "saffron") and not game.buy("market", "saffron"), "last unit sells once")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.market_count("saffron") == 0 and game.player.marketStock["1"].saffron == 20, "sold out and remote stocks survive reload")
+	check(game.sell("market", game.player.items.back()) and game.market_count("saffron") == 1, "sale restores local listing")
+	game.player.erase("marketStock")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.market_count("saffron") >= 100, "legacy save initializes markets")
+	game.player.gold = 10000
+	game.add_item("saffron")
+	stack = game.player.items.back()
+	stack.quantity = 9998
+	while game.add_item("sword"):
+		pass
+	check(game.market_totals(offer, true).size() == 1 and game.trade_market(offer, true, 2) == 0 and stack.quantity == 9998, "near-full stack limits order")
+	check(game.buy("market", "saffron") and stack.quantity == 9999 and not game.buy("market", "saffron"), "full bag respects stack limit")
 	game.player = saved
 
 
@@ -1486,23 +1569,25 @@ func test_food_and_materials() -> void:
 		if type == "lamb":
 			check(not game.buy("market", type), "Madris cannot sell lamb")
 			game.player.city = 13
-			check(game.buy("market", type) and game.player.gold == 0, "Blackford sells lamb for 35")
+			game.player.gold = game.market_unit_price(type, true)
+			check(game.buy("market", type) and game.player.gold == 0, "Blackford sells lamb at its quote")
 		else:
 			check(type not in market and game.add_item(type), "food outside Madris stock " + type)
 		check(game.add_item(type), "stack food " + type)
 		var stack: Dictionary = game.player.items.back()
 		var before: int = game.player.actionPoints
 		check(stack.type == type and stack.quantity == 2 and game.use_item(stack) and stack.quantity == 1 and game.player.actionPoints == before + 1, "one food item restores one action point " + type)
-		var market_rate := 0.4 if type == "bread" else 0.6
+		var market_price: int = floori(game.data.items[type].price * 0.4) if type == "bread" else game.market_unit_price(type, false)
 		var inn_rate := 0.6 if type == "bread" else 0.4
 		var price: int = game.data.items[type].price
-		check(game.sale_price("market", stack) == floori(price * market_rate), "market resale " + type)
+		check(game.sale_price("market", stack) == market_price, "market resale " + type)
 		check(game.sale_price("inn", stack) == floori(price * inn_rate), "inn resale " + type)
 	check(game.add_item("apple"), "stack two apples for resale")
 	for item: Dictionary in game.player.items:
 		if item.type == "apple":
-			check(game.sale_price("market", item) == 14 and game.sale_price("inn", item) == 9, "round after multiplying quantity")
-			check(game.sell("market", item) and game.player.gold == 14, "market pays the quoted amount")
+			var quote: int = game.sale_price("market", item)
+			check(quote == game.market_unit_price("apple", false) + game.market_unit_price("apple", false, 1) and game.sale_price("inn", item) == 9, "market and inn calculate separate resale prices")
+			check(game.sell("market", item) and game.player.gold == quote, "market pays the quoted amount")
 			break
 	game.player = saved
 
