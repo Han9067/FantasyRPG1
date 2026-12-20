@@ -863,13 +863,12 @@ func show_city(section := "overview") -> void:
 func _world(in_game: bool) -> void:
 	var shell := _frame()
 	var body := _row(shell)
-	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.alignment = BoxContainer.ALIGNMENT_END if in_game else BoxContainer.ALIGNMENT_CENTER
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := _panel(body, 4)
 	left.add_theme_constant_override("separation", 0)
-	var header_height := WORLD_HEADER_HEIGHT if in_game else 0
 	if in_game:
-		var header := _title_band(left, Game.date_label(), header_height, POPUP_TITLE_SIZE)
+		var header := _title_band(left, Game.date_label(), WORLD_HEADER_HEIGHT, POPUP_TITLE_SIZE)
 		var controls := _row(header)
 		controls.size_flags_horizontal = Control.SIZE_SHRINK_END
 		controls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -888,7 +887,7 @@ func _world(in_game: bool) -> void:
 	map.current = int(Game.player.city) if in_game else 0
 	map.city_selected.connect(_city_select.bind(in_game))
 	var sidebar := _column(body)
-	body.resized.connect(_size_world_panels.bind(body, left.get_parent(), sidebar, header_height))
+	body.resized.connect(_size_world_panels.bind(body, left.get_parent(), sidebar, in_game))
 	if not in_game:
 		var starting_city := _panel(sidebar, 17)
 		starting_city.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -905,15 +904,7 @@ func _world(in_game: bool) -> void:
 			personal_notices[entry[0]] = _place_notice(button)
 			_refresh_personal_notice(entry[0])
 	_world_resources(top)
-	# Extend only the city row into the space beside the centered map and sidebar.
-	var city_area := Control.new()
-	city_area.custom_minimum_size.y = CITY_PANEL_SIZE.y
-	sidebar.add_child(city_area)
-	var city_row := _row(city_area)
-	city_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	body.sort_children.connect(func():
-		city_row.offset_right = body.size.x - sidebar.get_rect().end.x
-	)
+	var city_row := _row(sidebar)
 	var town := _panel(city_row, 14)
 	town.get_parent().custom_minimum_size = CITY_PANEL_SIZE
 	town.add_theme_constant_override("separation", 0)
@@ -922,16 +913,19 @@ func _world(in_game: bool) -> void:
 	extra.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
-func _size_world_panels(body: HBoxContainer, map_panel: PanelContainer, sidebar: Control, header_height: int) -> void:
-	# Keep the sidebar width shared by city selection and the in-game map.
+func _size_world_panels(body: HBoxContainer, map_panel: PanelContainer, sidebar: Control, in_game: bool) -> void:
 	var available := body.size.x - body.get_theme_constant("separation")
 	var compact := get_viewport_rect().size.x <= 1050
 	var sidebar_width := maxf(320 if compact else 340, ceilf(available / (2.7 if compact else 3.2)))
-	sidebar.custom_minimum_size.x = sidebar_width
+	var header_height := WORLD_HEADER_HEIGHT if in_game else 0
 	var border := map_panel.get_theme_stylebox("panel").get_minimum_size()
 	var terrain: Dictionary = Game.data.map.terrain
 	var map_width := roundf((body.size.y - border.y - header_height) * terrain.columns / terrain.rows)
 	map_panel.custom_minimum_size.x = minf(available - sidebar_width, map_width + border.x)
+	if in_game:
+		# Keep the map in place and give both sidebar rows the former right gutter.
+		sidebar_width += ceilf((available - map_panel.custom_minimum_size.x - sidebar_width) / 2.0)
+	sidebar.custom_minimum_size.x = sidebar_width
 
 
 func _world_resources(parent: Control) -> void:

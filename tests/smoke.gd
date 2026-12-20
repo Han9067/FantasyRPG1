@@ -196,7 +196,7 @@ func run() -> void:
 	for button: BaseButton in adventure.screen.find_children("*", "BaseButton", true, false):
 		check(not button.disabled, "world map control enabled: " + button.text)
 		if button.is_in_group("personal_menu_buttons"):
-			check(button.get_theme_font_size("font_size") == 22 and button.size.y == 45, "personal action dimensions: " + button.text)
+			check(button.get_theme_font_size("font_size") == 22 and button.size.y == 45 and button.size.x in [152.0, 153.0], "personal action dimensions: " + button.text)
 		if button.is_in_group("city_service_buttons"):
 			city_actions.append(button.text)
 			check(button.get_theme_font_size("font_size") == 28 and button.size == Vector2(262, 62), "city action dimensions: " + button.text)
@@ -1188,10 +1188,9 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 		func(node): return node.has_signal("city_selected"))[0]
 	var sidebar: Control = map.get_parent().get_parent().get_parent().get_child(1)
 	var map_panel: Control = map.get_parent().get_parent()
-	check(sidebar.size.x == starting_sidebar_width, "starting city and world use equal sidebar widths")
+	check(starting_sidebar_width == 580 and sidebar.size.x == 670, "wider sidebar only on the in-game map")
 	check(map.size.distance_to(map.board().size) < 1, "world map frame hugs the terrain")
-	var panels := map_panel.get_global_rect().merge(sidebar.get_global_rect())
-	check(absf(panels.get_center().x - adventure.screen.size.x / 2) <= 1, "map and sidebar centered together")
+	check(map_panel.global_position.x == 118 and sidebar.global_position.x == 1222, "widening the sidebar preserves the map and city positions")
 	var balance: Label = adventure.world_gold
 	var coin: TextureRect = balance.get_parent().get_child(1)
 	var resources: GridContainer = balance.get_parent().get_parent()
@@ -1205,12 +1204,14 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	check(sidebar.get_child(0).size.y == 157 and sidebar.get_child(1).get_global_rect().end.y == map_panel.get_global_rect().end.y, "city panel fills the remaining height")
 	var calendar: Label = adventure.screen.find_children("*", "Label", true, false).filter(func(l): return l.text == game.date_label())[0]
 	var header := calendar.get_parent() as PanelContainer
-	var city_row: HBoxContainer = sidebar.get_child(1).get_child(0)
+	var city_row: HBoxContainer = sidebar.get_child(1)
 	var town: Control = city_row.get_child(0)
 	check(town.size == Vector2(290, 870) and town.global_position.x == sidebar.global_position.x, "fixed half-width city panel")
 	var extra: PanelContainer = city_row.get_child(1)
 	check(extra.global_position == town.global_position + Vector2(town.size.x + 9, 0) and extra.size == Vector2(371, 870), "empty city panel aligns beside the city services")
 	check(extra.get_global_rect().end.x == adventure.screen.size.x - 28 and extra.get_child(0).get_child_count() == 0, "empty city panel reaches the world frame margin")
+	var right_edge := extra.get_global_rect().end.x
+	check(sidebar.get_child(0).get_global_rect().end.x == right_edge and gauge.get_global_rect().end.x == right_edge - 17, "character panel and action gauge fill the new width")
 	var shortcuts := header.find_children("*", "Button", true, false)
 	check(shortcuts.map(func(b): return b.text) == ["테스트", "외형 편집", "메뉴"], "calendar shortcuts in order")
 	for button: Button in shortcuts:
