@@ -36,7 +36,6 @@ func _columns() -> int:
 
 
 func _ready() -> void:
-	large_slots = merchant.is_empty() or merchant == "market"
 	card.large = large_slots
 	if large_slots:
 		cell_size = 75

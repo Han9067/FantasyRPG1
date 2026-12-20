@@ -25,7 +25,6 @@ const QUEST_CARD_SIZE := Vector2(308, 190)
 const POPUP_TITLE_HEIGHT := 50
 const POPUP_FRAME := 4
 const POPUP_PADDING := 10
-const POPUP_INSETS := 2 * (POPUP_FRAME + POPUP_PADDING)
 const STANDARD_LAYOUT := {
 	"frame": POPUP_FRAME, "padding": POPUP_PADDING, "title_height": POPUP_TITLE_HEIGHT,
 	"title_font": POPUP_TITLE_SIZE, "inset": 6, "close_size": 38, "close_font": 20,
@@ -38,11 +37,16 @@ const DIALOG_LAYOUT := {
 	"frame": 5, "padding": 11, "title_height": 56, "title_font": 32,
 	"inset": 6, "close_size": 43, "close_font": 23,
 }
+const LARGE_SHOPS := ["market", "smith", "tailor", "merchant", "bookstore", "inn"]
+const LARGE_INSETS: int = 2 * (LARGE_LAYOUT.frame + LARGE_LAYOUT.padding)
 const EXPLORATION_COLUMNS := 5
 const EXPLORATION_CARD_HEIGHT := 307
 const EXPLORATION_GAP := 14
 # Reserve both rows even when the city has fewer than six destinations.
-const EXPLORATION_SIZE := Vector2i(1260, POPUP_TITLE_HEIGHT + POPUP_INSETS + 2 * EXPLORATION_CARD_HEIGHT + EXPLORATION_GAP)
+# Keep the original card area when the frame and title change.
+const EXPLORATION_WIDTH := 1232
+const EXPLORATION_SIZE := Vector2i(EXPLORATION_WIDTH + LARGE_INSETS,
+	LARGE_LAYOUT.title_height + LARGE_INSETS + 2 * EXPLORATION_CARD_HEIGHT + EXPLORATION_GAP)
 const CHOICE_ARROW_WIDTH := 36
 const APPEARANCE_GAP := 80
 const EQUIPMENT_GAP := 206
@@ -51,7 +55,7 @@ const STARTING_SLOT_SIZE := 70
 const STAT_SIZE := Vector2(52, 40)
 const PERSONAL_SECTIONS := ["character", "inventory", "journal", "companions"]
 const FIXED_POPUP_SIZES := {
-	"inn": Vector2i(404, 333),
+	"inn": Vector2i(376 + LARGE_INSETS, 255 + LARGE_INSETS + LARGE_LAYOUT.title_height),
 	"character": CharacterInfo.WINDOW_SIZE,
 	"inventory": Vector2i(1227, 834),
 	"journal": Vector2i(1140, 800),
@@ -1171,13 +1175,15 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 	popup.theme = theme.duplicate()
 	var section: String = popup.get_meta("section")
 	var layout := LARGE_LAYOUT if large_header else STANDARD_LAYOUT
-	if section in PERSONAL_SECTIONS or (section == "shops" and merchant == "market"):
+	if section in PERSONAL_SECTIONS or (section == "shops" and merchant in LARGE_SHOPS):
 		layout = LARGE_LAYOUT
 		popup.theme.set_constant("separation", "VBoxContainer", 14)
 		popup.theme.set_constant("separation", "HBoxContainer", 14)
 		popup.theme.set_constant("h_separation", "GridContainer", 12)
 		popup.theme.set_constant("v_separation", "GridContainer", 12)
 		popup.theme.set_font_size("font_size", "Button", 33)
+	elif section in ["inn", "explore"]:
+		layout = LARGE_LAYOUT
 	elif section in ["guild_registration", "rescue", "unarmed"]:
 		layout = DIALOG_LAYOUT
 		popup.theme.set_constant("separation", "VBoxContainer", 11)
@@ -1344,6 +1350,7 @@ func _bag(parent: Control, layout: BagGrid.Layout, shop := "") -> BagGrid:
 	var grid := BagGrid.new()
 	grid.layout = layout
 	grid.merchant = shop
+	grid.large_slots = shop.is_empty() or shop in LARGE_SHOPS
 	parent.add_child(grid)
 	grid.item_selected.connect(_item_menu.bind(grid), CONNECT_DEFERRED)
 	grid.item_moved.connect(func(_item): grid.queue_redraw())
@@ -1818,35 +1825,20 @@ func _quest_row(table: GridContainer, caption: String, value: String, value_size
 
 
 func _shop(parent: Control) -> void:
-	var market := merchant == "market"
-	var inset := 24 if market else 16
-	var heading_height := 57 if market else 38
+	var large := merchant in LARGE_SHOPS
+	var inset := 24 if large else 16
+	var heading_height := 57 if large else 38
 	var row := _row(parent)
 	var stock_box := _panel(row, inset)
 	var heading := _row(stock_box)
 	heading.custom_minimum_size.y = heading_height
-	var choice := OptionButton.new()
-	for key: String in Game.data.merchants:
-		choice.add_item(Game.data.merchants[key])
-		choice.set_item_metadata(choice.item_count - 1, key)
-		if key == merchant:
-			choice.select(choice.item_count - 1)
-	if market:
-		choice.add_theme_font_size_override("font_size", 33)
-		choice.get_popup().add_theme_font_size_override("font_size", 30)
-	heading.add_child(choice)
-	_button(heading, "제작", show_city.bind("craft"))
-	choice.item_selected.connect(func(index: int):
-		merchant = choice.get_item_metadata(index)
-		# Switching to or from the larger market needs a new fit, unlike a trade refresh.
-		if market != (merchant == "market"):
-			parent.get_window().remove_meta("fitted_section")
-		stock_page = 0
-		_refresh_service(parent.get_window())
-	, CONNECT_DEFERRED)
 	var stock := Game.stock(merchant)
 	var pages := maxi(1, ceili(stock.size() / float(Game.BAG_SIDE * Game.BAG_SIDE)))
 	stock_page = clampi(stock_page, 0, pages - 1)
+	_label(heading, "판매 품목 %d종" % stock.size(), 29 if large else 19)
+	_spacer(heading)
+	if merchant != "market":
+		_button(heading, "제작", show_city.bind("craft"))
 	if pages > 1:
 		for step: int in [-1, 1]:
 			_button(heading, "<" if step < 0 else ">", func():
@@ -1856,13 +1848,10 @@ func _shop(parent: Control) -> void:
 	var catalog := _bag(stock_box, BagGrid.Layout.STOCK, merchant)
 	catalog.stock = stock
 	catalog.page = stock_page
-	if market:
-		_spacer(heading)
-		_label(heading, "판매 품목 %d종" % stock.size(), 29)
 	var bag := _panel(row, inset)
 	var bag_heading := _row(bag)
 	bag_heading.custom_minimum_size.y = heading_height
-	_label(bag_heading, "소지금  %d 실링" % Game.player.gold, 32 if market else 21)
+	_label(bag_heading, "소지금  %d 실링" % Game.player.gold, 32 if large else 21)
 	_bag(bag, BagGrid.Layout.BAG, merchant)
 
 
@@ -1954,7 +1943,7 @@ func _explore(parent: Control) -> void:
 	grid.add_theme_constant_override("h_separation", EXPLORATION_GAP)
 	grid.add_theme_constant_override("v_separation", EXPLORATION_GAP)
 	scroll.add_child(grid)
-	var width: int = EXPLORATION_SIZE.x - POPUP_INSETS
+	var width: int = EXPLORATION_WIDTH
 	if regions.size() > 2 * EXPLORATION_COLUMNS:
 		width -= ceili(scroll.get_v_scroll_bar().get_combined_minimum_size().x)
 	var card_width := floori(float(width - (EXPLORATION_COLUMNS - 1) * EXPLORATION_GAP) / EXPLORATION_COLUMNS)

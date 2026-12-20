@@ -603,8 +603,7 @@ func test_slot_actions_and_guild() -> void:
 	adventure._open_shop("smith")
 	popup = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
 	var shop_size := popup.size
-	var trade_grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved"))
-	check(trade_grids.size() == 2 and trade_grids.all(func(g): return g.custom_minimum_size == Vector2(414,414) and g._cell_at(Vector2(50,0)).x < 0 and g._cell_at(Vector2(52,0)).x == 1), "both trade grids retain compact slots and gaps")
+	check_trade_layout(popup, "smith")
 	check(adventure.screen.get_children().any(func(c): return c is ColorRect and c.color == Color(0,0,0,0.75)), "city trade dims the world by 75%")
 	game.player.gold = 1000
 	var start_gold := int(game.player.gold)
@@ -843,14 +842,14 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 	var header := popup.get_node("Contents").get_child(0) as PanelContainer
 	var heading := header.get_child(0) as Label
 	var close := header.get_child(1) as Button
-	var regular: bool = popup.get_meta("section") == "explore"
-	var close_size := 38 if regular else 43
-	check(header.size.y == (50 if regular else 56) and heading.text == title and heading.get_theme_font_size("font_size") == (28 if regular else 32), "title: " + title)
+	var large: bool = popup.get_meta("section") in ["explore", "shops"]
+	var close_size := 57 if large else 43
+	check(header.size.y == (75 if large else 56) and heading.text == title and heading.get_theme_font_size("font_size") == (42 if large else 32), "title: " + title)
 	check(close.text == "X" and close.size == Vector2(close_size, close_size), "close button: " + title)
 	for widget: Control in popup.find_children("*", "Control", true, false):
 		if widget is Label or widget is Button:
 			check(popup.get_visible_rect().encloses(widget.get_global_rect()), "popup content fits: " + widget.text)
-		if regular or widget == heading or widget == close:
+		if large or widget == heading or widget == close:
 			continue
 		if widget is Label:
 			check(widget.get_theme_font_size("font_size") == 24 and widget.get_minimum_size().y <= widget.get_parent().size.y, "dialog message fits: " + title)
@@ -951,7 +950,7 @@ func test_exploration_cards() -> void:
 	await process_frame
 	await process_frame
 	var first: PopupPanel = adventure._top_modal()
-	check_fixed_popup(first, Vector2i(1260, 706), "탐험")
+	check_fixed_popup(first, Vector2i(1274, 745), "탐험")
 	var first_grid: GridContainer = first.find_children("*", "GridContainer", true, false)[0]
 	check(first_grid.get_child_count() == 4 and first_grid.get_parent().size.y == 628, "four regions still reserve a second row")
 	game.player.adventurerRank = "G"
@@ -963,7 +962,7 @@ func test_exploration_cards() -> void:
 	await process_frame
 	var popup: PopupPanel = adventure._top_modal()
 	var grid := popup.find_children("*", "GridContainer", true, false)[0] as GridContainer
-	check_fixed_popup(popup, Vector2i(1260, 706), "탐험")
+	check_fixed_popup(popup, Vector2i(1274, 745), "탐험")
 	check(grid.columns == 5 and grid.get_child_count() == 6, "four capital regions and two guild expeditions")
 	if grid.get_child_count() == 6:
 		check(grid.size.y <= grid.get_parent().size.y, "both exploration rows fit without clipping")
@@ -979,14 +978,14 @@ func test_exploration_cards() -> void:
 	await process_frame
 	popup = adventure._top_modal()
 	grid = popup.find_children("*", "GridContainer", true, false)[0]
-	check_fixed_popup(popup, Vector2i(1260, 706), "탐험")
+	check_fixed_popup(popup, Vector2i(1274, 745), "탐험")
 	check(grid.get_child_count() == 10 and grid.size.x <= grid.get_parent().size.x and grid.size.y <= grid.get_parent().size.y, "ten cards fit without scrolling")
 	game.data.regions.resize(old_count)
 	game.player.city = 8
 	adventure.show_city("explore")
 	popup = adventure._top_modal()
 	var empty := popup.find_children("*", "Label", true, false).any(func(label): return label.text == "이 도시에는 등록된 탐험지역이 없습니다.")
-	check(empty and popup.size == Vector2i(1260, 706), "empty exploration preserves window dimensions")
+	check(empty and popup.size == Vector2i(1274, 745), "empty exploration preserves window dimensions")
 	game.player = saved
 	game.log_entries.assign(logs)
 	adventure.show_city()
@@ -1001,8 +1000,10 @@ func test_inn() -> void:
 	adventure.show_city("inn")
 	await process_frame
 	var inn: PopupPanel = adventure._top_modal()
+	var inn_header := inn.get_node("Contents").get_child(0) as PanelContainer
+	check(inn_header.size.y == 75 and inn_header.get_child(0).get_theme_font_size("font_size") == 42, "inn matches character header")
 	var actions := inn.find_children("*", "Button", true, false)
-	check(actions.map(func(b): return b.text) == ["휴식", "거래", "나가기"] and inn.size == Vector2i(404, 333), "enlarged inn actions")
+	check(actions.map(func(b): return b.text) == ["휴식", "거래", "나가기"] and inn.size == Vector2i(418, 372), "enlarged inn actions")
 	for button: Button in actions:
 		check(button.get_global_rect().get_center().x == inn.size.x / 2.0, "centered inn action " + button.text)
 	actions[0].pressed.emit()
@@ -1433,6 +1434,16 @@ func test_swords_axes_and_bows(sheet: Node) -> void:
 	game.player = saved
 
 
+func check_trade_layout(popup: PopupPanel, shop: String) -> void:
+	check_fixed_popup(popup, Vector2i(1410, 873), game.data.merchants[shop])
+	check(popup.find_children("*", "OptionButton", true, false).is_empty(), "no location switcher in " + shop)
+	var grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved"))
+	check(grids.size() == 2, "stock and bag in " + shop)
+	for grid in grids:
+		check(grid.merchant == shop and grid.size == Vector2(621, 621) and grid.card.large, "inventory geometry in " + shop)
+		check(grid._cell_at(Vector2(74,74)) == Vector2i.ZERO and grid._cell_at(Vector2(77,10)).x < 0 and grid._cell_at(Vector2(78,0)).x == 1, "75px slots with 3px gaps in " + shop)
+
+
 func test_market_popup() -> void:
 	game.player.city = 1
 	game.player.gold = 300
@@ -1444,8 +1455,8 @@ func test_market_popup() -> void:
 	var grid: Control = popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved") and c.layout == 2)[0]
 	var item: Dictionary = grid._item_at(Vector2i.ZERO)
 	check(item.type == "apple" and item.quantity == 2, "market slot displays city stock")
-	var grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved"))
-	check(grids.size() == 2 and grids.all(func(g): return g.size == Vector2(621,621) and g._cell_at(Vector2(74,74)) == Vector2i.ZERO and g._cell_at(Vector2(77,10)).x < 0 and g._cell_at(Vector2(78,0)).x == 1 and g.card.large), "market uses inventory slots, icons and gaps on both sides")
+	check_trade_layout(popup, "market")
+	check(not popup.find_children("*", "Button", true, false).any(func(b): return b.text == "제작"), "market omits crafting")
 	grid.card.describe(item, "market", true)
 	var text: Array = grid.card.find_children("*", "Label", true, false).map(func(l): return l.text)
 	check("과일" in text and "내구도" not in text and "구매가" in text, "market item details")
@@ -1483,14 +1494,16 @@ func test_market_popup() -> void:
 	check(game.market_count("apple") == 0 and game.player.gold == 300 - cost and popup.size == size_before, "market settles visible quote without resizing")
 	check(adventure.world_gold.text == str(300 - cost), "market updates world money")
 	check(not is_instance_valid(shade), "purchase removes the dim on settlement")
-	for shop in ["smith", "market"]:
-		var choice: OptionButton = popup.find_children("*", "OptionButton", true, false)[0]
-		choice.item_selected.emit(game.data.merchants.keys().find(shop))
-		await process_frame
-		await process_frame
-		check(popup.size == size_before if shop == "market" else popup.size.x < size_before.x, "shop selector refits " + shop)
 	await click_window(Vector2(24, 150))
 	check(adventure._top_modal() == null, "market still closes on its own backdrop")
+	for shop in ["tailor", "merchant", "bookstore"]:
+		adventure._open_shop(shop)
+		await process_frame
+		await process_frame
+		popup = adventure._top_modal()
+		check_trade_layout(popup, shop)
+		popup.hide()
+		await process_frame
 
 
 func test_city_markets() -> void:
