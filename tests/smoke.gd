@@ -206,11 +206,11 @@ func run() -> void:
 			check(button.position == Vector2(0, (city_actions.size() - 1) * 68), "single column and row spacing " + button.text)
 			var icon := button.get_node("PlaceIcon") as TextureRect
 			check(icon.texture.resource_path.get_file() == place_icons[city_actions.size() - 1] + ".png", "place artwork " + button.text)
-			check(icon.texture.get_size() == Vector2(20, 20) and icon.get_rect() == Rect2(20, 10, 40, 40), "double-size place icon " + button.text)
+			check(icon.texture.get_size() == Vector2(20, 20) and icon.get_rect() == Rect2(25, 15, 30, 30), "centered 150% place icon " + button.text)
 			check(icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and icon.mouse_filter == Control.MOUSE_FILTER_IGNORE, "pixel icon passes clicks through " + button.text)
 			if button.text == "길드":
 				var notice := button.get_node("PlaceNotice") as TextureRect
-				check(notice.size == Vector2(36, 36) and notice.stretch_mode == TextureRect.STRETCH_SCALE, "city guild notice doubles to 36px")
+				check(notice.size == Vector2(27, 27) and notice.stretch_mode == TextureRect.STRETCH_SCALE, "city guild notice at 150%")
 				var font := button.get_theme_font("font")
 				var width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 				check(notice.mouse_filter == Control.MOUSE_FILTER_IGNORE, "guild notice passes clicks through")

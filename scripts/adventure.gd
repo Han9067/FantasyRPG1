@@ -23,6 +23,7 @@ const POPUP_TITLE_SIZE := 28
 const WORLD_HEADER_HEIGHT := 50
 const CITY_PANEL_SIZE := Vector2(290, 870)
 const PLACE_ICON_SPACE := 80
+const PLACE_ICON_SCALE := 1.5
 const PLACE_ICONS := {
 	"guild": preload("res://resource/UI/Places/Guild.png"),
 	"inn": preload("res://resource/UI/Places/Inn.png"),
@@ -1055,14 +1056,14 @@ func _city_services(parent: VBoxContainer) -> void:
 		for state in ["font_hover_color", "font_focus_color"]:
 			button.add_theme_color_override(state, Color("#983d14"))
 		var art: Texture2D = PLACE_ICONS[destination]
-		var icon := _texture_rect(button, art, art.get_size() * 2, TextureRect.STRETCH_SCALE)
+		var icon := _texture_rect(button, art, art.get_size() * PLACE_ICON_SCALE, TextureRect.STRETCH_SCALE)
 		icon.name = "PlaceIcon"
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.size = icon.custom_minimum_size
 		var slot := Vector2(PLACE_ICON_SPACE, button.custom_minimum_size.y - row_style.border_width_bottom)
 		icon.position = ((slot - icon.size) / 2).floor()
 		if destination == "guild" and Guild.has_notice():
-			_place_notice(button, 2)
+			_place_notice(button, PLACE_ICON_SCALE)
 
 
 func _outfit_preview(body: VBoxContainer) -> void:
@@ -1155,7 +1156,7 @@ func _refresh_personal_notice(section: String) -> void:
 		personal_notices[section].visible = Game.has_personal_notice(section)
 
 
-func _place_notice(button: Button, magnification := 1) -> TextureRect:
+func _place_notice(button: Button, magnification := 1.0) -> TextureRect:
 	const GAP := 6
 	var notice_size := NOTICE_ICON.get_size() * magnification
 	var notice := _texture_rect(button, NOTICE_ICON, notice_size, TextureRect.STRETCH_SCALE)
@@ -1168,7 +1169,7 @@ func _place_notice(button: Button, magnification := 1) -> TextureRect:
 		var skin := button.get_theme_stylebox("normal")
 		notice.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 		notice.position.x = skin.get_margin(SIDE_LEFT) + ceilf(text_width) + GAP
-		notice.position.y = (button.size.y - skin.get_margin(SIDE_BOTTOM) - notice.size.y) / 2.0
+		notice.position.y = roundf((button.size.y - skin.get_margin(SIDE_BOTTOM) - notice.size.y) / 2.0)
 	else:
 		notice.set_anchors_preset(Control.PRESET_CENTER)
 		notice.position = button.size / 2.0 + Vector2(ceilf(text_width / 2.0) + GAP, -notice.size.y / 2.0)
