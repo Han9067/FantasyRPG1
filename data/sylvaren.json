@@ -37512,14 +37512,15 @@
       "price": 14,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "2",
       "preferredLocation": "시장",
       "description": "양배추",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "grapes": {
       "name": "포도",
@@ -37529,14 +37530,15 @@
       "price": 18,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "7",
       "preferredLocation": "시장",
       "description": "포도",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "apple": {
       "name": "사과",
@@ -37546,14 +37548,15 @@
       "price": 12,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "1,3,7,9",
       "preferredLocation": "시장",
       "description": "사과",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "bean": {
       "name": "완두콩",
@@ -37563,14 +37566,15 @@
       "price": 10,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "2",
       "preferredLocation": "시장",
       "description": "완두콩",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "blueberry": {
       "name": "블루베리",
@@ -37580,14 +37584,15 @@
       "price": 16,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "5",
       "preferredLocation": "시장",
       "description": "블루베리",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "carrot": {
       "name": "당근",
@@ -37597,14 +37602,15 @@
       "price": 10,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "2",
       "preferredLocation": "시장",
       "description": "당근",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "cherry": {
       "name": "체리",
@@ -37614,14 +37620,15 @@
       "price": 16,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "5,7",
       "preferredLocation": "시장",
       "description": "체리",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "olives": {
       "name": "올리브",
@@ -37631,14 +37638,15 @@
       "price": 15,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "4,8",
       "preferredLocation": "시장",
       "description": "올리브",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "onion": {
       "name": "양파",
@@ -37648,14 +37656,15 @@
       "price": 10,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "2,4",
       "preferredLocation": "시장",
       "description": "양파",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "potato": {
       "name": "감자",
@@ -37665,14 +37674,15 @@
       "price": 12,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "2,4",
       "preferredLocation": "시장",
       "description": "감자",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "raspberry": {
       "name": "라즈베리",
@@ -37682,14 +37692,15 @@
       "price": 16,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "5",
       "preferredLocation": "시장",
       "description": "라즈베리",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "turnip": {
       "name": "순무",
@@ -37699,14 +37710,15 @@
       "price": 10,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "2,6",
       "preferredLocation": "시장",
       "description": "순무",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "lamb": {
       "name": "양고기",
@@ -37717,13 +37729,14 @@
       "craftValue": 0,
       "effect": "행동력 회복 +1",
       "saleLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "8,13,14",
       "preferredLocation": "시장",
       "description": "양고기",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "water": {
       "name": "물",
@@ -37733,14 +37746,15 @@
       "price": 5,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "1,2,4,6,7,9,11,12",
       "preferredLocation": "시장",
       "description": "물",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "milk": {
       "name": "우유",
@@ -37750,14 +37764,15 @@
       "price": 15,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "7,11",
       "preferredLocation": "시장",
       "description": "우유",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "wheat": {
       "name": "밀",
@@ -37767,14 +37782,15 @@
       "price": 10,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "1,2,11",
       "preferredLocation": "시장",
       "description": "밀",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "barley": {
       "name": "보리",
@@ -37784,14 +37800,15 @@
       "price": 8,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "2",
       "preferredLocation": "시장",
       "description": "보리",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "rice": {
       "name": "쌀",
@@ -37801,14 +37818,15 @@
       "price": 14,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "1,2,6,9",
       "preferredLocation": "시장",
       "description": "쌀",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "rye": {
       "name": "호밀",
@@ -37818,14 +37836,15 @@
       "price": 9,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "2",
       "preferredLocation": "시장",
       "description": "호밀",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "butter": {
       "name": "버터",
@@ -37835,14 +37854,15 @@
       "price": 20,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "7,11,13",
       "preferredLocation": "시장",
       "description": "버터",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "cheese": {
       "name": "치즈",
@@ -37852,14 +37872,15 @@
       "price": 25,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "7,11,13",
       "preferredLocation": "시장",
       "description": "치즈",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "fish": {
       "name": "생선",
@@ -37869,14 +37890,15 @@
       "price": 25,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "4,6,8,9,13",
       "preferredLocation": "시장",
       "description": "생선",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "honey": {
       "name": "꿀",
@@ -37886,14 +37908,15 @@
       "price": 30,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "3,5,6,7",
       "preferredLocation": "시장",
       "description": "꿀",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "olive_oil": {
       "name": "올리브유",
@@ -37903,14 +37926,18 @@
       "price": 24,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "4,8",
       "preferredLocation": "시장",
       "description": "올리브유",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0,
+      "marketReputation": {
+        "8": 1000
+      }
     },
     "soybean_oil": {
       "name": "콩기름",
@@ -37920,14 +37947,18 @@
       "price": 18,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "2",
       "preferredLocation": "시장",
       "description": "콩기름",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0,
+      "marketReputation": {
+        "2": 1000
+      }
     },
     "salt": {
       "name": "소금",
@@ -37937,14 +37968,15 @@
       "price": 8,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "4,8,13",
       "preferredLocation": "시장",
       "description": "소금",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "apple_cider": {
       "name": "사과주",
@@ -37954,14 +37986,15 @@
       "price": 25,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "3",
       "preferredLocation": "시장",
       "description": "사과주",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "grape_wine": {
       "name": "포도주",
@@ -37971,14 +38004,18 @@
       "price": 35,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "7",
       "preferredLocation": "시장",
       "description": "포도주",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0,
+      "marketReputation": {
+        "7": 1000
+      }
     },
     "beer": {
       "name": "맥주",
@@ -37988,14 +38025,15 @@
       "price": 18,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "4,11",
       "preferredLocation": "시장",
       "description": "맥주",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0
     },
     "bread": {
       "name": "빵",
@@ -38018,18 +38056,22 @@
       "name": "사프란",
       "englishName": "Saffron",
       "itemClass": "음식",
-      "grade": "G",
-      "price": 18,
+      "grade": "E",
+      "price": 100,
       "craftValue": 0,
       "effect": "행동력 회복 +1",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "8",
       "preferredLocation": "시장",
       "description": "사프란",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
-      "amount": 1
+      "amount": 1,
+      "weight": 0,
+      "marketReputation": {
+        "8": 1000
+      }
     },
     "pear": {
       "name": "배",
@@ -38054,13 +38096,14 @@
       "craftValue": 15,
       "effect": "행동력 회복 +1",
       "saleLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "1,9,11",
       "description": "손질된 닭고기. 지방이 적고 담백한 맛이 나는 고기.",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "preferredLocation": "시장"
+      "preferredLocation": "시장",
+      "weight": 0
     },
     "pork": {
       "name": "돼지고기",
@@ -38071,13 +38114,14 @@
       "craftValue": 20,
       "effect": "행동력 회복 +1",
       "saleLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "1,11",
       "description": "두툼하게 썰어낸 돼지고기입니다. 구우면 훌륭한 식량이 됩니다.",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "preferredLocation": "시장"
+      "preferredLocation": "시장",
+      "weight": 0
     },
     "beef": {
       "name": "소고기",
@@ -38088,13 +38132,14 @@
       "craftValue": 30,
       "effect": "행동력 회복 +2",
       "saleLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "1,11",
       "description": "마블링이 훌륭한 소고기. 가격 만큼 ",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 2,
-      "preferredLocation": "시장"
+      "preferredLocation": "시장",
+      "weight": 0
     },
     "smoked_chicken": {
       "name": "훈제 닭고기",
@@ -38126,11 +38171,12 @@
       "craftValue": 10,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "4,10,11",
-      "preferredLocation": "대장간",
+      "saleCity": "10",
+      "preferredLocation": "시장",
       "description": "철광석",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "coal": {
       "name": "석탄",
@@ -38141,11 +38187,12 @@
       "craftValue": 20,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "4,10,11",
-      "preferredLocation": "대장간",
+      "saleCity": "10,12",
+      "preferredLocation": "시장",
       "description": "석탄",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "bone": {
       "name": "부서진 뼈",
@@ -38168,11 +38215,12 @@
       "craftValue": 40,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "4,10,11",
-      "preferredLocation": "대장간",
+      "saleCity": "10",
+      "preferredLocation": "시장",
       "description": "철",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "trinket": {
       "name": "고블린 장식",
@@ -41571,13 +41619,14 @@
       "craftValue": 10,
       "effect": "행동력 회복 +1",
       "saleLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "1,6,9,11",
       "description": "신선한 달걀. 다양한 요리의 필수 재료로 사용.",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "preferredLocation": "시장"
+      "preferredLocation": "시장",
+      "weight": 0
     },
     "rabbit_meat": {
       "name": "토끼 고기",
@@ -41588,13 +41637,14 @@
       "craftValue": 0,
       "effect": "행동력 회복 +1",
       "saleLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "3,5,6,14",
       "description": "사냥으로 얻은 토끼 고기. 양은 적지만 맛은 좋은 고기.",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "preferredLocation": "시장"
+      "preferredLocation": "시장",
+      "weight": 0
     },
     "venison": {
       "name": "사슴 고기",
@@ -41605,13 +41655,14 @@
       "craftValue": 0,
       "effect": "행동력 회복 +2",
       "saleLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "3,5,14",
       "description": "쫄깃한 식감의 사슴 고기. 스튜에 넣으면 일품인 고기.",
       "category": "consumable",
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 2,
-      "preferredLocation": "시장"
+      "preferredLocation": "시장",
+      "weight": 0
     },
     "roast_pork": {
       "name": "구운 돼지고기",
@@ -41930,11 +41981,12 @@
       "craftValue": 20,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "3,5,13,14",
-      "preferredLocation": "대장간",
+      "saleCity": "3,5,13",
+      "preferredLocation": "시장",
       "description": "목재",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "steel": {
       "name": "강철",
@@ -41945,11 +41997,12 @@
       "craftValue": 60,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "10,11",
-      "preferredLocation": "대장간",
+      "saleCity": "10",
+      "preferredLocation": "시장",
       "description": "강철",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "cotton": {
       "name": "목화",
@@ -41960,11 +42013,12 @@
       "craftValue": 10,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "-8,-12,13,14",
-      "preferredLocation": "재단소",
+      "saleCity": "없음",
+      "preferredLocation": "시장",
       "description": "목화",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "flax": {
       "name": "아마",
@@ -41975,11 +42029,12 @@
       "craftValue": 20,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "-8,-12,13,14",
-      "preferredLocation": "재단소",
+      "saleCity": "없음",
+      "preferredLocation": "시장",
       "description": "아마",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "cotton_cloth": {
       "name": "면",
@@ -41990,11 +42045,12 @@
       "craftValue": 20,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "-8,-12,13,14",
-      "preferredLocation": "재단소",
+      "saleCity": "없음",
+      "preferredLocation": "시장",
       "description": "면",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "linen_cloth": {
       "name": "린넨",
@@ -42005,11 +42061,12 @@
       "craftValue": 40,
       "effect": "없음",
       "saleLocation": "시장",
-      "saleCity": "-8,-12,13,14",
-      "preferredLocation": "재단소",
+      "saleCity": "없음",
+      "preferredLocation": "시장",
       "description": "린넨",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "wool": {
       "name": "양모",
@@ -42019,12 +42076,13 @@
       "price": 40,
       "craftValue": 20,
       "effect": "없음",
-      "saleLocation": "0",
-      "saleCity": "0",
-      "preferredLocation": "재단소",
+      "saleLocation": "시장",
+      "saleCity": "13,14",
+      "preferredLocation": "시장",
       "description": "양모",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "silk": {
       "name": "비단",
@@ -42034,12 +42092,17 @@
       "price": 240,
       "craftValue": 60,
       "effect": "없음",
-      "saleLocation": "0",
-      "saleCity": "0",
-      "preferredLocation": "재단소",
+      "saleLocation": "시장",
+      "saleCity": "1,8",
+      "preferredLocation": "시장",
       "description": "비단",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0,
+      "marketReputation": {
+        "1": 1000,
+        "8": 1000
+      }
     },
     "spider_web": {
       "name": "거대 거미의 거미줄",
@@ -42293,11 +42356,12 @@
       "price": 80,
       "craftValue": 20,
       "effect": "없음",
-      "saleLocation": "0",
+      "saleLocation": "시장",
       "preferredLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "10",
       "itemClass": "광석",
-      "description": "구리 광석"
+      "description": "구리 광석",
+      "weight": 0
     },
     "silver_ore": {
       "category": "material",
@@ -42308,11 +42372,15 @@
       "price": 200,
       "craftValue": 40,
       "effect": "없음",
-      "saleLocation": "0",
+      "saleLocation": "시장",
       "preferredLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "11",
       "itemClass": "광석",
-      "description": "은광석"
+      "description": "은광석",
+      "weight": 0,
+      "marketReputation": {
+        "11": 1000
+      }
     },
     "gold_ore": {
       "category": "material",
@@ -42323,11 +42391,15 @@
       "price": 1600,
       "craftValue": 80,
       "effect": "없음",
-      "saleLocation": "0",
+      "saleLocation": "시장",
       "preferredLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "11",
       "itemClass": "광석",
-      "description": "금광석"
+      "description": "금광석",
+      "weight": 0,
+      "marketReputation": {
+        "11": 2000
+      }
     },
     "crimsonite": {
       "name": "진홍석",
@@ -42337,12 +42409,13 @@
       "price": 240,
       "craftValue": 0,
       "effect": "없음",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "없음",
       "preferredLocation": "시장",
       "description": "진홍석",
       "category": "material",
-      "itemSheet": true
+      "itemSheet": true,
+      "weight": 0
     },
     "jade": {
       "category": "material",
@@ -42353,11 +42426,15 @@
       "price": 4000,
       "craftValue": 120,
       "effect": "없음",
-      "saleLocation": "0",
+      "saleLocation": "시장",
       "preferredLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "12",
       "itemClass": "보석",
-      "description": "비취"
+      "description": "비취",
+      "weight": 0,
+      "marketReputation": {
+        "12": 2000
+      }
     },
     "amethyst": {
       "category": "material",
@@ -42368,11 +42445,15 @@
       "price": 8000,
       "craftValue": 160,
       "effect": "없음",
-      "saleLocation": "0",
+      "saleLocation": "시장",
       "preferredLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "13",
       "itemClass": "보석",
-      "description": "자수정"
+      "description": "자수정",
+      "weight": 0,
+      "marketReputation": {
+        "13": 2000
+      }
     },
     "copper": {
       "category": "material",
@@ -42383,11 +42464,12 @@
       "price": 250,
       "craftValue": 40,
       "effect": "없음",
-      "saleLocation": "0",
+      "saleLocation": "시장",
       "preferredLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "10",
       "itemClass": "귀금속",
-      "description": "구리"
+      "description": "구리",
+      "weight": 0
     },
     "silver": {
       "category": "material",
@@ -42398,11 +42480,15 @@
       "price": 900,
       "craftValue": 80,
       "effect": "없음",
-      "saleLocation": "0",
+      "saleLocation": "시장",
       "preferredLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "11",
       "itemClass": "귀금속",
-      "description": "은"
+      "description": "은",
+      "weight": 0,
+      "marketReputation": {
+        "11": 1000
+      }
     },
     "gold": {
       "category": "material",
@@ -42413,11 +42499,15 @@
       "price": 8000,
       "craftValue": 160,
       "effect": "없음",
-      "saleLocation": "0",
+      "saleLocation": "시장",
       "preferredLocation": "시장",
-      "saleCity": "0",
+      "saleCity": "11",
       "itemClass": "귀금속",
-      "description": "금"
+      "description": "금",
+      "weight": 0,
+      "marketReputation": {
+        "11": 2000
+      }
     },
     "book_meditation": {
       "name": "스킬북 : 명상",
@@ -42507,17 +42597,21 @@
     "black_iron_ore": {
       "category": "material",
       "itemSheet": true,
-      "name": "흑철광석",
+      "name": "흑철 광석",
       "englishName": "Black Iron Ore",
       "itemClass": "광석",
       "grade": "D",
       "price": 600,
       "craftValue": 60,
       "effect": "없음",
-      "saleLocation": "0",
-      "saleCity": "0",
-      "preferredLocation": "대장간",
-      "description": "흑철광석"
+      "saleLocation": "시장",
+      "saleCity": "10",
+      "preferredLocation": "시장",
+      "description": "흑철광석",
+      "weight": 0,
+      "marketReputation": {
+        "10": 1000
+      }
     },
     "meteoric_iron_ore": {
       "category": "material",
@@ -42544,10 +42638,14 @@
       "price": 8000,
       "craftValue": 160,
       "effect": "없음",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "4",
       "preferredLocation": "시장",
-      "description": "사파이어"
+      "description": "사파이어",
+      "weight": 0,
+      "marketReputation": {
+        "4": 2000
+      }
     },
     "ruby": {
       "category": "material",
@@ -42559,10 +42657,14 @@
       "price": 8000,
       "craftValue": 160,
       "effect": "없음",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "5",
       "preferredLocation": "시장",
-      "description": "루비"
+      "description": "루비",
+      "weight": 0,
+      "marketReputation": {
+        "5": 2000
+      }
     },
     "emerald": {
       "category": "material",
@@ -42574,10 +42676,11 @@
       "price": 8000,
       "craftValue": 160,
       "effect": "없음",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "없음",
       "preferredLocation": "시장",
-      "description": "에메랄드"
+      "description": "에메랄드",
+      "weight": 0
     },
     "diamond": {
       "category": "material",
@@ -42589,10 +42692,14 @@
       "price": 40000,
       "craftValue": 240,
       "effect": "없음",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "14",
       "preferredLocation": "시장",
-      "description": "다이아몬드"
+      "description": "다이아몬드",
+      "weight": 0,
+      "marketReputation": {
+        "14": 2000
+      }
     },
     "mana_stone": {
       "category": "material",
@@ -42604,10 +42711,14 @@
       "price": 200000,
       "craftValue": 320,
       "effect": "없음",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "9",
       "preferredLocation": "시장",
-      "description": "마력석"
+      "description": "마력석",
+      "weight": 0,
+      "marketReputation": {
+        "9": 2000
+      }
     },
     "black_iron": {
       "category": "material",
@@ -42619,10 +42730,14 @@
       "price": 1800,
       "craftValue": 120,
       "effect": "없음",
-      "saleLocation": "0",
-      "saleCity": "0",
+      "saleLocation": "시장",
+      "saleCity": "10",
       "preferredLocation": "대장간",
-      "description": "흑철"
+      "description": "흑철",
+      "weight": 0,
+      "marketReputation": {
+        "10": 1000
+      }
     },
     "meteoric_iron": {
       "category": "material",
@@ -42833,6 +42948,249 @@
       "preferredLocation": "길드",
       "description": "오우거의 심장",
       "itemSheet": true
+    },
+    "log": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "통나무",
+      "englishName": "Log",
+      "itemClass": "교역품",
+      "grade": "F",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "3,5,13",
+      "preferredLocation": "시장",
+      "description": "통나무",
+      "weight": 0,
+      "price": 150,
+      "craftValue": 0
+    },
+    "fine_log": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "고급 통나무",
+      "englishName": "Fine Log",
+      "itemClass": "교역품",
+      "grade": "E",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "3",
+      "preferredLocation": "시장",
+      "description": "고급 통나무",
+      "weight": 0,
+      "price": 360,
+      "craftValue": 0,
+      "marketReputation": {
+        "3": 1000
+      }
+    },
+    "ebony_log": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "흑단 통나무",
+      "englishName": "Ebony Log",
+      "itemClass": "교역품",
+      "grade": "D",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "3",
+      "preferredLocation": "시장",
+      "description": "흑단 통나무",
+      "weight": 0,
+      "price": 900,
+      "craftValue": 0,
+      "marketReputation": {
+        "3": 2000
+      }
+    },
+    "clay": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "점토",
+      "englishName": "Clay",
+      "itemClass": "교역품",
+      "grade": "G",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "6,12",
+      "preferredLocation": "시장",
+      "description": "점토",
+      "weight": 0,
+      "price": 18,
+      "craftValue": 0
+    },
+    "brick": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "벽돌",
+      "englishName": "Brick",
+      "itemClass": "교역품",
+      "grade": "F",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "6",
+      "preferredLocation": "시장",
+      "description": "벽돌",
+      "weight": 0,
+      "price": 65,
+      "craftValue": 0,
+      "marketReputation": {
+        "6": 1000
+      }
+    },
+    "pottery": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "도자기",
+      "englishName": "Pottery",
+      "itemClass": "교역품",
+      "grade": "F",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "6",
+      "preferredLocation": "시장",
+      "description": "도자기",
+      "weight": 0,
+      "price": 120,
+      "craftValue": 0,
+      "marketReputation": {
+        "6": 1000
+      }
+    },
+    "granite": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "화강암",
+      "englishName": "Granite",
+      "itemClass": "교역품",
+      "grade": "F",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "12",
+      "preferredLocation": "시장",
+      "description": "화강암",
+      "weight": 0,
+      "price": 90,
+      "craftValue": 0
+    },
+    "sulfur": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "유황",
+      "englishName": "Sulfur",
+      "itemClass": "교역품",
+      "grade": "E",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "12",
+      "preferredLocation": "시장",
+      "description": "유황",
+      "weight": 0,
+      "price": 240,
+      "craftValue": 0,
+      "marketReputation": {
+        "12": 1000
+      }
+    },
+    "fine_lumber": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "고급 목재",
+      "englishName": "Fine Lumber",
+      "itemClass": "목재",
+      "grade": "E",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "3",
+      "preferredLocation": "시장",
+      "description": "고급 목재",
+      "weight": 0,
+      "price": 180,
+      "craftValue": 40,
+      "marketReputation": {
+        "3": 1000
+      }
+    },
+    "ebony_lumber": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "흑단 목재",
+      "englishName": "Ebony Lumber",
+      "itemClass": "목재",
+      "grade": "D",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "3",
+      "preferredLocation": "시장",
+      "description": "흑단 목재",
+      "weight": 0,
+      "price": 450,
+      "craftValue": 60,
+      "marketReputation": {
+        "3": 2000
+      }
+    },
+    "orichalcum_ore": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "오리할콘 광석",
+      "englishName": "Orichalcum Ore",
+      "itemClass": "광석",
+      "grade": "B",
+      "effect": "없음",
+      "saleLocation": "0",
+      "saleCity": "0",
+      "preferredLocation": "시장",
+      "description": "오리할콘 광석",
+      "weight": 0,
+      "pricePending": true
+    },
+    "adamant_ore": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "아다만트 광석",
+      "englishName": "Adamant Ore",
+      "itemClass": "광석",
+      "grade": "A",
+      "effect": "없음",
+      "saleLocation": "0",
+      "saleCity": "0",
+      "preferredLocation": "시장",
+      "description": "아다만트 광석",
+      "weight": 0,
+      "pricePending": true
+    },
+    "platinum_ore": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "백금광석",
+      "englishName": "Platinum Ore",
+      "itemClass": "광석",
+      "grade": "B",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "없음",
+      "preferredLocation": "시장",
+      "description": "백금광석",
+      "weight": 0,
+      "price": 4800,
+      "craftValue": 120
+    },
+    "platinum": {
+      "category": "material",
+      "itemSheet": true,
+      "name": "백금",
+      "englishName": "Platinum",
+      "itemClass": "귀금속",
+      "grade": "B",
+      "effect": "없음",
+      "saleLocation": "시장",
+      "saleCity": "없음",
+      "preferredLocation": "시장",
+      "description": "백금",
+      "weight": 0,
+      "price": 24000,
+      "craftValue": 240
     }
   },
   "starters": [

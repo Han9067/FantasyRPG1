@@ -132,5 +132,19 @@
   "copper_ring": "CopperRing",
   "silver_ring": "SilverRing",
   "jade_ring": "JadeRing",
-  "gold_ring": "GoldRing"
+  "gold_ring": "GoldRing",
+  "log": "Log",
+  "fine_log": "FineLog",
+  "ebony_log": "EbonyLog",
+  "clay": "Clay",
+  "brick": "Brick",
+  "pottery": "Pottery",
+  "granite": "Granite",
+  "sulfur": "Sulfur",
+  "fine_lumber": "FineLumber",
+  "ebony_lumber": "EbonyLumber",
+  "orichalcum_ore": "OrichalcumOre",
+  "adamant_ore": "AdamantOre",
+  "platinum_ore": "PlatinumOre",
+  "platinum": "Platinum"
 }

@@ -589,7 +589,7 @@ func city_reputation(city_id: int) -> Dictionary:
 
 func stock(merchant: String) -> Array[String]:
 	var place: String = data.merchants[merchant]
-	var grades: Array = city_reputation(int(player.city)).grades
+	var reputation := city_reputation(int(player.city))
 	var result: Array[String] = []
 	for id: String in data.items:
 		var definition: Dictionary = data.items[id]
@@ -599,11 +599,21 @@ func stock(merchant: String) -> Array[String]:
 			continue
 		if definition.get("weaponSheet", false) and not weapon_types.values().has(id):
 			continue
-		if not definition.has("price") or str(definition.get("saleLocation", "")) != place or not grades.has(definition.get("grade")):
+		if not definition.has("price") or str(definition.get("saleLocation", "")) != place:
+			continue
+		if merchant == "market":
+			# City supplies stay available at every rank. A specialty may be
+			# ordinary stock elsewhere (e.g. olive oil in Tyrone and Elcar).
+			var required := int(definition.get("marketReputation", {}).get(str(player.city), 0))
+			if reputation.value < required:
+				continue
+		elif not reputation.grades.has(definition.get("grade")):
 			continue
 		if definition.get("pricePending", false) or definition.get("saleCityPending", false):
 			continue
 		var raw: String = str(definition.get("saleCity", "0")).replace("、", ",").replace(" ", ",")
+		if raw == "없음":
+			continue
 		var includes_city := false
 		var all_cities := false
 		var has_positive := false

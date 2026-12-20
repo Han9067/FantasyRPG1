@@ -118,6 +118,7 @@ func run() -> void:
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
 	check(book_ids.size() == 20, "distinct skill books retain individual IDs")
+	test_city_markets()
 	test_food_and_materials()
 	test_new_weapons(sheet)
 	sheet.read_table("ID,이름(한글),종류,가격,효과,판매 장소,판매 도시\nTrainingSword,훈련용 검,한손검,200,공격력 +5,대장간,-11\nArrow,화살,화살,10,공격력 +2,대장간,0")
@@ -1400,6 +1401,52 @@ func test_swords_axes_and_bows(sheet: Node) -> void:
 	game.player = saved
 
 
+func test_city_markets() -> void:
+	var saved: Dictionary = game.player
+	game.start(adventure.identity.duplicate(true), 1)
+	# Expected counts are base supplies, new A goods and new B goods.
+	var counts := [
+		[8,1,0], [11,1,0], [7,2,2], [8,0,1], [8,0,1], [8,2,0], [8,1,0],
+		[4,3,0], [6,0,1], [6,2,0], [10,2,2], [4,1,1], [8,0,1], [4,0,1],
+	]
+	for city in range(1, 15):
+		game.player.city = city
+		var tiers: Array = counts[city - 1]
+		var previous := []
+		for value in [0, 999, 1000, 1999, 2000, 5001]:
+			game.player.cityReputation[str(city)] = value
+			var stock: Array = game.stock("market")
+			var expected: int = tiers[0] + (tiers[1] if value >= 1000 else 0) + (tiers[2] if value >= 2000 else 0)
+			check(stock.size() == expected, "city %d market at %d" % [city, value])
+			for item in previous:
+				check(item in stock, "market stock persists with reputation " + item)
+			previous = stock
+	game.player.gold = 1000000
+	game.player.city = 4
+	game.player.cityReputation["4"] = 0
+	check(game.buy("market", "olive_oil"), "Tyrone supplies olive oil immediately")
+	game.player.city = 8
+	game.player.cityReputation["8"] = 999
+	check(not game.buy("market", "olive_oil"), "Elcar specialty locked before 1000")
+	game.player.cityReputation["8"] = 1000
+	check(game.buy("market", "olive_oil"), "Elcar specialty opens at 1000")
+	game.player.city = 9
+	game.player.cityReputation["9"] = 1999
+	check(not game.buy("market", "mana_stone"), "Luderia B locked at 1999")
+	game.player.cityReputation["9"] = 2000
+	check(game.buy("market", "mana_stone"), "Luderia B opens independently of A and grade")
+	check(not game.buy("market", "emerald"), "no city means no direct purchase")
+	for type: String in game.data.items:
+		var info: Dictionary = game.data.items[type]
+		if info.get("saleLocation") != "시장" and type not in ["adamant_ore", "orichalcum_ore"]:
+			continue
+		if info.saleLocation == "시장":
+			check(info.price > 0 and info.grade != "" and info.craftValue >= 0, "market values " + type)
+		var texture: Texture2D = game.texture(info.image)
+		check(texture != null and texture.get_size() == Vector2(32, 32), "market icon " + type)
+	game.player = saved
+
+
 func test_food_and_materials() -> void:
 	var saved: Dictionary = game.player
 	game.start(adventure.identity.duplicate(true), 10)
@@ -1425,7 +1472,7 @@ func test_food_and_materials() -> void:
 	check("cotton" not in market and "cotton_cloth" not in market, "local stock excludes cotton in city 10")
 	game.player.city = 13
 	var textile_market: Array = game.stock("market")
-	check("cotton" in textile_market and "cotton_cloth" in textile_market and "crimsonite" not in textile_market, "cotton market follows sheet")
+	check("fish" in textile_market and "cotton" not in textile_market and "cotton_cloth" not in textile_market, "Blackford excludes unassigned textiles")
 	game.player.city = 10
 	var ore: Dictionary = game.data.items.crimsonite
 	check(ore.name == "진홍석" and ore.itemClass == "광석" and ore.price == 240 and ore.grade == "E", "crimsonite metadata")
@@ -1437,9 +1484,11 @@ func test_food_and_materials() -> void:
 	game.player.actionPoints = 0
 	for type: String in food:
 		if type == "lamb":
-			check(game.buy("market", type) and game.player.gold == 0, "market sells lamb for 35")
+			check(not game.buy("market", type), "Madris cannot sell lamb")
+			game.player.city = 13
+			check(game.buy("market", type) and game.player.gold == 0, "Blackford sells lamb for 35")
 		else:
-			check(type not in market and type not in game.stock("inn") and game.add_item(type), "food has no listed vendor " + type)
+			check(type not in market and game.add_item(type), "food outside Madris stock " + type)
 		check(game.add_item(type), "stack food " + type)
 		var stack: Dictionary = game.player.items.back()
 		var before: int = game.player.actionPoints
