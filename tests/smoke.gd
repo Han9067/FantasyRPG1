@@ -206,9 +206,9 @@ func run() -> void:
 			check(button.position == Vector2(0, (city_actions.size() - 1) * 68), "single column and row spacing " + button.text)
 			var icon := button.get_node("PlaceIcon") as TextureRect
 			check(icon.texture.resource_path.get_file() == place_icons[city_actions.size() - 1] + ".png", "place artwork " + button.text)
-			check(icon.texture.get_size() == Vector2(20, 20) and icon.get_rect() == Rect2(25, 15, 30, 30), "centered 150% place icon " + button.text)
 			check(icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and icon.mouse_filter == Control.MOUSE_FILTER_IGNORE, "pixel icon passes clicks through " + button.text)
 			if button.text == "길드":
+				check(icon.texture.get_size() == Vector2(32, 32) and icon.get_rect() == Rect2(24, 14, 32, 32), "centered native-size guild icon")
 				var notice := button.get_node("PlaceNotice") as TextureRect
 				check(notice.size == Vector2(27, 27) and notice.stretch_mode == TextureRect.STRETCH_SCALE, "city guild notice at 150%")
 				var font := button.get_theme_font("font")
@@ -216,6 +216,8 @@ func run() -> void:
 				check(notice.mouse_filter == Control.MOUSE_FILTER_IGNORE, "guild notice passes clicks through")
 				check(notice.position.x == 80 + ceilf(width) + 18, "guild notice sits 18px after the caption")
 				check(absf(notice.get_rect().get_center().y - button.size.y / 2.0) <= 1, "guild notice centered vertically")
+			else:
+				check(icon.texture.get_size() == Vector2(20, 20) and icon.get_rect() == Rect2(25, 15, 30, 30), "centered 150% place icon " + button.text)
 	check(city_actions == ["길드", "여관", "대장간", "재단소", "약재상", "서점", "시장", "탐험"], "city action captions")
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "shirt", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")

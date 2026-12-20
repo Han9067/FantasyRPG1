@@ -1058,7 +1058,8 @@ func _city_services(parent: VBoxContainer) -> void:
 		for state in ["font_hover_color", "font_focus_color"]:
 			button.add_theme_color_override(state, Color("#983d14"))
 		var art: Texture2D = PLACE_ICONS[destination]
-		var icon := _texture_rect(button, art, art.get_size() * PLACE_ICON_SCALE, TextureRect.STRETCH_SCALE)
+		var icon_size := art.get_size() if destination == "guild" else art.get_size() * PLACE_ICON_SCALE
+		var icon := _texture_rect(button, art, icon_size, TextureRect.STRETCH_SCALE)
 		icon.name = "PlaceIcon"
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.size = icon.custom_minimum_size
