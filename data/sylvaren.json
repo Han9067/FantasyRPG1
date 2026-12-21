@@ -46465,36 +46465,14 @@
       },
       "gold": 200,
       "startingWeapon": "sword",
-      "activeSkills": [
-        "meditation",
-        "dash",
-        "double_slash",
-        "wide_slash"
-      ],
-      "activeProgress": {
-        "meditation": {
-          "level": 0,
-          "xp": 0
-        },
-        "dash": {
-          "level": 0,
-          "xp": 0
-        },
-        "double_slash": {
-          "level": 0,
-          "xp": 0
-        },
-        "wide_slash": {
-          "level": 0,
-          "xp": 0
-        }
-      },
+      "activeSkills": [],
+      "activeProgress": {},
       "skillCooldowns": {},
       "quickSlots": [
-        "skill:meditation",
         null,
-        "skill:double_slash",
-        "skill:wide_slash",
+        null,
+        null,
+        null,
         null,
         null,
         null,
@@ -46659,18 +46637,11 @@
       },
       "gold": 200,
       "startingWeapon": "axe",
-      "activeSkills": [
-        "chop"
-      ],
-      "activeProgress": {
-        "chop": {
-          "level": 0,
-          "xp": 0
-        }
-      },
+      "activeSkills": [],
+      "activeProgress": {},
       "skillCooldowns": {},
       "quickSlots": [
-        "skill:chop",
+        null,
         null,
         null,
         null,
@@ -46838,18 +46809,11 @@
       },
       "gold": 200,
       "startingWeapon": "mace",
-      "activeSkills": [
-        "smash"
-      ],
-      "activeProgress": {
-        "smash": {
-          "level": 0,
-          "xp": 0
-        }
-      },
+      "activeSkills": [],
+      "activeProgress": {},
       "skillCooldowns": {},
       "quickSlots": [
-        "skill:smash",
+        null,
         null,
         null,
         null,
@@ -47190,75 +47154,10 @@
       "gold": 200,
       "startingWeapon": "staff",
       "activeSkills": [
-        "magic_arrow",
-        "fireball",
-        "iceball",
-        "electric_shock",
-        "frost_cloud",
-        "taming",
-        "flamethrowing",
-        "chain_lightning",
-        "lightning_bolt",
-        "mana_barrage",
-        "mana_scatter",
-        "magic_blade",
-        "magic_cannon",
-        "return"
+        "magic_arrow"
       ],
       "activeProgress": {
         "magic_arrow": {
-          "level": 0,
-          "xp": 0
-        },
-        "fireball": {
-          "level": 0,
-          "xp": 0
-        },
-        "iceball": {
-          "level": 0,
-          "xp": 0
-        },
-        "electric_shock": {
-          "level": 0,
-          "xp": 0
-        },
-        "frost_cloud": {
-          "level": 0,
-          "xp": 0
-        },
-        "taming": {
-          "level": 0,
-          "xp": 0
-        },
-        "flamethrowing": {
-          "level": 0,
-          "xp": 0
-        },
-        "chain_lightning": {
-          "level": 0,
-          "xp": 0
-        },
-        "lightning_bolt": {
-          "level": 0,
-          "xp": 0
-        },
-        "mana_barrage": {
-          "level": 0,
-          "xp": 0
-        },
-        "mana_scatter": {
-          "level": 0,
-          "xp": 0
-        },
-        "magic_blade": {
-          "level": 0,
-          "xp": 0
-        },
-        "magic_cannon": {
-          "level": 0,
-          "xp": 0
-        },
-        "return": {
           "level": 0,
           "xp": 0
         }

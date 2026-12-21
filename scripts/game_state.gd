@@ -18,7 +18,6 @@ const INN_MAX_DAYS := 30
 const INN_DAILY_COST := 40
 const INN_DAILY_RECOVERY := 20
 const ACTIVITY_LIMIT := 100
-const TEST_DASH := true
 const MAGIC_ELEMENTS := {"일반": "normal", "화염": "fire", "얼음": "ice", "전기": "electric"}
 # Map remaining v318 codes to current sheet codes.
 const MONSTER_CODES := {"CorruptedGolem": "CursedGolem"}
@@ -205,14 +204,6 @@ func _sync_worn_helmet() -> void:
 		player.appearance.helmet = helmet_ids.get(item_at_slot("head").get("type", ""), "")
 
 
-# Temporary playtest grant. Keep the learned skill and custom bindings of existing users.
-func _grant_test_dash() -> void:
-	if not TEST_DASH or player.activeSkills.has("dash"):
-		return
-	player.test_dash = true
-	player.activeSkills.append("dash")
-
-
 func start(identity: Dictionary, city_id: int) -> void:
 	var weapon_id := str(identity.weapon.get("path", "")).get_file()
 	var weapon_type: String = weapon_types.get(weapon_id, "")
@@ -220,7 +211,6 @@ func start(identity: Dictionary, city_id: int) -> void:
 	var template: Dictionary = data.templates.get(kind, data.templates.sword)
 	player = template.duplicate(true)
 	_init_markets()
-	_grant_test_dash()
 	player.items = []
 	player.appearance = identity.duplicate(true)
 	player.appearance.armor = "Shirt"
@@ -1112,17 +1102,7 @@ func save_slot(slot: int) -> Error:
 	var file := slots()
 	var section := "slot_%d" % slot
 	file.set_value(section, "version", 1)
-	var saved := player
-	if player.get("test_dash", false):
-		saved = player.duplicate(true)
-		saved.erase("test_dash")
-		saved.activeSkills.erase("dash")
-		saved.get("activeProgress", {}).erase("dash")
-		saved.get("skillCooldowns", {}).erase("dash")
-		for i in saved.quickSlots.size():
-			if saved.quickSlots[i] == "skill:dash":
-				saved.quickSlots[i] = null
-	file.set_value(section, "player", saved)
+	file.set_value(section, "player", player)
 	file.set_value(section, "journal", log_entries)
 	return file.save(save_path)
 
@@ -1147,14 +1127,6 @@ func _migrate_weapon_skills(saved: Dictionary) -> void:
 			quick[i] = null
 		elif quick[i] == "skill:head_splitter":
 			quick[i] = "skill:chop"
-	# Older mace starters had no skill. Preserve any hotkeys already assigned.
-	var starter: Dictionary = data.items.get(saved.get("startingWeapon", ""), {})
-	if starter.get("kind") == "mace" and not learned.has("smash"):
-		learned.append("smash")
-		saved.get_or_add("activeProgress", {}).get_or_add("smash", {"level": 0, "xp": 0})
-		var free := quick.find(null)
-		if free >= 0 and not quick.has("skill:smash"):
-			quick[free] = "skill:smash"
 
 
 func load_slot(slot: int) -> bool:
@@ -1219,7 +1191,6 @@ func load_slot(slot: int) -> bool:
 	if player.activities.size() > ACTIVITY_LIMIT:
 		player.activities.resize(ACTIVITY_LIMIT)
 	_init_markets()
-	_grant_test_dash()
 	if legacy_appearance:
 		clamp_resources()
 	else:

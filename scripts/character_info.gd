@@ -238,9 +238,6 @@ func _skills(active: bool) -> void:
 		button.custom_minimum_size.y = BUTTON_HEIGHT
 		button.toggle_mode = true
 		button.button_pressed = category == filters[current_tab - 1]
-	if active:
-		ui._spacer(sidebar, false)
-		ui._button(sidebar, "슬롯 비우기", _pick_slot.bind("")).custom_minimum_size = Vector2(180, BUTTON_HEIGHT)
 	var cards := GridContainer.new()
 	cards.columns = SKILL_COLUMNS
 	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -303,7 +300,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	content.offset_bottom = -content.offset_top
 	content.add_theme_constant_override("separation", 3)
 	var head: HBoxContainer = ui._row(content)
-	ui._label(head, "질주 [Space]" if skill.id == "dash" else skill.name, CAPTION_SIZE).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui._label(head, skill.name, CAPTION_SIZE).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if active:
 		ui._texture_rect(head, Game.texture(skill.icon), Vector2(30, 30))
 	ui._label(content, category + ", Lv. %d" % level, 24, ui.MUTED)
@@ -323,23 +320,31 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 
 
 func _pick_slot(id: String) -> void:
-	var popup: PopupPanel = ui._modal("", get_window())
-	var body: VBoxContainer = ui._panel(popup, 12)
-	var caption: String = "슬롯 비우기" if id.is_empty() else Game.data.active[id].name + ", 슬롯 선택"
-	ui._title_panel(body, caption)
+	if id == "dash" or id not in Game.player.activeSkills or not Game.data.active.has(id):
+		return
+	var popup: PopupPanel = ui._skill_popup(get_window(), "quick_slots")
+	var body: VBoxContainer = ui._service_popup_body(popup, "퀵슬롯 설정", true)
+	body.add_theme_constant_override("separation", 16)
+	var prompt: HBoxContainer = ui._row(body)
+	prompt.alignment = BoxContainer.ALIGNMENT_CENTER
+	var selected: Dictionary = Game.data.active[id]
+	ui._texture_rect(prompt, Game.texture(selected.icon), Vector2(40, 40))
+	var label: Label = ui._label(prompt, "%s 스킬을 등록할 슬롯을 선택하세요." % selected.name, 26)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var slots := GridContainer.new()
 	slots.columns = 5
+	slots.add_theme_constant_override("h_separation", 10)
+	slots.add_theme_constant_override("v_separation", 10)
 	body.add_child(slots)
 	for index in 10:
 		var bound := str(Game.player.quickSlots[index]).trim_prefix("skill:")
 		var skill: Dictionary = Game.data.active.get(bound, {})
 		var button: Button = ui._button(slots, "%d\n%s" % [(index + 1) % 10, skill.get("name", "비어 있음")], func():
-			Game.player.quickSlots[index] = null if id.is_empty() else "skill:" + id
+			Game.player.quickSlots[index] = "skill:" + id
 			popup.hide()
-		)
-		button.custom_minimum_size = Vector2(94, 60)
+		, bound == id)
+		button.custom_minimum_size = Vector2(164, 92)
+		button.add_theme_font_size_override("font_size", 22)
 		if not skill.is_empty():
 			button.tooltip_text = skill.description
-	ui._button(body, "취소", popup.hide)
-	popup.popup_hide.connect(popup.queue_free)
-	popup.popup_centered()
+	ui._fit_service(popup)

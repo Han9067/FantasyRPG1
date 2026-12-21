@@ -5,6 +5,10 @@ pages=$(cd "${1:?Pass the gh-pages checkout path}" && pwd)
 [[ $(git -C "$pages" branch --show-current) == gh-pages ]]
 repo=$(git rev-parse --show-toplevel)
 revision=$(git -C "$repo" rev-parse --short HEAD)
+base=$(git -C "$repo" show HEAD:project.godot | sed -n 's/^config\/version="\([0-9.]*\)"$/\1/p')
+[[ $base =~ ^([0-9]+\.[0-9]+)\.([0-9]+)$ ]]
+series=${BASH_REMATCH[1]}
+patch=$((10#${BASH_REMATCH[2]}))
 # Serialize the version calculation and replacement within this checkout.
 exec 9>"$(git -C "$pages" rev-parse --absolute-git-dir)/prepare-web-release.lock"
 flock 9
@@ -15,11 +19,12 @@ shopt -s nullglob
 previous=()
 latest=-1
 current=""
-for release in "$releases"/0.0.*-*; do
+for release in "$releases"/*-*; do
     name=${release##*/}
-    if [[ -d $release && $name =~ ^0\.0\.([0-9]+)-([[:xdigit:]]+)$ ]]; then
-        number=$((10#${BASH_REMATCH[1]}))
+    if [[ -d $release && $name =~ ^([0-9]+\.[0-9]+)\.([0-9]+)-([[:xdigit:]]+)$ ]]; then
         previous+=("$release")
+        [[ ${BASH_REMATCH[1]} == "$series" ]] || continue
+        number=$((10#${BASH_REMATCH[2]}))
         if (( number > latest )); then
             latest=$number
             current=$name
@@ -29,8 +34,8 @@ done
 
 stage=$(mktemp -d "$pages/.prepare-web.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
-if [[ -z $current || ${current#*-} != "$revision" ]]; then
-    version="0.0.$((latest + 1))"
+if [[ -z $current || ${current#*-} != "$revision" ]] || (( latest < patch )); then
+    version="$series.$((latest >= patch ? latest + 1 : patch))"
     current="$version-$revision"
     mkdir "$stage/project" "$stage/web"
     git -C "$repo" archive HEAD | tar -x -C "$stage/project"

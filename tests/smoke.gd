@@ -360,6 +360,12 @@ func test_starting_slots(buttons: Array) -> void:
 		game.start(adventure.identity, 1)
 		check(game.item_at_slot("body").type == "shirt" and game.item_at_slot("left").type == game.weapon_types[id], "starting loadout " + id)
 		check(game.arrow_count() == (200 if id == "Shortbow" else 0), "starter ammo " + id)
+		var learned := ["magic_arrow"] if id == "TrainingStaff" else []
+		var quick := [null, null, null, null, null, null, null, null, null, null]
+		if id == "TrainingStaff":
+			quick[0] = "skill:magic_arrow"
+		check(game.player.activeSkills == learned and game.player.activeProgress.keys() == learned and game.player.quickSlots == quick, "initial skills " + id)
+		check(game.save_slot(2) == OK and game.load_slot(2) and game.player.activeSkills == learned and game.player.quickSlots == quick, "reload preserves starter balance " + id)
 	check(adventure._starting_weapon("Claymore").label == "훈련용 검", "legacy preset weapon fallback")
 	adventure.show_world()
 	var back: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.text == "이전으로 돌아가기")[0]
@@ -2019,7 +2025,7 @@ func test_new_weapons(sheet: Node) -> void:
 		field.action_fx.reset()
 		identity.weapon = sheet.weapons[id]
 		game.start(identity, 1)
-		check(game.player.activeSkills.count("dash") == 1 and field._slot_skill(1) == "" and not game.player.quickSlots.has("skill:dash"), "dedicated playtest dash: " + id)
+		check("dash" not in game.player.activeSkills and "skill:dash" not in game.player.quickSlots, "no test dash: " + id)
 		var type: String = game.item_at_slot("left").type
 		check(type == game.weapon_types[id] and game.texture(game.data.items[type].image) != null, "starting equipment resolves " + id)
 		if identity.weapon.family == "two_axe":
@@ -2103,9 +2109,7 @@ func test_new_weapons(sheet: Node) -> void:
 			check(game.arrow_count() == starting_arrows - 2, "releasing the bow stops repeat fire")
 			game.player.quickSlots[1] = "skill:meditation"
 			game.player.quickSlots[5] = "skill:dash"
-			check(game.save_slot(2) == OK, "save an archer with trial dash")
-			var stored: Dictionary = game.slots().get_value("slot_2", "player")
-			check(not stored.activeSkills.has("dash") and stored.quickSlots[5] == null and game.player.activeSkills.has("dash"), "test grant stays out of save data")
+			check(game.save_slot(2) == OK, "save an archer with a legacy dash binding")
 			check(game.load_slot(2) and game.player.quickSlots[1] == "skill:meditation" and not game.player.quickSlots.has("skill:dash"), "dedicated dash preserves occupied quick slot")
 		else:
 			check(game.data.items[type].melee, "melee inventory art for " + id)
@@ -4432,7 +4436,27 @@ func test_field_shortcuts() -> void:
 	shortcut.physical_keycode = KEY_SPACE
 	field._unhandled_key_input(shortcut)
 	check(field.attack_duration == 0 and field.skills.dash_left == 0, "unlearned Space never attacks")
-	check(game.use_item(game.player.items.back()), "learn dash from a book")
+	adventure._service_popup("inventory")
+	await process_frame
+	var owner: PopupPanel = adventure.personal_popup
+	adventure._apply_item_action(owner, "use", game.player.items.back(), "")
+	await process_frame
+	await process_frame
+	var help := adventure._top_modal() as PopupPanel
+	check(help != owner and help.get_meta("section") == "dash_help", "first dash lesson opens help")
+	check(help.get_meta("scrim").color.a == 0.75 and owner.get_meta("scrim").color.a == 0.75, "dash help dims owner and world")
+	var confirm: Button = help.find_children("*", "Button", true, false).filter(func(b): return b.text == "확인")[0]
+	check(absf(confirm.get_global_rect().get_center().x - help.size.x / 2.0) <= 1, "centered dash confirmation")
+	confirm.pressed.emit()
+	await process_frame
+	await process_frame
+	check(adventure._top_modal() == owner and owner.get_meta("scrim").color.a == 0.25, "confirmation returns to inventory")
+	check(game.save_slot(3) == OK and game.load_slot(3) and "dash" in game.player.activeSkills, "learned dash survives reload")
+	game.add_item("book_dash")
+	adventure._apply_item_action(owner, "use", game.player.items.back(), "")
+	check(adventure._top_modal() == owner and game.quantity("book_dash") == 1, "duplicate book does not repeat dash help")
+	owner.hide()
+	await process_frame
 	field.refresh_slots()
 	check(buttons.dash.visible and buttons.character.global_position == first and not game.player.quickSlots.has("skill:dash"), "learned dash appears without moving menu or binding a number")
 	game.player.sp = 1
@@ -4489,7 +4513,7 @@ func test_active_skills() -> void:
 	var older_mace := {"startingWeapon": "mace", "activeSkills": [], "quickSlots": ["skill:meditation", null]}
 	game._migrate_weapon_skills(older_mace)
 	game._migrate_weapon_skills(older_mace)
-	check(older_mace.activeSkills == ["smash"] and older_mace.quickSlots == ["skill:meditation", "skill:smash"], "old mace starter gets Smash once without losing hotkeys")
+	check(older_mace.activeSkills.is_empty() and older_mace.quickSlots == ["skill:meditation", null], "loading a mace never grants Smash")
 	var legacy: Dictionary = snapshot.duplicate(true)
 	legacy.activeSkills = ["head_splitter"]
 	legacy.activeProgress = {"head_splitter": {"level": 4, "xp": 3}}
@@ -4509,6 +4533,7 @@ func test_active_skills() -> void:
 	var field: Control = adventure.field
 	var skills = field.skills
 	game.player.activeSkills = game.data.active.keys()
+	game.player.quickSlots[2] = "skill:double_slash"
 	game.player.sp = 1000
 	game.player.mp = 1000
 	var origin: Vector2 = field.position_on_map
@@ -4580,7 +4605,7 @@ func test_active_skills() -> void:
 		var skill: Dictionary = game.data.active[id]
 		check(not skills.cast(id, point), "wrong weapon rejected: " + id)
 		equipped.type = skill.requiredWeapon
-		check(game.data.templates[equipped.type].quickSlots[0] == "skill:" + id and game.texture(skill.icon) != null, "starting skill and icon: " + id)
+		check(game.data.templates[equipped.type].quickSlots[0] == null and game.texture(skill.icon) != null, "learnable weapon skill and icon: " + id)
 		check(skill.statusChance == 0.5 and skill.multiplier == 1.5 and skill.radius == field.TILE and skill.castDistance == field.TILE * 2, "active sheet tuning: " + id)
 		var meter: int = game.player.sp
 		var group_hp: float = second.hp
@@ -4957,21 +4982,22 @@ func test_character_info() -> void:
 		var cards: Array = info.page.find_children("*", "Button", true, false).filter(func(b): return b.tooltip_text.begins_with("현재 효과"))
 		check(cards.size() == 5, "five life passives with tooltips")
 		info.show_tab(2)
+		check(not info.page.find_children("*", "Button", true, false).any(func(b): return b.text == "슬롯 비우기"), "no clear slot action")
+		check(info.page.find_children("*", "Label", true, false).any(func(l): return l.text == "질주"), "dash title without key suffix")
 		info._filter("무기")
 		info._pick_slot("double_slash")
+		await process_frame
+		await process_frame
 		var picker: PopupPanel = popup.find_children("*", "PopupPanel", true, false)[0]
-		var slots: Array = picker.find_children("*", "Button", true, false)
-		check(slots.size() == 11, "ten quick slots plus cancel")
+		var header := picker.get_node("Contents").get_child(0) as PanelContainer
+		check(header.size.y == 75 and header.get_child(0).text == "퀵슬롯 설정" and header.get_child(0).get_theme_font_size("font_size") == 42 and header.get_child(1).size == Vector2(57,57), "quick slots use character header")
+		check(picker.get_meta("scrim").color.a == 0.75 and popup.get_meta("scrim").color.a == 0.75, "quick slots dim parent and world")
+		var slots: Array = picker.find_children("*", "Button", true, false).filter(func(b): return b.text != "X")
+		check(slots.size() == 10, "ten quick slots")
 		slots[9].pressed.emit()
 		await process_frame
 		await process_frame
 		check(game.player.quickSlots[9] == "skill:double_slash", "assign active skill to key 0")
-		info._pick_slot("")
-		picker = popup.find_children("*", "PopupPanel", true, false)[0]
-		picker.find_children("*", "Button", true, false)[9].pressed.emit()
-		await process_frame
-		await process_frame
-		check(game.player.quickSlots[9] == null, "clear assigned slot")
 		info.show_tab(3)
 		check(info.page.find_children("*", "Label", true, false).any(func(l): return l.text == "보유한 특성이 없습니다."), "empty traits")
 		popup.hide()

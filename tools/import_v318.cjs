@@ -90,7 +90,12 @@ const templates = Object.fromEntries(core.WEAPONS.starters.map((id) => [
 ]));
 
 for (const template of Object.values(templates)) {
-  template.quickSlots = template.quickSlots.map(slot => slot === "skill:dash" ? null : slot);
+  const staff = template.startingWeapon === "staff";
+  template.activeSkills = staff ? ["magic_arrow"] : [];
+  template.activeProgress = staff ? { magic_arrow: { level: 0, xp: 0 } } : {};
+  template.skillCooldowns = {};
+  template.quickSlots = Array(10).fill(null);
+  if (staff) template.quickSlots[0] = "skill:magic_arrow";
 }
 
 const terrainFiles = [

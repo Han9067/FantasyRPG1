@@ -754,7 +754,7 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 			_close_modal_on_escape(event, popup)
 			return
 		var shortcut := _personal_shortcut(event)
-		if shortcut.is_empty() or section.is_empty() or section in ["rescue", "unarmed"]:
+		if shortcut.is_empty() or section.is_empty() or section in ["rescue", "unarmed", "quick_slots", "dash_help"]:
 			return
 		popup.set_input_as_handled()
 		if shortcut == popup.get_meta("section"):
@@ -1266,7 +1266,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, layout.frame))
 	root_box.add_theme_constant_override("separation", 0)
 	var band := _title_band(root_box, title, layout.title_height, layout.title_font, layout.inset)
-	if section not in ["inn", "unarmed"]:
+	if section not in ["inn", "unarmed", "dash_help"]:
 		var close := _button(band, "X", popup.hide)
 		close.tooltip_text = "닫기"
 		close.custom_minimum_size = Vector2(layout.close_size, layout.close_size)
@@ -1666,7 +1666,11 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 					return
 				message = "탐험 지역에서 사용할 수 있습니다."
 			elif Game.use_item(item):
-				message = "질주를 습득했습니다. 이동 중 Space를 눌러 회피하세요." if definition.get("learnSkill") == "dash" else "%s 사용" % item_name
+				if definition.get("learnSkill") == "dash":
+					_refresh_service(popup)
+					_dash_help(popup)
+					return
+				message = "%s 사용" % item_name
 			elif definition.has("learnSkill"):
 				message = "이미 배운 기술입니다."
 			elif definition.has("heal"):
@@ -1678,6 +1682,45 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 				message = "%s 버림" % item_name
 	Toast.post(message)
 	_refresh_service(popup)
+
+
+func _skill_popup(owner_popup: PopupPanel, section: String) -> PopupPanel:
+	var popup := _modal(section, owner_popup)
+	var dim := Color(0, 0, 0, 0.75)
+	# Embedded windows draw above the scene. Cover the owner and its background separately.
+	var backdrop := owner_popup.get_meta("scrim") as ColorRect
+	var original := backdrop.color
+	backdrop.color = dim
+	_modal_scrim(owner_popup, popup, dim).top_level = true
+	popup.popup_hide.connect(func(): backdrop.color = original)
+	popup.popup_hide.connect(popup.queue_free)
+	return popup
+
+
+func _dash_help(owner_popup: PopupPanel) -> void:
+	var popup := _skill_popup(owner_popup, "dash_help")
+	var body := _service_popup_body(popup, "질주 습득", true)
+	body.add_theme_constant_override("separation", 16)
+	var frame := _panel(body, 6)
+	var image := _texture_rect(frame, preload("res://resource/UI/dash_help.png"), Vector2(720, 224))
+	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var keys := _row(body)
+	keys.alignment = BoxContainer.ALIGNMENT_CENTER
+	keys.add_theme_constant_override("separation", 16)
+	for caption: String in ["WASD 또는 방향키", "+", "Space"]:
+		var key := _label(keys, caption, 28, INK)
+		key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if caption != "+":
+			key.add_theme_stylebox_override("normal", _button_skin(ButtonTone.IVORY_FACE, ButtonFace.RAISED, 10))
+			key.custom_minimum_size = Vector2(166 if caption == "Space" else 270, 56)
+	_label(body, "이동 키를 누른 채 Space를 누르면 이동 방향으로 질주합니다.", 24).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var confirm := _button(body, "확인", popup.hide, true)
+	confirm.custom_minimum_size = Vector2(202, 60)
+	confirm.add_theme_font_size_override("font_size", 28)
+	confirm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_fit_service(popup)
+	confirm.grab_focus()
 
 
 func _potion_picker(body: VBoxContainer, popup: PopupPanel, key: String) -> void:
