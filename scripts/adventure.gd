@@ -76,7 +76,8 @@ const FIXED_POPUP_SIZES := {
 	"explore": EXPLORATION_SIZE,
 	"outfit": Vector2i(702, 444),
 	# Multiples of 6 keep the centered window on whole pixels at QHD (4/3).
-	"guild_registration": Vector2i(606, 276),
+	"guild_registration": Vector2i(630, 306),
+	"guild": Vector2i(576, 426),
 	"rescue": Vector2i(614, 311),
 	"unarmed": Vector2i(670, 334),
 }
@@ -1248,21 +1249,13 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 		popup.theme.set_constant("h_separation", "GridContainer", 12)
 		popup.theme.set_constant("v_separation", "GridContainer", 12)
 		popup.theme.set_font_size("font_size", "Button", 33)
-	elif section in ["inn", "explore"]:
+	elif section in ["inn", "explore", "guild", "guild_registration"]:
 		layout = LARGE_LAYOUT
-	elif section in ["guild_registration", "rescue", "unarmed"]:
+	elif section in ["rescue", "unarmed"]:
 		layout = DIALOG_LAYOUT
 		popup.theme.set_constant("separation", "VBoxContainer", 11)
 		popup.theme.set_constant("separation", "HBoxContainer", 11)
 		popup.theme.set_font_size("font_size", "Button", 25)
-		if section == "guild_registration":
-			# At QHD, 27px renders on Ramche's 12px grid at 36px.
-			layout = DIALOG_LAYOUT.duplicate()
-			layout.title_font = 36
-			layout.close_font = 24
-			popup.theme.set_font_size("font_size", "Button", 27)
-			popup.theme.set_constant("line_spacing", "Label", 8)
-			popup.theme.default_font = _registration_font()
 	popup.theme.set_stylebox("panel", "PopupPanel", _skin("popup_frame", 11, layout.frame))
 	root_box.add_theme_constant_override("separation", 0)
 	var band := _title_band(root_box, title, layout.title_height, layout.title_font, layout.inset)
@@ -1408,9 +1401,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 			stack.custom_minimum_size.x = 356
 			_inn_rest(stack)
 		"guild_registration": _guild_registration(stack, popup)
-		"guild":
-			stack.custom_minimum_size.x = 370
-			_guild(stack)
+		"guild": _guild(stack)
 		"guild_board": _guild_board(stack, popup)
 		"explore": _explore(stack)
 		"shops": _shop(stack)
@@ -1810,7 +1801,9 @@ func _registration_font() -> FontVariation:
 func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 	var joined := Guild.rank_index() >= 0
 	var message := "축하합니다! 지금부터 G등급 모험가입니다.\n길드에서 활약해 더 높은 등급에 도전하세요." if joined else "아직 모험가 길드에 가입하지 않았습니다.\n길드에 가입하시겠습니까?"
+	body.add_theme_constant_override("separation", 11)
 	var prompt := _dialog_message(body, message, 27)
+	prompt.add_theme_constant_override("line_spacing", 8)
 	var body_font: FontVariation = _registration_font().duplicate()
 	body_font.spacing_glyph = 2
 	prompt.add_theme_font_override("font", body_font)
@@ -1831,12 +1824,14 @@ func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 		_button(choices, "아니오", popup.hide)
 	for button: Button in choices.get_children():
 		button.custom_minimum_size = Vector2(112, 54)
+		button.add_theme_font_override("font", _registration_font())
+		button.add_theme_font_size_override("font_size", 27)
 	primary.add_theme_color_override("font_focus_color", OUTER)
 	primary.add_theme_color_override("font_hover_pressed_color", INK)
 	primary.grab_focus.call_deferred()
 
 
-func _guild(body: Control) -> void:
+func _guild(body: VBoxContainer) -> void:
 	var popup := body.get_window() as PopupPanel
 	if not popup.has_meta("checked_mail"):
 		popup.set_meta("checked_mail", true)
@@ -1844,9 +1839,26 @@ func _guild(body: Control) -> void:
 			Game.record("목적지 길드에 편지를 전달했습니다.")
 			Game.add_activity("guild", "편지 전달", "%s 길드" % Game.city(Game.player.city).name)
 			Toast.post("편지를 전달했습니다. 의뢰를 받은 도시로 돌아가 보고하세요.")
-	_label(body, "현재 등급   %s등급" % Game.player.adventurerRank, 26, OCHRE)
-	var line := _row(body)
-	_label(line, "공헌도")
+	body.add_theme_constant_override("separation", 14)
+	var panel := PanelContainer.new()
+	var paper := _style(IVORY, OCHRE, 16, 2)
+	paper.corner_detail = 1
+	paper.anti_aliasing = false
+	panel.add_theme_stylebox_override("panel", paper)
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(panel)
+	var status := _column(panel)
+	status.alignment = BoxContainer.ALIGNMENT_CENTER
+	status.add_theme_constant_override("separation", 14)
+	var rank := _row(status)
+	rank.add_theme_constant_override("separation", 18)
+	_label(rank, "현재 등급", 27, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var grade := _label(rank, "%s등급" % Game.player.adventurerRank, 33, OCHRE)
+	grade.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var line := _row(status)
+	line.add_theme_constant_override("separation", 18)
+	_label(line, "공헌도", 27, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var points := int(Guild.ledger().contribution)
 	var next := Guild.rank_index() + 1
 	var maximum := next >= Guild.THRESHOLDS.size()
@@ -1855,29 +1867,33 @@ func _guild(body: Control) -> void:
 	gauge.show_percentage = false
 	gauge.max_value = goal
 	gauge.value = points
-	gauge.custom_minimum_size.y = 28
+	gauge.custom_minimum_size.y = 40
 	gauge.add_theme_stylebox_override("background", _style(DARK_BROWN, INK, 0, 1))
-	gauge.add_theme_stylebox_override("fill", _style(OCHRE, INK, 0, 1))
+	gauge.add_theme_stylebox_override("fill", _style(Color("#497554"), INK, 0, 1))
 	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(gauge)
-	var value := _label(gauge, "%d / %s" % [points, "최고 등급" if maximum else str(goal)], 20, Color.WHITE)
+	var value := _label(gauge, "%d / %s" % [points, "최고 등급" if maximum else str(goal)], 25, Color.WHITE)
 	value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var promote := _button(line, "승급", func():
+	var promote := _button(rank, "승급", func():
 		if Guild.promote():
 			Toast.post("%s등급 모험가로 승급했습니다." % Game.player.adventurerRank)
 			_refresh_service(popup)
 	)
+	promote.custom_minimum_size = Vector2(112, 52)
+	promote.add_theme_font_size_override("font_size", 27)
 	promote.disabled = maximum or points < goal
 	var actions := _column(body)
+	actions.add_theme_constant_override("separation", 14)
 	var quests := _button(actions, "길드 퀘스트", _service_popup.bind("guild_board", popup))
-	if Guild.has_notice():
-		_place_notice(quests)
 	_button(actions, "특수 퀘스트", Callable()).disabled = true
 	for button: Button in actions.get_children():
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 46
+		button.custom_minimum_size.y = 70
+		button.add_theme_font_size_override("font_size", 33)
+	if Guild.has_notice():
+		_place_notice(quests, PLACE_ICON_SCALE, 10)
 
 
 func _guild_board(stack: Control, popup: PopupPanel) -> void:

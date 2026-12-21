@@ -686,7 +686,7 @@ func test_slot_actions_and_guild() -> void:
 		check(windows.size() == 1 and registration.get_meta("section") == "guild_registration", "nonmember sees only registration")
 		var size_before := registration.size
 		await process_frame
-		check_fixed_popup(registration, Vector2i(606, 276), "길드 가입")
+		check_fixed_popup(registration, Vector2i(630, 306), "길드 가입")
 		var choices := registration.find_children("*", "Button", true, false)
 		check(choices.map(func(b): return b.text) == ["X", "예", "아니오"], "registration choices")
 		check(choices[1].size == choices[2].size, "equal registration choices")
@@ -701,7 +701,7 @@ func test_slot_actions_and_guild() -> void:
 		await process_frame
 		if choice == "예":
 			await process_frame
-			check_fixed_popup(registration, Vector2i(606, 276), "길드 가입")
+			check_fixed_popup(registration, Vector2i(630, 306), "길드 가입")
 			choices = registration.find_children("*", "Button", true, false)
 			check(game.player.adventurerRank == "G" and registration.size == size_before and choices.map(func(b): return b.text) == ["X", "확인"], "joining shows confirmation in the same registration window")
 			choices[1].pressed.emit()
@@ -715,6 +715,12 @@ func test_slot_actions_and_guild() -> void:
 	var guild_size := popup.size
 	var board_size := Vector2i.ZERO
 	check(popup.get_meta("section") == "guild", "member opens guild directly")
+	await process_frame
+	check_fixed_popup(popup, Vector2i(576, 426), "길드")
+	var gauge := popup.find_children("*", "ProgressBar", true, false)[0] as ProgressBar
+	check(gauge.size.y == 40 and gauge.max_value == 200, "guild contribution bar and next threshold")
+	var quest_actions := popup.find_children("*", "Button", true, false).filter(func(b): return b.text.ends_with("퀘스트"))
+	check(quest_actions.size() == 2 and quest_actions.all(func(b): return b.size == Vector2(534, 70)), "equal full-width guild actions")
 	var guild_buttons := popup.find_children("*", "Button", true, false).map(func(b): return b.text)
 	check(guild_buttons == ["X", "승급", "길드 퀘스트", "특수 퀘스트"], "guild services only offer quests")
 	for caption in ["길드 퀘스트", "수락"]:
@@ -886,24 +892,26 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 	var header := popup.get_node("Contents").get_child(0) as PanelContainer
 	var heading := header.get_child(0) as Label
 	var close := header.get_child(1) as Button
-	var large: bool = popup.get_meta("section") in ["explore", "shops"]
+	var large: bool = popup.get_meta("section") in ["explore", "shops", "guild", "guild_registration"]
 	var registration: bool = popup.get_meta("section") == "guild_registration"
-	var title_size := 42 if large else (36 if registration else 32)
+	var title_size := 42 if large else 32
 	var close_size := 57 if large else 43
 	check(header.size.y == (75 if large else 56) and heading.text == title and heading.get_theme_font_size("font_size") == title_size, "title: " + title)
 	check(close.text == "X" and close.size == Vector2(close_size, close_size), "close button: " + title)
-	if registration:
-		check(close.get_theme_font_size("font_size") == 24, "registration close text fits the pixel grid")
-		check(popup.theme.default_font.base_font.antialiasing == TextServer.FONT_ANTIALIASING_GRAY and popup.theme.default_font != adventure.FONT, "registration uses a separate antialiased font")
+	if large:
+		check(close.position == Vector2(header.size.x - 66, 9) and close.get_theme_font_size("font_size") == 30, "character close button placement: " + title)
+		check(heading.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER and heading.get_theme_color("font_color") == Color.WHITE, "centered white heading: " + title)
 	for widget: Control in popup.find_children("*", "Control", true, false):
 		if widget is Label or widget is Button:
 			check(popup.get_visible_rect().encloses(widget.get_global_rect()), "popup content fits: " + widget.text)
-		if large or widget == heading or widget == close:
+		if (large and not registration) or widget == heading or widget == close:
 			continue
 		if widget is Label:
 			check(widget.get_theme_font_size("font_size") == (27 if registration else 24) and widget.get_minimum_size().y <= widget.get_parent().size.y, "dialog message fits: " + title)
 			if registration:
-				check(widget.get_theme_font("font").spacing_glyph == 2 and popup.theme.default_font.spacing_glyph == 0, "registration spacing only affects body text")
+				var font := widget.get_theme_font("font") as FontVariation
+				check(font.base_font.antialiasing == TextServer.FONT_ANTIALIASING_GRAY and font != heading.get_theme_font("font"), "registration body keeps its antialiased font")
+				check(font.spacing_glyph == 2 and heading.get_theme_font("font").spacing_glyph == 0, "registration spacing only affects body text")
 				check(widget.get_theme_color("font_color") == Color("#251b13") and widget.get_theme_stylebox("normal").bg_color == adventure.IVORY, "registration uses dark text on ivory")
 				check(widget.get_line_count() == 2 and widget.get_visible_line_count() == 2, "both registration lines fit")
 		if widget is Button:
