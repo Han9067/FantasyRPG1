@@ -2,6 +2,7 @@ extends Control
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const Journal := preload("res://scripts/journal.gd")
+const ActivityLog := preload("res://scripts/activity_log.gd")
 const CharacterInfo := preload("res://scripts/character_info.gd")
 const CreatorPresets := preload("res://scripts/creator_presets.gd")
 const WeaponSheet := preload("res://scripts/weapon_sheet.gd")
@@ -100,6 +101,8 @@ var personal_popup: PopupPanel
 var personal_notices: Dictionary[String, TextureRect] = {}
 var registration_font: FontVariation
 var world_gold: Label
+var activity_log: ActivityLog
+var activity_position := {}
 var journal_tab := 0
 var field: Control
 var fading := false
@@ -239,6 +242,11 @@ func _transition(change_scene: Callable) -> void:
 
 
 func _clear(next: String) -> void:
+	if is_instance_valid(activity_log):
+		activity_position = activity_log.reading_position()
+		activity_log = null
+	if next not in ["city", "field"]:
+		activity_position = {}
 	personal_popup = null
 	personal_notices.clear()
 	world_gold = null
@@ -909,8 +917,17 @@ func _world(in_game: bool) -> void:
 	town.get_parent().custom_minimum_size = CITY_PANEL_SIZE
 	town.add_theme_constant_override("separation", 0)
 	_city_services(town)
-	var extra := _panel(city_row, 14)
-	extra.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var history := _panel(city_row, 14)
+	history.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	history.add_theme_constant_override("separation", 0)
+	_city_heading(history, "활동 기록")
+	activity_log = ActivityLog.new()
+	history.add_child(activity_log)
+	activity_log.setup(PLACE_ICONS, activity_position)
+	var footer := _label(history, "최근 %d줄 보관" % Game.ACTIVITY_LIMIT, 18, Color("#64442b"))
+	footer.custom_minimum_size.y = 46
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
 func _size_world_panels(body: HBoxContainer, map_panel: PanelContainer, sidebar: Control, in_game: bool) -> void:
@@ -1024,8 +1041,8 @@ func _start_journey() -> void:
 	show_city()
 
 
-func _city_services(parent: VBoxContainer) -> void:
-	var title := _label(parent, Game.city(Game.player.city).name, 30, DARK_BROWN)
+func _city_heading(parent: VBoxContainer, text: String) -> void:
+	var title := _label(parent, text, 30, DARK_BROWN)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.custom_minimum_size.y = 58
@@ -1037,6 +1054,10 @@ func _city_services(parent: VBoxContainer) -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 10
 	parent.add_child(gap)
+
+
+func _city_services(parent: VBoxContainer) -> void:
+	_city_heading(parent, Game.city(Game.player.city).name)
 	var places := _column(parent)
 	places.add_theme_constant_override("separation", 6)
 	var row_style := StyleBoxFlat.new()
@@ -1769,6 +1790,7 @@ func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 		primary = _button(choices, "예", func():
 			if popup.visible and Guild.rank_index() < 0:
 				Game.player.adventurerRank = "G"
+				Game.add_activity("guild", "길드 가입", "G등급 모험가로 등록")
 				_refresh_service(popup)
 		, true)
 		_button(choices, "아니오", popup.hide)
@@ -1785,6 +1807,7 @@ func _guild(body: Control) -> void:
 		popup.set_meta("checked_mail", true)
 		if Guild.deliver_letters() > 0:
 			Game.record("목적지 길드에 편지를 전달했습니다.")
+			Game.add_activity("guild", "편지 전달", "%s 길드" % Game.city(Game.player.city).name)
 			Toast.post("편지를 전달했습니다. 의뢰를 받은 도시로 돌아가 보고하세요.")
 	_label(body, "현재 등급   %s등급" % Game.player.adventurerRank, 26, OCHRE)
 	var line := _row(body)
@@ -1985,6 +2008,7 @@ func _craft(parent: Node) -> void:
 		if Game.add_item(recipe.type):
 			Game.practice(recipe.skill, 10)
 			Game.record("%s 제작" % Game.data.items[recipe.type].name)
+			Game.add_activity(merchant, "제작 완료", Game.data.items[recipe.type].name)
 			Toast.post("%s 제작" % Game.data.items[recipe.type].name)
 		else:
 			Game.player.items = before
@@ -2112,6 +2136,11 @@ func _warn_unarmed(region: Dictionary) -> void:
 
 func _enter_field(region: Dictionary) -> void:
 	_clear("field")
+	if region.id != Expedition.BOSS_TEST.id:
+		var name_text: String = region.name
+		var final_consonant := (name_text.unicode_at(name_text.length() - 1) - 0xac00) % 28
+		var suffix := "로 이동" if final_consonant in [0, 8] else "으로 이동"
+		Game.add_activity("explore", "던전 진입" if region.type == "던전" else "탐험 출발", name_text + suffix)
 	field = Expedition.new()
 	field.region = region
 	field.returned.connect(_field_returned)

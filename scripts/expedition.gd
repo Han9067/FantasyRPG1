@@ -1596,7 +1596,7 @@ func _is_exit() -> bool:
 
 
 func _return_to_city() -> void:
-	if _is_exit():
+	if not closed and _is_exit():
 		if not testing:
 			Game.record("탐험을 마치고 %s에 돌아왔습니다." % Game.city(Game.player.city).name)
 		_finish()
@@ -1620,6 +1620,10 @@ func _rescue(cause: RescueCause) -> void:
 	Game.player.actionPoints = 0 if exhausted_on_return else maximum.actionPoints
 	var reason := "행동력이 바닥나 의식을 잃었습니다." if exhausted_on_return else "전투 중 쓰러져 의식을 잃었습니다."
 	Game.record(reason + " 도시로 구조되었으며 가방 속 물품을 잃었습니다.")
+	if region.type == "던전":
+		Game.add_activity("dungeon_failure", "던전 공략 실패", "%s에서 구조됨" % region.name)
+	else:
+		Game.add_activity("failure", "탐험 실패", "%s에서 구조됨" % region.name)
 	var recovery := "HP, MP, SP가 모두 회복되었습니다. 행동력은 0입니다." if exhausted_on_return else "HP, MP, SP와 행동력이 모두 회복되었습니다."
 	_finish(reason + "\n지나가던 모험가들이 당신을 도시까지 데려다주었습니다.\n구조 과정에서 가방 속 물품을 잃었습니다.\n\n" + recovery)
 
@@ -1628,6 +1632,9 @@ func _finish(rescue_message := "") -> void:
 	if closed:
 		return
 	closed = true
+	# The exit, return spell and scroll all finish here.
+	if not testing and rescue_message.is_empty():
+		Game.add_activity("return", "탐험 귀환", "%s에서 복귀" % region.name)
 	returned.emit(rescue_message)
 
 

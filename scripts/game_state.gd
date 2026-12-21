@@ -1,6 +1,7 @@
 extends Node
 
 signal personal_notice_changed(section: String)
+signal activity_changed
 
 const TITLE := "실바렌 모험기"
 const MALE := [0, 4, 5, 6, 7, 8, 9, 10, 11, 12]
@@ -15,6 +16,7 @@ const MONTHLY_SURPLUS_CONSUMPTION := 0.20
 const INN_MAX_DAYS := 30
 const INN_DAILY_COST := 40
 const INN_DAILY_RECOVERY := 20
+const ACTIVITY_LIMIT := 100
 const TEST_DASH := true
 const MAGIC_ELEMENTS := {"일반": "normal", "화염": "fire", "얼음": "ice", "전기": "electric"}
 # Map remaining v318 codes to current sheet codes.
@@ -249,6 +251,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 	for resource: String in ["hp", "sp", "mp", "actionPoints"]:
 		player[resource] = maximum[resource]
 	record("%s에서 모험을 시작했습니다." % city(city_id).name)
+	add_activity("explore", "모험 시작", city(city_id).name)
 
 
 # v318 uses a movement rating of 100 for 150 world pixels per second.
@@ -703,10 +706,12 @@ func _init_markets() -> void:
 
 
 # Cities consume surplus from all market goods, but replenish only regular local supplies.
-func _update_monthly_markets() -> void:
+func _update_monthly_markets(delivery_date: String) -> void:
 	for town: Dictionary in data.map.cities:
 		var id := str(int(town.id))
 		var quantities: Dictionary = player.marketStock[id]
+		var arrivals: Array[String] = []
+		var first_item := ""
 		for type: String in quantities:
 			var count := int(quantities[type])
 			if count == SUPPLY_STOCK_TARGET or not is_trade_good(type):
@@ -721,6 +726,12 @@ func _update_monthly_markets() -> void:
 				continue
 			var delivery := 60 if count < 50 else (40 if count < 100 else 20)
 			quantities[type] = mini(SUPPLY_STOCK_TARGET, count + delivery)
+			if first_item.is_empty():
+				first_item = type
+			arrivals.append("%s %d개" % [item.name, quantities[type] - count])
+		# One receipt per city, even when several regular supplies arrive together.
+		if not arrivals.is_empty():
+			add_activity("delivery", "상단 도착", "%s 시장에 %s 입고" % [town.name, ", ".join(arrivals)], 0, first_item, delivery_date)
 
 
 func market_count(type: String) -> int:
@@ -800,7 +811,13 @@ func trade_market(item: Dictionary, buying: bool, count: int) -> int:
 	player.marketStock[str(player.city)][type] += -count if buying else count
 	player.gold += -total if buying else total
 	record("%s %d개 %s, %d 실링" % [data.items[type].name, count, "구매" if buying else "판매", total])
+	_trade_activity("market", type, count, buying, total)
 	return total
+
+
+func _trade_activity(merchant: String, type: String, amount: int, buying: bool, total: int) -> void:
+	var title := "%s %d개 %s" % [data.items[type].name, amount, "구매" if buying else "판매"]
+	add_activity(merchant, title, "%s %s" % [city(player.city).name, data.merchants[merchant]], -total if buying else total)
 
 
 func buy(merchant: String, type: String) -> bool:
@@ -813,6 +830,7 @@ func buy(merchant: String, type: String) -> bool:
 		return false
 	player.gold -= price
 	record("%s 구입, %d 실링" % [data.items[type].name, price])
+	_trade_activity(merchant, type, 1, true, price)
 	return true
 
 
@@ -839,6 +857,7 @@ func sell(merchant: String, item: Dictionary) -> bool:
 	remove_item(item)
 	player.gold += price
 	record("%s 판매, %d 실링" % [data.items[item.type].name, price])
+	_trade_activity(merchant, item.type, int(item.get("quantity", 1)), false, price)
 	return true
 
 
@@ -846,9 +865,11 @@ func rest(days: int) -> bool:
 	if days < 1 or days > INN_MAX_DAYS or int(player.gold) < days * INN_DAILY_COST:
 		return false
 	player.gold -= days * INN_DAILY_COST
+	var before := int(player.actionPoints)
 	_advance_days(days)
 	player.actionPoints = mini(stats().actionPoints, int(player.actionPoints) + days * INN_DAILY_RECOVERY)
 	record("여관에서 %d일 쉬었습니다." % days)
+	add_activity("inn", "여관에서 %d일 휴식" % days, "행동력 %d 회복" % (player.actionPoints - before), -days * INN_DAILY_COST)
 	return true
 
 
@@ -864,7 +885,8 @@ func _advance_days(days: int) -> void:
 	# A single journey or stay can cross more than one first of the month.
 	var months := int(after.year - before.year) * 12 + int(after.month - before.month)
 	for month in range(months):
-		_update_monthly_markets()
+		var index := int(before.month) + month
+		_update_monthly_markets("%d년 %d월 1일" % [int(before.year) + floori(index / 12.0), index % 12 + 1])
 
 
 func date_label() -> String:
@@ -910,11 +932,13 @@ func travel(destination: int) -> bool:
 	var days := travel_days(destination)
 	if days < 1:
 		return false
+	var origin: String = city(player.city).name
 	player.city = destination
 	_advance_days(days)
 	if not player.visits.has(destination):
 		player.visits.append(destination)
 	record("%s에 도착했습니다. 여정 %d일." % [city(destination).name, days])
+	add_activity("travel", "%s 도착" % city(destination).name, "%s에서 %d일간 이동" % [origin, days])
 	return true
 
 
@@ -1015,6 +1039,16 @@ func comma_separated(text: String) -> String:
 	for i in parts.size():
 		parts[i] = parts[i].strip_edges()
 	return ", ".join(parts)
+
+
+# Keep world activities in the save slot, separate from the kill journal used by Guild.
+func add_activity(kind: String, title: String, detail: String, money := 0, item := "", date := "") -> void:
+	var entries: Array = player.get_or_add("activities", [])
+	entries.push_front({"kind": kind, "title": title, "detail": detail, "money": money,
+			"item": item, "date": date_label() if date.is_empty() else date})
+	if entries.size() > ACTIVITY_LIMIT:
+		entries.resize(ACTIVITY_LIMIT)
+	activity_changed.emit()
 
 
 func record(message: String) -> void:
@@ -1137,6 +1171,10 @@ func load_slot(slot: int) -> bool:
 	if not saved.appearance.weapon is Dictionary or int(saved.appearance.color) not in range(6):
 		return false
 	player = saved
+	if not player.get("activities") is Array:
+		player.activities = []
+	if player.activities.size() > ACTIVITY_LIMIT:
+		player.activities.resize(ACTIVITY_LIMIT)
 	_init_markets()
 	_grant_test_dash()
 	if legacy_appearance:

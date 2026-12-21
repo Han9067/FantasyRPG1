@@ -233,6 +233,7 @@ func run() -> void:
 	await test_scrim_clicks()
 	await test_world_menu()
 	await test_city_travel(starting_sidebar_width)
+	await test_activity_log()
 	test_helmets()
 	test_inventory_gear()
 	await test_unarmed()
@@ -1208,8 +1209,8 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	var town: Control = city_row.get_child(0)
 	check(town.size == Vector2(290, 870) and town.global_position.x == sidebar.global_position.x, "fixed half-width city panel")
 	var extra: PanelContainer = city_row.get_child(1)
-	check(extra.global_position == town.global_position + Vector2(town.size.x + 9, 0) and extra.size == Vector2(371, 870), "empty city panel aligns beside the city services")
-	check(extra.get_global_rect().end.x == adventure.screen.size.x - 28 and extra.get_child(0).get_child_count() == 0, "empty city panel reaches the world frame margin")
+	check(extra.global_position == town.global_position + Vector2(town.size.x + 9, 0) and extra.size == Vector2(371, 870), "activity panel aligns beside the city services")
+	check(extra.get_global_rect().end.x == adventure.screen.size.x - 28 and extra.is_ancestor_of(adventure.activity_log), "activity panel reaches the world frame margin")
 	var right_edge := extra.get_global_rect().end.x
 	check(sidebar.get_child(0).get_global_rect().end.x == right_edge and gauge.get_global_rect().end.x == right_edge - 17, "character panel and action gauge fill the new width")
 	var shortcuts := header.find_children("*", "Button", true, false)
@@ -1264,9 +1265,56 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	await process_frame
 	check(game.player.city == destination and adventure.selected_city == destination and game.player.elapsedDays == saved.elapsedDays + days, "confirmed trip updates city and date exactly once")
 	check(game.player.visits.has(destination), "arrival records destination visit")
+	check(game.player.activities.front().kind == "travel" and game.player.activities.front().date == game.date_label(), "arrival is dated after travel")
 	game.player = saved
 	game.log_entries.assign(logs)
 	adventure.selected_city = origin
+	adventure.show_city()
+
+
+func test_activity_log() -> void:
+	var saved: Dictionary = game.player
+	var journal: Array = game.log_entries.duplicate()
+	game.start(adventure.identity.duplicate(true), 1)
+	game.player.gold = 10000
+	game.player.actionPoints = game.stats().actionPoints - 15
+	var entries: Array = game.player.activities
+	check(entries.size() == 1 and entries.front().date == "526년 3월 1일", "fresh journey starts a separate activity log")
+	check(not game.rest(0) and entries.size() == 1, "invalid rest not recorded")
+	check(game.rest(3) and entries.front().money == -120 and entries.front().detail == "행동력 15 회복", "rest records actual recovery and total cost")
+	var paid: int = game.trade_market({"type":"apple"}, true, 3)
+	check(paid > 0 and entries.front().money == -paid and entries.front().title == "사과 3개 구매", "market purchase records the settled price")
+	var stack: Dictionary = game.player.items.filter(func(i): return i.type == "apple")[0]
+	var received: int = game.trade_market(stack, false, 2)
+	check(received > 0 and entries.front().money == received and entries.front().title == "사과 2개 판매", "partial sale records actual quantity and payment")
+	for i in 100:
+		game.add_activity("guild", "기록 %d" % i, "길드")
+	adventure.show_city()
+	await process_frame
+	await process_frame
+	var view: ScrollContainer = adventure.activity_log
+	check(entries.size() == 100 and entries.back().title == "기록 0" and view.rows.size() == 100, "activity history is limited to the latest 100 entries")
+	view.scroll_vertical = 535
+	var anchor: Dictionary = view.reading_position()
+	game.player.elapsedDays += 1
+	game.add_activity("guild", "기록 100", "길드")
+	await process_frame
+	await process_frame
+	check(entries.size() == 100 and entries.back().title == "기록 1" and entries.front().title == "기록 100", "only oldest activity rolls off")
+	check(not anchor.is_empty() and view.reading_position() == anchor and view.scroll_vertical == 659, "new day and event keep the same entry under the reader")
+	adventure.show_city()
+	await process_frame
+	await process_frame
+	check(adventure.activity_log.reading_position() == anchor, "reopening the city preserves the scrolled position")
+	adventure.activity_log.scroll_vertical = 0
+	game.add_activity("market", "사과 5개 판매", "카엘그라드 시장", 60)
+	await process_frame
+	check(adventure.activity_log.scroll_vertical == 0 and adventure.activity_log.rows.front().entry.money == 60, "at the top new activity is visible immediately")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.activities == entries, "activities survive save and load without duplicates")
+	game.player.erase("activities")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.activities.is_empty(), "legacy journey without activity data loads")
+	game.player = saved
+	game.log_entries.assign(journal)
 	adventure.show_city()
 
 
@@ -1669,6 +1717,9 @@ func test_market_restock() -> void:
 	check(game.rest(1) and game.date_label() == "526년 4월 1일", "arrive at first day of April")
 	for type in cases:
 		check(local[type] == cases[type][1], "monthly stock adjustment " + type)
+	var deliveries: Array = game.player.activities.filter(func(entry): return entry.kind == "delivery")
+	check(deliveries.any(func(entry): return entry.date == "526년 4월 1일" and "사과 60개" in entry.detail and "돼지고기 1개" in entry.detail), "deliveries report stock changes including the actual capped amount")
+	check(deliveries.any(func(entry): return "티론 시장" in entry.detail and "올리브유 60개" in entry.detail), "other cities also report real deliveries")
 	check(stock["2"].saffron == 150 and stock["3"].apple == 151, "small surpluses shrink by one")
 	check("apple" in game.stock("market"), "delivery makes a sold-out supply available")
 	check(stock["4"].olive_oil == 80 and stock["8"].olive_oil == 20, "only ordinary local supplies refill, even when specialty A is unlocked")
@@ -1684,6 +1735,8 @@ func test_market_restock() -> void:
 	game.player.marketStock["1"].saffron = 230
 	game.player.marketStock["8"].olive_oil = 230
 	check(game.rest(30) and game.player.marketStock["1"].apple == 100, "February and March deliveries in one long stay")
+	for date in ["527년 2월 1일", "527년 3월 1일"]:
+		check(game.player.activities.any(func(entry): return entry.date == date and entry.kind == "delivery"), "reports use calendar delivery date " + date)
 	check(game.player.marketStock["1"].saffron == 201 and game.player.marketStock["8"].olive_oil == 201,
 		"import and specialty surpluses compound monthly, rounding to whole units")
 	game.player = saved
@@ -4685,6 +4738,7 @@ func test_active_skills() -> void:
 				check(texture != null and frames > 0 and texture.get_width() % frames == 0, "valid frame strip " + id + " " + key)
 	field.returned.disconnect(adventure._field_returned)
 	check(skills.cast("return", point) and field.closed and game.player.skillCooldowns["return"] == 200, "return to town starts persistent cooldown")
+	check(game.player.activities.front().kind == "return", "return magic records the exploration return")
 	adventure._enter_field(game.data.regions[0])
 	check(adventure.field.cooldowns["return"] == 200, "reentering field cannot reset cooldown")
 	adventure.field.cooldowns.double_slash = 0.01
@@ -4695,14 +4749,17 @@ func test_active_skills() -> void:
 
 func test_rescue() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
-	for cause in ["defeat", "exhaustion", "voluntary"]:
+	for cause in ["defeat", "exhaustion", "dungeon", "voluntary"]:
 		game.player = saved.duplicate(true)
-		adventure._enter_field(game.data.regions[0])
+		var region: Dictionary = game.data.regions[0]
+		if cause == "dungeon":
+			region = game.data.regions.filter(func(r): return r.id == "crypt")[0]
+		adventure._enter_field(region)
 		var field: Control = adventure.field
 		for key in ["hp", "mp", "sp", "actionPoints"]:
 			game.player[key] = 1
 		game.player.spRecovering = true
-		if cause == "defeat":
+		if cause in ["defeat", "dungeon"]:
 			field._take_monster_hit({"damage": 999, "name": "늑대"})
 		elif cause == "exhaustion":
 			field.action_clock = 24
@@ -4713,6 +4770,8 @@ func test_rescue() -> void:
 		while adventure.fading:
 			await process_frame
 		check(adventure.path == "city", "returns to city after " + cause)
+		var expected: String = {"voluntary":"return", "dungeon":"dungeon_failure"}.get(cause, "failure")
+		check(game.player.activities[1].kind == "explore" and game.player.activities[0].kind == expected and region.name in game.player.activities[0].detail, "record departure and return once: " + cause)
 		var popups: Array = adventure.screen.find_children("*", "PopupPanel", true, false)
 		if cause == "voluntary":
 			check(popups.is_empty() and game.quantity("health") == 4, "voluntary return keeps bag without a rescue dialog")

@@ -34,6 +34,7 @@ func promote() -> bool:
 	if next <= 0 or next >= THRESHOLDS.size() or ledger().contribution < THRESHOLDS[next]:
 		return false
 	Game.player.adventurerRank = Game.GRADES[next]
+	Game.add_activity("guild", "모험가 승급", "%s등급 달성" % Game.player.adventurerRank)
 	return true
 
 
@@ -134,6 +135,7 @@ func accept(q: Dictionary) -> bool:
 	active()[q.id] = q
 	Game.mark_unread("journal")
 	Game.record("%s 의뢰를 수락했습니다." % title(q))
+	Game.add_activity("guild", "의뢰 수락", title(q))
 	return true
 
 
@@ -208,6 +210,7 @@ func complete(q: Dictionary) -> bool:
 	Game.player.gold += q.gold
 	Game.gain_experience(q.xp)
 	Game.record("%s 완료, %d 실링" % [title(q), q.gold])
+	Game.add_activity("guild", "의뢰 완료", title(q), int(q.gold))
 	return true
 
 
