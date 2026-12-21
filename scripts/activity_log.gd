@@ -4,7 +4,9 @@ const FONT := preload("res://assets/fonts/game_font.tres")
 const COIN := preload("res://resource/UI/silver_coin.png")
 const SCROLL := preload("res://resource/Sprites/Inventory/Item/ScrollofReturn.png")
 const SKULL := preload("res://resource/Sprites/Monster/Skeleton/Head.png")
+const WAGON := preload("res://resource/UI/caravan.png")
 const COLORS := {
+	"outgoing": "#255880", "incoming": "#266737",
 	"explore": "#294c66", "travel": "#294c66", "delivery": "#714119",
 	"return": "#285f40", "failure": "#a43629", "dungeon_failure": "#a43629",
 }
@@ -124,6 +126,7 @@ func _text(text: String, x: float, y: float, width: float, height: float, px: in
 
 func _icon(entry: Dictionary) -> Texture2D:
 	match entry.kind:
+		"outgoing", "incoming": return WAGON
 		"return": return SCROLL
 		"dungeon_failure": return SKULL
 		"delivery":

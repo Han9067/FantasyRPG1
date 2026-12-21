@@ -121,6 +121,7 @@ func run() -> void:
 	test_city_markets()
 	test_market_trades()
 	test_market_restock()
+	test_caravans()
 	test_food_and_materials()
 	test_new_weapons(sheet)
 	sheet.read_table("ID,이름(한글),종류,가격,효과,판매 장소,판매 도시\nTrainingSword,훈련용 검,한손검,200,공격력 +5,대장간,-11\nArrow,화살,화살,10,공격력 +2,대장간,0")
@@ -1692,17 +1693,29 @@ func test_city_markets() -> void:
 	game.player = saved
 
 
+# Keep calendar-only checks independent of randomly scheduled departures.
+func _pause_dispatch() -> void:
+	for city: String in game.player.marketStock:
+		game.player.caravanLast[city] = 1000
+
+
 func test_market_restock() -> void:
 	var saved: Dictionary = game.player
 	var journal: Array = game.log_entries.duplicate()
 	game.start(adventure.identity.duplicate(true), 1)
 	game.player.gold = 100000
+	_pause_dispatch()
 	var stock: Dictionary = game.player.marketStock
 	var local: Dictionary = stock["1"]
 	var cases := {"apple": [0, 60], "wheat": [49, 109], "rice": [50, 90], "beef": [99, 139],
 		"chicken": [100, 120], "pork": [149, 150], "egg": [150, 150], "cotton": [250, 230]}
 	for type in cases:
 		local[type] = cases[type][0]
+	var imports := {"carrot": [3, 0], "potato": [10, 5], "onion": [50, 45], "turnip": [55, 49],
+		"cabbage": [80, 72], "barley": [150, 135], "rye": [200, 180]}
+	game.player.marketImports["1"] = imports.keys()
+	for type in imports:
+		local[type] = imports[type][0]
 	stock["4"].olive_oil = 20
 	stock["8"].olive_oil = 20
 	stock["9"].mana_stone = 20
@@ -1719,18 +1732,22 @@ func test_market_restock() -> void:
 		check(local[type] == cases[type][1], "monthly stock adjustment " + type)
 	var deliveries: Array = game.player.activities.filter(func(entry): return entry.kind == "delivery")
 	check(deliveries.any(func(entry): return entry.date == "526년 4월 1일" and "사과 60개" in entry.detail and "돼지고기 1개" in entry.detail), "deliveries report stock changes including the actual capped amount")
-	check(deliveries.any(func(entry): return "티론 시장" in entry.detail and "올리브유 60개" in entry.detail), "other cities also report real deliveries")
+	check(deliveries.size() == 1 and deliveries[0].title == "정기 물자 보충", "only the current city reports regular replenishment")
+	for type in imports:
+		check(local[type] == imports[type][1], "imports consume ten percent rounded with a five-unit minimum " + type)
 	check(stock["2"].saffron == 150 and stock["3"].apple == 151, "small surpluses shrink by one")
 	check("apple" in game.stock("market"), "delivery makes a sold-out supply available")
 	check(stock["4"].olive_oil == 80 and stock["8"].olive_oil == 20, "only ordinary local supplies refill, even when specialty A is unlocked")
-	check(stock["9"].mana_stone == 20 and stock["1"].saffron == 15, "specialty B and imported goods unchanged")
+	check(stock["9"].mana_stone == 20 and stock["1"].saffron == 15, "specialty B and unlisted goods unchanged")
 	check(game.save_slot(3) == OK and game.load_slot(3) and game.market_count("apple") == 60, "loading on the first does not repeat deliveries")
 	check(game.rest(1) and game.market_count("apple") == 60, "no duplicate delivery the day after")
 	check(game.market_count("cotton") == 230, "loading and resting within the month do not repeat consumption")
 	game.player.elapsedDays = 305 # December 31
 	check(game.travel(5) and game.player.marketStock["1"].apple == 100, "travel over New Year replenishes the previous city")
 	check(game.player.marketStock["1"].cotton == 214, "travel consumes the previous city's surplus")
+	check(not game.player.activities.any(func(entry): return entry.date == "527년 1월 1일" and entry.kind == "delivery"), "no market news while travelling")
 	game.player.elapsedDays = 336 # January 31, 527
+	game.player.marketStock["5"].cotton = 0
 	game.player.marketStock["1"].apple = 0
 	game.player.marketStock["1"].saffron = 230
 	game.player.marketStock["8"].olive_oil = 230
@@ -1738,7 +1755,64 @@ func test_market_restock() -> void:
 	for date in ["527년 2월 1일", "527년 3월 1일"]:
 		check(game.player.activities.any(func(entry): return entry.date == date and entry.kind == "delivery"), "reports use calendar delivery date " + date)
 	check(game.player.marketStock["1"].saffron == 201 and game.player.marketStock["8"].olive_oil == 201,
-		"import and specialty surpluses compound monthly, rounding to whole units")
+		"unlisted and specialty surpluses compound monthly, rounding to whole units")
+	game.player = saved
+	game.log_entries.assign(journal)
+
+
+func test_caravans() -> void:
+	var saved: Dictionary = game.player
+	var journal: Array = game.log_entries.duplicate()
+	game.start(adventure.identity.duplicate(true), 2)
+	var p: Dictionary = game.player
+	# Only Arvel can supply either shortage. All other markets are at the target.
+	for city: String in p.marketStock:
+		p.marketImports[city] = []
+		for type in p.marketStock[city]:
+			p.marketStock[city][type] = 80
+	p.marketStock["2"].potato = 170
+	p.marketStock["2"].onion = 125
+	p.marketStock["4"].potato = 25
+	p.marketStock["4"].onion = 32
+	p.elapsedDays = 3
+	p.caravanRng = 24
+	var trade = game.CaravanTrade.new(game)
+	check(is_equal_approx(trade._profit("potato", 170, 25, 15), 134.0 / 135.0), "caravan evaluates the whole order")
+	check(trade._offers("2", "4", 4, {"potato":51, "onion":48}).is_empty(), "incoming loads reserve destination space")
+	check("olive_oil" in game.regular_supplies["4"] and "olive_oil" not in game.regular_supplies["8"], "specialties cannot be exported")
+	check(not game._city_sells({"saleCity":"2,-4"}, 4, true), "explicit bans override imports")
+	var gold: int = p.gold
+	var bag: Array = p.items.duplicate(true)
+	game._advance_days(1)
+	check(p.caravans.size() == 1 and p.caravans[0].cargo == {"potato":15, "onion":10}, "one weighted multi-item load")
+	check(p.marketStock["2"].potato == 155 and p.marketStock["2"].onion == 115 and p.marketStock["4"].potato == 25, "departure removes cargo only at source")
+	check(p.activities.front().title == "티론행 상단 출발" and "3월 9일 도착 예정" in p.activities.front().detail, "departure shows route ETA")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.caravans == p.caravans, "in-flight cargo survives reload")
+	check(game.travel(4) and game.player.caravans.is_empty(), "arrives on same day as travelling player with no early repeat departure")
+	check(game.market_count("potato") == 40 and game.market_count("onion") == 42, "full cargo added at destination")
+	check(game.player.activities[1].title == "아르벨 상단 도착" and game.player.activities[1].date == "526년 3월 9일", "local arrival news on travel day")
+	check(game.player.gold == gold and game.player.items == bag, "NPC trade never uses player assets")
+	check(game.load_slot(3), "restore departure day")
+	game._advance_days(3)
+	check(game.player.marketStock["4"].potato == 25, "no early delivery")
+	game.player.marketStock["4"].potato = 96
+	game._advance_days(1)
+	check(game.player.marketStock["4"].potato == 111 and game.player.activities == p.activities, "distant arrivals silently deliver fixed cargo after stock changes")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.caravans.is_empty(), "settled shipment cannot arrive twice")
+	# A sold-out import can return by caravan. On the first, consume before unloading.
+	_pause_dispatch()
+	game.player.city = 1
+	game.player.elapsedDays = 30
+	game.player.marketImports["1"] = ["potato", "onion"]
+	game.player.marketStock["1"].potato = 0
+	game.player.marketStock["1"].onion = 100
+	game.player.caravans.append({"origin":"2", "destination":"1", "departed":20, "due":31, "cargo":{"potato":15, "onion":10}})
+	check("potato" not in game.stock("market"), "sold-out import hidden in transit")
+	game._advance_days(1)
+	check(game.market_count("potato") == 15 and "potato" in game.stock("market") and game.market_count("onion") == 100, "consume before first-day arrivals, restore import listing")
+	for key in ["caravans", "caravanLast", "caravanRng"]:
+		game.player.erase(key)
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.caravans.is_empty() and game.player.marketStock["1"].potato == 15, "legacy save gains empty routes without changing stock")
 	game.player = saved
 	game.log_entries.assign(journal)
 
@@ -1747,6 +1821,7 @@ func test_market_trades() -> void:
 	var saved: Dictionary = game.player
 	game.start(adventure.identity.duplicate(true), 8)
 	game.player.gold = 100000
+	_pause_dispatch()
 	var imports: Dictionary = game.player.marketImports.duplicate(true)
 	var imported: String = imports["8"][0]
 	var count: int = game.market_count(imported)

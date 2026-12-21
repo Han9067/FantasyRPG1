@@ -10,6 +10,7 @@ const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
+const CaravanTrade := preload("res://scripts/caravan_trade.gd")
 const SUPPLY_STOCK_TARGET := 150
 const IMPORT_STOCK_MAX := 40
 const MONTHLY_SURPLUS_CONSUMPTION := 0.20
@@ -35,6 +36,8 @@ var data: Dictionary
 var player: Dictionary = {}
 var log_entries: Array[String] = []
 var _textures: Dictionary = {}
+var _road_days: Dictionary = {}
+var regular_supplies: Dictionary = {}
 
 
 func _ready() -> void:
@@ -634,7 +637,7 @@ func stock(merchant: String) -> Array[String]:
 	return result
 
 
-func _city_sells(definition: Dictionary, city_id: int) -> bool:
+func _city_sells(definition: Dictionary, city_id: int, as_import := false) -> bool:
 	var raw: String = str(definition.get("saleCity", "0")).replace("、", ",").replace(" ", ",")
 	if raw == "없음":
 		return false
@@ -650,7 +653,7 @@ func _city_sells(definition: Dictionary, city_id: int) -> bool:
 		all_cities = all_cities or id_in_rule == 0
 		has_positive = has_positive or id_in_rule > 0
 		excluded = excluded or id_in_rule == -city_id
-	return not excluded and (includes_city or all_cities or not has_positive)
+	return not excluded and (as_import or includes_city or all_cities or not has_positive)
 
 
 func is_trade_good(type: String) -> bool:
@@ -661,8 +664,10 @@ func is_trade_good(type: String) -> bool:
 
 
 # Only ordinary supplies can travel. Local specialties retain their reputation gates.
-func _regular_supplies() -> Array[String]:
+func _index_regular_supplies() -> Array[String]:
 	var supplies: Array[String] = []
+	for town: Dictionary in data.map.cities:
+		regular_supplies[str(int(town.id))] = []
 	for type: String in data.items:
 		if not is_trade_good(type):
 			continue
@@ -670,8 +675,9 @@ func _regular_supplies() -> Array[String]:
 		for town: Dictionary in data.map.cities:
 			var id := int(town.id)
 			if _city_sells(item, id) and int(item.get("marketReputation", {}).get(str(id), 0)) == 0:
-				supplies.append(type)
-				break
+				regular_supplies[str(id)].append(type)
+				if type not in supplies:
+					supplies.append(type)
 	return supplies
 
 
@@ -680,8 +686,11 @@ func _regular_supplies() -> Array[String]:
 func _init_markets() -> void:
 	var markets: Dictionary = player.get_or_add("marketStock", {})
 	var imports: Dictionary = player.get_or_add("marketImports", {})
-	var supplies := _regular_supplies()
+	var supplies := _index_regular_supplies()
 	var rng := RandomNumberGenerator.new()
+	player.get_or_add("caravans", [])
+	player.get_or_add("caravanLast", {})
+	player.get_or_add("caravanRng", rng.state)
 	for town: Dictionary in data.map.cities:
 		var city_id := int(town.id)
 		var key := str(city_id)
@@ -691,10 +700,13 @@ func _init_markets() -> void:
 			for type in supplies:
 				# For pre-import saves, offer existing small lots without changing their stock.
 				var available := int(quantities.get(type, 1))
-				if available > 0 and available <= IMPORT_STOCK_MAX and not _city_sells(data.items[type], city_id):
+				if available > 0 and available <= IMPORT_STOCK_MAX:
 					pool.append(type)
 			pool.shuffle()
-			imports[key] = pool.slice(0, rng.randi_range(4, 6))
+			var limit := rng.randi_range(4, 6)
+			imports[key] = _valid_imports(pool, city_id).slice(0, limit)
+		else:
+			imports[key] = _valid_imports(imports[key], city_id)
 		for type: String in data.items:
 			if quantities.has(type) or not is_trade_good(type):
 				continue
@@ -705,8 +717,21 @@ func _init_markets() -> void:
 				quantities[type] = rng.randi_range(1, IMPORT_STOCK_MAX if type in imports[key] else 20)
 
 
-# Cities consume surplus from all market goods, but replenish only regular local supplies.
-func _update_monthly_markets(delivery_date: String) -> void:
+# Import listings may override a production list, never an explicit city ban.
+func _valid_imports(listings: Array, city_id: int) -> Array[String]:
+	var valid: Array[String] = []
+	for type: String in listings:
+		if not is_trade_good(type):
+			continue
+		var item: Dictionary = data.items[type]
+		if _city_sells(item, city_id) or int(item.get("marketReputation", {}).get(str(city_id), 0)) > 0:
+			continue
+		if _city_sells(item, city_id, true):
+			valid.append(type)
+	return valid
+
+
+func _update_monthly_markets(observer: int) -> void:
 	for town: Dictionary in data.map.cities:
 		var id := str(int(town.id))
 		var quantities: Dictionary = player.marketStock[id]
@@ -714,24 +739,26 @@ func _update_monthly_markets(delivery_date: String) -> void:
 		var first_item := ""
 		for type: String in quantities:
 			var count := int(quantities[type])
-			if count == SUPPLY_STOCK_TARGET or not is_trade_good(type):
+			if not is_trade_good(type):
+				continue
+			if type in player.marketImports[id]:
+				# Listed imports have their own demand, including above the local target.
+				quantities[type] = maxi(0, count - maxi(5, roundi(count * 0.10)))
 				continue
 			if count > SUPPLY_STOCK_TARGET:
 				var surplus := count - SUPPLY_STOCK_TARGET
-				# Consume at least one unit so small surpluses eventually clear.
 				quantities[type] = count - maxi(1, roundi(surplus * MONTHLY_SURPLUS_CONSUMPTION))
 				continue
-			var item: Dictionary = data.items[type]
-			if not _city_sells(item, int(town.id)) or int(item.get("marketReputation", {}).get(id, 0)) > 0:
+			if count == SUPPLY_STOCK_TARGET or type not in regular_supplies[id]:
 				continue
 			var delivery := 60 if count < 50 else (40 if count < 100 else 20)
 			quantities[type] = mini(SUPPLY_STOCK_TARGET, count + delivery)
-			if first_item.is_empty():
-				first_item = type
-			arrivals.append("%s %d개" % [item.name, quantities[type] - count])
-		# One receipt per city, even when several regular supplies arrive together.
+			if observer == int(town.id):
+				if first_item.is_empty():
+					first_item = type
+				arrivals.append("%s %d개" % [data.items[type].name, quantities[type] - count])
 		if not arrivals.is_empty():
-			add_activity("delivery", "상단 도착", "%s 시장에 %s 입고" % [town.name, ", ".join(arrivals)], 0, first_item, delivery_date)
+			add_activity("delivery", "정기 물자 보충", "%s 시장에 %s 입고" % [town.name, ", ".join(arrivals)], 0, first_item)
 
 
 func market_count(type: String) -> int:
@@ -742,7 +769,10 @@ func market_count(type: String) -> int:
 func market_unit_price(type: String, buying: bool, offset := 0) -> int:
 	if not is_trade_good(type):
 		return 0
-	var count := market_count(type)
+	return price_at_stock(type, market_count(type), buying, offset)
+
+
+func price_at_stock(type: String, count: int, buying: bool, offset: int) -> int:
 	var midpoint := maxf(0.0, count + (-1 if buying else 1) * (offset + 0.5))
 	var value := float(data.items[type].price) * (0.40 + 70.5 / (30.0 + midpoint))
 	return maxi(1, floori(value))
@@ -873,20 +903,20 @@ func rest(days: int) -> bool:
 	return true
 
 
-func _calendar_date() -> Dictionary:
+func _calendar_date(offset := 0) -> Dictionary:
 	var epoch := Time.get_unix_time_from_datetime_string("0526-03-01T00:00:00")
-	return Time.get_date_dict_from_unix_time(epoch + int(player.elapsedDays) * 86400)
+	return Time.get_date_dict_from_unix_time(epoch + (int(player.elapsedDays) + offset) * 86400)
 
 
-func _advance_days(days: int) -> void:
-	var before := _calendar_date()
-	player.elapsedDays += days
-	var after := _calendar_date()
-	# A single journey or stay can cross more than one first of the month.
-	var months := int(after.year - before.year) * 12 + int(after.month - before.month)
-	for month in range(months):
-		var index := int(before.month) + month
-		_update_monthly_markets("%d년 %d월 1일" % [int(before.year) + floori(index / 12.0), index % 12 + 1])
+func _advance_days(days: int, travelling := false) -> void:
+	var trade := CaravanTrade.new(self)
+	for day in days:
+		player.elapsedDays += 1
+		# On the road only the day of arrival is spent in the destination city.
+		var observer := int(player.city) if not travelling or day == days - 1 else 0
+		if _calendar_date().day == 1:
+			_update_monthly_markets(observer)
+		trade.advance(observer)
 
 
 func date_label() -> String:
@@ -895,6 +925,17 @@ func date_label() -> String:
 
 
 func travel_days(destination: int) -> int:
+	return route_days(int(player.city), destination)
+
+
+func route_days(origin: int, destination: int) -> int:
+	if _road_days.is_empty():
+		_index_road_days()
+	return _road_days.get(origin, {}).get(destination, 0)
+
+
+# Both the player and caravans move one tile per day on the same road network.
+func _index_road_days() -> void:
 	var edges: Dictionary = {}
 	var origins: Dictionary = {}
 	for route: Dictionary in data.routes:
@@ -912,20 +953,18 @@ func travel_days(destination: int) -> int:
 				edges[next] = []
 			edges[first].append(next)
 			edges[next].append(first)
-	if not origins.has(int(player.city)) or not origins.has(destination):
-		return 0
-	var goal: Vector2i = origins[destination]
-	var queue: Array[Vector2i] = [origins[int(player.city)]]
-	var distances := {queue[0]: 0}
-	while not queue.is_empty():
-		var tile: Vector2i = queue.pop_front()
-		if tile == goal:
-			return int(distances[tile])
-		for next: Vector2i in edges.get(tile, []):
-			if not distances.has(next):
-				distances[next] = distances[tile] + 1
-				queue.append(next)
-	return 0
+	for origin: int in origins:
+		var queue: Array[Vector2i] = [origins[origin]]
+		var distances := {queue[0]: 0}
+		while not queue.is_empty():
+			var tile: Vector2i = queue.pop_front()
+			for next: Vector2i in edges.get(tile, []):
+				if not distances.has(next):
+					distances[next] = distances[tile] + 1
+					queue.append(next)
+		_road_days[origin] = {}
+		for destination: int in origins:
+			_road_days[origin][destination] = distances.get(origins[destination], 0)
 
 
 func travel(destination: int) -> bool:
@@ -934,7 +973,7 @@ func travel(destination: int) -> bool:
 		return false
 	var origin: String = city(player.city).name
 	player.city = destination
-	_advance_days(days)
+	_advance_days(days, true)
 	if not player.visits.has(destination):
 		player.visits.append(destination)
 	record("%s에 도착했습니다. 여정 %d일." % [city(destination).name, days])
