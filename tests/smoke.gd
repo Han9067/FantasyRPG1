@@ -88,7 +88,7 @@ func run() -> void:
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
 	check(sheet.weapons.size() == 46 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
-	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 12, "sheet-matched Korean body names")
+	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 14, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
 		"HandAxe": Vector2(69, 67), "LoggingAxe": Vector2(69, 61), "WoodenClub": Vector2(69, 66)}
@@ -1414,7 +1414,46 @@ func test_helmets() -> void:
 	game.log_entries.assign(log_copy)
 
 
+func test_mage_gear() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var log_copy: Array = game.log_entries.duplicate()
+	game.player.city = 1
+	game.player.cityReputation["1"] = 600
+	check("outdated_mage_outfit" in game.stock("tailor") and "blue_mage_gloves" not in game.stock("tailor"), "mage outfit sale cities")
+	game.player.city = 9
+	game.player.cityReputation["9"] = 600
+	game.player.gold = 63200
+	game.player.attributes.str = 10
+	game.player.attributes["for"] = 20
+	var base_magic: int = game.stats().magicAttack
+	for id in ["OutdatedMageOutfit", "BlueMageTunic"]:
+		var item: Dictionary = game.data.items[game.armor_types[id]]
+		check(item.image == game.ARMOR_ICONS + id + ".png" and game.texture(item.image).get_size() == Vector2(32, 32), "mage inventory icon " + id)
+		for frame in range(1, 9):
+			check(game.texture("resource/Sprites/Armor/%s/%d.png" % [id, frame]) != null, "mage frame " + id)
+	for type in ["outdated_mage_outfit", "blue_mage_tunic", "blue_mage_hat", "blue_mage_gloves"]:
+		check(game.buy("tailor", type), "mage purchase " + type)
+		var piece: Dictionary = game.player.items.back()
+		game.player.attributes["int"] = 11 if type == "outdated_mage_outfit" else 19
+		check(not game.equip(piece), "mage intelligence requirement " + type)
+		game.player.attributes["int"] += 1
+		check(game.equip(piece), "wear mage gear " + type)
+		if type == "outdated_mage_outfit":
+			check(game.player.appearance.armor == "OutdatedMageOutfit" and game.stats().magicAttack == base_magic + 6, "old robe")
+	check(game.player.gold == 0 and game.player.appearance.armor == "BlueMageTunic" and game.player.appearance.helmet == "BlueMageHat", "blue mage set and prices")
+	check(game.item_at_slot("hands").type == "blue_mage_gloves" and game.stats().magicAttack == base_magic + 10, "blue mage bonuses")
+	var original: Dictionary = game.data.items.blue_mage_tunic.duplicate(true)
+	var csv := "ID,종류,효과\nBlueMageTunic,경갑옷,\"방어력 +21,\n마법 방어력 +19,\n마법 공격력 +5\""
+	game.sync_inventory_gear(adventure.sheet._parse_table(csv).items)
+	var tunic: Dictionary = game.data.items.blue_mage_tunic
+	check(tunic.defense == 21 and tunic.magicDefense == 19 and game.stats().magicAttack == base_magic + 11, "live mage effects")
+	game.data.items.blue_mage_tunic = original
+	game.player = saved
+	game.log_entries.assign(log_copy)
+
+
 func test_inventory_gear() -> void:
+	test_mage_gear()
 	var saved: Dictionary = game.player.duplicate(true)
 	var counts := {"신발": 0, "장갑": 0, "목걸이": 0, "반지": 0}
 	for item: Dictionary in game.data.items.values():
@@ -1425,12 +1464,12 @@ func test_inventory_gear() -> void:
 		var path := "resource/Sprites/Inventory/%s/%s.png" % [game.INVENTORY_GEAR[kind], item.inventoryId]
 		var art: Texture2D = game.texture(path)
 		check(item.image == path and art != null and art.get_size() == Vector2(32, 32), path)
-	check(counts == {"신발": 5, "장갑": 6, "목걸이": 4, "반지": 4}, "packaged gear IDs")
+	check(counts == {"신발": 5, "장갑": 7, "목걸이": 4, "반지": 4}, "packaged gear IDs")
 	check("footman_boots" in game.stock("smith") and "hunter_gloves" not in game.stock("tailor"), "city 2 gear")
 	game.player.city = 9
 	game.player.cityReputation["9"] = 600
 	check("footman_boots" not in game.stock("smith") and "hunter_gloves" in game.stock("tailor")
-		and "blue_mage_gloves" not in game.stock("tailor"), "gear sale city and ID filters")
+		and "blue_mage_gloves" in game.stock("tailor"), "gear sale city and ID filters")
 	for id in ["ChainMail", "Brigandine", "PlateArmor", "RedBrigandine"]:
 		var type: String = game.armor_types[id]
 		var armor: Dictionary = game.data.items[type]

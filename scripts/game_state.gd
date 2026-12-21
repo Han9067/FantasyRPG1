@@ -101,13 +101,15 @@ func sync_monster_resistances(rows: Dictionary) -> void:
 
 func sync_inventory_gear(rows: Dictionary) -> void:
 	# Keep stable save IDs and slot assignments. Only refresh gear with packaged icons.
-	var defense_pattern := RegEx.create_from_string("^(마법\\s*)?방어력\\s*\\+\\s*(\\d+)$")
+	var bonus_keys := {"방어력": "defense", "마법방어력": "magicDefense", "마법공격력": "magicAttack"}
+	var bonus_pattern := RegEx.create_from_string("^(방어력|마법방어력|마법공격력)\\+(\\d+)$")
 	for item: Dictionary in data.items.values():
 		var kind: String = item.get("equipmentClass", "")
 		var id: String = item.get("inventoryId", "")
-		if kind == "중갑옷":
+		if kind in ["중갑옷", "경갑옷", "투구"]:
 			id = str(item.englishName).replace(" ", "")
-			if not ResourceLoader.exists("res://" + ARMOR_ICONS + id + ".png"):
+			var folder := "resource/Sprites/Helmet/" if kind == "투구" else ARMOR_ICONS
+			if not ResourceLoader.exists("res://" + folder + id + ".png"):
 				continue
 		elif not INVENTORY_GEAR.has(kind) or id.is_empty():
 			continue
@@ -121,17 +123,17 @@ func sync_inventory_gear(rows: Dictionary) -> void:
 			item.requirement = row.requirement
 		if not row.has("effect"):
 			continue
-		var bonuses := {"defense": 0, "magicDefense": 0}
+		var bonuses := {"defense": 0, "magicDefense": 0, "magicAttack": 0}
 		var effects := PackedStringArray()
 		for part in str(row.effect).replace("\n", ",").split(",", false):
 			var effect := part.strip_edges()
 			if effect.is_empty() or effect == "없음":
 				continue
-			var parsed := defense_pattern.search(effect)
+			var parsed := bonus_pattern.search(effect.replace(" ", ""))
 			if parsed == null:
 				bonuses.clear()
 				break
-			var key := "defense" if parsed.get_string(1).is_empty() else "magicDefense"
+			var key: String = bonus_keys[parsed.get_string(1)]
 			bonuses[key] += int(parsed.get_string(2))
 			effects.append(effect)
 		if not bonuses.is_empty():

@@ -209,7 +209,7 @@ func _parse_table(table: String) -> Dictionary:
 		var item := {"label": Game.comma_separated(row[label_col].strip_edges()) if label_col >= 0 and label_col < row.size() else ""}
 		if kind_col >= 0 and kind_col < row.size():
 			item.kind = row[kind_col].strip_edges()
-			if Game.INVENTORY_GEAR.has(item.kind) or item.kind in ATTACK_WEAPONS or item.kind in ["방패", "중갑옷", "화살"]:
+			if Game.INVENTORY_GEAR.has(item.kind) or item.kind in ATTACK_WEAPONS or item.kind in ["방패", "중갑옷", "경갑옷", "투구", "화살"]:
 				for key: String in gear_columns:
 					var col: int = gear_columns[key]
 					if col < row.size() and not row[col].strip_edges().is_empty():
