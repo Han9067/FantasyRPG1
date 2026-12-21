@@ -1,5 +1,6 @@
 extends Node
 
+const Outpost := preload("res://scripts/guild_outpost.gd")
 const THRESHOLDS := [0, 200, 500, 1000, 3000, 8000, 20000, 50000]
 const TROPHIES := {"slime": "slime_gel", "goblin": "goblin_heart", "wolf": "wolf_teeth", "boar": "boar_tusk"}
 
@@ -237,6 +238,7 @@ func expeditions() -> Array:
 	for q: Dictionary in active().values():
 		if q.type != "camp" or int(q.origin) != int(Game.player.city) or can_report(q):
 			continue
+		var site := "redcamp" if q.kind == "red_hood_bandit" else ("fort" if q.fort else "camp")
 		var monsters: Array = []
 		var leader_kind := _camp_leader(q.kind, q.fort)
 		var names := [Game.data.monsters[q.kind].name]
@@ -246,11 +248,10 @@ func expeditions() -> Array:
 			if q.defeated.has(i):
 				continue
 			var leader := not leader_kind.is_empty() and i == int(q.count) - 1
-			var at := Vector2(900,900) + Vector2.RIGHT.rotated(TAU * i / q.count) * (230 + 45 * (i % 3))
-			if q.fort:
-				at = Vector2(450 + 250 * (i % 5), 450 + 360 * floori(i / 5.0))
+			var at := Outpost.spawn_at(site, i, leader)
 			monsters.append({"kind":leader_kind if leader else q.kind, "x":at.x, "y":at.y, "boss":leader, "spawn":i})
-		var floor_data := {"width":1800,"height":1800,"monsters":monsters,"walls":[],"trees":[],"no_respawn":true}
+		var floor_data := {"outpost":site, "width":Outpost.SIZE.x, "height":Outpost.SIZE.y,
+			"monsters":monsters, "walls":[], "trees":[], "no_respawn":true}
 		result.append({"id":"guild/" + str(q.id), "mission":q.id, "city":q.origin, "type":"특수", "name":title(q).trim_suffix(" 토벌"),
 			"monsters":names, "maps":1, "stars":q.stars, "floors":[floor_data]})
 	return result

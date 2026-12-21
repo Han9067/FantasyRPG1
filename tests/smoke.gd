@@ -2253,6 +2253,66 @@ func test_region_bosses(region: Dictionary, forest: bool) -> void:
 	check(region == original, "expeditions never rewrite shared region data")
 
 
+func test_guild_outposts() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var logs: Array = game.log_entries.duplicate()
+	var guild := root.get_node("Guild")
+	for city in [1, 4]:
+		game.start(adventure.identity, city)
+		game.player.adventurerRank = "G"
+		for q: Dictionary in guild.board():
+			if q.type == "camp":
+				if not q.fort:
+					q.count = 10
+				check(guild.accept(q), "accept outpost contract")
+		for region: Dictionary in guild.expeditions():
+			var field: Control = load("res://scripts/expedition.gd").new()
+			field.region = region
+			field.size = Vector2(1920, 1080)
+			root.add_child(field)
+			field.set_process(false)
+			var site: String = region.floors[0].outpost
+			var entry: Vector2 = field.position_on_map
+			check(field.world_size == field.size and field.meadow.get_size() * 2 == field.size, "single screen " + site)
+			check(field._open_segment(entry, field._city_exit_area().get_center()), "reachable return " + site)
+			var grid: AStarGrid2D = field.navigation
+			for enemy: Dictionary in field.enemies:
+				check(field._passable(enemy.at) and field._clear_line(enemy.at, enemy.at), "open spawn " + site)
+				check(not grid.get_id_path(field._tile_at(enemy.at), field._tile_at(entry)).is_empty(), "route to entry " + site)
+				field.position_on_map = enemy.at
+				field._update_camera()
+				check(field.camera == Vector2.ZERO, "camera fixed " + site)
+			if site == "fort":
+				check(field._open_segment(entry, Vector2(680, 540)), "open gate")
+				check(not field._clear_line(Vector2(336, 378), Vector2(660, 378)), "tower blocks shots")
+				check(not field._passable(Vector2(1418, 265)), "hall blocks walking")
+				var guard: Dictionary = field.enemies[1]
+				guard.at = Vector2(660, 378)
+				var outside := Vector2(336, 378)
+				for step in 160:
+					field.clock += 1.0 / 30
+					field._pursue_point(guard, outside, 5.0)
+					check(field._passable(guard.at), "guard avoids tower")
+					if guard.at.distance_to(outside) < 1:
+						break
+				check(guard.at.distance_to(outside) < 1, "pursuit through gate")
+			else:
+				var red := site == "redcamp"
+				var fire := Vector2(1010, 554) if red else Vector2(974, 512)
+				var start := fire + Vector2.UP * 100
+				var end := fire + Vector2.DOWN * 90
+				check(not field._open_segment(start, end) and field._clear_line(start, end), "low fire blocks feet only")
+				field.position_on_map = start
+				field.skills.dash_direction = Vector2.DOWN
+				field.skills.dash_left = 192.0
+				field.skills.advance_dash(0.25)
+				check(field.position_on_map.y < fire.y and field._passable(field.position_on_map), "dash stops at fire")
+				check(not field._passable(Vector2(1000, 210)), "tent blocks walking")
+			field.free()
+	game.player = saved
+	game.log_entries.assign(logs)
+
+
 func test_field_spawns() -> void:
 	var count := 0
 	var forests := 0
@@ -3731,6 +3791,7 @@ func test_field_loot() -> void:
 func test_field_attack() -> void:
 	test_field_loot()
 	test_field_spawns()
+	test_guild_outposts()
 	test_monster_attacks()
 	test_slime_king_leap()
 	test_slime_king_volley()

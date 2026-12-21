@@ -17,6 +17,7 @@ const TEST_BOSSES := {
 	"redmane_boar": "흰색 갈기", "skeleton_knight": "해골 기사",
 	"red_hood_bandit_leader": "붉은 두건 도적단 두목",
 }
+const Outpost := preload("res://scripts/guild_outpost.gd")
 const TILE := 64
 const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
 const HIT_FLASH_DURATION := 0.20
@@ -86,6 +87,7 @@ var world_size := Vector2.ZERO
 var floor_data: Dictionary
 var enemy_navigation: AStarGrid2D
 var navigation: AStarGrid2D
+var outpost: Outpost
 var waypoints := PackedVector2Array()
 var tree_art: Texture2D
 var world_view := Node2D.new()
@@ -163,7 +165,9 @@ func _ready() -> void:
 		Game.player = original_player.duplicate(true)
 		Game.log_entries = original_log.duplicate()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if region.get("terrain") == "grassland":
+	if region.floors[0].has("outpost"):
+		meadow = Game.texture("assets/terrain/%s.png" % region.floors[0].outpost)
+	elif region.get("terrain") == "grassland":
 		meadow = GRASSLAND_ATLAS
 		ground_tile_size = meadow.get_height()
 	else:
@@ -425,7 +429,11 @@ func _enter_floor(index: int, right: bool) -> void:
 		position_on_map.x = 112
 	navigation = null
 	enemy_navigation = null
-	if not floor_data.walls.is_empty():
+	outpost = null
+	if floor_data.has("outpost"):
+		outpost = Outpost.new(floor_data.outpost)
+		navigation = outpost.movement
+	elif not floor_data.walls.is_empty():
 		navigation = AStarGrid2D.new()
 		navigation.region = Rect2i(0, 0, 38, 29)
 		navigation.cell_size = Vector2.ONE * TILE
@@ -499,7 +507,7 @@ func _process(delta: float) -> void:
 		walk_target = Vector2(-1, -1)
 		waypoints.clear()
 	elif walk_target.x >= 0:
-		if position_on_map.distance_to(walk_target) < 8:
+		if position_on_map.distance_to(walk_target) < (1.0 if outpost else 8.0):
 			if waypoints.is_empty():
 				walk_target = Vector2(-1, -1)
 			else:
@@ -613,7 +621,7 @@ func _clamp_position(at: Vector2) -> Vector2:
 
 
 func _tile_at(at: Vector2) -> Vector2i:
-	return Vector2i((at / TILE).floor())
+	return Vector2i((at / (Outpost.CELL if outpost else TILE)).floor())
 
 
 func _walkable_tile(tile: Vector2i) -> bool:
@@ -621,6 +629,8 @@ func _walkable_tile(tile: Vector2i) -> bool:
 
 
 func _clear_line(from: Vector2, to: Vector2) -> bool:
+	if outpost:
+		return outpost.clear_segment(outpost.sight, from, to)
 	if navigation == null:
 		return true
 	var steps := maxi(1, ceili(from.distance_to(to) / 12))
@@ -634,7 +644,10 @@ func _set_destination(target: Vector2) -> void:
 	var destination := _clamp_position(target)
 	waypoints.clear()
 	walk_target = destination
-	if navigation == null or _clear_line(position_on_map, destination):
+	if navigation == null:
+		return
+	var direct := _open_segment(position_on_map, destination) if outpost else _clear_line(position_on_map, destination)
+	if direct:
 		return
 	var start := _tile_at(position_on_map)
 	var goal := _tile_at(destination)
@@ -642,7 +655,11 @@ func _set_destination(target: Vector2) -> void:
 		walk_target = Vector2(-1, -1)
 		return
 	waypoints = navigation.get_point_path(start, goal)
-	if waypoints.size() > 1:
+	if outpost and not waypoints.is_empty():
+		walk_target = waypoints[0]
+		waypoints.remove_at(0)
+		waypoints.append(destination)
+	elif waypoints.size() > 1:
 		walk_target = waypoints[1]
 		waypoints.remove_at(0)
 		waypoints.remove_at(0)
@@ -652,6 +669,8 @@ func _set_destination(target: Vector2) -> void:
 
 
 func _passable(at: Vector2) -> bool:
+	if outpost:
+		return _walkable_tile(_tile_at(at))
 	if navigation:
 		for offset: Vector2 in [Vector2(-12, -12), Vector2(12, -12), Vector2(-12, 12), Vector2(12, 12)]:
 			if not _walkable_tile(_tile_at(at + offset)):
@@ -769,6 +788,8 @@ func _rest(enemy: Dictionary) -> void:
 
 
 func _open_segment(from: Vector2, to: Vector2) -> bool:
+	if outpost:
+		return outpost.clear_segment(navigation, from, to)
 	if from.is_equal_approx(to):
 		return _passable(from)
 	if navigation:
@@ -847,6 +868,9 @@ func _pursue_point(enemy: Dictionary, destination: Vector2, step: float) -> void
 		enemy.route.clear()
 		enemy.repath_at = 0.0
 	else:
+		if outpost and not enemy.route.is_empty() and not _open_segment(enemy.at, enemy.route[0]):
+			enemy.route.clear()
+			enemy.repath_at = 0.0
 		if clock >= enemy.repath_at and (enemy.route.is_empty() or enemy.route_goal.distance_to(destination) > 24):
 			var grid := _enemy_grid()
 			var start := _route_cell(grid, enemy.at)
@@ -1489,6 +1513,8 @@ func _tick_companions(delta: float) -> void:
 		var stop_distance := FieldHumanoid.STOP_DISTANCE if ally.has("humanoid") and bounds.has_area() else 28.0
 		if greeting:
 			stop_distance = 112.0
+		if outpost and not in_combat and not _open_segment(position_on_map, goal):
+			goal = position_on_map
 		if ally.at.distance_to(goal) > stop_distance:
 			var speed := Game.field_walk_speed(Game.data.monsters[ally.kind].attributes.agi)
 			if greeting:
@@ -1498,7 +1524,10 @@ func _tick_companions(delta: float) -> void:
 			var step := speed * delta
 			if ally.has("humanoid") and bounds.has_area():
 				step = minf(step, ally.at.distance_to(goal) - stop_distance)
-			ally.at = _move(ally.at, (goal - ally.at).limit_length(step))
+			if outpost:
+				_pursue_point(ally, goal, step)
+			else:
+				ally.at = _move(ally.at, (goal - ally.at).limit_length(step))
 		if ally.has("animal"):
 			ally.animal.advance(ally.at - before, delta)
 		elif ally.has("humanoid") and ally.humanoid.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldHumanoid.ATTACK_DISTANCE, delta):
@@ -1729,10 +1758,10 @@ func screen_to_world(point: Vector2) -> Vector2:
 	return world_view.transform.affine_inverse() * point
 
 
-func _draw_world() -> void:
-	if meadow == null:
+func _draw_terrain(visible_area: Rect2) -> void:
+	if outpost:
+		world_view.draw_texture_rect(meadow, Rect2(Vector2.ZERO, world_size), false)
 		return
-	var visible_area := Rect2(camera, size / CAMERA_ZOOM)
 	var first := Vector2i((visible_area.position.max(Vector2.ZERO) / ground_tile_size).floor())
 	var last := Vector2i((visible_area.end.min(world_size) / ground_tile_size).ceil())
 	var tint := Color.WHITE
@@ -1756,6 +1785,13 @@ func _draw_world() -> void:
 				variant = posmod(x * 37 + y * 11 + x * y, int(meadow.get_width() / ground_tile_size))
 			var extent := (world_size - at).min(Vector2.ONE * ground_tile_size)
 			world_view.draw_texture_rect_region(meadow, Rect2(at, extent), Rect2(Vector2(variant * ground_tile_size, 0), extent), tile_tint)
+
+
+func _draw_world() -> void:
+	if meadow == null:
+		return
+	var visible_area := Rect2(camera, size / CAMERA_ZOOM)
+	_draw_terrain(visible_area)
 	if floor_index == 0:
 		var exit_area := _city_exit_area()
 		world_view.draw_rect(exit_area, Color("#d4bc7468"))
