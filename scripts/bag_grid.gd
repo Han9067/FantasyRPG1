@@ -36,7 +36,6 @@ func _columns() -> int:
 
 
 func _ready() -> void:
-	card.large = large_slots
 	if large_slots:
 		cell_size = 75
 		stride = 78

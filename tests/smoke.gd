@@ -540,7 +540,7 @@ func test_inventory_hover() -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = Vector2(25, 25)
 	bag._gui_input(motion)
-	check(bag.card.visible and bag.card.find_children("*", "Label", true, false).any(func(l): return l.text == "HP 회복 +20"), "hover shows actual potion effects")
+	check(bag.card.visible and bag.card.rows == [["HP 회복", "20"]] and bag.card.size == Vector2(380, 288), "hover shows actual potion effects")
 	motion.position = Vector2(75, 25)
 	bag._gui_input(motion)
 	check(not bag.card.visible, "leaving a slot into the gap hides the tooltip")
@@ -548,24 +548,33 @@ func test_inventory_hover() -> void:
 	for cell in [Vector2i.ZERO, Vector2i(1, 1)]:
 		var item: Dictionary = gear._item_at(cell)
 		gear.card.describe(item, "", false)
-		var rows: VBoxContainer = gear.card.rows
-		var rank: Label = rows.get_child(2).get_child(1)
-		var name_value: Label = rows.get_child(0).get_child(1)
-		var grade: String = game.data.items[item.type].get("grade", "G")
-		check(rank.get_theme_stylebox("normal").bg_color == name_value.get_theme_stylebox("normal").bg_color, "gear grade uses the same paper as other values")
-		check(rank.text == grade and rank.get_theme_color("font_color") == name_value.get_theme_color("font_color") and rank.get_theme_constant("outline_size") == 0, "plain matching grade letter")
+		check(gear.card.title == game.data.items[item.type].name and gear.card.grade == game.data.items[item.type].grade, "equipped item header")
+		check(gear.card.durability == item.durability, "equipped item uses its own durability")
+	var card = gear.card
 	for type: String in game.data.items:
 		var info: Dictionary = game.data.items[type]
 		var kind: String = info.get("weaponClass", info.get("equipmentClass", info.get("itemClass", "")))
-		check(not kind.is_empty(), "item classification " + type)
-	for type in ["sword", "shirt", "arrow", "health", "apple", "book_dash", "slime_gel", "iron_ore"]:
-		gear.card.describe({"type": type}, "", false)
-		var values := {}
-		for row in gear.card.rows.get_children():
-			values[row.get_child(0).text] = row.get_child(1).text
-		check(values.has("내구도") == (type in ["sword", "shirt"]), "equipment-only durability " + type)
-		check(values.has("종류") and values["등급"].length() == 1, "kind and plain grade " + type)
-	check(gear.card.rows.get_theme_constant("separation") >= 2, "tooltip rules survive downscaling")
+		card.describe({"type":type}, "", false)
+		check(card.kind == kind and not kind.is_empty() and card.grade == info.get("grade", "G"), "item classification " + type)
+		check(card.size.x == 380 and card.size.y <= popup.size.y - 16, "tooltip fits inventory " + type)
+		check((card.maximum > 0) == (info.category == "equipment" and info.get("maxDurability", 0) > 0), "equipment-only durability " + type)
+		for row in card.rows:
+			check(not row[1].begins_with("+") and row[0] != "없음", "plain stat values " + type)
+		for line in card.description:
+			check(card._width(line, 21) <= 326, "description fits " + type)
+	card.describe({"type":"staff", "durability":48}, "", false)
+	check(card.rows == [["공격력","1"], ["마법 공격력","7"], ["공격 간격","0.76초"], ["SP 소모","2"]], "staff shows all effects in one list")
+	check(card.maximum == 60 and card.durability == 48 and card.price == "1,100", "staff gauge and shillings")
+	card.place(Vector2(popup.size) - Vector2.ONE)
+	check(Rect2(Vector2.ZERO, Vector2(popup.size)).encloses(card.get_global_rect()), "card flips inside bottom right edge")
+	card.describe({"type":"footman_sword","options":[{"id":"movementSpeed","value":-2},{"id":"criticalChance","value":5}]}, "", false)
+	check(["필요 근력","12"] in card.rows and ["이동속도","-2"] in card.rows and ["치명타 확률","5%"] in card.rows, "requirements and signed options")
+	check(card._stat("마법 방어력 + 100") == ["마법 방어력", "100"] and card._stat("공격력-5") == ["공격력","-5"], "compact and spaced sheet stats")
+	card.describe({"type":"book_dash"}, "", false)
+	check(card.rows == [["질주 스킬 획득",""]], "text-only effect remains visible")
+	card.describe({"type":"iron_ore"}, "", false)
+	check(card.rows.is_empty() and card.maximum == 0 and card.size == Vector2(380,234), "resource omits effects and gauge")
+	check(card.RULE_WIDTH >= 2 and grids.filter(func(g): return g.card.visible).size() == 1, "one card without gear comparison")
 	gear._clear_hover()
 	bag.item_selected.emit(game.bag_item_at(Vector2i.ZERO))
 	await process_frame
@@ -1547,7 +1556,7 @@ func check_trade_layout(popup: PopupPanel, shop: String) -> void:
 	check(footer.get_child(2).text == "소지금 : %d" % game.player.gold and footer.get_child(3).texture == preload("res://resource/UI/silver_coin.png"), "balance with silver coin " + shop)
 	for grid in grids:
 		check(grid.get_index() == 0, "slots begin at top " + shop)
-		check(grid.merchant == shop and grid.size == Vector2(621, 621) and grid.card.large, "inventory geometry in " + shop)
+		check(grid.merchant == shop and grid.size == Vector2(621, 621) and grid.large_slots, "inventory geometry in " + shop)
 		check(grid._cell_at(Vector2(74,74)) == Vector2i.ZERO and grid._cell_at(Vector2(77,10)).x < 0 and grid._cell_at(Vector2(78,0)).x == 1, "75px slots with 3px gaps in " + shop)
 
 
@@ -1565,9 +1574,8 @@ func test_market_popup() -> void:
 	check_trade_layout(popup, "market")
 	check(not popup.find_children("*", "Button", true, false).any(func(b): return b.text == "제작"), "market omits crafting")
 	grid.card.describe(item, "market", true)
-	var text: Array = grid.card.find_children("*", "Label", true, false).map(func(l): return l.text)
-	check("과일" in text and "내구도" not in text and "구매가" in text, "market item details")
-	check("%d 실링 (기본 가격 : 12)" % game.market_unit_price("apple", true) in text, "purchase quote with base unit price")
+	check(grid.card.kind == "과일" and grid.card.maximum == 0 and grid.card.caption == "구매가" and grid.card.market_count == "재고 2개", "market item details")
+	check(grid.card.price == str(game.market_unit_price("apple", true)) and grid.card.market_detail == "(기본 가격 : 12)", "purchase quote with base unit price")
 	grid._clear_hover()
 	grid.item_selected.emit(item)
 	await process_frame
@@ -1605,11 +1613,10 @@ func test_market_popup() -> void:
 	var bag: Control = popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved") and c.layout == 0)[0]
 	var apples: Dictionary = game.player.items.filter(func(i): return i.type == "apple")[0]
 	bag.card.describe(apples, "market", false)
-	text = bag.card.find_children("*", "Label", true, false).map(func(l): return l.text)
-	check("판매가" in text and "32 실링 (기본 가격 : 12)" in text, "sale quote with base unit price")
+	check(bag.card.caption == "판매가" and bag.card.market_count == "보유 2개" and bag.card.price == "32" and bag.card.market_detail == "(기본 가격 : 12)", "sale quote with base unit price")
 	for example in [[apples, "inn"], [{"type": "bread"}, "market"], [apples, ""]]:
 		bag.card.describe(example[0], example[1], false)
-		check(not bag.card.find_children("*", "Label", true, false).any(func(l): return "기본 가격" in l.text), "base price limited to market goods at market")
+		check(bag.card.market_detail.is_empty(), "base price limited to market goods at market")
 	bag._clear_hover()
 	await click_window(Vector2(24, 150))
 	check(adventure._top_modal() == null, "market still closes on its own backdrop")
