@@ -7,6 +7,8 @@ enum Layout { BAG, EQUIPMENT, STOCK }
 const ItemTooltip := preload("res://scripts/item_tooltip.gd")
 const FONT := preload("res://assets/fonts/game_font.tres")
 const PAPER := Color("#fff3d8")
+const CELL_SIZE := 75
+const STRIDE := CELL_SIZE + 3
 const INK := Color("#463226")
 static var sword_bounds: Dictionary[Texture2D, Rect2] = {}
 var layout := Layout.BAG
@@ -16,17 +18,14 @@ var page := 0
 var tile := StyleBoxTexture.new()
 
 var merchant := ""
-var large_slots := false
-var cell_size := 50
-var stride := 52
 var card := ItemTooltip.new()
 var hovered := Vector2i(-1, -1)
 
 
 func _cell_at(at: Vector2) -> Vector2i:
-	var cell := Vector2i((at / stride).floor())
-	var local := at - Vector2(cell * stride)
-	if not Rect2i(0, 0, _columns(), _columns()).has_point(cell) or local.x >= cell_size or local.y >= cell_size:
+	var cell := Vector2i((at / STRIDE).floor())
+	var local := at - Vector2(cell * STRIDE)
+	if not Rect2i(0, 0, _columns(), _columns()).has_point(cell) or local.x >= CELL_SIZE or local.y >= CELL_SIZE:
 		return Vector2i(-1, -1)
 	return cell
 
@@ -36,10 +35,7 @@ func _columns() -> int:
 
 
 func _ready() -> void:
-	if large_slots:
-		cell_size = 75
-		stride = 78
-	custom_minimum_size = Vector2.ONE * ((_columns() - 1) * stride + cell_size)
+	custom_minimum_size = Vector2.ONE * ((_columns() - 1) * STRIDE + CELL_SIZE)
 	add_child(card)
 	mouse_exited.connect(_clear_hover)
 	get_window().focus_exited.connect(_clear_hover)
@@ -75,7 +71,7 @@ func _draw() -> void:
 	var columns := _columns()
 	for index in range(columns * columns):
 		var cell := Vector2i(index % columns, floori(float(index) / columns))
-		var box := Rect2(Vector2(cell) * stride, Vector2.ONE * cell_size)
+		var box := Rect2(Vector2(cell) * STRIDE, Vector2.ONE * CELL_SIZE)
 		var item := _item_at(cell)
 		var active := not item.is_empty() and (item == selected if layout == Layout.STOCK else is_same(item, selected))
 		tile.modulate_color = Color("#e8bd73") if active else PAPER
@@ -87,9 +83,7 @@ func _draw() -> void:
 
 
 func _text(box: Rect2, caption: String) -> void:
-	var font_size := 16 if layout == Layout.EQUIPMENT else 14
-	if large_slots:
-		font_size = 24 if layout == Layout.EQUIPMENT else 21
+	var font_size := 24 if layout == Layout.EQUIPMENT else 21
 	while font_size > 12 and FONT.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > box.size.x - 6:
 		font_size -= 1
 	var baseline := roundf((box.size.y - FONT.get_height(font_size)) / 2 + FONT.get_ascent(font_size))
@@ -143,11 +137,10 @@ static func draw_icon(canvas: CanvasItem, box: Rect2, type: String, large: bool)
 
 
 func _draw_item(box: Rect2, item: Dictionary) -> void:
-	var large := large_slots
 	var def: Dictionary = Game.data.items[item.type]
-	if not draw_icon(self, box, item.type, large):
+	if not draw_icon(self, box, item.type, true):
 		if def.has("heal"):
-			draw_set_transform(box.get_center().round(), 0, Vector2.ONE * (1.5 if large else 1.0))
+			draw_set_transform(box.get_center().round(), 0, Vector2.ONE * 1.5)
 			var liquid: Color = {"hp": Color("#bd5148"), "mp": Color("#598ac1"), "sp": Color("#689563")}.get(def.heal, Color("#e2b45a"))
 			draw_rect(Rect2(Vector2(-5,-15), Vector2(10,10)), INK)
 			draw_rect(Rect2(Vector2(-11,-6), Vector2(22,19)), INK)
@@ -160,19 +153,19 @@ func _draw_item(box: Rect2, item: Dictionary) -> void:
 			if caption.length() <= 4:
 				_text(box, caption)
 			else:
-				var offset := Vector2(0, 12 if large else 8)
+				var offset := Vector2(0, 12)
 				var top := Rect2(box.position - offset, box.size)
 				_text(top, caption.left(4).strip_edges())
 				var rest := caption.substr(4).strip_edges()
 				_text(Rect2(box.position + offset, box.size), rest if rest.length() <= 4 else rest.left(3) + "…")
 	if int(item.get("quantity", 1)) > 1 or (merchant == "market" and item.has("quantity")):
 		var count := str(int(item.quantity))
-		var font_size := 24 if large else 16
-		var baseline := box.position + Vector2(3, box.size.y - (9 if large else 7))
-		var width := box.size.x - (9 if large else 6)
+		var font_size := 24
+		var baseline := box.position + Vector2(3, box.size.y - 9)
+		var width := box.size.x - 9
 		while font_size > 10 and FONT.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
 			font_size -= 1
-		draw_string_outline(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, 8 if large else 5, Color("#26190f"))
+		draw_string_outline(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, 8, Color("#26190f"))
 		draw_string(FONT, baseline, count, HORIZONTAL_ALIGNMENT_RIGHT, width, font_size, Color.WHITE)
 
 

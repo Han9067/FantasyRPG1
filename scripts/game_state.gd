@@ -601,6 +601,8 @@ func city_reputation(city_id: int) -> Dictionary:
 
 
 func stock(merchant: String) -> Array[String]:
+	if not data.merchants.has(merchant):
+		return []
 	var place: String = data.merchants[merchant]
 	var reputation := city_reputation(int(player.city))
 	var result: Array[String] = []
@@ -853,7 +855,7 @@ func _trade_activity(merchant: String, type: String, amount: int, buying: bool, 
 func buy(merchant: String, type: String) -> bool:
 	if merchant == "market":
 		return trade_market({"type": type}, true, 1) > 0
-	if not data.merchants.has(merchant) or not stock(merchant).has(type):
+	if not stock(merchant).has(type):
 		return false
 	var price := int(data.items[type].price)
 	if player.gold < price or not add_item(type):
@@ -865,6 +867,8 @@ func buy(merchant: String, type: String) -> bool:
 
 
 func sale_price(merchant: String, item: Dictionary) -> int:
+	if not data.merchants.has(merchant):
+		return 0
 	if merchant == "market" and is_trade_good(item.type):
 		var total := 0
 		for i in int(item.get("quantity", 1)):

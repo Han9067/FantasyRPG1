@@ -51,7 +51,6 @@ const DIALOG_LAYOUT := {
 	"frame": 5, "padding": 11, "title_height": 56, "title_font": 32,
 	"inset": 6, "close_size": 43, "close_font": 23,
 }
-const LARGE_SHOPS := ["market", "smith", "tailor", "merchant", "bookstore", "inn"]
 const LARGE_INSETS: int = 2 * (LARGE_LAYOUT.frame + LARGE_LAYOUT.padding)
 const EXPLORATION_COLUMNS := 5
 const EXPLORATION_CARD_HEIGHT := 307
@@ -924,10 +923,6 @@ func _world(in_game: bool) -> void:
 	activity_log = ActivityLog.new()
 	history.add_child(activity_log)
 	activity_log.setup(PLACE_ICONS, activity_position)
-	var footer := _label(history, "최근 %d줄 보관" % Game.ACTIVITY_LIMIT, 18, Color("#64442b"))
-	footer.custom_minimum_size.y = 46
-	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	footer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
 func _size_world_panels(body: HBoxContainer, map_panel: PanelContainer, sidebar: Control, in_game: bool) -> void:
@@ -1066,7 +1061,7 @@ func _city_services(parent: VBoxContainer) -> void:
 	row_style.border_width_bottom = 2
 	row_style.content_margin_left = PLACE_ICON_SPACE
 	for destination: String in PLACE_ICONS:
-		var caption: String = Game.data.merchants.get(destination, "탐험")
+		var caption: String = "길드" if destination == "guild" else Game.data.merchants.get(destination, "탐험")
 		var action := show_city.bind(destination) if destination in ["guild", "inn", "explore"] else _open_shop.bind(destination)
 		var button := _button(places, caption, action)
 		button.add_to_group("city_service_buttons")
@@ -1202,6 +1197,8 @@ func _place_notice(button: Button, magnification := 1.0, gap := 6) -> TextureRec
 
 
 func _open_shop(shop: String) -> void:
+	if not Game.data.merchants.has(shop):
+		return
 	merchant = shop
 	stock_page = 0
 	show_city("shops")
@@ -1244,7 +1241,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 	popup.theme = theme.duplicate()
 	var section: String = popup.get_meta("section")
 	var layout := LARGE_LAYOUT if large_header else STANDARD_LAYOUT
-	if section in PERSONAL_SECTIONS or (section == "shops" and merchant in LARGE_SHOPS):
+	if section in PERSONAL_SECTIONS or section == "shops":
 		layout = LARGE_LAYOUT
 		popup.theme.set_constant("separation", "VBoxContainer", 14)
 		popup.theme.set_constant("separation", "HBoxContainer", 14)
@@ -1427,7 +1424,6 @@ func _bag(parent: Control, layout: BagGrid.Layout, shop := "") -> BagGrid:
 	var grid := BagGrid.new()
 	grid.layout = layout
 	grid.merchant = shop
-	grid.large_slots = shop.is_empty() or shop in LARGE_SHOPS
 	parent.add_child(grid)
 	grid.item_selected.connect(_item_menu.bind(grid), CONNECT_DEFERRED)
 	grid.item_moved.connect(func(_item): grid.queue_redraw())
@@ -1495,11 +1491,8 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	var menu := _modal("", owner_popup)
 	menu.name = "ItemActions"
 	var column := _column(menu)
-	var inventory := grid.merchant.is_empty()
-	var large := grid.large_slots
-	column.custom_minimum_size.x = 225 if large else 150
-	if large:
-		column.add_theme_constant_override("separation", 14)
+	column.custom_minimum_size.x = 225
+	column.add_theme_constant_override("separation", 14)
 	var actions: Dictionary = {}
 	var definition: Dictionary = Game.data.items[item.type]
 	if not grid.merchant.is_empty():
@@ -1519,12 +1512,11 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 		if action in ["buy", "sell"]:
 			button.icon = preload("res://resource/UI/silver_coin.png")
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			button.add_theme_constant_override("icon_max_width", 36 if large else 24)
+			button.add_theme_constant_override("icon_max_width", 36)
 	_button(column, "그만두기", menu.hide)
-	if large:
-		for button: Button in column.get_children():
-			button.custom_minimum_size.y = 59
-			button.add_theme_font_size_override("font_size", 33)
+	for button: Button in column.get_children():
+		button.custom_minimum_size.y = 59
+		button.add_theme_font_size_override("font_size", 33)
 	menu.popup_hide.connect(func():
 		if is_instance_valid(grid):
 			grid.selected = {}
@@ -1836,11 +1828,6 @@ func _guild(body: Control) -> void:
 	)
 	promote.disabled = maximum or points < goal
 	var actions := _column(body)
-	_button(actions, "거래", func():
-		merchant = "guild"
-		stock_page = 0
-		_service_popup("shops", popup)
-	)
 	var quests := _button(actions, "길드 퀘스트", _service_popup.bind("guild_board", popup))
 	if Guild.has_notice():
 		_place_notice(quests)
@@ -1928,26 +1915,18 @@ func _quest_row(table: GridContainer, caption: String, value: String, value_size
 
 
 func _shop(parent: Control) -> void:
-	var large := merchant in LARGE_SHOPS
-	var inset := 24 if large else 16
 	var row := _row(parent)
-	var stock_box := _panel(row, inset)
+	var stock_box := _panel(row, 24)
 	var stock := Game.stock(merchant)
 	var pages := maxi(1, ceili(stock.size() / float(Game.BAG_SIDE * Game.BAG_SIDE)))
 	stock_page = clampi(stock_page, 0, pages - 1)
-	if not large:
-		var heading := _row(stock_box)
-		heading.custom_minimum_size.y = 38
-		_label(heading, "판매 품목 %d종" % stock.size(), 19)
-		_spacer(heading)
-		_button(heading, "제작", show_city.bind("craft"))
 	var catalog := _bag(stock_box, BagGrid.Layout.STOCK, merchant)
 	catalog.stock = stock
 	catalog.page = stock_page
 	if pages > 1 or merchant == "market":
 		var controls := _row(stock_box)
 		controls.alignment = BoxContainer.ALIGNMENT_CENTER
-		controls.custom_minimum_size.y = 57 if large else 38
+		controls.custom_minimum_size.y = 57
 		if merchant == "market":
 			_button(controls, "최근 소문", Callable()).custom_minimum_size.x = 210
 		if pages > 1:
@@ -1956,14 +1935,9 @@ func _shop(parent: Control) -> void:
 					stock_page = posmod(stock_page + step, pages)
 					_refresh_service(parent.get_window())
 				)
-	var bag := _panel(row, inset)
-	if not large:
-		var heading := _row(bag)
-		heading.custom_minimum_size.y = 38
-		_label(heading, "소지금  %d 실링" % Game.player.gold, 21)
+	var bag := _panel(row, 24)
 	_bag(bag, BagGrid.Layout.BAG, merchant)
-	if large:
-		_inventory_footer(bag, 57)
+	_inventory_footer(bag, 57)
 
 
 func _craft(parent: Node) -> void:

@@ -663,6 +663,16 @@ func test_slot_actions_and_guild() -> void:
 	game.player = saved.duplicate(true)
 	await test_market_popup()
 	game.player = saved.duplicate(true)
+	game.player.gold = 300
+	for city_id in range(1, 15):
+		game.player.city = city_id
+		game.player.cityReputation[str(city_id)] = 0
+		check("return_scroll" in game.stock("bookstore"), "bookstore sells return scroll in city " + str(city_id))
+	check(game.stock("guild").is_empty() and not game.buy("guild", "return_scroll"), "guild shop removed")
+	check(game.buy("bookstore", "return_scroll") and game.player.gold == 0, "return scroll costs 300 silver")
+	var scroll: Dictionary = game.player.items.filter(func(i): return i.type == "return_scroll")[0]
+	check(not game.sell("guild", scroll) and game.sale_price("bookstore", scroll) == 180 * scroll.quantity, "bookstore is the preferred buyer")
+	game.player = saved.duplicate(true)
 	for choice: String in ["아니오", "Esc", "예"]:
 		adventure.show_city("guild")
 		var windows: Array[Node] = adventure.screen.find_children("*", "PopupPanel", true, false)
@@ -699,6 +709,8 @@ func test_slot_actions_and_guild() -> void:
 	var guild_size := popup.size
 	var board_size := Vector2i.ZERO
 	check(popup.get_meta("section") == "guild", "member opens guild directly")
+	var guild_buttons := popup.find_children("*", "Button", true, false).map(func(b): return b.text)
+	check(guild_buttons == ["X", "승급", "길드 퀘스트", "특수 퀘스트"], "guild services only offer quests")
 	for caption in ["길드 퀘스트", "수락"]:
 		var buttons := popup.find_children("*", "Button", true, false).filter(func(b): return b.text == caption)
 		check(not buttons.is_empty(), "guild action available: " + caption)
@@ -1303,6 +1315,7 @@ func test_activity_log() -> void:
 	await process_frame
 	await process_frame
 	var view: ScrollContainer = adventure.activity_log
+	check(view.get_rect().end.y == view.get_parent().size.y, "activity list fills the panel below its heading")
 	check(entries.size() == 100 and entries.back().title == "기록 0" and view.rows.size() == 100, "activity history is limited to the latest 100 entries")
 	view.scroll_vertical = 535
 	var anchor: Dictionary = view.reading_position()
@@ -1556,7 +1569,7 @@ func check_trade_layout(popup: PopupPanel, shop: String) -> void:
 	check(footer.get_child(2).text == "소지금 : %d" % game.player.gold and footer.get_child(3).texture == preload("res://resource/UI/silver_coin.png"), "balance with silver coin " + shop)
 	for grid in grids:
 		check(grid.get_index() == 0, "slots begin at top " + shop)
-		check(grid.merchant == shop and grid.size == Vector2(621, 621) and grid.large_slots, "inventory geometry in " + shop)
+		check(grid.merchant == shop and grid.size == Vector2(621, 621), "inventory geometry in " + shop)
 		check(grid._cell_at(Vector2(74,74)) == Vector2i.ZERO and grid._cell_at(Vector2(77,10)).x < 0 and grid._cell_at(Vector2(78,0)).x == 1, "75px slots with 3px gaps in " + shop)
 
 

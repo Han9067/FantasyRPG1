@@ -41508,12 +41508,12 @@
       "grade": "F",
       "itemClass": "스크롤",
       "effect": "도시 귀환",
-      "saleLocation": "길드",
+      "saleLocation": "서점",
       "description": "마력이 담긴 두루마리로 사용하면 머물었던 도시로 귀환된다.",
       "price": 300,
       "craftValue": 0,
       "saleCity": "0",
-      "preferredLocation": "길드"
+      "preferredLocation": "서점"
     },
     "book_magic_arrow": {
       "name": "스킬북 : 마법 화살",
@@ -43382,7 +43382,6 @@
     "merchant": "약재상",
     "bookstore": "서점",
     "market": "시장",
-    "guild": "길드",
     "inn": "여관"
   },
   "monsters": {
