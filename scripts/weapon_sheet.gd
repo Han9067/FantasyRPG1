@@ -3,7 +3,7 @@ extends Node
 signal updated
 
 const CSV_URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/gviz/tq?tqx=out:csv&headers=1&sheet="
-const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "양손도끼", "활"]
+const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "양손도끼", "활", "지팡이"]
 const ROOT := "res://resource/Sprites/"
 var _packaged_weapons: Dictionary
 var weapons: Dictionary = {}
@@ -238,14 +238,7 @@ func _parse_table(table: String) -> Dictionary:
 		if (kind in ATTACK_WEAPONS or kind in ["방패", "화살"]) and item.has("requirement"):
 			trade.requirement = item.requirement
 		if kind in ATTACK_WEAPONS:
-			var effects := str(item.get("effect", "")).replace(" ", "").split(",")
-			if effects.size() == 2 and effects[0].begins_with("공격력+") and effects[1].begins_with("SP소모+"):
-				var attack := effects[0].trim_prefix("공격력+")
-				var cost := effects[1].trim_prefix("SP소모+")
-				if attack.is_valid_int() and cost.is_valid_int():
-					trade.attack = int(attack)
-					trade.spCost = int(cost)
-					trade.effect = item.effect
+			_read_attack_effect(trade, item.get("effect", ""), kind == "지팡이")
 		elif kind in ["방패", "화살"]:
 			var effect: String = item.get("effect", "")
 			var prefix := "방어력+" if kind == "방패" else "공격력+"
@@ -257,3 +250,24 @@ func _parse_table(table: String) -> Dictionary:
 		item.trade = trade
 		items[id] = item
 	return {"items": items, "has_kind": kind_col >= 0} if id_col >= 0 else {}
+
+
+func _read_attack_effect(trade: Dictionary, effect: String, staff: bool) -> void:
+	var fields := {"공격력": "attack", "SP소모": "spCost"}
+	if staff:
+		fields["마법공격력"] = "magicAttack"
+	var values := {}
+	var parts := PackedStringArray()
+	for line in effect.split(","):
+		var part := line.strip_edges()
+		var pair := part.replace(" ", "").split("+")
+		if pair.size() != 2 or not fields.has(pair[0]) or not pair[1].is_valid_int():
+			return
+		var key: String = fields[pair[0]]
+		if values.has(key):
+			return
+		values[key] = int(pair[1])
+		parts.append(part)
+	if values.size() == fields.size():
+		trade.merge(values)
+		trade.effect = ", ".join(parts)

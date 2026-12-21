@@ -185,6 +185,21 @@
       "y": 5,
       "equip_type": 2
     },
+    "IronDecoratedStaff": {
+      "label": "철 장식 지팡이",
+      "y": 5,
+      "equip_type": 2
+    },
+    "BronzeDecoratedStaff": {
+      "label": "청동 장식 지팡이",
+      "y": 5,
+      "equip_type": 2
+    },
+    "SilverDecoratedStaff": {
+      "label": "은 장식 지팡이",
+      "y": 5,
+      "equip_type": 2
+    },
     "Shortbow": {
       "label": "단궁",
       "y": 0,

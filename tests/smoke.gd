@@ -87,7 +87,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 46 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
+	check(sheet.weapons.size() == 49 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 14, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
@@ -1567,7 +1567,7 @@ func test_held_weapons(sheet: Node) -> void:
 		changed.y += 2
 		check(Weapon.held_rect(art, changed).position == rect.position + Vector2.UP * 2, "live grip update " + id)
 		check(Weapon.held_rect(art, sprite) == rect, "no accumulated mirror or offset " + id)
-	check(mirrored == 37, "all packaged melee weapons")
+	check(mirrored == 40, "all packaged melee weapons")
 	for family in ["one_shield", "crossbow"]:
 		var art: Texture2D = game.texture("resource/Sprites/Weapons/one_shield/RoundShield.png")
 		var sprite := {"family": family, "y": 3}
@@ -2066,6 +2066,29 @@ func test_food_and_materials() -> void:
 	game.player = saved
 
 
+func test_decorated_staves(sheet: Node) -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var csv := "ID,종류,착용 조건,효과\nIronDecoratedStaff,지팡이,\"기력 12, 지성 12\",\"공격력 +4, SP소모 +3,\n마법 공격력 +18\""
+	var trade: Dictionary = sheet._parse_table(csv).items.IronDecoratedStaff.trade
+	check(trade.attack == 4 and trade.spCost == 3 and trade.magicAttack == 18 and trade.requirement == "기력 12, 지성 12", "multiline staff sheet bonuses")
+	game.player.gold = 30000
+	game.player.city = 9
+	game.player.cityReputation["9"] = 501
+	for row in [["IronDecoratedStaff", 12, 18], ["BronzeDecoratedStaff", 20, 28], ["SilverDecoratedStaff", 32, 40]]:
+		var id: String = row[0]
+		var type: String = game.weapon_types[id]
+		var sprite: Dictionary = sheet.weapons[id]
+		check(sprite.family == "two_staff" and sprite.equip_type == 2 and sprite.y == 5, "staff grip " + id)
+		check(game.buy("smith", type), "Ruderia staff purchase " + id)
+		var item: Dictionary = game.player.items.back()
+		game.player.attributes["for"] = row[1]
+		game.player.attributes["int"] = row[1] - 1
+		check(not game.equip(item), "staff requirement " + id)
+		game.player.attributes["int"] = row[1]
+		check(game.equip(item) and game.stats().magicAttack == row[2] and game.player.appearance.weapon == sprite, "staff magic and appearance " + id)
+	game.player = saved
+
+
 func test_new_weapons(sheet: Node) -> void:
 	test_held_weapons(sheet)
 	test_thrust_geometry()
@@ -2079,6 +2102,7 @@ func test_new_weapons(sheet: Node) -> void:
 	check(game.buy("smith", "arrow") and not game.equip(game.player.items.back()), "arrows require a bow")
 	test_shields(sheet)
 	test_swords_axes_and_bows(sheet)
+	test_decorated_staves(sheet)
 	check(sheet.armor.ChainMail == "사슬 갑옷" and sheet.armor.PlateArmor == "판금 갑옷", "armor sheet spacing")
 	check(sheet.weapons.Kriegsmesser.y == 11, "Kriegsmesser grip")
 	for type in ["orc_greatsword", "skeleton_knight_greatsword"]:
@@ -2095,7 +2119,8 @@ func test_new_weapons(sheet: Node) -> void:
 			"Claymore", "Flamberge", "Kriegsmesser", "OrcGreatsword", "SkeletonKnightGreatsword",
 			"SpikedClub", "IronClub", "Mace",
 			"LargeWoodenMallet", "LargeClub", "ShortSpear", "WingedSpear",
-			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff", "BeardAxe", "BanditAxe", "FootmanAxe",
+			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff",
+			"IronDecoratedStaff", "BronzeDecoratedStaff", "SilverDecoratedStaff", "BeardAxe", "BanditAxe", "FootmanAxe",
 			"LoggingAxe", "MilitiaLongaxe", "FootmanLongaxe", "BanditLongaxe",
 			"Shortbow", "MilitiaBow", "HuntingBow", "Longbow"]:
 		field.shots.clear()
