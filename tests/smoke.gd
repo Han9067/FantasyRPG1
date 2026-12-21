@@ -230,6 +230,7 @@ func run() -> void:
 	await test_outfit_preview()
 	await test_inventory_hover()
 	await test_slot_actions_and_guild()
+	test_monthly_outpost_contracts()
 	await test_journal()
 	await test_boss_arena()
 	await test_exploration_cards()
@@ -2251,6 +2252,45 @@ func test_region_bosses(region: Dictionary, forest: bool) -> void:
 		check(field.enemies.size() == 1 and is_same(field.enemies[0], boss) and boss.hp == base.max - 1, "boss retained on revisit " + kind)
 		field.free()
 	check(region == original, "expeditions never rewrite shared region data")
+
+
+func test_monthly_outpost_contracts() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var logs: Array = game.log_entries.duplicate()
+	var guild := root.get_node("Guild")
+	var is_outpost := func(q): return q.type == "camp"
+	for city in [1, 4]:
+		game.start(adventure.identity, city)
+		game.player.adventurerRank = "G"
+		var camp: Dictionary = guild.board().filter(func(q): return q.type == "camp" and not q.fort)[0]
+		check(guild.accept(camp), "accept camp before monthly refresh")
+		guild.on_kill(camp.kind, camp.id, 0)
+		game._advance_days(31)
+		var cards: Array = guild.board()
+		check(cards.size() == 12 and cards.has(camp) and camp.progress == 1, "carry over camp progress instead of duplicating the contract")
+
+		# An older save can already contain an unaccepted duplicate for this month.
+		var board: Dictionary = guild.ledger().boards[str(city)]
+		var duplicate: Dictionary = guild._offers(city, board.month).filter(func(q): return q.type == "camp" and not q.fort)[0]
+		board.offers.append(duplicate)
+		check(game.save_slot(3) == OK and game.load_slot(3), "restore cached outpost board")
+		check(not guild.accept(duplicate) and guild.board().size() == 12, "reject cached duplicate even before opening the board")
+		if city == 1:
+			var fort: Dictionary = guild.board().filter(func(q): return q.type == "camp" and q.fort)[0]
+			check(guild.accept(fort), "active camp does not block a fort")
+			game.player.city = 2
+			check(guild.board().filter(is_outpost).size() == 2, "other cities retain both outposts")
+			game.player.city = city
+			for i in int(fort.count):
+				guild.on_kill(fort.kind, fort.id, i)
+			game._advance_days(30)
+			var sites: Array = guild.board().filter(is_outpost)
+			check(sites.size() == 2 and not sites.has(camp) and sites.has(fort), "expired camp replaced while fort awaits report")
+			check(guild.complete(fort) and guild.board().filter(is_outpost).size() == 1, "no duplicate after reporting the fort")
+			game._advance_days(31)
+			check(guild.board().filter(is_outpost).size() == 2, "reported fort available at next refresh")
+	game.player = saved
+	game.log_entries = logs
 
 
 func test_guild_outposts() -> void:

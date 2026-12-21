@@ -39,20 +39,34 @@ func promote() -> bool:
 	return true
 
 
-func board() -> Array:
+func _monthly_offers(city: int, current: Dictionary) -> Array:
 	var state := ledger()
-	var city := int(Game.player.city)
 	var key := str(city)
 	var month := Game.date_label().rsplit(" ", true, 1)[0]
 	var board_data: Dictionary = state.boards.get(key, {})
 	if board_data.get("month") != month:
 		board_data = {"month":month, "offers":_offers(city, month)}
 		state.boards[key] = board_data
+	# Prune saved boards too. Contract IDs change each month even for the same outpost.
+	var offers: Array = board_data.offers
+	for q: Dictionary in current.values():
+		if q.type != "camp" or int(q.origin) != city:
+			continue
+		for i in range(offers.size() - 1, -1, -1):
+			var offer: Dictionary = offers[i]
+			if offer.type == "camp" and offer.kind == q.kind and offer.fort == q.fort:
+				offers.remove_at(i)
+	return offers
+
+
+func board() -> Array:
+	var city := int(Game.player.city)
+	var current := active()
 	var cards: Array = []
-	for q: Dictionary in active().values():
+	for q: Dictionary in current.values():
 		if int(q.origin) == city:
 			cards.append(q)
-	cards.append_array(board_data.offers)
+	cards.append_array(_monthly_offers(city, current))
 	return cards
 
 
@@ -126,14 +140,15 @@ func _offers(city: int, month: String) -> Array:
 
 
 func accept(q: Dictionary) -> bool:
-	if rank_index() < 0 or int(q.origin) != int(Game.player.city) or active().has(q.id):
+	var current := active()
+	if rank_index() < 0 or int(q.origin) != int(Game.player.city) or current.has(q.id):
 		return false
-	var offers: Array = ledger().boards[str(int(q.origin))].offers
+	var offers := _monthly_offers(int(q.origin), current)
 	if not offers.has(q):
 		return false
 	offers.erase(q)
 	q.deadline = int(Game.player.elapsedDays) + int(q.duration)
-	active()[q.id] = q
+	current[q.id] = q
 	Game.mark_unread("journal")
 	Game.record("%s 의뢰를 수락했습니다." % title(q))
 	Game.add_activity("guild", "의뢰 수락", title(q))
