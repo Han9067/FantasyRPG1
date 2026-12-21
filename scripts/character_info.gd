@@ -8,12 +8,15 @@ const VALUE_SIZE := 30
 const BUTTON_HEIGHT := 59
 const SKILL_COLUMNS := 4
 const SKILL_CARD_SIZE := Vector2(213, 103)
-const COMPACT_CARD_HEIGHT := 96
-const COMPACT_GRID_GAP := 4
+const COMPACT_CARD_HEIGHT := 91
+const SKILL_GRID_GAP := 10
 const TABS := ["정보", "패시브 스킬", "액티브 스킬", "특성"]
 const PASSIVE_FILTERS := ["전체", "전투", "생활", "마법"]
 const ACTIVE_FILTERS := ["전체", "일반", "무기", "마법"]
 
+var card_frame := StyleBoxFlat.new()
+var xp_track := StyleBoxFlat.new()
+var xp_fill := StyleBoxFlat.new()
 var ui: Control
 var tabs: HBoxContainer
 var page: VBoxContainer
@@ -23,6 +26,14 @@ var filters := ["전체", "전체"]
 
 func setup(adventure: Control) -> void:
 	ui = adventure
+	card_frame.bg_color = Color("#fff4dc")
+	card_frame.border_color = Color("#69452e")
+	card_frame.set_border_width_all(2)
+	card_frame.set_corner_radius_all(5)
+	card_frame.corner_detail = 1
+	card_frame.anti_aliasing = false
+	xp_track.bg_color = Color("#decaab")
+	xp_fill.bg_color = Color("#497554")
 	tabs = ui._row(self)
 	for index in TABS.size():
 		var tab: Button = ui._button(tabs, TABS[index], show_tab.bind(index))
@@ -54,9 +65,8 @@ func show_tab(index: int) -> void:
 	# Reserve the unfiltered skill grid so changing tabs or filters keeps the window steady.
 	var skill_count := maxi(Game.data.skills.size(), Game.player.activeSkills.size())
 	var rows := ceili(float(skill_count) / SKILL_COLUMNS)
-	var gap := COMPACT_GRID_GAP if rows > 5 else get_theme_constant("v_separation", "GridContainer")
 	var height := COMPACT_CARD_HEIGHT if rows > 5 else int(SKILL_CARD_SIZE.y)
-	page.custom_minimum_size.y = rows * height + maxi(0, rows - 1) * gap
+	page.custom_minimum_size.y = rows * height + maxi(0, rows - 1) * SKILL_GRID_GAP
 	match index:
 		0: _overview(page)
 		1, 2: _skills(index == 2)
@@ -242,10 +252,10 @@ func _skills(active: bool) -> void:
 	cards.columns = SKILL_COLUMNS
 	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cards.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	cards.add_theme_constant_override("h_separation", SKILL_GRID_GAP)
+	cards.add_theme_constant_override("v_separation", SKILL_GRID_GAP)
 	layout.add_child(cards)
 	var compact: bool = active and Game.player.activeSkills.size() > 5 * SKILL_COLUMNS
-	if compact:
-		cards.add_theme_constant_override("v_separation", COMPACT_GRID_GAP)
 	var progress: Dictionary = Game.player.get("activeProgress" if active else "skills", {})
 	var definitions: Array = Game.data.active.values() if active else Game.data.skills
 	for skill: Dictionary in definitions:
@@ -260,6 +270,15 @@ func _skills(active: bool) -> void:
 		ui._label(cards, "보유한 스킬이 없습니다.", VALUE_SIZE, ui.MUTED)
 
 
+func _fit_skill_name(label: Label) -> void:
+	var font := label.get_theme_font("font")
+	var pixels := CAPTION_SIZE
+	while pixels > 16 and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > label.size.x:
+		pixels -= 1
+	if label.get_theme_font_size("font_size") != pixels:
+		label.add_theme_font_size_override("font_size", pixels)
+
+
 func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progress: Dictionary, active: bool, compact: bool) -> void:
 	var level := int(progress.get("level", 0))
 	var xp := int(progress.get("xp", 0))
@@ -269,9 +288,8 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	card.custom_minimum_size = SKILL_CARD_SIZE
 	if compact:
 		card.custom_minimum_size.y = COMPACT_CARD_HEIGHT
-	var paper: StyleBox = ui._skin("paper_frame", 6, 6)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
-		card.add_theme_stylebox_override(state, paper)
+		card.add_theme_stylebox_override(state, card_frame)
 
 	var tip: String = skill.description
 	if active:
@@ -296,24 +314,37 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content.offset_left = 14
 	content.offset_right = -14
-	content.offset_top = 4 if compact else 8
+	content.offset_top = 5 if compact else 11
 	content.offset_bottom = -content.offset_top
-	content.add_theme_constant_override("separation", 3)
+	content.add_theme_constant_override("separation", 5)
 	var head: HBoxContainer = ui._row(content)
-	ui._label(head, skill.name, CAPTION_SIZE).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_theme_constant_override("separation", 9)
+	head.custom_minimum_size.y = 32
 	if active:
-		ui._texture_rect(head, Game.texture(skill.icon), Vector2(30, 30))
-	ui._label(content, category + ", Lv. %d" % level, 24, ui.MUTED)
-	var experience: HBoxContainer = ui._row(content)
+		ui._texture_rect(head, Game.texture(skill.icon), Vector2(32, 32))
+	var name_label: Label = ui._label(head, skill.name, CAPTION_SIZE)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Let the level reserve its width before fitting long names into the remaining space.
+	name_label.clip_text = true
+	name_label.resized.connect(_fit_skill_name.bind(name_label))
+	var rank: Label = ui._label(head, "Lv. %d" % level, 22, Color("#88491d"))
+	rank.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var line: HBoxContainer = ui._row(content)
+	line.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var kind: Label = ui._label(line, category, 22, ui.MUTED)
+	kind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kind.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var value: Label = ui._label(line, "%d / %d" % [xp, goal], 22, ui.MUTED)
+	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.max_value = goal
 	bar.value = xp
-	bar.custom_minimum_size.y = 12
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	experience.add_child(bar)
-	ui._label(experience, "%d / %d" % [xp, goal], 23, ui.MUTED)
+	bar.custom_minimum_size.y = 9
+	bar.add_theme_stylebox_override("background", xp_track)
+	bar.add_theme_stylebox_override("fill", xp_fill)
+	content.add_child(bar)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child: Control in content.find_children("*", "Control", true, false):
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE

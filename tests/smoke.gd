@@ -4924,6 +4924,7 @@ func test_rescue() -> void:
 func test_character_info() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	game.player.activeSkills.assign(game.data.active.keys())
+	game.player.activeProgress["mana_barrage"] = {"level": 99, "xp": 6789}
 	for in_field in [false, true]:
 		if in_field:
 			adventure._enter_field(game.data.regions[0])
@@ -4964,9 +4965,19 @@ func test_character_info() -> void:
 			for widget: Control in info.page.find_children("*", "Control", true, false):
 				check(bounds.encloses(widget.get_global_rect()), "character tab content fits: " + str(widget.get_path()))
 			if tab in [1, 2]:
+				var grid: GridContainer = info.page.find_children("*", "GridContainer", true, false)[0]
+				check(grid.get_theme_constant("h_separation") == 10 and grid.get_theme_constant("v_separation") == 10, "consistent skill card gaps")
 				for skill_card: Button in info.page.find_children("*", "Button", true, false):
 					if skill_card.text.is_empty():
+						var frame := skill_card.get_theme_stylebox("normal") as StyleBoxFlat
+						check(frame != null and frame.bg_color == Color("#fff4dc") and frame.border_width_left == 2, "ivory skill card with single border")
+						var bar: ProgressBar = skill_card.find_children("*", "ProgressBar", true, false)[0]
+						check(bar.size == Vector2(skill_card.size.x - 28, 9), "full-width skill progress")
+						check(not skill_card.tooltip_text.is_empty(), "skill tooltip")
 						for child: Control in skill_card.find_children("*", "Control", true, false):
+							if child is Label and child.clip_text:
+								var font := child.get_theme_font("font")
+								check(font.get_string_size(child.text, HORIZONTAL_ALIGNMENT_LEFT, -1, child.get_theme_font_size("font_size")).x <= child.size.x, "skill name fits beside level: " + child.text)
 							check(skill_card.get_global_rect().encloses(child.get_global_rect()), "skill content fits its card: " + str(child.get_path()))
 			check(popup.size == initial_size, "character popup size stays steady across tabs")
 		info.show_tab(0)
@@ -4985,7 +4996,9 @@ func test_character_info() -> void:
 		check(not info.page.find_children("*", "Button", true, false).any(func(b): return b.text == "슬롯 비우기"), "no clear slot action")
 		check(info.page.find_children("*", "Label", true, false).any(func(l): return l.text == "질주"), "dash title without key suffix")
 		info._filter("무기")
-		info._pick_slot("double_slash")
+		var slash_label: Label = info.page.find_children("*", "Label", true, false).filter(func(l): return l.text == "연속 베기")[0]
+		var slash_card := slash_label.get_parent().get_parent().get_parent() as Button
+		slash_card.pressed.emit()
 		await process_frame
 		await process_frame
 		var picker: PopupPanel = popup.find_children("*", "PopupPanel", true, false)[0]
