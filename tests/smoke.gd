@@ -2219,14 +2219,18 @@ func test_region_bosses(region: Dictionary, forest: bool) -> void:
 		field.set_process(false)
 		var dominant: String = game.data.monsters[kind].baseKind
 		var groups := {"wolf": 0, "boar": 0} if forest else {"slime": 0, "goblin": 0}
-		var centers := {"slime": 800, "goblin": 1600}
+		var outskirts := [0, 0]
 		for enemy: Dictionary in field.enemies:
 			check(not enemy.boss and groups.has(enemy.kind) and field._passable(enemy.home), "valid first floor spawn in " + region.id)
 			groups[enemy.kind] += 1
 			if not forest:
-				check(absf(enemy.home.x - centers[enemy.kind]) <= 200, "ordered spawn zones in " + region.id)
+				check(enemy.home.x < 1000 if enemy.kind == "slime" else enemy.home.x > 1400, "ordered spawn zones in " + region.id)
+			if enemy.home.y < 300 or enemy.home.y > field.world_size.y - 300:
+				outskirts[0 if enemy.home.y < 300 else 1] += 1
+		var per_edge := 1 if forest else 2
+		check(outskirts[0] >= per_edge and outskirts[1] >= per_edge, "both outer edges populated in " + region.id)
 		for species: String in groups:
-			var count := 8 if forest else (10 if species == dominant else 6)
+			var count := 9 if forest else (12 if species == dominant else 8)
 			check(groups[species] == count, "first floor population " + kind)
 		field._enter_floor(1, false)
 		var arena_size := Vector2(2400, 1800) if forest else Vector2(1680, 1260)
@@ -2242,7 +2246,7 @@ func test_region_bosses(region: Dictionary, forest: bool) -> void:
 			check(boss.status.damage == 4, "bleed uses full red wolf HP")
 		boss.hp -= 1
 		field._enter_floor(0, true)
-		check(field.enemies.size() == 16 and field.position_on_map == Vector2(2255, 900), "return to the first floor")
+		check(field.enemies.size() == (18 if forest else 20) and field.position_on_map == Vector2(2255, 900), "return to the first floor")
 		field._enter_floor(1, false)
 		check(field.enemies.size() == 1 and is_same(field.enemies[0], boss) and boss.hp == base.max - 1, "boss retained on revisit " + kind)
 		field.free()

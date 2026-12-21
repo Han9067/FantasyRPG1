@@ -32,7 +32,7 @@ const fieldBuilders = {
   madris_grassland: field.madrisGrasslandMap, orc_forest: field.orcForestMap,
 };
 
-// Six permanent slots per species and four more for the rolled boss's species.
+// Eight permanent slots per species and four more for the rolled boss's species.
 // Keep each group in its own band even while patrolling up to 160px from home.
 function configureGrassland(region) {
   if (!/^grassland(?:_\d+)?$/.test(region.id)) return;
@@ -52,6 +52,13 @@ function configureGrassland(region) {
       y: field.height / 2 + dy + jitter(48),
       ...(index >= 6 && { dominantOnly: true }),
     })));
+  // Append after the seeded layout so the original positions stay unchanged.
+  for (const y of [225, field.height - 225]) {
+    field.monsters.push(
+      {kind: "slime", x: 420 + jitter(40), y: y + jitter(35)},
+      {kind: "goblin", x: field.width - 420 + jitter(40), y: y + jitter(35)},
+    );
+  }
   arena.width = Math.round(field.width * 0.7);
   arena.height = Math.round(field.height * 0.7);
   arena.monsters = [{kind: "slime_king", x: arena.width / 2, y: arena.height / 2, boss: true}];
@@ -66,6 +73,11 @@ function configureWoodland(region) {
   for (const spawn of field.monsters) {
     if (spawn.kind === "goblin") spawn.kind = "wolf";
   }
+  // Two outer clearings shared by all six first-floor tree layouts.
+  field.monsters.push(
+    {kind: "wolf", x: 2100, y: 220, boss: false},
+    {kind: "boar", x: 820, y: 1610, boss: false},
+  );
   arena.monsters = [{kind: "gray_wolf", x: arena.width / 2, y: arena.height / 2, boss: true}];
 }
 
