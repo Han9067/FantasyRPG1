@@ -74,9 +74,9 @@ func advance(field: Control, elapsed: float) -> void:
 		targets.remove_at(i)
 		if player:
 			if field.clock - elapsed + contact >= field.skills.dodge_until:
-				field._take_monster_hit(Game.data.monsters.gray_wolf, DAMAGE)
+				field._take_monster_hit(field.monster_stats("gray_wolf"), DAMAGE)
 		else:
-			field._hit_companion(ally, Game.data.monsters.gray_wolf, DAMAGE)
+			field._hit_companion(ally, field.monster_stats("gray_wolf"), DAMAGE)
 	previous_time = elapsed
 
 

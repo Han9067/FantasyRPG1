@@ -2228,11 +2228,25 @@ func test_grassland_bosses(region: Dictionary) -> void:
 		check(field.enemies.size() == 1, "boss alone in " + region.id)
 		var boss: Dictionary = field.enemies[0]
 		check(boss.boss and boss.kind == kind and boss.home == field.world_size / 2 and boss.at == boss.home, "centered boss " + kind)
+		var base: Dictionary = game.data.monsters[kind]
+		var stats: Dictionary = field.monster_stats(kind)
+		if kind == "gray_wolf":
+			check(stats.max == 214 and stats.damage == 18 and stats.defense == 7 and stats.magicDefense == 5,
+				"grassland red wolf rounds half stats up")
+			check(stats.attributes.agi == base.attributes.agi and stats.attackInterval == base.attackInterval,
+				"grassland red wolf keeps speed and attack timing")
+			check(base.max == 428 and base.damage == 35 and base.defense == 13 and base.magicDefense == 10,
+				"grassland scaling does not affect shared data")
+			field.skills.apply_status(boss, "출혈", 1)
+			check(boss.status.damage == 2, "bleed uses local maximum HP")
+		else:
+			check(stats == base, "other grassland bosses unchanged")
+		check(boss.hp == stats.max, "full local HP on spawn " + kind)
 		boss.hp -= 1
 		field._enter_floor(0, true)
 		check(field.enemies.size() == 16 and field.position_on_map == Vector2(2255, 900), "return to the wolf side of the first floor")
 		field._enter_floor(1, false)
-		check(field.enemies.size() == 1 and is_same(field.enemies[0], boss) and boss.hp == game.data.monsters[kind].max - 1, "boss retained on revisit " + kind)
+		check(field.enemies.size() == 1 and is_same(field.enemies[0], boss) and boss.hp == stats.max - 1, "boss retained on revisit " + kind)
 		field.free()
 	check(region == original, "expeditions never rewrite shared grassland data")
 
@@ -3163,6 +3177,8 @@ func test_red_wolf_charge() -> void:
 	field.position_on_map = origin + ray * 220
 	field._summon_test_boss("gray_wolf")
 	var wolf: Dictionary = field.enemies[0]
+	check(wolf.hp == 428 and field.monster_stats("gray_wolf") == game.data.monsters.gray_wolf,
+		"test arena keeps full red wolf stats despite grassland terrain")
 	var skills = wolf.animal_skills
 	field.add_field_companion({"kind": "wolf", "hp": 200}, origin + ray * 360, 0)
 	var ally: Dictionary = field.field_companions[0]
