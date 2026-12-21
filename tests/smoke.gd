@@ -733,27 +733,52 @@ func test_slot_actions_and_guild() -> void:
 		check(popup.size == guild_size, "guild size after " + caption)
 		var board := popup.find_children("*", "PopupPanel", true, false)[0] as PopupPanel
 		var grid := board.find_children("*", "GridContainer", true, false)[0] as GridContainer
+		check_fixed_popup(board, Vector2i(1524, 786), "길드 퀘스트")
+		check(grid.columns == 4 and grid.get_child_count() == 12 and grid.size == Vector2(1470, 668), "all twelve quests fit in four columns")
 		for card: Control in grid.get_children():
 			var action := card.find_children("*", "Button", true, false)[0] as Button
-			check(card.size == Vector2(308, 190) and card.get_child(0).get_child(0).size.y == 40, "fixed quest card and header")
-			check(card.get_global_rect().end.y - action.get_global_rect().end.y == 8, "quest action pinned to bottom")
+			check(card.size == Vector2(360, 216), "fixed quest card dimensions")
+			check(action.position == Vector2(190, 158) and action.size == Vector2(155, 44), "quest action aligned at bottom right")
+			for widget: Control in card.get_children():
+				check(card.get_global_rect().encloses(widget.get_global_rect()), "all quest details fit the card")
 			for label: Label in card.find_children("*", "Label", true, false):
 				var font := label.get_theme_font("font")
 				var size := label.get_theme_font_size("font_size")
 				check(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= label.size.x, "quest text fits: " + label.text)
 		var letter_labels := grid.get_child(0).find_children("*", "Label", true, false).map(func(l): return l.text)
-		check(letter_labels.has("기한" if caption == "길드 퀘스트" else "남은 기간"), "quest duration follows acceptance")
+		var duration := int(guild.board()[0].duration)
+		check(letter_labels.has(("기한 %d일" if caption == "길드 퀘스트" else "%d일 남음") % duration), "quest duration follows acceptance")
+		check(letter_labels.has("편지 전달") and letter_labels.has("실링") and letter_labels.has("공헌도"), "letter category and reward columns")
 		check(not letter_labels.any(func(t): return "경험치" in t or "미전달" in t), "letter card omits progress and zero XP")
 		if caption == "길드 퀘스트":
 			board_size = board.size
 		if caption == "수락":
 			check(board.size == board_size, "board stays fixed after accepting")
+			var pending := grid.get_child(0).find_children("*", "Button", true, false)[0] as Button
+			check(pending.text == "진행 중" and pending.disabled, "unfinished quest cannot be reported")
 	var letter: Dictionary = guild.active().values()[0]
 	var origin := int(game.player.city)
 	check(game.save_slot(3) == OK and game.load_slot(3), "save and load accepted guild contract")
 	letter = guild.active()[letter.id]
 	check(game.travel(letter.target) and guild.deliver_letters() == 1 and not guild.complete(letter), "letter delivered once at destination")
-	check(game.travel(origin) and guild.complete(letter) and not guild.complete(letter), "report once at original guild")
+	check(game.travel(origin), "return to issuing guild")
+	adventure.show_city("guild")
+	await process_frame
+	var owner := adventure._top_modal() as PopupPanel
+	adventure._service_popup("guild_board", owner)
+	await process_frame
+	await process_frame
+	var report_board := adventure._top_modal() as PopupPanel
+	var reports := report_board.find_children("*", "Button", true, false).filter(func(b): return b.text == "완료 보고")
+	check(reports.size() == 1 and not reports[0].disabled, "delivered letter ready to report")
+	var prior_gold := int(game.player.gold)
+	var prior_points := int(guild.ledger().contribution)
+	if not reports.is_empty():
+		reports[0].pressed.emit()
+	await process_frame
+	await process_frame
+	check(game.player.gold == prior_gold + letter.gold and guild.ledger().contribution == prior_points + letter.points and not guild.complete(letter), "report once and receive silver and points")
+	check(report_board.size == board_size and report_board.find_children("*", "GridContainer", true, false)[0].get_child_count() == 11, "report removes one card without resizing")
 	game.player.quest = {"target":"slime", "city":origin, "kills":2}
 	game.defeat("slime")
 	var legacy: Dictionary = guild.active()["legacy"]
@@ -892,7 +917,7 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 	var header := popup.get_node("Contents").get_child(0) as PanelContainer
 	var heading := header.get_child(0) as Label
 	var close := header.get_child(1) as Button
-	var large: bool = popup.get_meta("section") in ["explore", "shops", "guild", "guild_registration"]
+	var large: bool = popup.get_meta("section") in ["explore", "shops", "guild", "guild_registration", "guild_board"]
 	var registration: bool = popup.get_meta("section") == "guild_registration"
 	var title_size := 42 if large else 32
 	var close_size := 57 if large else 43

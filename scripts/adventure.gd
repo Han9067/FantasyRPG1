@@ -1,6 +1,7 @@
 extends Control
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
+const QuestBoard := preload("res://scripts/quest_board.gd")
 const Journal := preload("res://scripts/journal.gd")
 const ActivityLog := preload("res://scripts/activity_log.gd")
 const CharacterInfo := preload("res://scripts/character_info.gd")
@@ -35,7 +36,6 @@ const PLACE_ICONS := {
 	"market": preload("res://resource/UI/Places/Market.png"),
 	"explore": preload("res://resource/UI/Places/Explore.png"),
 }
-const QUEST_CARD_SIZE := Vector2(308, 190)
 const POPUP_TITLE_HEIGHT := 50
 const POPUP_FRAME := 4
 const POPUP_PADDING := 10
@@ -78,6 +78,7 @@ const FIXED_POPUP_SIZES := {
 	# Multiples of 6 keep the centered window on whole pixels at QHD (4/3).
 	"guild_registration": Vector2i(630, 306),
 	"guild": Vector2i(576, 426),
+	"guild_board": QuestBoard.WINDOW_SIZE,
 	"rescue": Vector2i(614, 311),
 	"unarmed": Vector2i(670, 334),
 }
@@ -1249,7 +1250,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 		popup.theme.set_constant("h_separation", "GridContainer", 12)
 		popup.theme.set_constant("v_separation", "GridContainer", 12)
 		popup.theme.set_font_size("font_size", "Button", 33)
-	elif section in ["inn", "explore", "guild", "guild_registration"]:
+	elif section in ["inn", "explore", "guild", "guild_registration", "guild_board"]:
 		layout = LARGE_LAYOUT
 	elif section in ["rescue", "unarmed"]:
 		layout = DIALOG_LAYOUT
@@ -1897,80 +1898,10 @@ func _guild(body: VBoxContainer) -> void:
 
 
 func _guild_board(stack: Control, popup: PopupPanel) -> void:
-	var grid := GridContainer.new()
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_scroll(stack).add_child(grid)
-	var gap := grid.get_theme_constant("h_separation")
-	var available := get_viewport_rect().size - Vector2(60, 80)
-	var width := minf(4 * QUEST_CARD_SIZE.x + 3 * gap, available.x)
-	stack.custom_minimum_size = Vector2(width, minf(590, available.y))
-	grid.columns = maxi(1, floori((width + gap) / (QUEST_CARD_SIZE.x + gap)))
-	for quest: Dictionary in Guild.board():
-		_quest_card(grid, popup, quest)
-
-
-func _quest_card(grid: GridContainer, popup: PopupPanel, q: Dictionary) -> void:
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = QUEST_CARD_SIZE
-	panel.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 2, 2))
-	grid.add_child(panel)
-	var card := _column(panel)
-	card.add_theme_constant_override("separation", 0)
-	_title_band(card, Guild.title(q), 40, 21)
-
-	var margin := MarginContainer.new()
-	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 6)
-	card.add_child(margin)
-	var content := _column(margin)
-	content.add_theme_constant_override("separation", 6)
-	var border := PanelContainer.new()
-	border.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var lines := StyleBoxFlat.new()
-	lines.bg_color = OCHRE
-	lines.set_content_margin_all(1)
-	border.add_theme_stylebox_override("panel", lines)
-	content.add_child(border)
-	var table := GridContainer.new()
-	table.columns = 2
-	table.add_theme_constant_override("h_separation", 1)
-	table.add_theme_constant_override("v_separation", 1)
-	border.add_child(table)
-
-	var reward := "%d 실링, 공헌도 %d" % [q.gold, q.points]
-	if q.xp > 0:
-		reward += ", 경험치 %d" % q.xp
-	var accepted := q.has("deadline")
-	var days := int(q.deadline) - int(Game.player.elapsedDays) if accepted else int(q.duration)
-	var limit := "없음" if accepted and int(q.deadline) < 0 else "%d일" % days
-	_quest_row(table, "난이도", "★".repeat(int(q.stars)))
-	_quest_row(table, "보상", reward, 15)
-	_quest_row(table, "남은 기간" if accepted else "기한", limit)
-
-	var action := _button(content, "완료 보고" if accepted else "수락", func():
-		if accepted and Guild.complete(q):
-			Toast.post("%s 완료, %d 실링" % [Guild.title(q), q.gold])
-		elif not accepted and Guild.accept(q):
-			Toast.post("%s 의뢰를 수락했습니다." % Guild.title(q))
-		_refresh_service(popup)
-	)
-	action.custom_minimum_size.y = 36
-	action.disabled = accepted and not Guild.can_report(q)
-
-
-func _quest_row(table: GridContainer, caption: String, value: String, value_size := 16) -> void:
-	var key := _label(table, caption, 16)
-	key.custom_minimum_size.x = 60
-	var detail := _label(table, value, value_size)
-	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for cell: Label in [key, detail]:
-		var paper := StyleBoxFlat.new()
-		paper.bg_color = Color("#e3cca6") if cell == key else IVORY
-		cell.add_theme_stylebox_override("normal", paper)
-		cell.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var board := QuestBoard.new()
+	_scroll(stack).add_child(board)
+	board.quests_changed.connect(_refresh_service.bind(popup))
+	board.setup(self)
 
 
 func _shop(parent: Control) -> void:
