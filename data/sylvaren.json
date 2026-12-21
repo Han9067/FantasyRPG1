@@ -2125,15 +2125,14 @@
   "regions": [
     {
       "id": "grassland",
-      "grasslandBosses": ["slime_king", "hobgoblin", "gray_wolf"],
+      "bossPool": ["slime_king", "hobgoblin"],
       "type": "필드",
       "maps": 2,
       "name": "카엘그라드 초원",
       "stars": 1,
       "monsters": [
         "슬라임",
-        "고블린",
-        "늑대"
+        "고블린"
       ],
       "city": 1,
       "floors": [
@@ -2143,134 +2142,110 @@
           "monsters": [
             {
               "kind": "slime",
-              "x": 489,
+              "x": 634,
               "y": 887
             },
             {
               "kind": "slime",
-              "x": 685,
+              "x": 940,
               "y": 470
             },
             {
               "kind": "slime",
-              "x": 668,
+              "x": 923,
               "y": 1147
             },
             {
               "kind": "slime",
-              "x": 526,
+              "x": 696,
               "y": 1450
             },
             {
               "kind": "slime",
-              "x": 671,
-              "y": 873,
+              "x": 631,
+              "y": 623
+            },
+            {
+              "kind": "slime",
+              "x": 895,
+              "y": 903
+            },
+            {
+              "kind": "slime",
+              "x": 805,
+              "y": 322,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 495,
-              "y": 623,
+              "x": 894,
+              "y": 711,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 510,
-              "y": 1192,
+              "x": 652,
+              "y": 1163,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 674,
-              "y": 1501,
+              "x": 931,
+              "y": 1443,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1127,
-              "y": 883
+              "x": 1433,
+              "y": 862
             },
             {
               "kind": "goblin",
-              "x": 1296,
-              "y": 453
+              "x": 1714,
+              "y": 433
             },
             {
               "kind": "goblin",
-              "x": 1278,
-              "y": 1122
+              "x": 1728,
+              "y": 1180
             },
             {
               "kind": "goblin",
-              "x": 1084,
-              "y": 1428
+              "x": 1485,
+              "y": 1433
             },
             {
               "kind": "goblin",
-              "x": 1278,
-              "y": 880,
+              "x": 1446,
+              "y": 634
+            },
+            {
+              "kind": "goblin",
+              "x": 1736,
+              "y": 879
+            },
+            {
+              "kind": "goblin",
+              "x": 1590,
+              "y": 336,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1115,
-              "y": 618,
+              "x": 1703,
+              "y": 670,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1091,
-              "y": 1184,
+              "x": 1428,
+              "y": 1227,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1316,
-              "y": 1424,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1695,
-              "y": 946
-            },
-            {
-              "kind": "wolf",
-              "x": 1878,
-              "y": 455
-            },
-            {
-              "kind": "wolf",
-              "x": 1893,
-              "y": 1207
-            },
-            {
-              "kind": "wolf",
-              "x": 1733,
-              "y": 1465
-            },
-            {
-              "kind": "wolf",
-              "x": 1927,
-              "y": 906,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1689,
-              "y": 618,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1716,
-              "y": 1128,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1890,
-              "y": 1424,
+              "x": 1743,
+              "y": 1460,
               "dominantOnly": true
             }
           ],
@@ -2298,14 +2273,14 @@
     },
     {
       "id": "woodland",
+      "bossPool": ["gray_wolf", "redmane_boar"],
       "type": "필드",
       "maps": 2,
       "name": "카엘그라드 남쪽 숲",
       "stars": 2,
       "monsters": [
-        "멧돼지",
-        "고블린",
-        "늑대"
+        "늑대",
+        "멧돼지"
       ],
       "city": 1,
       "floors": [
@@ -2314,25 +2289,25 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 514.1665343567729,
               "y": 1195.8399249706417,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 703.4152245055884,
               "y": 948.8669025152922,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 700.8535534515977,
               "y": 464.7524903062731,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 690.0880383234471,
               "y": 1432.630420178175,
               "boss": false
@@ -3074,80 +3049,8 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "boar",
-              "x": 1019.7128324769437,
-              "y": 1132.818514406681,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 834.1778241097927,
-              "y": 1232.514633834362,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 557.4142687954009,
-              "y": 907.6010778546333,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 758.8354529812932,
-              "y": 1474.0771827101707,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1262.8841984085739,
-              "y": 292.1979609131813,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1895.569194573909,
-              "y": 1140.7256796956062,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1838.6657824739814,
-              "y": 321.5074524283409,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 573.4035319648683,
-              "y": 714.3759456276894,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 894.9322521686554,
-              "y": 993.8406273722649,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 373.7491280771792,
-              "y": 1178.993790447712,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1654.0620471350849,
-              "y": 653.9056912064552,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 655.5315423756838,
-              "y": 377.68550127744675,
-              "boss": false
-            },
-            {
-              "kind": "redmane_boar",
-              "x": 1800,
+              "kind": "gray_wolf",
+              "x": 1200,
               "y": 900,
               "boss": true
             }
@@ -10946,15 +10849,14 @@
     },
     {
       "id": "grassland_2",
-      "grasslandBosses": ["slime_king", "hobgoblin", "gray_wolf"],
+      "bossPool": ["slime_king", "hobgoblin"],
       "type": "필드",
       "maps": 2,
       "name": "아르벨 초원",
       "stars": 1,
       "monsters": [
         "슬라임",
-        "고블린",
-        "늑대"
+        "고블린"
       ],
       "city": 2,
       "floors": [
@@ -10964,134 +10866,110 @@
           "monsters": [
             {
               "kind": "slime",
-              "x": 489,
+              "x": 634,
               "y": 896
             },
             {
               "kind": "slime",
-              "x": 666,
+              "x": 921,
               "y": 473
             },
             {
               "kind": "slime",
-              "x": 708,
+              "x": 963,
               "y": 1123
             },
             {
               "kind": "slime",
-              "x": 492,
+              "x": 662,
               "y": 1442
             },
             {
               "kind": "slime",
-              "x": 702,
-              "y": 879,
+              "x": 662,
+              "y": 629
+            },
+            {
+              "kind": "slime",
+              "x": 922,
+              "y": 872
+            },
+            {
+              "kind": "slime",
+              "x": 804,
+              "y": 318,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 522,
-              "y": 592,
+              "x": 908,
+              "y": 660,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 509,
-              "y": 1188,
+              "x": 601,
+              "y": 1165,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 688,
-              "y": 1450,
+              "x": 949,
+              "y": 1432,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1076,
-              "y": 885
+              "x": 1474,
+              "y": 916
             },
             {
               "kind": "goblin",
-              "x": 1314,
-              "y": 442
+              "x": 1754,
+              "y": 439
             },
             {
               "kind": "goblin",
-              "x": 1319,
-              "y": 1176
+              "x": 1735,
+              "y": 1126
             },
             {
               "kind": "goblin",
-              "x": 1124,
-              "y": 1434
+              "x": 1461,
+              "y": 1411
             },
             {
               "kind": "goblin",
-              "x": 1285,
-              "y": 826,
+              "x": 1434,
+              "y": 597
+            },
+            {
+              "kind": "goblin",
+              "x": 1711,
+              "y": 894
+            },
+            {
+              "kind": "goblin",
+              "x": 1588,
+              "y": 299,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1091,
-              "y": 596,
+              "x": 1727,
+              "y": 662,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1079,
-              "y": 1147,
+              "x": 1419,
+              "y": 1210,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1291,
-              "y": 1439,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1693,
-              "y": 909
-            },
-            {
-              "kind": "wolf",
-              "x": 1902,
-              "y": 447
-            },
-            {
-              "kind": "wolf",
-              "x": 1884,
-              "y": 1190
-            },
-            {
-              "kind": "wolf",
-              "x": 1726,
-              "y": 1479
-            },
-            {
-              "kind": "wolf",
-              "x": 1911,
-              "y": 895,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1723,
-              "y": 671,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1692,
-              "y": 1128,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1913,
-              "y": 1495,
+              "x": 1736,
+              "y": 1474,
               "dominantOnly": true
             }
           ],
@@ -11119,15 +10997,14 @@
     },
     {
       "id": "grassland_3",
-      "grasslandBosses": ["slime_king", "hobgoblin", "gray_wolf"],
+      "bossPool": ["slime_king", "hobgoblin"],
       "type": "필드",
       "maps": 2,
       "name": "힐렌우드 초원",
       "stars": 1,
       "monsters": [
         "슬라임",
-        "고블린",
-        "늑대"
+        "고블린"
       ],
       "city": 3,
       "floors": [
@@ -11137,134 +11014,110 @@
           "monsters": [
             {
               "kind": "slime",
-              "x": 489,
+              "x": 634,
               "y": 905
             },
             {
               "kind": "slime",
-              "x": 707,
+              "x": 962,
               "y": 477
             },
             {
               "kind": "slime",
-              "x": 688,
+              "x": 943,
               "y": 1195
             },
             {
               "kind": "slime",
-              "x": 518,
+              "x": 688,
               "y": 1434
             },
             {
               "kind": "slime",
-              "x": 672,
-              "y": 884,
+              "x": 632,
+              "y": 634
+            },
+            {
+              "kind": "slime",
+              "x": 889,
+              "y": 938
+            },
+            {
+              "kind": "slime",
+              "x": 803,
+              "y": 313,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 489,
-              "y": 658,
+              "x": 922,
+              "y": 705,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 508,
-              "y": 1183,
+              "x": 610,
+              "y": 1166,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 702,
-              "y": 1495,
+              "x": 907,
+              "y": 1421,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1085,
-              "y": 886
+              "x": 1456,
+              "y": 874
             },
             {
               "kind": "goblin",
-              "x": 1272,
-              "y": 431
+              "x": 1735,
+              "y": 446
             },
             {
               "kind": "goblin",
-              "x": 1301,
-              "y": 1134
+              "x": 1742,
+              "y": 1169
             },
             {
               "kind": "goblin",
-              "x": 1105,
-              "y": 1441
+              "x": 1497,
+              "y": 1485
             },
             {
               "kind": "goblin",
-              "x": 1292,
-              "y": 869,
+              "x": 1483,
+              "y": 657
+            },
+            {
+              "kind": "goblin",
+              "x": 1686,
+              "y": 909
+            },
+            {
+              "kind": "goblin",
+              "x": 1586,
+              "y": 261,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1127,
-              "y": 670,
-              "dominantOnly": true
-            },
-            {
-              "kind": "goblin",
-              "x": 1128,
-              "y": 1207,
-              "dominantOnly": true
-            },
-            {
-              "kind": "goblin",
-              "x": 1266,
-              "y": 1454,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
               "x": 1691,
-              "y": 871
-            },
-            {
-              "kind": "wolf",
-              "x": 1866,
-              "y": 440
-            },
-            {
-              "kind": "wolf",
-              "x": 1876,
-              "y": 1173
-            },
-            {
-              "kind": "wolf",
-              "x": 1720,
-              "y": 1397
-            },
-            {
-              "kind": "wolf",
-              "x": 1895,
-              "y": 884,
+              "y": 655,
               "dominantOnly": true
             },
             {
-              "kind": "wolf",
-              "x": 1696,
-              "y": 629,
+              "kind": "goblin",
+              "x": 1411,
+              "y": 1193,
               "dominantOnly": true
             },
             {
-              "kind": "wolf",
-              "x": 1729,
-              "y": 1128,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1877,
-              "y": 1470,
+              "kind": "goblin",
+              "x": 1730,
+              "y": 1392,
               "dominantOnly": true
             }
           ],
@@ -11292,15 +11145,14 @@
     },
     {
       "id": "grassland_4",
-      "grasslandBosses": ["slime_king", "hobgoblin", "gray_wolf"],
+      "bossPool": ["slime_king", "hobgoblin"],
       "type": "필드",
       "maps": 2,
       "name": "티론 초원",
       "stars": 1,
       "monsters": [
         "슬라임",
-        "고블린",
-        "늑대"
+        "고블린"
       ],
       "city": 4,
       "floors": [
@@ -11310,134 +11162,110 @@
           "monsters": [
             {
               "kind": "slime",
-              "x": 489,
+              "x": 634,
               "y": 914
             },
             {
               "kind": "slime",
-              "x": 689,
+              "x": 944,
               "y": 480
             },
             {
               "kind": "slime",
-              "x": 668,
+              "x": 923,
               "y": 1171
             },
             {
               "kind": "slime",
-              "x": 484,
+              "x": 654,
               "y": 1426
             },
             {
               "kind": "slime",
-              "x": 703,
-              "y": 890,
+              "x": 663,
+              "y": 640
+            },
+            {
+              "kind": "slime",
+              "x": 917,
+              "y": 908
+            },
+            {
+              "kind": "slime",
+              "x": 801,
+              "y": 308,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 517,
-              "y": 628,
+              "x": 935,
+              "y": 653,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 506,
-              "y": 1178,
+              "x": 619,
+              "y": 1168,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 715,
-              "y": 1443,
+              "x": 925,
+              "y": 1410,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1094,
-              "y": 888
+              "x": 1437,
+              "y": 928
             },
             {
               "kind": "goblin",
-              "x": 1290,
-              "y": 420
+              "x": 1715,
+              "y": 453
             },
             {
               "kind": "goblin",
-              "x": 1282,
-              "y": 1188
+              "x": 1749,
+              "y": 1115
             },
             {
               "kind": "goblin",
-              "x": 1085,
-              "y": 1448
+              "x": 1473,
+              "y": 1462
             },
             {
               "kind": "goblin",
-              "x": 1299,
-              "y": 815,
+              "x": 1472,
+              "y": 620
+            },
+            {
+              "kind": "goblin",
+              "x": 1722,
+              "y": 924
+            },
+            {
+              "kind": "goblin",
+              "x": 1583,
+              "y": 319,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1103,
+              "x": 1715,
               "y": 647,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1117,
-              "y": 1170,
+              "x": 1402,
+              "y": 1176,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1302,
-              "y": 1469,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1688,
-              "y": 929
-            },
-            {
-              "kind": "wolf",
-              "x": 1890,
-              "y": 432
-            },
-            {
-              "kind": "wolf",
-              "x": 1867,
-              "y": 1156
-            },
-            {
-              "kind": "wolf",
-              "x": 1714,
-              "y": 1411
-            },
-            {
-              "kind": "wolf",
-              "x": 1879,
-              "y": 874,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1730,
-              "y": 586,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1705,
-              "y": 1127,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1901,
-              "y": 1445,
+              "x": 1724,
+              "y": 1406,
               "dominantOnly": true
             }
           ],
@@ -11465,15 +11293,14 @@
     },
     {
       "id": "grassland_5",
-      "grasslandBosses": ["slime_king", "hobgoblin", "gray_wolf"],
+      "bossPool": ["slime_king", "hobgoblin"],
       "type": "필드",
       "maps": 2,
       "name": "브리엔 초원",
       "stars": 1,
       "monsters": [
         "슬라임",
-        "고블린",
-        "늑대"
+        "고블린"
       ],
       "city": 5,
       "floors": [
@@ -11483,133 +11310,109 @@
           "monsters": [
             {
               "kind": "slime",
-              "x": 489,
+              "x": 634,
               "y": 922
             },
             {
               "kind": "slime",
-              "x": 670,
+              "x": 925,
               "y": 484
             },
             {
               "kind": "slime",
-              "x": 708,
+              "x": 963,
               "y": 1147
             },
             {
               "kind": "slime",
-              "x": 510,
+              "x": 680,
               "y": 1418
             },
             {
               "kind": "slime",
-              "x": 673,
-              "y": 895,
+              "x": 633,
+              "y": 645
+            },
+            {
+              "kind": "slime",
+              "x": 884,
+              "y": 878
+            },
+            {
+              "kind": "slime",
+              "x": 800,
+              "y": 304,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 484,
-              "y": 598,
+              "x": 889,
+              "y": 698,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 505,
-              "y": 1174,
+              "x": 628,
+              "y": 1169,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 669,
-              "y": 1488,
+              "x": 943,
+              "y": 1400,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1103,
-              "y": 889
+              "x": 1479,
+              "y": 886
             },
             {
               "kind": "goblin",
-              "x": 1308,
-              "y": 410
+              "x": 1755,
+              "y": 460
             },
             {
               "kind": "goblin",
-              "x": 1324,
-              "y": 1146
+              "x": 1756,
+              "y": 1158
             },
             {
               "kind": "goblin",
-              "x": 1125,
-              "y": 1455
+              "x": 1509,
+              "y": 1440
             },
             {
               "kind": "goblin",
-              "x": 1306,
-              "y": 858,
+              "x": 1460,
+              "y": 583
+            },
+            {
+              "kind": "goblin",
+              "x": 1697,
+              "y": 939
+            },
+            {
+              "kind": "goblin",
+              "x": 1581,
+              "y": 281,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1139,
-              "y": 625,
+              "x": 1739,
+              "y": 640,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1105,
-              "y": 1133,
+              "x": 1454,
+              "y": 1159,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1277,
-              "y": 1484,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1686,
-              "y": 891
-            },
-            {
-              "kind": "wolf",
-              "x": 1914,
-              "y": 425
-            },
-            {
-              "kind": "wolf",
-              "x": 1919,
-              "y": 1139
-            },
-            {
-              "kind": "wolf",
-              "x": 1708,
-              "y": 1426
-            },
-            {
-              "kind": "wolf",
-              "x": 1923,
-              "y": 863,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1704,
-              "y": 639,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1681,
-              "y": 1127,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1865,
+              "x": 1718,
               "y": 1421,
               "dominantOnly": true
             }
@@ -11638,15 +11441,14 @@
     },
     {
       "id": "grassland_6",
-      "grasslandBosses": ["slime_king", "hobgoblin", "gray_wolf"],
+      "bossPool": ["slime_king", "hobgoblin"],
       "type": "필드",
       "maps": 2,
       "name": "리메른 초원",
       "stars": 1,
       "monsters": [
         "슬라임",
-        "고블린",
-        "늑대"
+        "고블린"
       ],
       "city": 6,
       "floors": [
@@ -11656,134 +11458,110 @@
           "monsters": [
             {
               "kind": "slime",
-              "x": 489,
+              "x": 634,
               "y": 931
             },
             {
               "kind": "slime",
-              "x": 711,
+              "x": 966,
               "y": 487
             },
             {
               "kind": "slime",
-              "x": 688,
+              "x": 943,
               "y": 1122
             },
             {
               "kind": "slime",
-              "x": 536,
+              "x": 706,
               "y": 1410
             },
             {
               "kind": "slime",
-              "x": 704,
-              "y": 901,
+              "x": 664,
+              "y": 651
+            },
+            {
+              "kind": "slime",
+              "x": 911,
+              "y": 943
+            },
+            {
+              "kind": "slime",
+              "x": 798,
+              "y": 299,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 511,
-              "y": 663,
+              "x": 903,
+              "y": 647,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 503,
-              "y": 1169,
+              "x": 638,
+              "y": 1171,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 683,
-              "y": 1437,
+              "x": 901,
+              "y": 1485,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1113,
-              "y": 891
+              "x": 1460,
+              "y": 940
             },
             {
               "kind": "goblin",
-              "x": 1266,
-              "y": 495
+              "x": 1735,
+              "y": 467
             },
             {
               "kind": "goblin",
-              "x": 1305,
+              "x": 1763,
               "y": 1200
             },
             {
               "kind": "goblin",
-              "x": 1105,
-              "y": 1462
+              "x": 1485,
+              "y": 1418
             },
             {
               "kind": "goblin",
-              "x": 1313,
-              "y": 900,
-              "dominantOnly": true
+              "x": 1449,
+              "y": 642
             },
             {
               "kind": "goblin",
-              "x": 1115,
-              "y": 603,
-              "dominantOnly": true
+              "x": 1732,
+              "y": 953
             },
             {
               "kind": "goblin",
-              "x": 1094,
-              "y": 1192,
+              "x": 1579,
+              "y": 243,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1312,
-              "y": 1498,
+              "x": 1703,
+              "y": 633,
               "dominantOnly": true
             },
             {
-              "kind": "wolf",
-              "x": 1684,
-              "y": 853
-            },
-            {
-              "kind": "wolf",
-              "x": 1878,
-              "y": 418
-            },
-            {
-              "kind": "wolf",
-              "x": 1910,
-              "y": 1122
-            },
-            {
-              "kind": "wolf",
-              "x": 1702,
-              "y": 1440
-            },
-            {
-              "kind": "wolf",
-              "x": 1907,
-              "y": 853,
+              "kind": "goblin",
+              "x": 1445,
+              "y": 1142,
               "dominantOnly": true
             },
             {
-              "kind": "wolf",
-              "x": 1737,
-              "y": 597,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1717,
-              "y": 1127,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1889,
-              "y": 1492,
+              "kind": "goblin",
+              "x": 1712,
+              "y": 1435,
               "dominantOnly": true
             }
           ],
@@ -11811,15 +11589,14 @@
     },
     {
       "id": "grassland_7",
-      "grasslandBosses": ["slime_king", "hobgoblin", "gray_wolf"],
+      "bossPool": ["slime_king", "hobgoblin"],
       "type": "필드",
       "maps": 2,
       "name": "셀덴 초원",
       "stars": 1,
       "monsters": [
         "슬라임",
-        "고블린",
-        "늑대"
+        "고블린"
       ],
       "city": 7,
       "floors": [
@@ -11829,134 +11606,110 @@
           "monsters": [
             {
               "kind": "slime",
-              "x": 489,
+              "x": 634,
               "y": 940
             },
             {
               "kind": "slime",
-              "x": 692,
+              "x": 947,
               "y": 491
             },
             {
               "kind": "slime",
-              "x": 668,
+              "x": 923,
               "y": 1194
             },
             {
               "kind": "slime",
-              "x": 502,
+              "x": 672,
               "y": 1402
             },
             {
               "kind": "slime",
-              "x": 674,
-              "y": 906,
+              "x": 634,
+              "y": 656
+            },
+            {
+              "kind": "slime",
+              "x": 938,
+              "y": 913
+            },
+            {
+              "kind": "slime",
+              "x": 797,
+              "y": 295,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 538,
-              "y": 633,
+              "x": 916,
+              "y": 692,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 502,
-              "y": 1165,
+              "x": 647,
+              "y": 1172,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 696,
-              "y": 1482,
+              "x": 918,
+              "y": 1474,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1122,
-              "y": 892
+              "x": 1442,
+              "y": 898
             },
             {
               "kind": "goblin",
-              "x": 1283,
-              "y": 484
+              "x": 1716,
+              "y": 474
             },
             {
               "kind": "goblin",
-              "x": 1287,
-              "y": 1158
+              "x": 1770,
+              "y": 1146
             },
             {
               "kind": "goblin",
-              "x": 1086,
-              "y": 1469
+              "x": 1461,
+              "y": 1491
             },
             {
               "kind": "goblin",
-              "x": 1320,
-              "y": 846,
+              "x": 1437,
+              "y": 606
+            },
+            {
+              "kind": "goblin",
+              "x": 1707,
+              "y": 872
+            },
+            {
+              "kind": "goblin",
+              "x": 1577,
+              "y": 302,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1091,
-              "y": 676,
+              "x": 1726,
+              "y": 625,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1082,
-              "y": 1156,
+              "x": 1436,
+              "y": 1221,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1287,
-              "y": 1417,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1682,
-              "y": 912
-            },
-            {
-              "kind": "wolf",
-              "x": 1901,
-              "y": 410
-            },
-            {
-              "kind": "wolf",
-              "x": 1901,
-              "y": 1201
-            },
-            {
-              "kind": "wolf",
-              "x": 1696,
-              "y": 1454
-            },
-            {
-              "kind": "wolf",
-              "x": 1891,
-              "y": 842,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1711,
-              "y": 650,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1694,
-              "y": 1127,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1912,
-              "y": 1467,
+              "x": 1706,
+              "y": 1449,
               "dominantOnly": true
             }
           ],
@@ -11984,15 +11737,14 @@
     },
     {
       "id": "grassland_9",
-      "grasslandBosses": ["slime_king", "hobgoblin", "gray_wolf"],
+      "bossPool": ["slime_king", "hobgoblin"],
       "type": "필드",
       "maps": 2,
       "name": "루데리아 초원",
       "stars": 1,
       "monsters": [
         "슬라임",
-        "고블린",
-        "늑대"
+        "고블린"
       ],
       "city": 9,
       "floors": [
@@ -12002,134 +11754,110 @@
           "monsters": [
             {
               "kind": "slime",
-              "x": 489,
+              "x": 634,
               "y": 861
             },
             {
               "kind": "slime",
-              "x": 714,
+              "x": 969,
               "y": 402
             },
             {
               "kind": "slime",
-              "x": 688,
+              "x": 943,
               "y": 1146
             },
             {
               "kind": "slime",
-              "x": 493,
+              "x": 663,
               "y": 1482
             },
             {
               "kind": "slime",
-              "x": 675,
-              "y": 821,
+              "x": 635,
+              "y": 571
+            },
+            {
+              "kind": "slime",
+              "x": 933,
+              "y": 948
+            },
+            {
+              "kind": "slime",
+              "x": 794,
+              "y": 285,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 533,
-              "y": 668,
+              "x": 884,
+              "y": 685,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 499,
-              "y": 1155,
+              "x": 605,
+              "y": 1175,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 664,
-              "y": 1475,
+              "x": 894,
+              "y": 1452,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1080,
-              "y": 895
+              "x": 1465,
+              "y": 910
             },
             {
               "kind": "goblin",
-              "x": 1259,
-              "y": 462
+              "x": 1736,
+              "y": 488
             },
             {
               "kind": "goblin",
-              "x": 1310,
-              "y": 1170
+              "x": 1724,
+              "y": 1135
             },
             {
               "kind": "goblin",
-              "x": 1106,
-              "y": 1483
+              "x": 1473,
+              "y": 1447
             },
             {
               "kind": "goblin",
-              "x": 1274,
-              "y": 835,
-              "dominantOnly": true
+              "x": 1475,
+              "y": 628
             },
             {
               "kind": "goblin",
-              "x": 1103,
-              "y": 632,
-              "dominantOnly": true
-            },
-            {
-              "kind": "goblin",
-              "x": 1120,
-              "y": 1178,
-              "dominantOnly": true
-            },
-            {
-              "kind": "goblin",
-              "x": 1298,
-              "y": 1447,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1677,
-              "y": 932
-            },
-            {
-              "kind": "wolf",
-              "x": 1889,
-              "y": 491
-            },
-            {
-              "kind": "wolf",
-              "x": 1884,
-              "y": 1167
-            },
-            {
-              "kind": "wolf",
-              "x": 1684,
-              "y": 1482
-            },
-            {
-              "kind": "wolf",
-              "x": 1919,
-              "y": 821,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
               "x": 1718,
-              "y": 661,
+              "y": 902
+            },
+            {
+              "kind": "goblin",
+              "x": 1572,
+              "y": 322,
               "dominantOnly": true
             },
             {
-              "kind": "wolf",
-              "x": 1706,
-              "y": 1127,
+              "kind": "goblin",
+              "x": 1714,
+              "y": 706,
               "dominantOnly": true
             },
             {
-              "kind": "wolf",
-              "x": 1900,
-              "y": 1418,
+              "kind": "goblin",
+              "x": 1419,
+              "y": 1187,
+              "dominantOnly": true
+            },
+            {
+              "kind": "goblin",
+              "x": 1694,
+              "y": 1477,
               "dominantOnly": true
             }
           ],
@@ -12157,15 +11885,14 @@
     },
     {
       "id": "grassland_11",
-      "grasslandBosses": ["slime_king", "hobgoblin", "gray_wolf"],
+      "bossPool": ["slime_king", "hobgoblin"],
       "type": "필드",
       "maps": 2,
       "name": "발렌슈타인 초원",
       "stars": 1,
       "monsters": [
         "슬라임",
-        "고블린",
-        "늑대"
+        "고블린"
       ],
       "city": 11,
       "floors": [
@@ -12175,134 +11902,110 @@
           "monsters": [
             {
               "kind": "slime",
-              "x": 489,
+              "x": 634,
               "y": 879
             },
             {
               "kind": "slime",
-              "x": 676,
+              "x": 931,
               "y": 409
             },
             {
               "kind": "slime",
-              "x": 708,
+              "x": 963,
               "y": 1193
             },
             {
               "kind": "slime",
-              "x": 485,
+              "x": 655,
               "y": 1466
             },
             {
               "kind": "slime",
-              "x": 676,
-              "y": 833,
+              "x": 636,
+              "y": 583
+            },
+            {
+              "kind": "slime",
+              "x": 927,
+              "y": 888
+            },
+            {
+              "kind": "slime",
+              "x": 792,
+              "y": 276,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 527,
-              "y": 608,
+              "x": 911,
+              "y": 679,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 497,
-              "y": 1146,
+              "x": 624,
+              "y": 1178,
               "dominantOnly": true
             },
             {
               "kind": "slime",
-              "x": 691,
-              "y": 1469,
+              "x": 930,
+              "y": 1430,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1099,
-              "y": 898
+              "x": 1428,
+              "y": 922
             },
             {
               "kind": "goblin",
-              "x": 1295,
-              "y": 440
+              "x": 1756,
+              "y": 405
             },
             {
               "kind": "goblin",
-              "x": 1273,
-              "y": 1182
+              "x": 1738,
+              "y": 1124
             },
             {
               "kind": "goblin",
-              "x": 1126,
-              "y": 1400
+              "x": 1485,
+              "y": 1402
             },
             {
               "kind": "goblin",
-              "x": 1288,
-              "y": 824,
+              "x": 1452,
+              "y": 651
+            },
+            {
+              "kind": "goblin",
+              "x": 1728,
+              "y": 932
+            },
+            {
+              "kind": "goblin",
+              "x": 1628,
+              "y": 247,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1115,
-              "y": 587,
+              "x": 1702,
+              "y": 691,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1097,
-              "y": 1201,
+              "x": 1402,
+              "y": 1153,
               "dominantOnly": true
             },
             {
               "kind": "goblin",
-              "x": 1308,
-              "y": 1477,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1733,
-              "y": 857
-            },
-            {
-              "kind": "wolf",
-              "x": 1877,
-              "y": 476
-            },
-            {
-              "kind": "wolf",
-              "x": 1867,
-              "y": 1133
-            },
-            {
-              "kind": "wolf",
-              "x": 1732,
-              "y": 1414
-            },
-            {
-              "kind": "wolf",
-              "x": 1887,
-              "y": 896,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1725,
-              "y": 672,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1719,
-              "y": 1127,
-              "dominantOnly": true
-            },
-            {
-              "kind": "wolf",
-              "x": 1888,
-              "y": 1464,
+              "x": 1742,
+              "y": 1409,
               "dominantOnly": true
             }
           ],
@@ -17381,14 +17084,14 @@
     },
     {
       "id": "woodland_4",
+      "bossPool": ["gray_wolf", "redmane_boar"],
       "type": "필드",
       "maps": 2,
       "name": "티론 동쪽 숲",
       "stars": 2,
       "monsters": [
-        "멧돼지",
-        "고블린",
-        "늑대"
+        "늑대",
+        "멧돼지"
       ],
       "city": 4,
       "floors": [
@@ -17397,25 +17100,25 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 584.18691101484,
               "y": 530.3160345554352,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 522.0622464828193,
               "y": 1080.9996964316815,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 682.9023259412497,
               "y": 1286.4332228153944,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 463.9523368142545,
               "y": 1245.348434848711,
               "boss": false
@@ -18187,80 +17890,8 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "boar",
-              "x": 1674.222335172817,
-              "y": 585.2450734376907,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 719.1059213597327,
-              "y": 1048.3901584148407,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1749.2847205605358,
-              "y": 455.138401389122,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1507.819003192708,
-              "y": 367.52831518650055,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 568.5977086890489,
-              "y": 562.9176819324493,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1139.0891467686743,
-              "y": 606.2737625837326,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 578.2522119116038,
-              "y": 393.6565428972244,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1311.4214171189815,
-              "y": 444.35720801353455,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 699.1440006997436,
-              "y": 397.02193200588226,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 2006.539354333654,
-              "y": 1286.627254486084,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1640.072513697669,
-              "y": 1131.6693073511124,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1841.229771869257,
-              "y": 338.8928186893463,
-              "boss": false
-            },
-            {
-              "kind": "redmane_boar",
-              "x": 1800,
+              "kind": "gray_wolf",
+              "x": 1200,
               "y": 900,
               "boss": true
             }
@@ -18982,14 +18613,14 @@
     },
     {
       "id": "woodland_7",
+      "bossPool": ["gray_wolf", "redmane_boar"],
       "type": "필드",
       "maps": 2,
       "name": "셀덴 남쪽 숲",
       "stars": 2,
       "monsters": [
-        "멧돼지",
-        "고블린",
-        "늑대"
+        "늑대",
+        "멧돼지"
       ],
       "city": 7,
       "floors": [
@@ -18998,25 +18629,25 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 584.5124550536275,
               "y": 824.1962336841971,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 553.1559938471764,
               "y": 1080.3503715991974,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 579.6201392821968,
               "y": 1356.8312479835004,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 468.44312568195164,
               "y": 745.2313056774437,
               "boss": false
@@ -19794,80 +19425,8 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "boar",
-              "x": 1095.9791759960353,
-              "y": 1442.469085752964,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 380.33900298178196,
-              "y": 1044.967539012432,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 2093.0273537524045,
-              "y": 744.2148068547249,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 459.6752805635333,
-              "y": 1199.5927938818932,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 746.3483392260969,
-              "y": 1109.260565340519,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 840.9709207713604,
-              "y": 1004.4048354029655,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 388.71895987540483,
-              "y": 1363.3663710951805,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 427.9887336306274,
-              "y": 311.0356417298317,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1205.2275281399488,
-              "y": 1309.7418662905693,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 696.7795056290925,
-              "y": 993.5321715474129,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1959.3918224796653,
-              "y": 1254.3006691336632,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1964.2360067926347,
-              "y": 732.2694125771523,
-              "boss": false
-            },
-            {
-              "kind": "redmane_boar",
-              "x": 1800,
+              "kind": "gray_wolf",
+              "x": 1200,
               "y": 900,
               "boss": true
             }
@@ -20661,14 +20220,14 @@
     },
     {
       "id": "woodland_2",
+      "bossPool": ["gray_wolf", "redmane_boar"],
       "type": "필드",
       "maps": 2,
       "name": "아르벨 북쪽 숲",
       "stars": 2,
       "monsters": [
-        "멧돼지",
-        "고블린",
-        "늑대"
+        "늑대",
+        "멧돼지"
       ],
       "city": 2,
       "floors": [
@@ -20677,25 +20236,25 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 583.9698816556484,
               "y": 1414.3959018029273,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 501.3330815732479,
               "y": 721.4325796533376,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 678.0218512285501,
               "y": 1162.3444767482579,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 640.457521751523,
               "y": 1295.3281612414867,
               "boss": false
@@ -21461,80 +21020,8 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "boar",
-              "x": 344.95053361169994,
-              "y": 1050.671904683113,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1378.8761415984482,
-              "y": 1493.4339612722397,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 815.4661125037819,
-              "y": 726.3734817504883,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 702.1783066447824,
-              "y": 310.3397387266159,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1278.4278640989214,
-              "y": 1302.0704770088196,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 700.7203307468444,
-              "y": 1279.3484389781952,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 837.9710422363132,
-              "y": 881.5116447210312,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 823.963518301025,
-              "y": 544.6025705337524,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 856.7128587048501,
-              "y": 1181.6412740945816,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1936.7755622137338,
-              "y": 1161.4159405231476,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1524.2338558193296,
-              "y": 888.4657925367355,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1263.9692085329443,
-              "y": 737.6929068565369,
-              "boss": false
-            },
-            {
-              "kind": "redmane_boar",
-              "x": 1800,
+              "kind": "gray_wolf",
+              "x": 1200,
               "y": 900,
               "boss": true
             }
@@ -22304,14 +21791,14 @@
     },
     {
       "id": "woodland_6",
+      "bossPool": ["gray_wolf", "redmane_boar"],
       "type": "필드",
       "maps": 2,
       "name": "리메른 서쪽 숲",
       "stars": 2,
       "monsters": [
-        "멧돼지",
-        "고블린",
-        "늑대"
+        "늑대",
+        "멧돼지"
       ],
       "city": 6,
       "floors": [
@@ -22320,25 +21807,25 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 584.4039403740317,
               "y": 726.2361673079431,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 542.7914113923907,
               "y": 360.56681321002543,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 738.9297702442855,
               "y": 367.3860492557287,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 732.3575474880636,
               "y": 1335.207605464384,
               "boss": false
@@ -23056,80 +22543,8 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "boar",
-              "x": 1888.7268957216293,
-              "y": 730.0610816478729,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1093.2613091077656,
-              "y": 1046.1084121465683,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1378.4464760217816,
-              "y": 1074.522671699524,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1723.5154527705163,
-              "y": 746.3610273599625,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 400.1718938816339,
-              "y": 1288.6831486225128,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 750.1798500772566,
-              "y": 1283.9091175794601,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 392.96150081790984,
-              "y": 378.80624532699585,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 451.41082922928035,
-              "y": 640.7610446214676,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1840.6254911329597,
-              "y": 594.613646864891,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 697.5676706526428,
-              "y": 794.6954250335693,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1375.1076664309949,
-              "y": 411.7428642511368,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 656.1815090943128,
-              "y": 438.7360441684723,
-              "boss": false
-            },
-            {
-              "kind": "redmane_boar",
-              "x": 1800,
+              "kind": "gray_wolf",
+              "x": 1200,
               "y": 900,
               "boss": true
             }
@@ -23887,14 +23302,14 @@
     },
     {
       "id": "woodland_11",
+      "bossPool": ["gray_wolf", "redmane_boar"],
       "type": "필드",
       "maps": 2,
       "name": "발렌슈타인 남쪽 숲",
       "stars": 2,
       "monsters": [
-        "멧돼지",
-        "고블린",
-        "늑대"
+        "늑대",
+        "멧돼지"
       ],
       "city": 11,
       "floors": [
@@ -23903,25 +23318,25 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 642.0486236643046,
               "y": 943.9863134175539,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 517.8060716949403,
               "y": 1276.4072042237967,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 706.3459458667785,
               "y": 1330.6227372027934,
               "boss": false
             },
             {
-              "kind": "goblin",
+              "kind": "wolf",
               "x": 630.9132951498032,
               "y": 1435.0175685156137,
               "boss": false
@@ -24693,80 +24108,8 @@
           "height": 1800,
           "monsters": [
             {
-              "kind": "boar",
-              "x": 506.64108940400183,
-              "y": 1173.253366947174,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 641.4160549174994,
-              "y": 1528.4329968690872,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 997.894484968856,
-              "y": 859.1218745708466,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1031.8645925726742,
-              "y": 1352.1773380041122,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1629.9022971186787,
-              "y": 1430.5129384994507,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 568.7664422672242,
-              "y": 606.4797884225845,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 429.3624952901155,
-              "y": 780.8143150806427,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 331.72625326551497,
-              "y": 1089.6100497245789,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1326.8223888706416,
-              "y": 1512.805159687996,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1721.151562454179,
-              "y": 778.6961019039154,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1946.983996918425,
-              "y": 1299.9239057302475,
-              "boss": false
-            },
-            {
-              "kind": "boar",
-              "x": 1820.6521576736122,
-              "y": 514.3459701538086,
-              "boss": false
-            },
-            {
-              "kind": "redmane_boar",
-              "x": 1800,
+              "kind": "gray_wolf",
+              "x": 1200,
               "y": 900,
               "boss": true
             }

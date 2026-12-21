@@ -470,7 +470,7 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1) -> void
 func apply_status(enemy: Dictionary, status: String, dealt: int) -> void:
 	var dot := 0
 	if status == "출혈":
-		dot = maxi(1, floori(field.monster_stats(enemy.kind).max * 0.01))
+		dot = maxi(1, floori(Game.data.monsters[enemy.kind].max * 0.01))
 	elif status == "화상":
 		dot = maxi(1, floori(dealt * 0.1))
 	enemy.status = {"type": status, "until": field.clock + STATUS_SECONDS[status], "next": field.clock + 0.5, "damage": dot}

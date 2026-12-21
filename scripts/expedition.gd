@@ -96,8 +96,7 @@ var loot_panel := FieldLoot.new()
 var shots: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
 var visited: Dictionary = {}
-var grassland_boss := ""
-var _grassland_wolf: Dictionary = {}
+var region_boss := ""
 var dominant_species := ""
 var cooldowns: Dictionary
 var skills := FieldSkills.new(self)
@@ -153,14 +152,9 @@ var exits: Button
 
 func _ready() -> void:
 	# Roll once per outing. Bonus monsters stay inside their own species' zone.
-	if region.has("grasslandBosses"):
-		grassland_boss = region.grasslandBosses.pick_random()
-		dominant_species = Game.data.monsters[grassland_boss].baseKind
-		if grassland_boss == "gray_wolf" and region.get("terrain") == "grassland":
-			# Keep the journal, arena and other regions on the original definition.
-			_grassland_wolf = Game.data.monsters.gray_wolf.duplicate()
-			for stat in ["max", "damage", "defense", "magicDefense"]:
-				_grassland_wolf[stat] = roundi(_grassland_wolf[stat] * 0.5)
+	if region.has("bossPool"):
+		region_boss = region.bossPool.pick_random()
+		dominant_species = Game.data.monsters[region_boss].baseKind
 	testing = region.id == BOSS_TEST.id
 	if testing:
 		# Keep normal combat, equipment and skill behavior on an expendable copy.
@@ -372,14 +366,8 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	return button
 
 
-func monster_stats(kind: String) -> Dictionary:
-	if kind == "gray_wolf" and not _grassland_wolf.is_empty():
-		return _grassland_wolf
-	return Game.data.monsters[kind]
-
-
 func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionary:
-	var monster := monster_stats(type)
+	var monster: Dictionary = Game.data.monsters[type]
 	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_reaction_until": 0.0, "respawn": 0.0, "boss": boss}
 	_reset_behavior(actor)
 	if type in ["goblin", "hobgoblin"] or type in FieldHumanoid.SKELETONS or type in FieldHumanoid.BANDITS:
@@ -455,7 +443,7 @@ func _enter_floor(index: int, right: bool) -> void:
 			if spawn.get("dominantOnly", false) and spawn.kind != dominant_species:
 				continue
 			var boss: bool = spawn.get("boss", false)
-			var kind: String = grassland_boss if boss and not grassland_boss.is_empty() else spawn.kind
+			var kind: String = region_boss if boss and not region_boss.is_empty() else spawn.kind
 			var enemy := _spawn(kind, Vector2(spawn.x, spawn.y), "", boss)
 			enemy.spawn_index = spawn.get("spawn", -1)
 			enemies.append(enemy)
@@ -882,7 +870,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	skills.tick_status(enemy)
 	if enemy.hp <= 0:
 		if not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
-			enemy.hp = monster_stats(enemy.kind).max
+			enemy.hp = Game.data.monsters[enemy.kind].max
 			enemy.at = enemy.home
 			_reset_behavior(enemy)
 			enemy.erase("status")
@@ -960,7 +948,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			if king:
 				king.next_skill = clock + FieldSlimeKing.FIRST_DELAY
 	var chasing: bool = enemy.behavior == Behavior.CHASE
-	var definition := monster_stats(enemy.kind)
+	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var speed := Game.field_walk_speed(definition.attributes.agi)
 	if not chasing:
 		speed *= 0.5
@@ -1022,7 +1010,7 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 		var distance: float = actor.at.distance_to(goal)
 		var in_range := distance <= MonsterAttack.REACH or is_equal_approx(distance, MonsterAttack.REACH)
 		if valid and in_range and _clear_line(actor.at, goal):
-			var definition := monster_stats(actor.kind)
+			var definition: Dictionary = Game.data.monsters[actor.kind]
 			if player:
 				strike.center = _player_body_bounds().get_center()
 				_take_monster_hit(definition)
@@ -1285,7 +1273,7 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0) -> int:
 	if enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return 0
-	var definition := monster_stats(enemy.kind)
+	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var defense := float(definition.get("magicDefense" if magic else "defense", 0))
 	var dealt := maxi(1, floori(_damage(damage, defense) * multiplier))
 	_deal_damage(enemy, dealt)
@@ -1383,7 +1371,7 @@ func _tick_shots(delta: float) -> void:
 # Store party bleeds only on the expedition, never in the save or on the boss.
 func _wolf_hit(ally: Dictionary, fraction: float) -> void:
 	var player := ally.is_empty()
-	var attacker := monster_stats("gray_wolf")
+	var attacker: Dictionary = Game.data.monsters.gray_wolf
 	if player:
 		if clock < skills.dodge_until:
 			return
@@ -2041,7 +2029,7 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		at += MonsterAttack.offset(enemy, clock, OBJECT_SCALE)
 		if enemy.kind == "gray_wolf":
 			at += enemy.animal_skills.offset(clock)
-	var definition := monster_stats(enemy.kind)
+	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var tint := Color.WHITE
 	match enemy.get("status", {}).get("type", ""):
 		"동상": tint = Color("#8bcfff")

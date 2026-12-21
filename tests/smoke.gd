@@ -2206,64 +2206,68 @@ func test_new_weapons(sheet: Node) -> void:
 	field.free()
 
 
-func test_grassland_bosses(region: Dictionary) -> void:
+func test_region_bosses(region: Dictionary, forest: bool) -> void:
 	var original := region.duplicate(true)
-	check(region.grasslandBosses == ["slime_king", "hobgoblin", "gray_wolf"], "three equally weighted bosses in " + region.id)
-	for kind: String in region.grasslandBosses:
+	var expected := ["gray_wolf", "redmane_boar"] if forest else ["slime_king", "hobgoblin"]
+	var labels := ["늑대", "멧돼지"] if forest else ["슬라임", "고블린"]
+	check(region.bossPool == expected and region.monsters == labels, "boss pool and exploration card in " + region.id)
+	for kind: String in expected:
 		var field: Control = load("res://scripts/expedition.gd").new()
 		field.region = region.duplicate(true)
-		field.region.grasslandBosses = [kind]
+		field.region.bossPool = [kind]
 		root.add_child(field)
 		field.set_process(false)
 		var dominant: String = game.data.monsters[kind].baseKind
-		var groups := {"slime": 0, "goblin": 0, "wolf": 0}
-		var centers := {"slime": 600, "goblin": 1200, "wolf": 1800}
+		var groups := {"wolf": 0, "boar": 0} if forest else {"slime": 0, "goblin": 0}
+		var centers := {"slime": 800, "goblin": 1600}
 		for enemy: Dictionary in field.enemies:
+			check(not enemy.boss and groups.has(enemy.kind) and field._passable(enemy.home), "valid first floor spawn in " + region.id)
 			groups[enemy.kind] += 1
-			check(not enemy.boss and absf(enemy.home.x - centers[enemy.kind]) <= 130, "ordered spawn zones in " + region.id)
+			if not forest:
+				check(absf(enemy.home.x - centers[enemy.kind]) <= 200, "ordered spawn zones in " + region.id)
 		for species: String in groups:
-			check(groups[species] == (8 if species == dominant else 4), "first floor population " + kind)
+			var count := 8 if forest else (10 if species == dominant else 6)
+			check(groups[species] == count, "first floor population " + kind)
 		field._enter_floor(1, false)
-		check(field.world_size == Vector2(1680, 1260) and field.position_on_map == Vector2(145, 630), "smaller arena and aligned entry")
+		var arena_size := Vector2(2400, 1800) if forest else Vector2(1680, 1260)
+		check(field.world_size == arena_size and field.position_on_map == Vector2(145, arena_size.y / 2), "arena and aligned entry")
 		check(field.enemies.size() == 1, "boss alone in " + region.id)
 		var boss: Dictionary = field.enemies[0]
-		check(boss.boss and boss.kind == kind and boss.home == field.world_size / 2 and boss.at == boss.home, "centered boss " + kind)
+		check(boss.boss and boss.kind == kind and boss.home == arena_size / 2 and field._passable(boss.home), "centered boss " + kind)
 		var base: Dictionary = game.data.monsters[kind]
-		var stats: Dictionary = field.monster_stats(kind)
+		check(boss.hp == base.max, "full HP on spawn " + kind)
 		if kind == "gray_wolf":
-			check(stats.max == 214 and stats.damage == 18 and stats.defense == 7 and stats.magicDefense == 5,
-				"grassland red wolf rounds half stats up")
-			check(stats.attributes.agi == base.attributes.agi and stats.attackInterval == base.attackInterval,
-				"grassland red wolf keeps speed and attack timing")
-			check(base.max == 428 and base.damage == 35 and base.defense == 13 and base.magicDefense == 10,
-				"grassland scaling does not affect shared data")
+			check(boss.hp == 428 and base.damage == 35 and base.defense == 13 and base.magicDefense == 10, "woodland uses full red wolf stats")
 			field.skills.apply_status(boss, "출혈", 1)
-			check(boss.status.damage == 2, "bleed uses local maximum HP")
-		else:
-			check(stats == base, "other grassland bosses unchanged")
-		check(boss.hp == stats.max, "full local HP on spawn " + kind)
+			check(boss.status.damage == 4, "bleed uses full red wolf HP")
 		boss.hp -= 1
 		field._enter_floor(0, true)
-		check(field.enemies.size() == 16 and field.position_on_map == Vector2(2255, 900), "return to the wolf side of the first floor")
+		check(field.enemies.size() == 16 and field.position_on_map == Vector2(2255, 900), "return to the first floor")
 		field._enter_floor(1, false)
-		check(field.enemies.size() == 1 and is_same(field.enemies[0], boss) and boss.hp == stats.max - 1, "boss retained on revisit " + kind)
+		check(field.enemies.size() == 1 and is_same(field.enemies[0], boss) and boss.hp == base.max - 1, "boss retained on revisit " + kind)
 		field.free()
-	check(region == original, "expeditions never rewrite shared grassland data")
+	check(region == original, "expeditions never rewrite shared region data")
 
 
-func test_grassland_spawns() -> void:
+func test_field_spawns() -> void:
 	var count := 0
+	var forests := 0
 	for region: Dictionary in game.data.regions:
+		if region.id == "woodland" or region.id.begins_with("woodland_"):
+			forests += 1
+			test_region_bosses(region, true)
+			continue
 		if region.get("terrain") != "grassland":
+			check(not region.has("bossPool"), "other regions keep their original spawns")
 			continue
 		var brown: bool = region.id == "madris_grassland"
 		if not brown:
 			count += 1
-			test_grassland_bosses(region)
+			test_region_bosses(region, false)
 		var field: Control = load("res://scripts/expedition.gd").new()
 		field.region = region
 		root.add_child(field)
-		check(field.grassland_boss.is_empty() == brown, "only brown grassland keeps its fixed boss")
+		check(field.region_boss.is_empty() == brown, "only brown grassland keeps its fixed boss")
 		for index in region.floors.size():
 			field._enter_floor(index, false)
 			var playable := Rect2(Vector2.ZERO, field.world_size)
@@ -2278,7 +2282,7 @@ func test_grassland_spawns() -> void:
 				check(enemy.home.distance_to(left_entry) > radius and enemy.home.distance_to(right_entry) > radius, "safe grassland entrances in " + region.id)
 				check(playable.has_point(enemy.home) and playable.encloses(field._enemy_bounds(enemy)), "spawn and respawn inside " + region.id)
 		field.free()
-	check(count == 9, "nine grasslands use the two-map progression")
+	check(count == 9 and forests == 6, "nine grasslands and six woodlands use the two-map progression")
 
 
 func test_monster_attacks() -> void:
@@ -2436,7 +2440,7 @@ func test_slime_king_leap() -> void:
 	game.player.hp = 500
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions[0].duplicate(true)
-	field.region.grasslandBosses = ["slime_king"]
+	field.region.bossPool = ["slime_king"]
 	root.add_child(field)
 	field.set_process(false)
 	field._enter_floor(1, false)
@@ -2518,7 +2522,7 @@ func test_slime_king_volley() -> void:
 	game.player.hp = 500
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions[0].duplicate(true)
-	field.region.grasslandBosses = ["slime_king"]
+	field.region.bossPool = ["slime_king"]
 	root.add_child(field)
 	field.set_process(false)
 	field._enter_floor(1, false)
@@ -3177,7 +3181,7 @@ func test_red_wolf_charge() -> void:
 	field.position_on_map = origin + ray * 220
 	field._summon_test_boss("gray_wolf")
 	var wolf: Dictionary = field.enemies[0]
-	check(wolf.hp == 428 and field.monster_stats("gray_wolf") == game.data.monsters.gray_wolf,
+	check(wolf.hp == game.data.monsters.gray_wolf.max,
 		"test arena keeps full red wolf stats despite grassland terrain")
 	var skills = wolf.animal_skills
 	field.add_field_companion({"kind": "wolf", "hp": 200}, origin + ray * 360, 0)
@@ -3722,7 +3726,7 @@ func test_field_loot() -> void:
 
 func test_field_attack() -> void:
 	test_field_loot()
-	test_grassland_spawns()
+	test_field_spawns()
 	test_monster_attacks()
 	test_slime_king_leap()
 	test_slime_king_volley()
