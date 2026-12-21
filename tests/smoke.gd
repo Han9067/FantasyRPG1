@@ -111,7 +111,10 @@ func run() -> void:
 	check(art.free_palm(true, 0, false).x + art.free_palm(false, 0, false).x == 2 * art.FEET.x, "empty hands flank the torso symmetrically")
 	var book_ids := {}
 	for item: Dictionary in game.data.items.values():
-		if item.has("learnSkill"):
+		if item.get("itemClass") == "스크롤":
+			var scroll_icon: Texture2D = game.texture(item.image)
+			check(item.image.ends_with("/Scroll.png") and scroll_icon != null and scroll_icon.get_size() == Vector2(32, 32), "shared scroll icon " + item.name)
+		elif item.has("learnSkill"):
 			check(item.image.ends_with("/SkillBook.png") and game.texture(item.image) != null, "shared book cover " + item.name)
 			book_ids[item.inventoryId] = true
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
@@ -1354,6 +1357,7 @@ func test_activity_log() -> void:
 	await process_frame
 	await process_frame
 	var view: ScrollContainer = adventure.activity_log
+	check(view._icon({"kind": "return"}) == game.texture(game.data.items.return_scroll.image), "return activity uses the inventory scroll icon")
 	check(view.get_rect().end.y == view.get_parent().size.y, "activity list fills the panel below its heading")
 	check(entries.size() == 100 and entries.back().title == "기록 0" and view.rows.size() == 100, "activity history is limited to the latest 100 entries")
 	view.scroll_vertical = 535

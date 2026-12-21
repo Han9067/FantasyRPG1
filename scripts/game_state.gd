@@ -22,6 +22,7 @@ const MAGIC_ELEMENTS := {"일반": "normal", "화염": "fire", "얼음": "ice", 
 # Map remaining v318 codes to current sheet codes.
 const MONSTER_CODES := {"CorruptedGolem": "CursedGolem"}
 const ARMOR_ICONS := "resource/Sprites/Inventory/Armor/"
+const SCROLL_ICON := "resource/Sprites/Inventory/Item/Scroll.png"
 const INVENTORY_GEAR := {"신발": "Shoes", "장갑": "Gloves", "목걸이": "Accessories", "반지": "Accessories"}
 
 var save_path := "user://sylvaren-slots.cfg"
@@ -44,9 +45,15 @@ func _ready() -> void:
 	sync_monster_resistances(JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_resistances.json")))
 	monster_drop_rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_drops.json"))
 	var item_ids: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/inventory_item_ids.json"))
-	for type: String in item_ids:
+	for type: String in data.items:
 		var item: Dictionary = data.items[type]
-		item.inventoryId = item_ids[type]
+		if item_ids.has(type):
+			item.inventoryId = item_ids[type]
+		if item.get("itemClass") == "스크롤":
+			item.image = SCROLL_ICON
+			continue
+		if not item.has("inventoryId"):
+			continue
 		var folder: String = INVENTORY_GEAR.get(item.get("equipmentClass", ""), "Item")
 		var icon: String = "SkillBook" if item.has("learnSkill") else item.inventoryId
 		item.image = "resource/Sprites/Inventory/%s/%s.png" % [folder, icon]

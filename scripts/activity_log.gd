@@ -2,7 +2,6 @@ extends ScrollContainer
 
 const FONT := preload("res://assets/fonts/game_font.tres")
 const COIN := preload("res://resource/UI/silver_coin.png")
-const SCROLL := preload("res://resource/Sprites/Inventory/Item/ScrollofReturn.png")
 const SKULL := preload("res://resource/Sprites/Monster/Skeleton/Head.png")
 const WAGON := preload("res://resource/UI/caravan.png")
 const COLORS := {
@@ -127,7 +126,7 @@ func _text(text: String, x: float, y: float, width: float, height: float, px: in
 func _icon(entry: Dictionary) -> Texture2D:
 	match entry.kind:
 		"outgoing", "incoming": return WAGON
-		"return": return SCROLL
+		"return": return Game.texture(Game.SCROLL_ICON)
 		"dungeon_failure": return SKULL
 		"delivery":
 			var art := Game.texture(Game.data.items.get(entry.item, {}).get("image", ""))
