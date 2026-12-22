@@ -1101,7 +1101,6 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0) -> void:
 	last_combat = clock
 	var taken := _damage(float(definition.damage), float(Game.stats().defense))
 	taken = maxi(1, roundi(taken * damage_fraction))
-	Toast.post("%s의 공격, HP -%d" % [definition.name, taken])
 	_hurt_player(taken, definition.name)
 
 
@@ -1360,11 +1359,9 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false, companion
 		if testing:
 			# Test loot only lives in the arena's temporary player inventory.
 			drops = Game.roll_monster_drops(enemy.kind, equipped)
-			Toast.post("%s 처치" % TEST_BOSSES[enemy.kind])
 		else:
 			enemy.respawn = clock + 20
 			drops = Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1), equipped)
-			Toast.post(Game.log_entries.front())
 		combat_log.kill(target, int(Game.player.experience) - previous_xp)
 		if not drops.is_empty():
 			loot.append(FieldLoot.drop(enemy.at, drops, clock))

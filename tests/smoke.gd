@@ -1011,7 +1011,9 @@ func test_boss_arena() -> void:
 	var king_drops: String = game.monster_drop_rows.SlimeKing
 	var gels: int = game.quantity("slime_gel")
 	game.sync_monster_drops({"SlimeKing": "슬라임 젤 100%"})
+	root.get_node("Toast").hide()
 	arena._deal_damage(arena.enemies[0], 999)
+	check(not root.get_node("Toast").visible, "no boss test kill toast")
 	check(arena.combat_log.rows.size() == 2 and arena.combat_log.rows.back().parts[1].is_empty(), "arena kills do not show fake XP")
 	game.sync_monster_drops({"SlimeKing": king_drops})
 	arena.clock = 30
@@ -3924,8 +3926,10 @@ func test_field_loot() -> void:
 	var origin := Vector2(1200, 900)
 	field.position_on_map = origin
 	var bandit: Dictionary = field._spawn("bandit", origin, "bow")
+	root.get_node("Toast").hide()
 	field._deal_damage(bandit, 99999)
 	field._deal_damage(bandit, 99999)
+	check(not root.get_node("Toast").visible, "no monster kill toast")
 	var messages: Array = field.combat_log.rows
 	check(messages.size() == 2 and messages[0].parts[0].contains("도적") and messages[0].parts[1] == "99999", "confirmed attack logged once")
 	check(messages[1].parts[1] == str(game.kill_xp("bandit")), "kill logs actual earned XP once")
@@ -4567,7 +4571,7 @@ func test_monster_variants(field: Control) -> void:
 	field._tick_enemy(hob, 0.01)
 	check(hob.humanoid.duration > 0 and game.player.hp == hp, "hobgoblin winds up its sword")
 	field._tick_enemy(hob, hob.humanoid.duration * 0.7)
-	check(hob.humanoid.landed and game.player.hp < hp and "홉고블린" in root.get_node("Toast").caption.text, "hobgoblin lands its own attack")
+	check(hob.humanoid.landed and game.player.hp < hp and "홉고블린" in field.combat_log.rows.back().parts[0], "hobgoblin lands its own attack")
 	game.player.hp = hp
 
 
@@ -4697,7 +4701,7 @@ func check_combat_history(field: Control) -> void:
 	var panel = field.combat_log
 	check(panel.rows.is_empty() and not panel.bar.visible, "new expedition starts with no combat history")
 	check(panel.get_global_rect() == Rect2(16, 802, 420, 262), "combat log anchored at bottom left")
-	check(is_equal_approx(panel.modulate.a, 0.25) and panel.bar.get_parent() == panel, "combat history and scrollbar share 75% transparency")
+	check(is_equal_approx(panel.modulate.a, 0.75) and panel.bar.get_parent() == panel, "combat history and scrollbar share 25% transparency")
 	for n in range(1, 7):
 		panel.attack("오크", n)
 	check(not panel.bar.visible, "six combat messages fit without a scrollbar")
@@ -5035,8 +5039,10 @@ func test_active_skills() -> void:
 	check(game.player.hp == hp and field.player_hit_until == 0.0, "dodge blocks damage and hit flash")
 	check(field.combat_log.rows.size() == previous_messages, "dodging produces no damage message")
 	field.clock = dash_start + 0.12
+	root.get_node("Toast").hide()
 	field._take_monster_hit({"damage": 1, "name": "슬라임"})
 	check(game.player.hp == hp - 1, "vulnerable again after the first 120 ms")
+	check(not root.get_node("Toast").visible, "no player hit toast")
 	check(field.combat_log.rows.back().parts == ["슬라임에게 ", "1", " 피해를 받았습니다."], "attacker and post-defense damage")
 	check(is_equal_approx(field.position_on_map.distance_to(origin), 96.0), "dash advances over time")
 	skills.advance_dash(0.2)

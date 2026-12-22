@@ -22,7 +22,7 @@ var bar := VScrollBar.new()
 
 func _ready() -> void:
 	name = "CombatLog"
-	modulate.a = 0.25 # 75% transparency for the whole panel, including its scrollbar.
+	modulate.a = 0.75 # 25% transparency for the whole panel, including its scrollbar.
 	set_anchors_preset(PRESET_BOTTOM_LEFT)
 	size = Vector2(420, 262)
 	offset_left = 16
