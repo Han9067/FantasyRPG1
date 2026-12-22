@@ -43542,7 +43542,9 @@
       "monsterCode": "Orc",
       "features": "무기1 : 오크의 대검 착용",
       "sheetOrder": 15,
-      "skills": [],
+      "skills": [
+        "질주"
+      ],
       "defaultWeapon": "orc_greatsword"
     },
     "giant_spider": {

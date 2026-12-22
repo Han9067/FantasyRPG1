@@ -2426,6 +2426,7 @@ func test_field_spawns() -> void:
 func test_orc_forest() -> void:
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions.filter(func(r): return r.id == "orc_forest")[0]
+	check(game.city(field.region.city).name == "힐렌우드" and field.region.floors.size() == 2, "Hilenwood has two orc forest maps")
 	root.add_child(field)
 	field.set_process(false)
 	for floor_index in 2:
@@ -2433,6 +2434,7 @@ func test_orc_forest() -> void:
 			field._enter_floor(floor_index, false)
 		check(field.enemies.size() == 16, "orc forest population")
 		for enemy: Dictionary in field.enemies:
+			check(enemy.kind == "orc" and enemy.has("dash"), "forest orc knows dash")
 			var unit = enemy.humanoid
 			check(field._passable(enemy.at), "orc spawns clear of trees")
 			check(unit.weapon == "orc_greatsword" and unit.offhand.is_empty() and not unit.ranged, "orc wields one greatsword")
@@ -2448,6 +2450,21 @@ func test_orc_forest() -> void:
 				var grip: Transform2D = field.FieldWeapon.pose(orc.center(Vector2.ZERO), Vector2.RIGHT * side, side, -1, false, false)
 				check(grip.origin == Vector2(side * 11, y) * 2, "orc hands match wider stance on both sides")
 		check(orc.body_bounds(Vector2.ZERO).end.y < 0, "orc shadow excluded from hitbox")
+		var actor: Dictionary = field.enemies[0]
+		field.position_on_map = actor.at + Vector2(120, 0)
+		var start: float = field.clock
+		field._tick_enemy(actor, 0)
+		check(actor.dash.active() and actor.dash.fx.silhouette == orc.body(), "orc dashes on detection")
+		check(actor.dash.ready_at == start + 7 and field._hit(actor, 10, false) == 0, "orc dash cooldown and dodge")
+		field.clock = start + 0.1
+		field._tick_enemy(actor, 0.1)
+		check(is_equal_approx(actor.at.distance_to(field.position_on_map), 48) and not actor.dash.active(), "orc stops at sword range")
+		field.clock = start + 0.2
+		field._tick_enemy(actor, 0.1)
+		check(orc.duration == 0, "orc recovers before swinging")
+		field.clock = start + 0.3
+		field._tick_enemy(actor, 0.1)
+		check(orc.duration > 0, "orc starts greatsword swing after recovery")
 	for direction in 8:
 		var unit = field.FieldHumanoid.new("orc")
 		var target := Rect2(Vector2.RIGHT.rotated(direction * TAU / 8) * 48 - Vector2(12, 46), Vector2(24, 46))
@@ -3126,6 +3143,11 @@ func test_red_hood_dash() -> void:
 	field.floor_data.trees.clear()
 	melee.at = target + Vector2(300, 0)
 	check(melee.dash.approach(field, melee, 300) and melee.dash.length == 144, "ordinary bandit travel limit")
+	var orc: Dictionary = field._spawn("orc", target + Vector2(300, 0))
+	field.floor_data.trees.append({"x":1100,"y":900})
+	check(not orc.dash.approach(field, orc, 300), "tree blocks the orc dash")
+	field.floor_data.trees.clear()
+	check(orc.dash.approach(field, orc, 300) and orc.dash.length == 144, "orc travel limit after pursuit")
 	field.free()
 
 
