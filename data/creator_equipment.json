@@ -180,6 +180,21 @@
       "y": 6,
       "equip_type": 2
     },
+    "Voulge": {
+      "label": "불즈",
+      "y": 6,
+      "equip_type": 2
+    },
+    "Bardiche": {
+      "label": "바디쉬",
+      "y": 6,
+      "equip_type": 2
+    },
+    "Poleaxe": {
+      "label": "폴액스",
+      "y": 6,
+      "equip_type": 2
+    },
     "TrainingStaff": {
       "label": "훈련용 지팡이",
       "y": 5,

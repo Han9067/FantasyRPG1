@@ -87,7 +87,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 49 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
+	check(sheet.weapons.size() == 52 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 14, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
@@ -100,7 +100,7 @@ func run() -> void:
 		var palm: Vector2 = centers[id] + art.palm_offset(weapon)
 		check(palm == Vector2(69, palms[id]), "palm lies on sheet grip " + id)
 		check(art.support_offset(weapon) == Vector2(0, support_y[id]), "second hand placement " + id)
-	for id: String in ["ShortSpear", "Bill", "TrainingStaff"]:
+	for id: String in ["ShortSpear", "Bill", "Fauchard", "Voulge", "Bardiche", "Poleaxe", "TrainingStaff"]:
 		var sprite: Dictionary = sheet.weapons[id]
 		var expected_y := 66 if id == "TrainingStaff" else 65
 		var palm: Vector2 = art.preview_weapon_center(sprite) + art.palm_offset(sprite)
@@ -1578,7 +1578,7 @@ func test_held_weapons(sheet: Node) -> void:
 		changed.y += 2
 		check(Weapon.held_rect(art, changed).position == rect.position + Vector2.UP * 2, "live grip update " + id)
 		check(Weapon.held_rect(art, sprite) == rect, "no accumulated mirror or offset " + id)
-	check(mirrored == 40, "all packaged melee weapons")
+	check(mirrored == 43, "all packaged melee weapons")
 	for family in ["one_shield", "crossbow"]:
 		var art: Texture2D = game.texture("resource/Sprites/Weapons/one_shield/RoundShield.png")
 		var sprite := {"family": family, "y": 3}
@@ -2077,6 +2077,34 @@ func test_food_and_materials() -> void:
 	game.player = saved
 
 
+func test_polearms(sheet: Node) -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var csv := "ID,종류,착용 조건,효과\nPoleaxe,도끼창,\"근력 34, 민첩 18\",\"공격력 +42, SP소모 +12\""
+	var trade: Dictionary = sheet._parse_table(csv).items.Poleaxe.trade
+	check(trade.attack == 42 and trade.spCost == 12 and trade.requirement == "근력 34, 민첩 18", "polearm sheet bonuses")
+	game.player.gold = 60000
+	game.player.city = 1
+	game.player.cityReputation["1"] = 501
+	for row in [["Voulge", "E", 28, 12, 34, 8, 180, 7000], ["Bardiche", "D", 32, 16, 40, 11, 220, 15000],
+			["Poleaxe", "D", 34, 18, 42, 12, 240, 16000]]:
+		var id: String = row[0]
+		var type: String = game.weapon_types[id]
+		var info: Dictionary = game.data.items[type]
+		var sprite: Dictionary = sheet.weapons[id]
+		check(sprite.family == "two_polearm" and sprite.equip_type == 2 and sprite.y == 6 and info.hands == 2, "polearm grip " + id)
+		check(info.grade == row[1] and info.attack == row[4] and info.spCost == row[5] and info.maxDurability == row[6]
+			and info.price == row[7] and is_equal_approx(info.attackInterval, 1.2), "polearm stats " + id)
+		check(not game._city_sells(info, 9) and not game._city_sells(info, 11), "polearm city exclusions " + id)
+		check(game.buy("smith", type), "polearm purchase " + id)
+		var item: Dictionary = game.player.items.back()
+		game.player.attributes.str = row[2] - 1
+		game.player.attributes.agi = row[3]
+		check(not game.equip(item), "polearm strength requirement " + id)
+		game.player.attributes.str = row[2]
+		check(game.equip(item) and game.player.appearance.weapon == sprite, "polearm equip " + id)
+	game.player = saved
+
+
 func test_decorated_staves(sheet: Node) -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var csv := "ID,종류,착용 조건,효과\nIronDecoratedStaff,지팡이,\"기력 12, 지성 12\",\"공격력 +4, SP소모 +3,\n마법 공격력 +18\""
@@ -2114,6 +2142,7 @@ func test_new_weapons(sheet: Node) -> void:
 	test_shields(sheet)
 	test_swords_axes_and_bows(sheet)
 	test_decorated_staves(sheet)
+	test_polearms(sheet)
 	check(sheet.armor.ChainMail == "사슬 갑옷" and sheet.armor.PlateArmor == "판금 갑옷", "armor sheet spacing")
 	check(sheet.weapons.Kriegsmesser.y == 11, "Kriegsmesser grip")
 	for type in ["orc_greatsword", "skeleton_knight_greatsword"]:
@@ -2130,7 +2159,7 @@ func test_new_weapons(sheet: Node) -> void:
 			"Claymore", "Flamberge", "Kriegsmesser", "OrcGreatsword", "SkeletonKnightGreatsword",
 			"SpikedClub", "IronClub", "Mace",
 			"LargeWoodenMallet", "LargeClub", "ShortSpear", "WingedSpear",
-			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "TrainingStaff",
+			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "Voulge", "Bardiche", "Poleaxe", "TrainingStaff",
 			"IronDecoratedStaff", "BronzeDecoratedStaff", "SilverDecoratedStaff", "BeardAxe", "BanditAxe", "FootmanAxe",
 			"LoggingAxe", "MilitiaLongaxe", "FootmanLongaxe", "BanditLongaxe",
 			"Shortbow", "MilitiaBow", "HuntingBow", "Longbow"]:
@@ -2146,7 +2175,7 @@ func test_new_weapons(sheet: Node) -> void:
 				and is_equal_approx(game.data.items[type].attackInterval, 0.95), "longaxe grips and timing " + id)
 		var is_bow: bool = identity.weapon.family == "two_bow"
 		var thrust := id in ["ShortSpear", "WingedSpear", "BoarSpear", "Langdebeve"]
-		var grip_shift := Vector2(0, -2) if thrust or id in ["Bill", "Fauchard"] else Vector2.ZERO
+		var grip_shift := Vector2(0, -2) if thrust or identity.weapon.family == "two_polearm" else Vector2.ZERO
 		check(field._weapon_center(identity.weapon) == field._weapon_center() + grip_shift, "field weapon grip height " + id)
 		var start: Vector2 = field.position_on_map
 		var foe: Dictionary = field._spawn("slime", start + Vector2.RIGHT * (135 if is_bow else 50))
