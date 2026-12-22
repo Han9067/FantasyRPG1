@@ -451,8 +451,6 @@ func _enter_floor(index: int, right: bool) -> void:
 		grassland = Meadow.new(meadow_layouts[index], world_size, index == 1)
 		grassland_tiles = grassland.tiles
 		meadow = grassland.ground
-		obstacles = grassland
-		navigation = grassland.movement
 	elif floor_data.has("grove"):
 		forest = Forest.new(floor_data.grove, world_size)
 		obstacles = forest
@@ -1810,10 +1808,10 @@ func screen_to_world(point: Vector2) -> Vector2:
 
 
 func _draw_terrain(visible_area: Rect2) -> void:
-	if outpost or obstacles:
+	if outpost or forest or grassland:
 		world_view.draw_texture_rect(meadow, Rect2(Vector2.ZERO, world_size), false)
 		if grassland:
-			grassland.draw_props(world_view, visible_area)
+			grassland.draw_mushrooms(world_view, visible_area)
 		return
 	var first := Vector2i((visible_area.position.max(Vector2.ZERO) / ground_tile_size).floor())
 	var last := Vector2i((visible_area.end.min(world_size) / ground_tile_size).ceil())
@@ -1891,9 +1889,14 @@ func _draw_world() -> void:
 			entity.king.draw_ground(world_view, entity.at, clock)
 	action_fx.draw_dash(world_view, clock)
 	skills.draw_ground()
-	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
+	if grassland:
+		grassland.sort_with_bushes(order, visible_area)
+	else:
+		order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
-		if entity.kind == "tree" and forest:
+		if grassland and entity.kind in Meadow.PROPS:
+			grassland.draw_prop(world_view, entity)
+		elif entity.kind == "tree" and forest:
 			forest.draw_tree(world_view, entity, actor_positions)
 		elif entity.kind == "tree":
 			world_view.draw_texture_rect_region(tree_art, Rect2(entity.at - Vector2(48, 103) * OBJECT_SCALE, Vector2(96, 120) * OBJECT_SCALE), Rect2(float(entity.style) * 96, 0, 96, 120))
@@ -1908,6 +1911,9 @@ func _draw_world() -> void:
 			if entity.king.airborne(clock):
 				_draw_enemy(entity)
 			entity.king.draw_front(world_view, clock)
+		# Foliage can cover a body but should never hide its combat indicators.
+		if grassland and entity.has("hp"):
+			_draw_enemy_indicators(entity)
 	# A shot can still be on screen while the mouth is outside the camera.
 	for enemy: Dictionary in enemies:
 		if enemy.has("animal_skills") and enemy.hp > 0:
@@ -2129,7 +2135,6 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		at += MonsterAttack.offset(enemy, clock, OBJECT_SCALE)
 		if enemy.kind == "gray_wolf":
 			at += enemy.animal_skills.offset(clock)
-	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var tint := Color.WHITE
 	match enemy.get("status", {}).get("type", ""):
 		"동상": tint = Color("#8bcfff")
@@ -2153,8 +2158,15 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		world_view.draw_set_transform(Vector2.ZERO)
 		if enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY:
 			enemy.king.volley.draw_charge(world_view, clock)
+	if not grassland:
+		_draw_enemy_indicators(enemy)
+
+
+func _draw_enemy_indicators(enemy: Dictionary) -> void:
 	if enemy.hp <= 0:
 		return
+	var definition: Dictionary = Game.data.monsters[enemy.kind]
+	var reveal: float = enemy.get("tame_reveal_at", -INF)
 	var width := 60.0
 	var top := _enemy_health_bar_anchor(enemy)
 	world_view.draw_set_transform(top, 0, Vector2.ONE / CAMERA_ZOOM)

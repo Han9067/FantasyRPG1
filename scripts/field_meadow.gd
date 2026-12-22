@@ -1,21 +1,20 @@
-extends "res://scripts/field_obstacles.gd"
+extends RefCounted
 
 # The map file stores tile rows, patch centres, trail heights and independent
 # props in native pixels. Composite the ground once, never during camera pans.
 const ATLAS := preload("res://assets/terrain/meadow/Tiles.png")
 const PROPS := {
-	"Boulder": preload("res://assets/terrain/meadow/Boulder.png"),
 	"Bush": preload("res://assets/terrain/meadow/Bush.png"),
 	"BerryBush": preload("res://assets/terrain/meadow/BerryBush.png"),
 	"Mushrooms": preload("res://assets/terrain/meadow/Mushrooms.png"),
 }
 const TILE := 32
 const SCALE := 2
-const ROCK_RADIUS := 37.0 # 27 px footprint plus the actor's feet.
 
 var ground: ImageTexture
 var tiles := PackedByteArray()
-var props: Array[Dictionary] = []
+var bushes: Array[Dictionary] = []
+var mushrooms: Array[Dictionary] = []
 
 
 static func layouts_for(region_id: String) -> Array:
@@ -24,7 +23,6 @@ static func layouts_for(region_id: String) -> Array:
 
 
 func _init(layout: Dictionary, world_size: Vector2, arena: bool) -> void:
-	super(world_size)
 	var surface := Image.create(int(world_size.x / SCALE), int(world_size.y / SCALE), false, Image.FORMAT_RGBA8)
 	var atlas := ATLAS.get_image()
 	var rng := RandomNumberGenerator.new()
@@ -55,10 +53,12 @@ func _init(layout: Dictionary, world_size: Vector2, arena: bool) -> void:
 		var size := art.get_size() * SCALE
 		var at := Vector2(anchor * SCALE)
 		var dst := Rect2(at - Vector2(size.x / 2, size.y * 0.77).round(), size)
-		props.append({"kind": kind, "dst": dst, "flip": row[3]})
+		var prop := {"kind": kind, "at": at, "dst": dst, "flip": row[3]}
+		if kind == "Mushrooms":
+			mushrooms.append(prop)
+		else:
+			bushes.append(prop)
 		_patch(surface, atlas, 11, anchor, 1)
-		if kind == "Boulder":
-			add_obstacle(at + Vector2.UP * 10, ROCK_RADIUS)
 	_trail(surface, atlas, layout.trail, int(layout.width), arena)
 	ground = ImageTexture.create_from_image(surface)
 
@@ -101,11 +101,27 @@ func _trail(surface: Image, atlas: Image, heights: Array, width: int, arena: boo
 			pos += span
 
 
-func draw_props(canvas: Node2D, visible_area: Rect2) -> void:
-	for prop in props:
-		var dst: Rect2 = prop.dst
-		if not visible_area.intersects(dst):
-			continue
-		if prop.flip:
-			dst.size.x *= -1
-		canvas.draw_texture_rect(PROPS[prop.kind], dst, false)
+func draw_mushrooms(canvas: Node2D, visible_area: Rect2) -> void:
+	for prop in mushrooms:
+		if visible_area.intersects(prop.dst):
+			draw_prop(canvas, prop)
+
+
+func draw_prop(canvas: Node2D, prop: Dictionary) -> void:
+	var dst: Rect2 = prop.dst
+	if prop.flip:
+		dst.size.x *= -1
+	canvas.draw_texture_rect(PROPS[prop.kind], dst, false)
+
+
+func sort_with_bushes(order: Array[Dictionary], visible_area: Rect2) -> void:
+	for bush in bushes:
+		if visible_area.intersects(bush.dst):
+			order.append(bush)
+	# Compare the planted base with ground contact, independent of animation.
+	# At equal depth the actor stays in front, even when the sort is unstable.
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.at.y == b.at.y:
+			return a.kind in PROPS and b.kind not in PROPS
+		return a.at.y < b.at.y
+	)

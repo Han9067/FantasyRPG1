@@ -3,7 +3,7 @@
 // selects one of the ten grass tiles. Patches and the trail use atlas cells 10–15.
 const fs = require('node:fs')
 const regions = require('../data/sylvaren.json').regions
-// city: trail half-width, sun, shade, oat patches, flower patches, rocks, bushes, berries, mushrooms, favorite tile
+// city: trail half-width, sun, shade, oat patches, flower patches, clusters, bushes, berries, mushrooms, favorite tile
 const profiles = {
   1:  [14, 38, 32, 22, 25, 12, 18, 11, 11, 5], // 카엘그라드
   2:  [13, 60, 21, 43, 14,  9, 15,  9,  7, 6], // 아르벨
@@ -22,7 +22,7 @@ function makeFloor(floor, city, index) {
   const rand = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
   const pick = n => Math.floor(rand() * n)
   const [w, h] = [floor.width / 2, floor.height / 2]
-  const [width, sun, shade, oats, flowers, rocks, bushes, berries, mushrooms, favorite] = profiles[city]
+  const [width, sun, shade, oats, flowers, clusters, bushes, berries, mushrooms, favorite] = profiles[city]
   const count = n => Math.round(n * (index ? 0.45 : 1))
   const weights = [42, 26, 10, 5, 4, 3, 3, 2, 2, 3]
   weights[favorite] += city === 1 ? 1 : 5
@@ -42,16 +42,17 @@ function makeFloor(floor, city, index) {
     return trail[i] + (trail[i + 1] - trail[i]) * (x % 32) / 32
   }
   const spots = floor.monsters.map(m => [m.x / 2, m.y / 2])
-  const props = []
-  // Rocks stand alone. Smaller decorations can grow beside another prop.
-  for (const [kind, amount] of Object.entries({ Boulder: rocks, Bush: bushes, BerryBush: berries, Mushrooms: mushrooms })) {
-    const solid = kind === 'Boulder'
+  const sites = []
+  // Seed the same clusters before placing foliage. Their centres are empty
+  // spacing guides, so removing a landmark does not reshuffle the existing map.
+  for (const [kind, amount] of Object.entries({ Cluster: clusters, Bush: bushes, BerryBush: berries, Mushrooms: mushrooms })) {
+    const center = kind === 'Cluster'
     for (let i = 0; i < count(amount); i++) {
       let placed = false
       for (let a = 0; a < 300; a++) {
         let x = 45 + pick(w - 90), y = 35 + pick(h - 70)
-        if (!solid && a < 4 && rand() < 0.60) {
-          const [, px, py] = props[pick(props.length)]
+        if (!center && a < 4 && rand() < 0.60) {
+          const [, px, py] = sites[pick(sites.length)]
           const angle = rand() * Math.PI * 2
           const distance = 34 + pick(11)
           x = px + Math.round(Math.cos(angle) * distance)
@@ -61,11 +62,11 @@ function makeFloor(floor, city, index) {
         if (Math.abs(y - trailAt(x)) < width + 39) continue
         if (Math.hypot(Math.min(x, w - x) - 72, y - h / 2) < 99) continue
         if (Math.hypot(x - w / 2, y - h / 2) < (index ? 244 : 103)) continue
-        if (spots.some(([sx, sy]) => Math.hypot(sx - x, sy - y) < (solid ? 65 : 38))) continue
-        if (props.some(([, px, py]) => Math.hypot(x - px, y - py) < (solid ? 100 : 31))) continue
+        if (spots.some(([sx, sy]) => Math.hypot(sx - x, sy - y) < (center ? 65 : 38))) continue
+        if (sites.some(([, px, py]) => Math.hypot(x - px, y - py) < (center ? 100 : 31))) continue
         // Limit a thicket to three neighbours, so it doesn't look like a hedge.
-        if (props.filter(([, px, py]) => Math.hypot(x - px, y - py) < 76).length >= 3) continue
-        props.push([kind, x, y, !!pick(2)])
+        if (sites.filter(([, px, py]) => Math.hypot(x - px, y - py) < 76).length >= 3) continue
+        sites.push([kind, x, y, !!pick(2)])
         placed = true
         break
       }
@@ -78,7 +79,7 @@ function makeFloor(floor, city, index) {
       patches.push([tile, pick(w), pick(h), 1 + pick(3)])
     }
   }
-  return { seed, rows, width, trail, patches, props: props.sort((a, b) => a[2] - b[2]) }
+  return { seed, rows, width, trail, patches, props: sites.filter(([kind]) => kind !== 'Cluster').sort((a, b) => a[2] - b[2]) }
 }
 
 const layouts = {}

@@ -2459,34 +2459,32 @@ func check_meadow_paths(field: Control, label: String) -> void:
 	var east := Vector2(size.x - 145, size.y / 2)
 	check(field.grassland != null and field.meadow.get_size() * 2 == size, "native meadow " + label)
 	check(field._open_segment(west, west - Vector2(120, 0)) and field._open_segment(east, east + Vector2(120, 0)), "clear meadow gates " + label)
-	var grid: AStarGrid2D = field.navigation
-	var entry: Vector2i = field._route_cell(grid, west)
+	check(field.obstacles == null and field.navigation == null, "open terrain without rock collisions " + label)
 	for enemy: Dictionary in field.enemies:
-		var spawn: Vector2i = field._route_cell(grid, enemy.home)
-		check(spawn.x >= 0 and not grid.get_id_path(spawn, entry).is_empty(), "connected meadow spawn " + label)
-	var rocks := 0
-	for prop: Dictionary in field.grassland.props:
-		check(prop.kind in ["Bush", "BerryBush", "Mushrooms", "Boulder"], "meadow props " + label)
-		var center: Vector2 = prop.dst.get_center()
-		if prop.kind != "Boulder":
-			check(field._passable(center), "passable foliage " + label)
-			continue
-		rocks += 1
+		check(field._open_segment(west, enemy.home), "connected meadow spawn " + label)
+	var meadow = field.grassland
+	var visible: Array[Dictionary] = []
+	meadow.sort_with_bushes(visible, Rect2(Vector2.ZERO, size))
+	check(visible.size() == meadow.bushes.size() and not visible.is_empty(), "only bushes enter depth sort " + label)
+	for prop: Dictionary in meadow.mushrooms:
+		check(prop.kind == "Mushrooms" and prop not in visible, "mushrooms stay on ground " + label)
+	for bush: Dictionary in visible:
+		check(bush.kind in ["Bush", "BerryBush"], "only foliage remains " + label)
+		var at: Vector2 = bush.at
+		check(field._passable(at) and field._clear_line(at - Vector2.UP * 40, at + Vector2.UP * 40), "passable foliage " + label)
 		if field.floor_index == 1:
-			check(center.distance_to(size / 2) > 460, "open meadow arena " + label)
-		var start := center - Vector2(60, 0)
-		var end := center + Vector2(60, 0)
-		check(not field._passable(center) and not field._clear_line(start, end), "boulder blocks sight and movement " + label)
-		check(field._move(start, end - start).x < center.x, "dash stops before rock " + label)
-		if rocks == 1:
-			var actor := {"at": start, "route": PackedVector2Array(), "route_goal": start, "repath_at": 0.0}
-			for tick in 60:
-				field._pursue_point(actor, end, 5.0)
-				check(field._passable(actor.at), "pursuit stays outside rock " + label)
-				if actor.at.is_equal_approx(end):
-					break
-			check(actor.at.is_equal_approx(end), "pursuer rounds rock " + label)
-	check(rocks > 0, "rock landmarks " + label)
+			check(at.distance_to(size / 2) > 460, "open meadow arena " + label)
+		var player := {"at": at - Vector2.DOWN, "kind": ""}
+		var enemy := {"at": at, "kind": "goblin"}
+		var ally := {"at": at + Vector2.DOWN, "kind": "slime", "companion": true}
+		var order: Array[Dictionary] = [ally, enemy, player]
+		meadow.sort_with_bushes(order, bush.dst)
+		check(order.find(player) < order.find(bush) and order.find(bush) < order.find(enemy) and order.find(enemy) < order.find(ally), "bush crosses feet and loses ties " + label)
+		player.at = at + Vector2.DOWN
+		ally.at = at - Vector2.DOWN
+		order.assign([player, ally])
+		meadow.sort_with_bushes(order, bush.dst)
+		check(order.find(ally) < order.find(bush) and order.find(bush) < order.find(player), "bush reverses order after crossing " + label)
 
 
 func test_field_spawns() -> void:
@@ -5139,17 +5137,26 @@ func test_active_skills() -> void:
 	for tick in 29:
 		skills.advance_dash(1.0 / 144)
 	check(skills.dash_left == 0.0 and is_equal_approx(fx.dash_distance, 192), "dash ends cleanly at 144 Hz")
-	var rock: Dictionary = field.grassland.props.filter(func(prop): return prop.kind == "Boulder")[0]
-	var rock_approach: Vector2 = rock.dst.get_center() - Vector2(60, 0)
-	field.position_on_map = rock_approach
+	var bush: Dictionary = field.grassland.bushes[0]
+	var approach := Vector2(clampf(bush.at.x - 96, 24, field.world_size.x - 216), bush.at.y)
+	field.position_on_map = approach
 	field.cooldowns.dash = 0
 	movement_key(KEY_D, true)
-	check(skills.cast("dash", rock_approach + Vector2.LEFT * 250), "dash toward meadow boulder")
+	check(skills.cast("dash", approach + Vector2.RIGHT * 250), "dash toward meadow bush")
 	movement_key(KEY_D, false)
 	skills.advance_dash(0.3)
-	var travelled: float = field.position_on_map.distance_to(rock_approach)
-	check(travelled > 0 and travelled < 30 and skills.dash_left == 0.0, "dash stops at boulder")
+	check(field.position_on_map.is_equal_approx(approach + Vector2.RIGHT * 192), "dash through meadow bush")
+	field.position_on_map = origin
+	field.floor_data.trees.append({"x": origin.x + 50, "y": origin.y, "style": 0})
+	field.cooldowns.dash = 0
+	movement_key(KEY_D, true)
+	check(skills.cast("dash", origin + Vector2.LEFT * 250), "dash toward solid trunk")
+	movement_key(KEY_D, false)
+	skills.advance_dash(0.3)
+	var travelled: float = field.position_on_map.distance_to(origin)
+	check(travelled > 0 and travelled < 30 and skills.dash_left == 0.0, "dash stops at solid obstacle")
 	check(is_equal_approx(fx.dash_distance, travelled) and skills.dodge_until <= field.clock, "obstacle ends echoes and dodge at contact")
+	field.floor_data.trees.pop_back()
 	field.position_on_map = origin
 	game.player.sp = 1
 	game.player.mp = 1
