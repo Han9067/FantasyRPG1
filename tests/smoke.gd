@@ -4697,6 +4697,7 @@ func check_combat_history(field: Control) -> void:
 	var panel = field.combat_log
 	check(panel.rows.is_empty() and not panel.bar.visible, "new expedition starts with no combat history")
 	check(panel.get_global_rect() == Rect2(16, 802, 420, 262), "combat log anchored at bottom left")
+	check(is_equal_approx(panel.modulate.a, 0.25) and panel.bar.get_parent() == panel, "combat history and scrollbar share 75% transparency")
 	for n in range(1, 7):
 		panel.attack("오크", n)
 	check(not panel.bar.visible, "six combat messages fit without a scrollbar")
