@@ -56,7 +56,7 @@ const HumanoidDash := preload("res://scripts/field_hobgoblin_dash.gd")
 const FieldHumanoid := preload("res://scripts/field_humanoid.gd")
 # Both goblin sprites already include their ground shadow.
 const HUMANOIDS_WITH_GROUND_SHADOW := [
-	"bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "orc",
+	"bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader",
 	"skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "gnoll", "lizardman",
 	"forest_troll", "wasteland_troll", "ogre", "corrupted_golem",
 ]
@@ -374,7 +374,7 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 	var monster: Dictionary = Game.data.monsters[type]
 	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_reaction_until": 0.0, "respawn": 0.0, "boss": boss}
 	_reset_behavior(actor)
-	if type in ["goblin", "hobgoblin"] or type in FieldHumanoid.SKELETONS or type in FieldHumanoid.BANDITS:
+	if type in ["goblin", "hobgoblin", "orc"] or type in FieldHumanoid.SKELETONS or type in FieldHumanoid.BANDITS:
 		actor.humanoid = FieldHumanoid.new(type, weapon)
 	elif type in ["wolf", "gray_wolf", "boar", "redmane_boar"]:
 		actor.animal = FieldAnimal.new(type)
@@ -1817,6 +1817,8 @@ func _draw_world() -> void:
 	for entity: Dictionary in order:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			AdventurerPreview.draw_ground_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
+		elif entity.kind == "orc":
+			FieldHumanoid.draw_orc_shadow(world_view, entity.at)
 		elif entity.has("animal"):
 			entity.animal.draw_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
 		if entity.has("dash") and entity.hp > 0:

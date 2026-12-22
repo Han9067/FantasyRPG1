@@ -43540,13 +43540,10 @@
       "weaponDropChance": 0.2,
       "englishName": "Orc",
       "monsterCode": "Orc",
-      "features": "오크의 대검 또는 오크의 대형도끼를 착용",
+      "features": "무기1 : 오크의 대검 착용",
       "sheetOrder": 15,
       "skills": [],
-      "weaponPool": [
-        "orc_greatsword",
-        "orc_greataxe"
-      ]
+      "defaultWeapon": "orc_greatsword"
     },
     "giant_spider": {
       "name": "거대 거미",
@@ -44581,7 +44578,7 @@
     "basilisk": "assets/monsters/basilisk-310.png",
     "ogre": "assets/monsters/ogre-312.png",
     "grootslang": "assets/monsters/grootslang-316.png",
-    "orc": "assets/monsters/orc.png",
+    "orc": "resource/Sprites/Monster/Orc/1.png",
     "slime": "resource/Sprites/Monster/Slime/1.png",
     "mine_slime": "assets/monsters/mine_slime.png",
     "swamp_slime": "assets/monsters/swamp_slime.png",

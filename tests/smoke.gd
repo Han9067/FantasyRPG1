@@ -870,7 +870,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 			if kinds[i] == "skeleton_elite":
 				var portrait = card.get_child(0).get_child(0)
@@ -2423,7 +2423,44 @@ func test_field_spawns() -> void:
 	check(count == 9 and forests == 6, "nine grasslands and six woodlands use the two-map progression")
 
 
+func test_orc_forest() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions.filter(func(r): return r.id == "orc_forest")[0]
+	root.add_child(field)
+	field.set_process(false)
+	for floor_index in 2:
+		if floor_index:
+			field._enter_floor(floor_index, false)
+		check(field.enemies.size() == 16, "orc forest population")
+		for enemy: Dictionary in field.enemies:
+			var unit = enemy.humanoid
+			check(field._passable(enemy.at), "orc spawns clear of trees")
+			check(unit.weapon == "orc_greatsword" and unit.offhand.is_empty() and not unit.ranged, "orc wields one greatsword")
+			check(unit.sprite().path == "Weapons/two_sword/OrcGreatsword" and unit.sprite().y == 13, "orc greatsword grip")
+		var orc = field.enemies[0].humanoid
+		for frame in 8:
+			orc.walking = frame >= 4
+			orc.motion = frame % 4
+			check(orc.body().resource_path.ends_with("/Orc/%d.png" % (frame + 1)), "orc idle and walk frames")
+			var y: int = field.AdventurerPreview.body_bob(frame % 4, orc.walking) - 11
+			for side in [-1, 1]:
+				orc.facing = side
+				var grip: Transform2D = field.FieldWeapon.pose(orc.center(Vector2.ZERO), Vector2.RIGHT * side, side, -1, false, false)
+				check(grip.origin == Vector2(side * 11, y) * 2, "orc hands match wider stance on both sides")
+		check(orc.body_bounds(Vector2.ZERO).end.y < 0, "orc shadow excluded from hitbox")
+	for direction in 8:
+		var unit = field.FieldHumanoid.new("orc")
+		var target := Rect2(Vector2.RIGHT.rotated(direction * TAU / 8) * 48 - Vector2(12, 46), Vector2(24, 46))
+		var hits := 0
+		for tick in 60:
+			if unit.advance(Vector2.ZERO, Vector2.ZERO, target, true, 0.01):
+				hits += 1
+		check(hits == 1, "orc greatsword hits only once, direction %d" % direction)
+	field.free()
+
+
 func test_monster_attacks() -> void:
+	test_orc_forest()
 	var old_hp: int = game.player.hp
 	game.player.hp = 500
 	var field: Control = load("res://scripts/expedition.gd").new()
@@ -2464,9 +2501,9 @@ func test_monster_attacks() -> void:
 		field.clock = start + 0.32
 		field._tick_enemy(actor, 0.07)
 		check(not actor.has("strike") and game.player.hp == after, kind + " clears effect without a second hit")
-	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
+	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]:
 		var boss: bool = kind in ["hobgoblin", "bandit_leader", "red_hood_bandit_leader", "skeleton_knight"]
-		var heavy: bool = boss or kind == "skeleton_elite"
+		var heavy: bool = boss or kind in ["skeleton_elite", "orc"]
 		var actor: Dictionary = field._spawn(kind, origin + Vector2(48, 0), "bandit_sword" if kind == "bandit" else "axe", boss)
 		if kind in ["bandit", "bandit_leader"]:
 			var fighter = actor.humanoid
@@ -2474,9 +2511,9 @@ func test_monster_attacks() -> void:
 			check(fighter.look.armor == ("ChainMail" if heavy else "BanditLeatherArmor"), kind + " armor")
 			check(fighter.weapon == ("bandit_longsword" if heavy else "bandit_sword"), kind + " sword")
 			check(fighter.frames.size() == 8 and fighter.hand == field.FieldHumanoid.BANDIT_HAND, kind + " player parts")
-		if kind in ["hobgoblin", "skeleton", "skeleton_elite", "skeleton_knight"]:
+		if kind in ["hobgoblin", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]:
 			var unit = actor.humanoid
-			var folder := "Hobgoblin" if kind == "hobgoblin" else "Skeleton"
+			var folder := "Hobgoblin" if kind == "hobgoblin" else ("Orc" if kind == "orc" else "Skeleton")
 			var base := "/%s/Hand1.png" % folder
 			var sword := "/%s/Hand2.png" % folder
 			check(unit.grip_hand(unit.sprite()).resource_path.ends_with(sword if heavy else base), kind + " equipped hands")
@@ -3806,7 +3843,7 @@ func test_field_loot() -> void:
 	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
 	check(game.data.drops.bandit_leader.size() == 3 and not game.data.drops.bandit_leader.any(
 		func(rule): return rule.type == "chain_boots"), "bandit leader no longer drops boots")
-	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]:
 		var code: String = game.data.monsters[kind].monsterCode
 		var expected: PackedStringArray = rules[code].split(",", false)
 		var drops: Array = game.data.drops.get(kind, [])
@@ -4257,7 +4294,7 @@ func test_monster_behavior(field: Control) -> void:
 func test_monster_health_bars(field: Control) -> void:
 	var feet := Vector2(600, 400)
 	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar",
-			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight"]:
+			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]:
 		var actor: Dictionary = field._spawn(kind, feet)
 		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		check(bar.x == feet.x and bar.y >= feet.y + 8 and bar.y <= feet.y + 16, "health bar just below feet: " + kind)

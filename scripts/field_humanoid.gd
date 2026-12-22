@@ -34,10 +34,19 @@ const HOBGOBLIN_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Hobgoblin/7.png"),
 	preload("res://resource/Sprites/Monster/Hobgoblin/8.png"),
 ]
+const ORC_ROOT := "res://resource/Sprites/Monster/Orc/"
+const ORC_SHADOW := preload(ORC_ROOT + "Shadow.png")
+const ORC_FRAMES: Array[Texture2D] = [
+	preload(ORC_ROOT + "1.png"), preload(ORC_ROOT + "2.png"),
+	preload(ORC_ROOT + "3.png"), preload(ORC_ROOT + "4.png"),
+	preload(ORC_ROOT + "5.png"), preload(ORC_ROOT + "6.png"),
+	preload(ORC_ROOT + "7.png"), preload(ORC_ROOT + "8.png"),
+]
 const ATTACK_DISTANCE := 28.0 * Weapon.SCALE
 const STOP_DISTANCE := 24.0 * Weapon.SCALE
 const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {
+	"orc_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/OrcGreatsword", "y":13, "equip_type":1},
 	"skeleton_knight_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/SkeletonKnightGreatsword", "y":12, "equip_type":1},
 	"footman_sword": {"family":"one_sword", "path":"Weapons/one_sword/FootmanSword", "y":8, "equip_type":0},
 	"bandit_sword": {"family":"one_sword", "path":"Weapons/one_sword/BanditSword", "y":8, "equip_type":0},
@@ -47,6 +56,7 @@ const DEFAULT_SPRITES := {
 	"axe": {"family": "one_axe", "path": "Weapons/one_axe/HandAxe", "y": 4, "equip_type": 0},
 	"mace": {"path": "Weapons/one_blunt/WoodenClub", "y": 5, "equip_type": 0},
 }
+var is_orc := false
 var frames: Array[Texture2D] = FRAMES
 var hand: Texture2D = HAND
 var sword_hand: Texture2D
@@ -94,6 +104,12 @@ func _init(kind: String, equipped := "") -> void:
 		look = {"armor":definition.get("armor", "ChainMail"), "head":SKELETON_ROOT + "Head"}
 		if definition.has("helmet"):
 			look.helmet = definition.helmet
+	elif kind == "orc":
+		is_orc = true
+		frames = ORC_FRAMES
+		hand = preload(ORC_ROOT + "Hand1.png")
+		sword_hand = preload(ORC_ROOT + "Hand2.png")
+		weapon = Game.data.monsters[kind].defaultWeapon
 	elif kind == "hobgoblin":
 		frames = HOBGOBLIN_FRAMES
 		hand = HOBGOBLIN_HAND
@@ -162,9 +178,16 @@ func grip_hand(equipment: Dictionary) -> Texture2D:
 	return sword_hand if sword_hand and equipment.get("family") == "two_sword" else hand
 
 
-func center(feet: Vector2) -> Vector2:
+func _aim_origin(feet: Vector2) -> Vector2:
 	var bob := Preview.body_bob(int(motion), walking)
-	return feet.round() + (Vector2(0, bob - 10) + Weapon.grip_offset(sprite())) * Weapon.SCALE
+	var height := 11 if is_orc else 10
+	return feet.round() + (Vector2(0, bob - height) + Weapon.grip_offset(sprite())) * Weapon.SCALE
+
+
+func center(feet: Vector2) -> Vector2:
+	# Keep facing relative to the body. Move both the sword arc and hit sampling out to the wider palms.
+	var outset := Vector2(2 * facing, 0) if is_orc else Vector2.ZERO
+	return _aim_origin(feet) + outset * Weapon.SCALE
 
 
 func stop_attack() -> void:
@@ -186,7 +209,7 @@ func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, del
 	cooldown = maxf(0, cooldown - delta)
 	aiming = ranged and target.has_area()
 	if duration <= 0:
-		var direction := target.get_center() - center(feet) if target.has_area() else feet - before
+		var direction := target.get_center() - _aim_origin(feet) if target.has_area() else feet - before
 		if direction.length_squared() > 0.01:
 			aim = direction.normalized()
 			if absf(direction.x) >= 0.5:
@@ -246,17 +269,30 @@ func _draw_body(canvas: CanvasItem, tint: Color, lean: Vector2) -> void:
 		return
 	# Move only the head above the collar.
 	var size := body().get_size()
-	var split := (14 if look.is_empty() else 22) + Preview.body_bob(int(motion), walking)
+	var collar := 19 if is_orc else (14 if look.is_empty() else 22)
+	var split := collar + Preview.body_bob(int(motion), walking)
 	var lower := Rect2(0, split, size.x, size.y - split)
 	var upper := Rect2(0, 0, size.x, split)
 	canvas.draw_texture_rect_region(body(), Rect2(lower.position - body_anchor(), lower.size), lower, tint)
 	canvas.draw_texture_rect_region(body(), Rect2(lean - body_anchor(), upper.size), upper, tint)
 
 
+static func draw_orc_shadow(canvas: CanvasItem, feet: Vector2) -> void:
+	var size := ORC_SHADOW.get_size() * Weapon.SCALE
+	canvas.draw_texture_rect(ORC_SHADOW, Rect2(feet.round() - Vector2(size.x / 2, size.y), size), false)
+
+
 func draw_rest(canvas: CanvasItem, feet: Vector2, tint: Color, unarmed := false) -> void:
 	var basis := Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, feet)
 	canvas.draw_set_transform_matrix(basis)
 	_draw_body(canvas, tint, Vector2.ZERO)
+	if is_orc and unarmed:
+		# Native 32 x 32 frame: palm centers at (5, 21) and (26, 21).
+		var y := Preview.body_bob(int(motion), walking) - 11
+		Preview.draw_centered(canvas, hand, Vector2(-11, y), false, tint)
+		Preview.draw_centered(canvas, hand, Vector2(10, y), true, tint)
+		canvas.draw_set_transform(Vector2.ZERO)
+		return
 	canvas.draw_set_transform_matrix(basis.translated_local(-Preview.FEET))
 	var equipped := {} if unarmed else sprite()
 	var second := {} if unarmed else Preview.offhand_sprite(offhand)

@@ -1220,9 +1220,14 @@ func _companions(parent: Control) -> void:
 	for monster: Dictionary in monsters:
 		var row := _row(body)
 		var kind: String = monster.get("kind", "")
-		var art := Game.texture(Game.data.monster_art.get(kind, ""))
-		if art:
-			_texture_rect(row, art, Vector2(84, 84))
+		if kind == "orc":
+			var portrait := Journal.Portrait.new(kind)
+			portrait.custom_minimum_size = Vector2(84, 84)
+			row.add_child(portrait)
+		else:
+			var art := Game.texture(Game.data.monster_art.get(kind, ""))
+			if art:
+				_texture_rect(row, art, Vector2(84, 84))
 		_label(row, str(monster.get("name", Game.data.monsters.get(kind, {}).get("name", kind))), 30, INK, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
