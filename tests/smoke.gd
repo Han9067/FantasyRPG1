@@ -2474,6 +2474,17 @@ func check_meadow_paths(field: Control, label: String) -> void:
 		check(field._passable(at) and field._clear_line(at - Vector2.UP * 40, at + Vector2.UP * 40), "passable foliage " + label)
 		if field.floor_index == 1:
 			check(at.distance_to(size / 2) > 460, "open meadow arena " + label)
+		# A small slime can be entirely under the leaves. Other bushes and
+		# transparent corners must stay opaque, including flipped sprites.
+		var bodies: Array[Rect2] = [Rect2(at - Vector2(14, 30), Vector2(28, 18))]
+		check(meadow.bush_opacity(bush, bodies) == meadow.OCCLUDED_ALPHA, "reveal small actor " + label)
+		bodies[0].position.x += 100
+		bodies.append(Rect2(bush.dst.position, Vector2(6, 6)))
+		check(meadow.bush_opacity(bush, bodies) == 1.0, "ignore adjacent actor and empty corner " + label)
+		bodies.append(Rect2(at - Vector2(12, 40), Vector2(24, 38)))
+		check(meadow.bush_opacity(bush, bodies) == meadow.OCCLUDED_ALPHA, "any covered actor fades foliage " + label)
+		bodies.clear()
+		check(meadow.bush_opacity(bush, bodies) == 1.0, "restore foliage after crossing " + label)
 		var player := {"at": at - Vector2.DOWN, "kind": ""}
 		var enemy := {"at": at, "kind": "goblin"}
 		var ally := {"at": at + Vector2.DOWN, "kind": "slime", "companion": true}

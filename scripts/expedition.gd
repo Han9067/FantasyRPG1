@@ -1893,9 +1893,10 @@ func _draw_world() -> void:
 		grassland.sort_with_bushes(order, visible_area)
 	else:
 		order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
+	var meadow_bodies: Array[Rect2] = []
 	for entity: Dictionary in order:
 		if grassland and entity.kind in Meadow.PROPS:
-			grassland.draw_prop(world_view, entity)
+			grassland.draw_prop(world_view, entity, grassland.bush_opacity(entity, meadow_bodies))
 		elif entity.kind == "tree" and forest:
 			forest.draw_tree(world_view, entity, actor_positions)
 		elif entity.kind == "tree":
@@ -1904,8 +1905,12 @@ func _draw_world() -> void:
 			continue
 		elif entity.kind.is_empty():
 			_draw_adventurer()
+			if grassland:
+				meadow_bodies.append(_player_body_bounds())
 		else:
 			_draw_enemy(entity)
+			if grassland and entity.hp > 0:
+				meadow_bodies.append(_enemy_bounds(entity))
 	for entity: Dictionary in order:
 		if entity.has("king") and entity.hp > 0:
 			if entity.king.airborne(clock):

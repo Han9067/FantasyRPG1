@@ -10,6 +10,9 @@ const PROPS := {
 }
 const TILE := 32
 const SCALE := 2
+const OCCLUDED_ALPHA := 0.32
+
+var foliage_masks: Dictionary = {}
 
 var ground: ImageTexture
 var tiles := PackedByteArray()
@@ -57,6 +60,10 @@ func _init(layout: Dictionary, world_size: Vector2, arena: bool) -> void:
 		if kind == "Mushrooms":
 			mushrooms.append(prop)
 		else:
+			if not foliage_masks.has(kind):
+				var mask := BitMap.new()
+				mask.create_from_image_alpha(art.get_image(), 0.5)
+				foliage_masks[kind] = mask
 			bushes.append(prop)
 		_patch(surface, atlas, 11, anchor, 1)
 	_trail(surface, atlas, layout.trail, int(layout.width), arena)
@@ -107,11 +114,29 @@ func draw_mushrooms(canvas: Node2D, visible_area: Rect2) -> void:
 			draw_prop(canvas, prop)
 
 
-func draw_prop(canvas: Node2D, prop: Dictionary) -> void:
+# Bodies are added in paint order, so only those behind this bush can fade it.
+func bush_opacity(bush: Dictionary, bodies: Array[Rect2]) -> float:
+	var dst: Rect2 = bush.dst
+	var mask: BitMap = foliage_masks[bush.kind]
+	for body in bodies:
+		var overlap := dst.intersection(body)
+		if not overlap.has_area():
+			continue
+		# Ignore empty sprite padding and the ground shadow.
+		var start := ((overlap.position - dst.position) / SCALE).floor()
+		var end := ((overlap.end - dst.position) / SCALE).ceil()
+		for y in range(int(start.y), int(end.y)):
+			for x in range(int(start.x), int(end.x)):
+				if mask.get_bit(mask.get_size().x - 1 - x if bush.flip else x, y):
+					return OCCLUDED_ALPHA
+	return 1.0
+
+
+func draw_prop(canvas: Node2D, prop: Dictionary, opacity := 1.0) -> void:
 	var dst: Rect2 = prop.dst
 	if prop.flip:
 		dst.size.x *= -1
-	canvas.draw_texture_rect(PROPS[prop.kind], dst, false)
+	canvas.draw_texture_rect(PROPS[prop.kind], dst, false, Color(1, 1, 1, opacity))
 
 
 func sort_with_bushes(order: Array[Dictionary], visible_area: Rect2) -> void:
