@@ -119,7 +119,7 @@ func _hit(field: Control, ally: Dictionary, point: Vector2, when: float) -> void
 		return
 	field.action_fx.melee_hit(point + Vector2.UP * 28, direction, field.clock, false)
 	if not charging and randf() < BLEED_CHANCE:
-		field._apply_bleed(ally)
+		field._apply_bleed(ally, attacker.name)
 	_lift(field, ally, {"start": when, "duration": 0.36 if charging else 0.4, "height": 26 if charging else 41})
 	pushes.append({"ally": ally, "start": when, "moved": 0.0, "ray": direction,
 		"distance": 136.0 if charging else 53.0, "duration": 0.36 if charging else 0.38})

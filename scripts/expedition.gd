@@ -5,6 +5,7 @@ signal returned(rescue_message: String)
 enum RescueCause { DEFEAT, EXHAUSTION }
 
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
+const CombatLog := preload("res://scripts/field_combat_log.gd")
 const FieldLoot := preload("res://scripts/field_loot.gd")
 const FieldActionFx := preload("res://scripts/field_action_fx.gd")
 # A direct city shortcut, never part of the normal expedition or journal lists.
@@ -96,6 +97,7 @@ var world_view := Node2D.new()
 var camera := Vector2.ZERO
 var enemies: Array[Dictionary] = []
 var loot: Array[Dictionary] = []
+var combat_log := CombatLog.new()
 var loot_panel := FieldLoot.new()
 var shots: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
@@ -214,6 +216,7 @@ func _test_spawn_point() -> Vector2:
 
 
 func _hud() -> void:
+	add_child(combat_log)
 	if testing:
 		var heading := VBoxContainer.new()
 		heading.position = Vector2(16, 10)
@@ -1068,7 +1071,7 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 				_take_monster_hit(definition)
 			else:
 				strike.center = _enemy_bounds(victim).get_center()
-				_hit(victim, definition.damage, false)
+				_hit(victim, definition.damage, false, 1.0, true)
 	if elapsed >= MonsterAttack.END:
 		actor.erase("strike")
 	if elapsed >= MonsterAttack.RETURNED:
@@ -1099,10 +1102,11 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0) -> void:
 	var taken := _damage(float(definition.damage), float(Game.stats().defense))
 	taken = maxi(1, roundi(taken * damage_fraction))
 	Toast.post("%s의 공격, HP -%d" % [definition.name, taken])
-	_hurt_player(taken)
+	_hurt_player(taken, definition.name)
 
 
-func _hurt_player(taken: int) -> void:
+func _hurt_player(taken: int, source: String, bleeding := false) -> void:
+	combat_log.hit(source, taken, bleeding)
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
 	world_view.queue_redraw()
@@ -1322,19 +1326,21 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 	return body * Rect2(-10, -25, 20, 25)
 
 
-func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0) -> int:
+func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false) -> int:
 	if enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return 0
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var defense := float(definition.get("magicDefense" if magic else "defense", 0))
 	var dealt := maxi(1, floori(_damage(damage, defense) * multiplier))
-	_deal_damage(enemy, dealt)
+	_deal_damage(enemy, dealt, false, companion)
 	return dealt
 
 
-func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false) -> void:
+func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false, companion := false) -> void:
 	if dealt <= 0 or enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return
+	var target: String = Game.data.monsters[enemy.kind].name
+	combat_log.attack(target, dealt, companion)
 	enemy.hp -= dealt
 	enemy.hit_until = clock + HIT_FLASH_DURATION
 	last_combat = clock
@@ -1350,6 +1356,7 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false) -> void:
 			enemy.king.volley.shots.clear()
 		var equipped: String = enemy.humanoid.weapon if enemy.has("humanoid") else ""
 		var drops: Array[String]
+		var previous_xp := int(Game.player.experience)
 		if testing:
 			# Test loot only lives in the arena's temporary player inventory.
 			drops = Game.roll_monster_drops(enemy.kind, equipped)
@@ -1358,6 +1365,7 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false) -> void:
 			enemy.respawn = clock + 20
 			drops = Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1), equipped)
 			Toast.post(Game.log_entries.front())
+		combat_log.kill(target, int(Game.player.experience) - previous_xp)
 		if not drops.is_empty():
 			loot.append(FieldLoot.drop(enemy.at, drops, clock))
 
@@ -1434,10 +1442,10 @@ func _wolf_hit(ally: Dictionary, fraction: float) -> void:
 		_hit_companion(ally, attacker, fraction)
 		if ally.hp <= 0:
 			return
-	_apply_bleed(ally)
+	_apply_bleed(ally, attacker.name)
 
 
-func _apply_bleed(ally: Dictionary) -> void:
+func _apply_bleed(ally: Dictionary, source: String) -> void:
 	var player := ally.is_empty()
 	var bleed: Dictionary = player_bleed if player else ally.get_or_add("bleed", {})
 	# Refresh duration without stacking ticks or delaying the next one.
@@ -1445,6 +1453,7 @@ func _apply_bleed(ally: Dictionary) -> void:
 		var maximum: float = Game.stats().hp if player else Game.data.monsters[ally.kind].max
 		bleed.damage = maxi(1, floori(maximum * 0.01))
 		bleed.next = clock + 0.5
+	bleed.source = source
 	if clock >= bleed.get("notice_ready", 0.0):
 		bleed.notice_ready = clock + 0.6
 		var at: Vector2 = position_on_map if player else ally.at
@@ -1463,7 +1472,7 @@ func _tick_bleed(bleed: Dictionary, ally: Dictionary) -> void:
 		effects.append({"at": at + Vector2.UP * 23, "until": clock + 0.45, "label": "-%d" % bleed.damage,
 			"color": Color("#ff9282"), "outline": Color("#401722")})
 		if ally.is_empty():
-			_hurt_player(bleed.damage)
+			_hurt_player(bleed.damage, bleed.source, true)
 			if closed:
 				return
 		else:
@@ -1560,7 +1569,7 @@ func _tick_companions(delta: float) -> void:
 			ally.animal.advance(ally.at - before, delta)
 		elif ally.has("humanoid") and ally.humanoid.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldHumanoid.ATTACK_DISTANCE, delta):
 			action_fx.melee_hit(ally.humanoid.contact, ally.humanoid.aim, clock, false)
-			_hit(target, Game.data.monsters[ally.kind].damage, false)
+			_hit(target, Game.data.monsters[ally.kind].damage, false, 1.0, true)
 
 
 func _update_cooldown_slots() -> void:

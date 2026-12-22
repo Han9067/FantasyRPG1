@@ -1012,6 +1012,7 @@ func test_boss_arena() -> void:
 	var gels: int = game.quantity("slime_gel")
 	game.sync_monster_drops({"SlimeKing": "슬라임 젤 100%"})
 	arena._deal_damage(arena.enemies[0], 999)
+	check(arena.combat_log.rows.size() == 2 and arena.combat_log.rows.back().parts[1].is_empty(), "arena kills do not show fake XP")
 	game.sync_monster_drops({"SlimeKing": king_drops})
 	arena.clock = 30
 	arena.position_on_map = arena.enemies[0].at
@@ -3925,6 +3926,9 @@ func test_field_loot() -> void:
 	var bandit: Dictionary = field._spawn("bandit", origin, "bow")
 	field._deal_damage(bandit, 99999)
 	field._deal_damage(bandit, 99999)
+	var messages: Array = field.combat_log.rows
+	check(messages.size() == 2 and messages[0].parts[0].contains("도적") and messages[0].parts[1] == "99999", "confirmed attack logged once")
+	check(messages[1].parts[1] == str(game.kill_xp("bandit")), "kill logs actual earned XP once")
 	field._refresh_loot()
 	check(not field.loot_panel.visible and field.loot.size() == 1, "one pouch, no pickup before landing")
 	field.clock += 0.6
@@ -4689,6 +4693,31 @@ func test_taming_effect() -> void:
 	await process_frame
 
 
+func check_combat_history(field: Control) -> void:
+	var panel = field.combat_log
+	check(panel.rows.is_empty() and not panel.bar.visible, "new expedition starts with no combat history")
+	check(panel.get_global_rect() == Rect2(16, 802, 420, 262), "combat log anchored at bottom left")
+	for n in range(1, 7):
+		panel.attack("오크", n)
+	check(not panel.bar.visible, "six combat messages fit without a scrollbar")
+	for n in range(7, 102):
+		panel.attack("오크", n)
+	check(panel.bar.visible and panel.rows.size() == 100 and panel.rows.front().parts[1] == "2" and panel.bar.value == 94, "last 100 messages follow newest")
+	var cursor: Vector2 = panel.get_global_rect().get_center()
+	await click_window(cursor, MOUSE_BUTTON_WHEEL_UP)
+	check(panel.bar.value == 93 and field.shortcuts.wheel_index == 0, "scroll history without switching skills")
+	var top: Dictionary = panel.rows[93]
+	panel.hit("오크", 12)
+	check(panel.bar.value == 92 and is_same(top, panel.rows[92]), "preserve the visible entry on eviction")
+	await click_window(cursor, MOUSE_BUTTON_WHEEL_DOWN)
+	await click_window(cursor, MOUSE_BUTTON_WHEEL_DOWN)
+	await click_window(cursor, MOUSE_BUTTON_WHEEL_DOWN)
+	await click_window(cursor, MOUSE_BUTTON_RIGHT)
+	check(panel.bar.value == 94 and field.shortcuts.wheel_index == 0 and field.cooldowns.is_empty(), "history consumes wheel at the edge and right click")
+	panel.kill("붉은 두건 도적단 두목", 12345)
+	check(panel.rows.back().parts[1] == "12345" and panel.bar.value == 94, "resumed following newest kill")
+
+
 func test_skill_wheel() -> void:
 	adventure._enter_field(adventure.Expedition.BOSS_TEST)
 	var field: Control = adventure.field
@@ -4705,6 +4734,7 @@ func test_skill_wheel() -> void:
 	var bar = field.shortcuts
 	var target: Vector2 = field.position_on_map + Vector2(100, -20)
 	var cursor: Vector2 = field.world_view.transform * target
+	await check_combat_history(field)
 	check(bar.wheel_index == 0, "first slot selected on entry")
 	await click_window(cursor, MOUSE_BUTTON_WHEEL_UP)
 	check(bar.wheel_index == 9, "wheel up wraps from 1 to 0")
@@ -4999,11 +5029,14 @@ func test_active_skills() -> void:
 	var hp: int = game.player.hp
 	field.clock = dash_start + 0.1
 	skills.advance_dash(0.1)
+	var previous_messages: int = field.combat_log.rows.size()
 	field._take_monster_hit({"damage": 1, "name": "슬라임"})
 	check(game.player.hp == hp and field.player_hit_until == 0.0, "dodge blocks damage and hit flash")
+	check(field.combat_log.rows.size() == previous_messages, "dodging produces no damage message")
 	field.clock = dash_start + 0.12
 	field._take_monster_hit({"damage": 1, "name": "슬라임"})
 	check(game.player.hp == hp - 1, "vulnerable again after the first 120 ms")
+	check(field.combat_log.rows.back().parts == ["슬라임에게 ", "1", " 피해를 받았습니다."], "attacker and post-defense damage")
 	check(is_equal_approx(field.position_on_map.distance_to(origin), 96.0), "dash advances over time")
 	skills.advance_dash(0.2)
 	check(is_equal_approx(field.position_on_map.distance_to(origin), 192.0) and fx.dash_distance == 192, "dash stops at 192 px")
