@@ -17,6 +17,7 @@ const TEST_BOSSES := {
 	"redmane_boar": "흰색 갈기", "skeleton_knight": "해골 기사",
 	"red_hood_bandit_leader": "붉은 두건 도적단 두목",
 }
+const Forest := preload("res://scripts/field_forest.gd")
 const Outpost := preload("res://scripts/guild_outpost.gd")
 const TILE := 64
 const GRASSLAND_ATLAS := preload("res://assets/terrain/grassland32.png")
@@ -88,6 +89,7 @@ var floor_data: Dictionary
 var enemy_navigation: AStarGrid2D
 var navigation: AStarGrid2D
 var outpost: Outpost
+var forest: Forest
 var waypoints := PackedVector2Array()
 var tree_art: Texture2D
 var world_view := Node2D.new()
@@ -170,10 +172,9 @@ func _ready() -> void:
 	elif region.get("terrain") == "grassland":
 		meadow = GRASSLAND_ATLAS
 		ground_tile_size = meadow.get_height()
-	else:
+	elif not region.floors[0].has("grove"):
 		meadow = Game.texture("assets/terrain/cave.png" if region.type == "던전" else "assets/terrain/meadow-variants64.png")
 	adventurers = Game.texture("assets/adventurers.png")
-	tree_art = Game.texture("assets/field-trees.png")
 	cooldowns = Game.player.get_or_add("skillCooldowns", {})
 	add_child(jab_audio)
 	add_child(world_view)
@@ -430,7 +431,14 @@ func _enter_floor(index: int, right: bool) -> void:
 	navigation = null
 	enemy_navigation = null
 	outpost = null
-	if floor_data.has("outpost"):
+	forest = null
+	if not floor_data.trees.is_empty():
+		tree_art = Game.texture("assets/field-trees.png")
+	if floor_data.has("grove"):
+		forest = Forest.new(floor_data.grove, world_size)
+		navigation = forest.movement
+		meadow = load("res://assets/terrain/forest/%s.png" % floor_data.grove)
+	elif floor_data.has("outpost"):
 		outpost = Outpost.new(floor_data.outpost)
 		navigation = outpost.movement
 	elif not floor_data.walls.is_empty():
@@ -507,7 +515,10 @@ func _process(delta: float) -> void:
 		walk_target = Vector2(-1, -1)
 		waypoints.clear()
 	elif walk_target.x >= 0:
-		if position_on_map.distance_to(walk_target) < (1.0 if outpost else 8.0):
+		while forest and not waypoints.is_empty() and _open_segment(position_on_map, waypoints[0]):
+			walk_target = waypoints[0]
+			waypoints.remove_at(0)
+		if position_on_map.distance_to(walk_target) < (1.0 if outpost or forest else 8.0):
 			if waypoints.is_empty():
 				walk_target = Vector2(-1, -1)
 			else:
@@ -621,6 +632,8 @@ func _clamp_position(at: Vector2) -> Vector2:
 
 
 func _tile_at(at: Vector2) -> Vector2i:
+	if forest:
+		return Vector2i((at / Forest.CELL).floor())
 	return Vector2i((at / (Outpost.CELL if outpost else TILE)).floor())
 
 
@@ -629,6 +642,8 @@ func _walkable_tile(tile: Vector2i) -> bool:
 
 
 func _clear_line(from: Vector2, to: Vector2) -> bool:
+	if forest:
+		return forest.clear_segment(from, to, true)
 	if outpost:
 		return outpost.clear_segment(outpost.sight, from, to)
 	if navigation == null:
@@ -646,16 +661,16 @@ func _set_destination(target: Vector2) -> void:
 	walk_target = destination
 	if navigation == null:
 		return
-	var direct := _open_segment(position_on_map, destination) if outpost else _clear_line(position_on_map, destination)
+	var direct := _open_segment(position_on_map, destination) if outpost or forest else _clear_line(position_on_map, destination)
 	if direct:
 		return
-	var start := _tile_at(position_on_map)
-	var goal := _tile_at(destination)
+	var start := _route_cell(navigation, position_on_map) if forest else _tile_at(position_on_map)
+	var goal := _route_cell(navigation, destination) if forest else _tile_at(destination)
 	if not _walkable_tile(start) or not _walkable_tile(goal):
 		walk_target = Vector2(-1, -1)
 		return
 	waypoints = navigation.get_point_path(start, goal)
-	if outpost and not waypoints.is_empty():
+	if (outpost or forest) and not waypoints.is_empty():
 		walk_target = waypoints[0]
 		waypoints.remove_at(0)
 		waypoints.append(destination)
@@ -669,6 +684,8 @@ func _set_destination(target: Vector2) -> void:
 
 
 func _passable(at: Vector2) -> bool:
+	if forest:
+		return forest.clear_segment(at, at)
 	if outpost:
 		return _walkable_tile(_tile_at(at))
 	if navigation:
@@ -681,17 +698,24 @@ func _passable(at: Vector2) -> bool:
 	return true
 
 
+func _can_step(from: Vector2, to: Vector2) -> bool:
+	return forest.clear_segment(from, to) if forest else _passable(to)
+
+
 func _move(origin: Vector2, displacement: Vector2) -> Vector2:
 	var at := origin
 	var steps := maxi(1, ceili(displacement.length() / 10))
 	var offset := displacement / steps
 	for i in range(steps):
 		var goal := _clamp_position(at + offset)
+		if forest and forest.clear_segment(at, goal):
+			at = goal
+			continue
 		var horizontal := Vector2(goal.x, at.y)
-		if _passable(horizontal):
+		if _can_step(at, horizontal):
 			at.x = goal.x
 		var vertical := Vector2(at.x, goal.y)
-		if _passable(vertical):
+		if _can_step(at, vertical):
 			at.y = goal.y
 	return at
 
@@ -788,6 +812,8 @@ func _rest(enemy: Dictionary) -> void:
 
 
 func _open_segment(from: Vector2, to: Vector2) -> bool:
+	if forest:
+		return forest.clear_segment(from, to)
 	if outpost:
 		return outpost.clear_segment(navigation, from, to)
 	if from.is_equal_approx(to):
@@ -868,7 +894,7 @@ func _pursue_point(enemy: Dictionary, destination: Vector2, step: float) -> void
 		enemy.route.clear()
 		enemy.repath_at = 0.0
 	else:
-		if outpost and not enemy.route.is_empty() and not _open_segment(enemy.at, enemy.route[0]):
+		if (outpost or forest) and not enemy.route.is_empty() and not _open_segment(enemy.at, enemy.route[0]):
 			enemy.route.clear()
 			enemy.repath_at = 0.0
 		if clock >= enemy.repath_at and (enemy.route.is_empty() or enemy.route_goal.distance_to(destination) > 24):
@@ -972,6 +998,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			if king:
 				king.next_skill = clock + FieldSlimeKing.FIRST_DELAY
 	var chasing: bool = enemy.behavior == Behavior.CHASE
+	if forest and visible and not _open_segment(enemy.at, position_on_map):
+		visible = false # Detour until even the last step to melee range is clear.
 	var definition: Dictionary = Game.data.monsters[enemy.kind]
 	var speed := Game.field_walk_speed(definition.attributes.agi)
 	if not chasing:
@@ -1513,7 +1541,7 @@ func _tick_companions(delta: float) -> void:
 		var stop_distance := FieldHumanoid.STOP_DISTANCE if ally.has("humanoid") and bounds.has_area() else 28.0
 		if greeting:
 			stop_distance = 112.0
-		if outpost and not in_combat and not _open_segment(position_on_map, goal):
+		if (outpost or forest) and not in_combat and not _open_segment(position_on_map, goal):
 			goal = position_on_map
 		if ally.at.distance_to(goal) > stop_distance:
 			var speed := Game.field_walk_speed(Game.data.monsters[ally.kind].attributes.agi)
@@ -1524,7 +1552,7 @@ func _tick_companions(delta: float) -> void:
 			var step := speed * delta
 			if ally.has("humanoid") and bounds.has_area():
 				step = minf(step, ally.at.distance_to(goal) - stop_distance)
-			if outpost:
+			if outpost or forest:
 				_pursue_point(ally, goal, step)
 			else:
 				ally.at = _move(ally.at, (goal - ally.at).limit_length(step))
@@ -1759,7 +1787,7 @@ func screen_to_world(point: Vector2) -> Vector2:
 
 
 func _draw_terrain(visible_area: Rect2) -> void:
-	if outpost:
+	if outpost or forest:
 		world_view.draw_texture_rect(meadow, Rect2(Vector2.ZERO, world_size), false)
 		return
 	var first := Vector2i((visible_area.position.max(Vector2.ZERO) / ground_tile_size).floor())
@@ -1814,6 +1842,13 @@ func _draw_world() -> void:
 		if ally.hp > 0 or ally.hit_until > clock:
 			order.append(ally)
 	order.append({"at": position_on_map, "kind": ""})
+	var actor_positions := PackedVector2Array()
+	if forest:
+		for actor in order:
+			actor_positions.append(actor.at)
+		for tree in forest.trees:
+			if visible_area.intersects(tree.dst):
+				order.append(tree)
 	for entity: Dictionary in order:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			AdventurerPreview.draw_ground_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
@@ -1833,7 +1868,9 @@ func _draw_world() -> void:
 	skills.draw_ground()
 	order.sort_custom(func(a: Dictionary, b: Dictionary): return a.at.y < b.at.y)
 	for entity: Dictionary in order:
-		if entity.kind == "tree":
+		if entity.kind == "tree" and forest:
+			forest.draw_tree(world_view, entity, actor_positions)
+		elif entity.kind == "tree":
 			world_view.draw_texture_rect_region(tree_art, Rect2(entity.at - Vector2(48, 103) * OBJECT_SCALE, Vector2(96, 120) * OBJECT_SCALE), Rect2(float(entity.style) * 96, 0, 96, 120))
 		elif entity.has("king") and entity.king.airborne(clock):
 			continue

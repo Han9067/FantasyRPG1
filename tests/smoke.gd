@@ -2240,6 +2240,36 @@ func test_new_weapons(sheet: Node) -> void:
 	field.free()
 
 
+func check_forest_paths(field: Control) -> void:
+	var label: String = field.floor_data.grove
+	check(field.forest != null and field.meadow.get_size() * 2 == field.world_size, "forest ground " + label)
+	var west := Vector2(145, 900)
+	var east := Vector2(2255, 900)
+	check(field._open_segment(Vector2(24, 900), west) and field._open_segment(east, Vector2(2376, 900)), "clear forest gates " + label)
+	var grid: AStarGrid2D = field._enemy_grid()
+	var entry: Vector2i = field._route_cell(grid, west)
+	for enemy: Dictionary in field.enemies:
+		var spawn: Vector2i = field._route_cell(grid, enemy.home)
+		check(spawn.x >= 0 and not grid.get_id_path(spawn, entry).is_empty(), "connected spawn " + label)
+	if field.floor_index == 1:
+		for direction in 16:
+			var center: Vector2 = field.world_size / 2
+			check(field._open_segment(center, center + Vector2.RIGHT.rotated(direction * TAU / 16) * 428), "clear boss charge " + label)
+	var test_tree: Dictionary = field.forest.trees[0]
+	var trunk: Vector2 = test_tree.at
+	var start := trunk - Vector2(48, 0)
+	var end := trunk + Vector2(48, 0)
+	check(not field._passable(trunk) and not field._open_segment(start, end), "trunk blocks crossing " + label)
+	check(field._move(start, end - start).x < trunk.x, "movement stops before trunk " + label)
+	var pursuer := {"at": start, "route": PackedVector2Array(), "route_goal": start, "repath_at": 0.0}
+	for tick in 60:
+		field._pursue_point(pursuer, end, 5.0)
+		check(field._passable(pursuer.at), "tree detour stays clear " + label)
+		if pursuer.at.is_equal_approx(end):
+			break
+	check(pursuer.at.is_equal_approx(end), "pursuit rounds the trunk " + label)
+
+
 func test_region_bosses(region: Dictionary, forest: bool) -> void:
 	var original := region.duplicate(true)
 	var expected := ["gray_wolf", "redmane_boar"] if forest else ["slime_king", "hobgoblin"]
@@ -2251,6 +2281,8 @@ func test_region_bosses(region: Dictionary, forest: bool) -> void:
 		field.region.bossPool = [kind]
 		root.add_child(field)
 		field.set_process(false)
+		if forest and kind == expected[0]:
+			check_forest_paths(field)
 		var dominant: String = game.data.monsters[kind].baseKind
 		var groups := {"wolf": 0, "boar": 0} if forest else {"slime": 0, "goblin": 0}
 		var outskirts := [0, 0]
@@ -2267,6 +2299,8 @@ func test_region_bosses(region: Dictionary, forest: bool) -> void:
 			var count := 9 if forest else (12 if species == dominant else 8)
 			check(groups[species] == count, "first floor population " + kind)
 		field._enter_floor(1, false)
+		if forest and kind == expected[0]:
+			check_forest_paths(field)
 		var arena_size := Vector2(2400, 1800) if forest else Vector2(1680, 1260)
 		check(field.world_size == arena_size and field.position_on_map == Vector2(145, arena_size.y / 2), "arena and aligned entry")
 		check(field.enemies.size() == 1, "boss alone in " + region.id)
@@ -2429,6 +2463,7 @@ func test_orc_forest() -> void:
 	check(game.city(field.region.city).name == "힐렌우드" and field.region.maps == 1 and field.region.floors.size() == 1, "Hilenwood has one orc forest map")
 	root.add_child(field)
 	field.set_process(false)
+	check_forest_paths(field)
 	check(field.enemies.size() == 18, "orc forest population")
 	for enemy: Dictionary in field.enemies:
 		check(enemy.kind == "orc" and enemy.has("dash"), "forest orc knows dash")

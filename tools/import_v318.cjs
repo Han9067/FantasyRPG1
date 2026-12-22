@@ -92,17 +92,19 @@ for (const region of regions) {
       area.region = region.id;
       dungeon.populate(area);
     }
+    const grove = /^woodland(?:_\d+)?$/.test(region.id) || region.id === "orc_forest";
     let trees = [];
     if (["swamp_entrance", "grootslang_raid"].includes(region.id)) {
       trees = field.woodlandTrees(index, area.monsters).filter((tree) => tree.variant > 0.55)
         .map((tree) => ({ ...tree, style: 2 }));
-    } else if (field.isWoodland(region.id) || region.id === "orc_forest") {
+    } else if (!grove && field.isWoodland(region.id)) {
       const style = region.id.startsWith("ash_forest") ? 1 : 0;
       trees = field.woodlandTrees(index, area.monsters).map((tree) => ({ ...tree, style }));
     }
     return {
       width: area.width || field.WIDTH, height: area.height || field.HEIGHT,
       monsters: area.monsters.map(({kind, x, y, boss}) => ({kind, x, y, boss})),
+      ...(grove && {grove: index === 0 ? region.id : "glade"}),
       trees: trees.map(({x, y, style, variant}) => ({x, y, style, variant})),
       walls: area.dungeon?.cells || [],
       no_respawn: Boolean(area.noRespawn || area.dungeon),
@@ -111,7 +113,7 @@ for (const region of regions) {
   configureGrassland(region);
   configureWoodland(region);
   if (region.id === "orc_forest") {
-    // Keep the original trees and entrance clear. Populate the eastern edge.
+    // Populate the eastern edge.
     for (const y of [880, 1640]) region.floors[0].monsters.push({kind: "orc", x: 2250, y, boss: false});
   }
   if (region.id.split("_").includes("grassland")) region.terrain = "grassland";

@@ -310,7 +310,7 @@ func advance_dash(delta: float) -> void:
 	while remaining > 0.0:
 		var step := minf(4, remaining)
 		var next: Vector2 = field.position_on_map + dash_direction * step
-		if not next.is_equal_approx(field._clamp_position(next)) or not field._passable(next):
+		if not next.is_equal_approx(field._clamp_position(next)) or not field._can_step(field.position_on_map, next):
 			dash_left = 0
 			dodge_until = 0.0
 			return
