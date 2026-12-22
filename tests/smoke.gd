@@ -2426,45 +2426,48 @@ func test_field_spawns() -> void:
 func test_orc_forest() -> void:
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions.filter(func(r): return r.id == "orc_forest")[0]
-	check(game.city(field.region.city).name == "힐렌우드" and field.region.floors.size() == 2, "Hilenwood has two orc forest maps")
+	check(game.city(field.region.city).name == "힐렌우드" and field.region.maps == 1 and field.region.floors.size() == 1, "Hilenwood has one orc forest map")
 	root.add_child(field)
 	field.set_process(false)
-	for floor_index in 2:
-		if floor_index:
-			field._enter_floor(floor_index, false)
-		check(field.enemies.size() == 16, "orc forest population")
-		for enemy: Dictionary in field.enemies:
-			check(enemy.kind == "orc" and enemy.has("dash"), "forest orc knows dash")
-			var unit = enemy.humanoid
-			check(field._passable(enemy.at), "orc spawns clear of trees")
-			check(unit.weapon == "orc_greatsword" and unit.offhand.is_empty() and not unit.ranged, "orc wields one greatsword")
-			check(unit.sprite().path == "Weapons/two_sword/OrcGreatsword" and unit.sprite().y == 13, "orc greatsword grip")
-		var orc = field.enemies[0].humanoid
-		for frame in 8:
-			orc.walking = frame >= 4
-			orc.motion = frame % 4
-			check(orc.body().resource_path.ends_with("/Orc/%d.png" % (frame + 1)), "orc idle and walk frames")
-			var y: int = field.AdventurerPreview.body_bob(frame % 4, orc.walking) - 11
-			for side in [-1, 1]:
-				orc.facing = side
-				var grip: Transform2D = field.FieldWeapon.pose(orc.center(Vector2.ZERO), Vector2.RIGHT * side, side, -1, false, false)
-				check(grip.origin == Vector2(side * 11, y) * 2, "orc hands match wider stance on both sides")
-		check(orc.body_bounds(Vector2.ZERO).end.y < 0, "orc shadow excluded from hitbox")
-		var actor: Dictionary = field.enemies[0]
-		field.position_on_map = actor.at + Vector2(120, 0)
-		var start: float = field.clock
-		field._tick_enemy(actor, 0)
-		check(actor.dash.active() and actor.dash.fx.silhouette == orc.body(), "orc dashes on detection")
-		check(actor.dash.ready_at == start + 7 and field._hit(actor, 10, false) == 0, "orc dash cooldown and dodge")
-		field.clock = start + 0.1
-		field._tick_enemy(actor, 0.1)
-		check(is_equal_approx(actor.at.distance_to(field.position_on_map), 48) and not actor.dash.active(), "orc stops at sword range")
-		field.clock = start + 0.2
-		field._tick_enemy(actor, 0.1)
-		check(orc.duration == 0, "orc recovers before swinging")
-		field.clock = start + 0.3
-		field._tick_enemy(actor, 0.1)
-		check(orc.duration > 0, "orc starts greatsword swing after recovery")
+	check(field.enemies.size() == 18, "orc forest population")
+	for enemy: Dictionary in field.enemies:
+		check(enemy.kind == "orc" and enemy.has("dash"), "forest orc knows dash")
+		var unit = enemy.humanoid
+		check(field._passable(enemy.at), "orc spawns clear of trees")
+		check(enemy.at.distance_to(field.position_on_map) > field.DETECTION_DISTANCE, "orc spawns outside detection range")
+		check(unit.weapon == "orc_greatsword" and unit.offhand.is_empty() and not unit.ranged, "orc wields one greatsword")
+		check(unit.sprite().path == "Weapons/two_sword/OrcGreatsword" and unit.sprite().y == 13, "orc greatsword grip")
+	var orc = field.enemies[0].humanoid
+	for frame in 8:
+		orc.walking = frame >= 4
+		orc.motion = frame % 4
+		check(orc.body().resource_path.ends_with("/Orc/%d.png" % (frame + 1)), "orc idle and walk frames")
+		var y: int = field.AdventurerPreview.body_bob(frame % 4, orc.walking) - 11
+		for side in [-1, 1]:
+			orc.facing = side
+			var grip: Transform2D = field.FieldWeapon.pose(orc.center(Vector2.ZERO), Vector2.RIGHT * side, side, -1, false, false)
+			check(grip.origin == Vector2(side * 11, y) * 2, "orc hands match wider stance on both sides")
+	check(orc.body_bounds(Vector2.ZERO).end.y < 0, "orc shadow excluded from hitbox")
+	var actor: Dictionary = field.enemies[0]
+	field.position_on_map = actor.at + Vector2(120, 0)
+	var start: float = field.clock
+	field._tick_enemy(actor, 0)
+	check(actor.dash.active() and actor.dash.fx.silhouette == orc.body(), "orc dashes on detection")
+	check(actor.dash.ready_at == start + 7 and field._hit(actor, 10, false) == 0, "orc dash cooldown and dodge")
+	field.clock = start + 0.1
+	field._tick_enemy(actor, 0.1)
+	check(is_equal_approx(actor.at.distance_to(field.position_on_map), 48) and not actor.dash.active(), "orc stops at sword range")
+	field.clock = start + 0.2
+	field._tick_enemy(actor, 0.1)
+	check(orc.duration == 0, "orc recovers before swinging")
+	field.clock = start + 0.3
+	field._tick_enemy(actor, 0.1)
+	check(orc.duration > 0, "orc starts greatsword swing after recovery")
+	field.position_on_map = Vector2(field.world_size.x - 40, field.world_size.y / 2)
+	field._process(0)
+	check(field.floor_index == 0 and not field._is_exit(), "east edge stays on the only map")
+	field.position_on_map = Vector2(50, field.world_size.y / 2)
+	check(field._is_exit(), "west edge returns to Hilenwood")
 	for direction in 8:
 		var unit = field.FieldHumanoid.new("orc")
 		var target := Rect2(Vector2.RIGHT.rotated(direction * TAU / 8) * 48 - Vector2(12, 46), Vector2(24, 46))

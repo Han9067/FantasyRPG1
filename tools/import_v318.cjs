@@ -85,6 +85,7 @@ for (const region of regions) {
   let seed = [...region.id].reduce((value, letter) => (31 * value + letter.charCodeAt(0)) >>> 0, 17);
   const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2**32);
   const build = fieldBuilders[region.id] || ((index, rng) => field.makeMap(index, rng, region.id));
+  if (region.id === "orc_forest") region.maps = 1;
   region.floors = Array.from({ length: region.maps }, (_, index) => {
     const area = build(index, random);
     if (region.type === "던전") {
@@ -109,6 +110,10 @@ for (const region of regions) {
   });
   configureGrassland(region);
   configureWoodland(region);
+  if (region.id === "orc_forest") {
+    // Keep the original trees and entrance clear. Populate the eastern edge.
+    for (const y of [880, 1640]) region.floors[0].monsters.push({kind: "orc", x: 2250, y, boss: false});
+  }
   if (region.id.split("_").includes("grassland")) region.terrain = "grassland";
 }
 const templates = Object.fromEntries(core.WEAPONS.starters.map((id) => [
