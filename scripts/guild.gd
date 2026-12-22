@@ -72,9 +72,9 @@ func board() -> Array:
 
 # Keep the last spawn index stable across quest saves and re-entry.
 func _camp_leader(kind: String, fort: bool) -> String:
-	if kind == "red_hood_bandit":
-		return "red_hood_bandit_leader"
-	return "bandit_leader" if fort else ""
+	if not fort:
+		return ""
+	return "red_hood_bandit_leader" if kind == "red_hood_bandit" else "bandit_leader"
 
 
 func _offers(city: int, month: String) -> Array:

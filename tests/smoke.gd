@@ -801,12 +801,19 @@ func test_slot_actions_and_guild() -> void:
 	game.player.city = 4
 	var red: Dictionary = guild.board().filter(func(q): return q.type == "camp")[0]
 	check(guild.accept(red), "Tiron camp accepted")
-	var roster: Array = guild.expeditions()[0].floors[0].monsters
-	check(roster.size() == red.count and roster.back().kind == "red_hood_bandit_leader"
-		and roster.filter(func(e): return e.boss).size() == 1, "Tiron replaces last spawn with leader")
-	guild.on_kill(roster.back().kind, red.id, roster.back().spawn)
-	check(red.progress == 1 and guild.expeditions()[0].floors[0].monsters.all(
-		func(e): return e.kind == "red_hood_bandit" and not e.boss), "leader stays defeated on return")
+	var red_region: Dictionary = guild.expeditions()[0]
+	var roster: Array = red_region.floors[0].monsters
+	check(red_region.monsters == [game.data.monsters.red_hood_bandit.name] and roster.size() == red.count
+		and roster.all(func(e): return e.kind == "red_hood_bandit" and not e.boss), "Tiron camp lists and spawns only regular bandits")
+	check(red.xp == floori(red.count * game.kill_xp(red.kind) * 0.1), "Tiron camp reward uses only regular bandits")
+	# The final spawn in older saves could already have been defeated as a leader.
+	guild.on_kill("red_hood_bandit_leader", red.id, red.count - 1)
+	var remaining: Array = guild.expeditions()[0].floors[0].monsters
+	check(red.progress == 1 and remaining.size() == red.count - 1 and remaining.all(
+		func(e): return e.spawn != red.count - 1 and e.kind == red.kind and not e.boss), "former leader slot stays defeated")
+	for enemy: Dictionary in remaining:
+		guild.on_kill(enemy.kind, red.id, enemy.spawn)
+	check(guild.can_report(red) and guild.complete(red), "Tiron camp can be reported without another leader")
 	guild.ledger().contribution = 200
 	check(guild.promote() and game.player.adventurerRank == "F" and not guild.promote(), "rank promotion follows legacy thresholds")
 	game.player = saved
@@ -2338,6 +2345,7 @@ func test_guild_outposts() -> void:
 			root.add_child(field)
 			field.set_process(false)
 			var site: String = region.floors[0].outpost
+			check(field.enemies.filter(func(e): return e.boss).size() == int(site == "fort"), "only the fort has a boss: " + site)
 			var entry: Vector2 = field.position_on_map
 			check(field.world_size == field.size and field.meadow.get_size() * 2 == field.size, "single screen " + site)
 			check(field._open_segment(entry, field._city_exit_area().get_center()), "reachable return " + site)
