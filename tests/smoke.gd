@@ -2453,6 +2453,42 @@ func test_guild_outposts() -> void:
 	game.log_entries.assign(logs)
 
 
+func check_meadow_paths(field: Control, label: String) -> void:
+	var size: Vector2 = field.world_size
+	var west := Vector2(145, size.y / 2)
+	var east := Vector2(size.x - 145, size.y / 2)
+	check(field.grassland != null and field.meadow.get_size() * 2 == size, "native meadow " + label)
+	check(field._open_segment(west, west - Vector2(120, 0)) and field._open_segment(east, east + Vector2(120, 0)), "clear meadow gates " + label)
+	var grid: AStarGrid2D = field.navigation
+	var entry: Vector2i = field._route_cell(grid, west)
+	for enemy: Dictionary in field.enemies:
+		var spawn: Vector2i = field._route_cell(grid, enemy.home)
+		check(spawn.x >= 0 and not grid.get_id_path(spawn, entry).is_empty(), "connected meadow spawn " + label)
+	var rocks := 0
+	for prop: Dictionary in field.grassland.props:
+		check(prop.kind in ["Bush", "BerryBush", "Mushrooms", "Boulder"], "meadow props " + label)
+		var center: Vector2 = prop.dst.get_center()
+		if prop.kind != "Boulder":
+			check(field._passable(center), "passable foliage " + label)
+			continue
+		rocks += 1
+		if field.floor_index == 1:
+			check(center.distance_to(size / 2) > 460, "open meadow arena " + label)
+		var start := center - Vector2(60, 0)
+		var end := center + Vector2(60, 0)
+		check(not field._passable(center) and not field._clear_line(start, end), "boulder blocks sight and movement " + label)
+		check(field._move(start, end - start).x < center.x, "dash stops before rock " + label)
+		if rocks == 1:
+			var actor := {"at": start, "route": PackedVector2Array(), "route_goal": start, "repath_at": 0.0}
+			for tick in 60:
+				field._pursue_point(actor, end, 5.0)
+				check(field._passable(actor.at), "pursuit stays outside rock " + label)
+				if actor.at.is_equal_approx(end):
+					break
+			check(actor.at.is_equal_approx(end), "pursuer rounds rock " + label)
+	check(rocks > 0, "rock landmarks " + label)
+
+
 func test_field_spawns() -> void:
 	var count := 0
 	var forests := 0
@@ -2471,13 +2507,17 @@ func test_field_spawns() -> void:
 		var field: Control = load("res://scripts/expedition.gd").new()
 		field.region = region
 		root.add_child(field)
+		var initial_ground: PackedByteArray = field.meadow.get_image().get_data()
 		check(field.region_boss.is_empty() == brown, "only brown grassland keeps its fixed boss")
 		for index in region.floors.size():
 			field._enter_floor(index, false)
 			var playable := Rect2(Vector2.ZERO, field.world_size)
 			var arena: bool = not brown and index == 1
 			check(playable.size == (Vector2(1680, 1260) if arena else Vector2(2400, 1800)), "grassland floor dimensions")
-			if brown:
+			if not brown:
+				check_meadow_paths(field, region.id + str(index))
+			else:
+				check(field.grassland == null and field.ground_tile_size == 32 and field.meadow == field.GRASSLAND_ATLAS, "brown grassland unchanged")
 				check(field.enemies.size() == 16 and field.enemies.all(func(e): return e.kind == ("giant_warg" if e.boss else "warg")), "brown grassland population unchanged")
 			var left_entry: Vector2 = field.position_on_map
 			var right_entry := Vector2(playable.size.x - left_entry.x, left_entry.y)
@@ -2485,6 +2525,10 @@ func test_field_spawns() -> void:
 				var radius: float = field.BOSS_DETECTION_DISTANCE if enemy.boss else field.DETECTION_DISTANCE
 				check(enemy.home.distance_to(left_entry) > radius and enemy.home.distance_to(right_entry) > radius, "safe grassland entrances in " + region.id)
 				check(playable.has_point(enemy.home) and playable.encloses(field._enemy_bounds(enemy)), "spawn and respawn inside " + region.id)
+		if not brown:
+			field.terrain_seed += 1
+			field._enter_floor(0, true)
+			check(field.meadow.get_image().get_data() == initial_ground, "terrain independent of outing seed " + region.id)
 		field.free()
 	check(count == 9 and forests == 6, "nine grasslands and six woodlands use the two-map progression")
 
@@ -4021,9 +4065,9 @@ func test_field_attack() -> void:
 	adventure._enter_field(game.data.regions[0])
 	var field: Control = adventure.field
 	var first_layout: PackedByteArray = field.grassland_tiles.duplicate()
-	check(field.world_size == Vector2(2400, 1800) and field.ground_tile_size == 32, "grassland size and native tiles")
-	check(first_layout.size() == 75 * 57 and field.meadow.get_size() == Vector2(128, 32), "four native variants cover the last partial row")
-	for variant in 4:
+	check(field.world_size == Vector2(2400, 1800) and field.ground_tile_size == 64, "grassland size and doubled tiles")
+	check(first_layout.size() == 38 * 29 and field.meadow.get_size() == Vector2(1200, 900), "partial meadow cells stop at map edges")
+	for variant in 10:
 		check(first_layout.has(variant), "grassland includes tile variant %d" % variant)
 	field._enter_floor(1, false)
 	check(field.grassland_tiles != first_layout, "different floors have different grass layouts")
@@ -4339,6 +4383,11 @@ func test_monster_behavior(field: Control) -> void:
 	field.position_on_map = wild.at + Vector2(335, 0)
 	field._tick_enemy(wild, 0.1)
 	check(wild.behavior == field.Behavior.CHASE and wild.notice_until == until and until < field.clock, "sustain chase without repeating notice")
+	# Switch to the legacy tree and dungeon fixtures for these synthetic maps.
+	var original_grid: AStarGrid2D = field.navigation
+	var original_obstacles = field.obstacles
+	field.obstacles = null
+	field.navigation = null
 	# Both the player and the pursuer can go well outside the original patrol area.
 	var trunk: Vector2 = wild.at + Vector2(160, 0)
 	field.floor_data.trees.append({"x": trunk.x, "y": trunk.y, "style": 0})
@@ -4382,7 +4431,8 @@ func test_monster_behavior(field: Control) -> void:
 		field._tick_enemy(wild, 0.1)
 		check(field._passable(wild.at), "pursuit respects dungeon wall")
 	check(wild.behavior == field.Behavior.CHASE and wild.at.distance_to(field.position_on_map) < 40, "pursuer tracks the player through prolonged loss of sight")
-	field.navigation = null
+	field.navigation = original_grid
+	field.obstacles = original_obstacles
 	field.position_on_map = player_at
 	field.clock = start
 	randomize()
@@ -5089,16 +5139,17 @@ func test_active_skills() -> void:
 	for tick in 29:
 		skills.advance_dash(1.0 / 144)
 	check(skills.dash_left == 0.0 and is_equal_approx(fx.dash_distance, 192), "dash ends cleanly at 144 Hz")
-	field.position_on_map = origin
-	field.floor_data.trees.append({"x": origin.x + 50, "y": origin.y, "style": 0})
+	var rock: Dictionary = field.grassland.props.filter(func(prop): return prop.kind == "Boulder")[0]
+	var rock_approach: Vector2 = rock.dst.get_center() - Vector2(60, 0)
+	field.position_on_map = rock_approach
 	field.cooldowns.dash = 0
 	movement_key(KEY_D, true)
-	skills.cast("dash", origin + Vector2.LEFT * 250)
+	check(skills.cast("dash", rock_approach + Vector2.LEFT * 250), "dash toward meadow boulder")
 	movement_key(KEY_D, false)
 	skills.advance_dash(0.3)
-	check(field.position_on_map.x < origin.x + 30 and skills.dash_left == 0.0, "dash stops at obstacles")
-	check(is_equal_approx(fx.dash_distance, field.position_on_map.distance_to(origin)) and skills.dodge_until <= field.clock, "obstacle ends echoes and dodge at contact")
-	field.floor_data.trees.pop_back()
+	var travelled: float = field.position_on_map.distance_to(rock_approach)
+	check(travelled > 0 and travelled < 30 and skills.dash_left == 0.0, "dash stops at boulder")
+	check(is_equal_approx(fx.dash_distance, travelled) and skills.dodge_until <= field.clock, "obstacle ends echoes and dodge at contact")
 	field.position_on_map = origin
 	game.player.sp = 1
 	game.player.mp = 1
