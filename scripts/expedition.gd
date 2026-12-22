@@ -1726,8 +1726,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.physical_keycode:
 		KEY_SPACE: _dash()
 		KEY_CTRL: _pickup()
-		KEY_Q: shortcuts.use_potion("hp")
-		KEY_E: shortcuts.use_potion("mp")
+		KEY_Q: shortcuts.use_potion("Q")
+		KEY_E: shortcuts.use_potion("E")
 		KEY_ESCAPE:
 			if not skills.aiming.is_empty():
 				skills.aiming = ""

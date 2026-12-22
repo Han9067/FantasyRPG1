@@ -363,6 +363,7 @@ func test_starting_slots(buttons: Array) -> void:
 		check(preview.appearance.weapon == adventure.sheet.weapons[id] and preview.appearance.armor == "Shirt", "preview outfit " + id)
 		game.start(adventure.identity, 1)
 		check(game.item_at_slot("body").type == "shirt" and game.item_at_slot("left").type == game.weapon_types[id], "starting loadout " + id)
+		check(game.player.potionSlots.is_empty(), "empty Q and E for " + id)
 		check(game.arrow_count() == (200 if id == "Shortbow" else 0), "starter ammo " + id)
 		var learned := ["magic_arrow"] if id == "TrainingStaff" else []
 		var quick := [null, null, null, null, null, null, null, null, null, null]
@@ -604,7 +605,7 @@ func test_slot_actions_and_guild() -> void:
 	await process_frame
 	var popup: PopupPanel = adventure.personal_popup
 	var inventory_size := popup.size
-	for entry: Array in [["health", ["사용하기", "버리기", "그만두기"]], ["sword", ["착용하기", "버리기", "그만두기"]], ["slime_gel", ["버리기", "그만두기"]]]:
+	for entry: Array in [["health", ["사용하기", "퀵슬롯", "버리기", "그만두기"]], ["book_dash", ["사용하기", "버리기", "그만두기"]], ["sword", ["착용하기", "버리기", "그만두기"]], ["slime_gel", ["버리기", "그만두기"]]]:
 		game.add_item(entry[0])
 		var item: Dictionary = game.player.items.filter(func(i): return i.type == entry[0] and not i.has("slot"))[0]
 		var grids := popup.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved") and c.layout == 0)
@@ -4620,9 +4621,9 @@ func test_skill_wheel() -> void:
 	await click_window(cursor, MOUSE_BUTTON_RIGHT)
 	check(field.cooldowns.is_empty() and field.skills.scheduled.size() == 1 and root.get_node("Toast").caption.text.contains("MP"), "low mana only posts a warning")
 	game.player.mp = 80
-	await click_window(bar.buttons.mp.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
+	await click_window(bar.buttons.E.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
 	var popup: Window = adventure._top_modal()
-	check(popup != null and game.player.mp == 80, "right click potion never casts a ready skill")
+	check(popup == null and game.player.mp == 80, "right click on empty potion slot neither opens a picker nor casts")
 	if popup:
 		popup.hide()
 		await process_frame
@@ -4647,7 +4648,7 @@ func test_field_shortcuts() -> void:
 	var buttons: Dictionary = bar.buttons
 	var first: Vector2 = buttons.character.global_position
 	check(first.x - buttons.dash.get_global_rect().end.x == 112, "menu 100px farther right than preview")
-	check(not buttons.dash.visible and buttons.hp.visible and buttons.mp.visible, "only unknown dash is hidden")
+	check(not buttons.dash.visible and buttons.Q.visible and buttons.E.visible, "only unknown dash is hidden")
 	for section: String in bar.MENU:
 		var rect: Rect2 = buttons[section].get_global_rect()
 		check(rect.position.y == first.y and rect.end.x < field.size.x, "one field menu row on screen")
@@ -4697,36 +4698,65 @@ func test_field_shortcuts() -> void:
 	field.cooldowns.dash = 0
 	field._update_hud()
 	check(bar.flashes.has("dash"), "dash ready flash")
-	check(bar.selected.hp == "health" and bar.selected.mp == "magic" and bar.stock.mp.magic == 2, "lowest owned potions first")
-	await click_window(buttons.mp.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
-	var picker: Window = adventure._top_modal()
-	check(picker != null and picker.get_meta("section") == "mp_potion" and field.walk_target.x < 0, "right click opens mana picker without movement")
-	if picker:
-		var choices := picker.find_children("*", "Button", true, false)
-		for choice: Button in choices:
-			if choice.text.begins_with("중급 마나"):
-				choice.pressed.emit()
-		await process_frame
-		await process_frame
-		check(bar.selected.mp == "magic_greater" and adventure._top_modal() == null, "choose mana grade")
-	bar.set_auto("mp", false)
-	game.player.hp = game.stats().hp
-	shortcut.physical_keycode = KEY_Q
-	field._unhandled_key_input(shortcut)
-	check(game.quantity("health") == 1 and "최대치" in root.get_node("Toast").caption.text, "full HP protects potion")
+	check(buttons.Q.disabled and buttons.E.disabled and buttons.Q.tooltip_text.is_empty(), "held potions do not fill shortcuts")
+	var toast := root.get_node("Toast")
+	toast.hide()
 	game.player.hp = 1
 	game.player.mp = 1
-	field._unhandled_key_input(shortcut)
-	check(game.quantity("health") == 0 and bar.selected.hp == "health_lesser" and game.player.hp > 1, "Q drinks and advances grade")
+	for key in [KEY_Q, KEY_E]:
+		shortcut.physical_keycode = key
+		field._unhandled_key_input(shortcut)
+	await click_window(buttons.Q.get_global_rect().get_center())
+	await click_window(buttons.E.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
+	check(not toast.visible and not adventure._top_modal() and game.player.hp == 1 and game.player.mp == 1 and field.attack_duration == 0, "empty potion keys and clicks are inert")
+	check(not game.assign_potion("Q", "book_dash") and not game.assign_potion("E", "health_supreme"), "only an owned potion can be bound")
+	adventure._service_popup("inventory")
+	await process_frame
+	owner = adventure.personal_popup
+	var grid: Control = owner.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved") and c.layout == 0)[0]
+	for target in ["취소", "Q", "E"]:
+		var type := "health" if target == "E" else "magic"
+		var item: Dictionary = game.player.items.filter(func(i): return i.type == type)[0]
+		grid.item_selected.emit(item)
+		await process_frame
+		var actions := owner.get_node("ItemActions").find_children("*", "Button", true, false)
+		check(actions[1].text == "퀵슬롯", "potion action below use")
+		actions[1].pressed.emit()
+		await process_frame
+		await process_frame
+		var picker := adventure._top_modal() as PopupPanel
+		check(picker.get_meta("section") == "quick_slots" and picker.get_meta("scrim").color.a == 0.75 and owner.get_meta("scrim").color.a == 0.75, "potion assignment dims inventory and world")
+		var choices := picker.find_children("*", "Button", true, false).filter(func(b): return b.text != "X")
+		check(choices.map(func(b): return b.text.get_slice("\n", 0)) == ["Q", "E", "취소"], "two potion keys and cancel")
+		check(absf(choices[2].get_global_rect().get_center().x - picker.size.x / 2.0) <= 1, "centered cancel")
+		for button: Button in choices:
+			if button.text.get_slice("\n", 0) == target:
+				button.pressed.emit()
+		await process_frame
+		await process_frame
+		check(adventure._top_modal() == owner and not field.can_process(), "potion picker returns to inventory")
+		if target == "취소":
+			check(game.player.potionSlots.is_empty(), "cancel keeps both slots empty")
+	owner.hide()
+	await process_frame
+	check(bar.amounts.Q == 2 and bar.amounts.E == 1 and game.player.potionSlots == {"Q":"magic", "E":"health"}, "mana on Q and health on E without consumption")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.potionSlots == {"Q":"magic", "E":"health"}, "save both custom potion bindings")
+	game.player.hp = game.stats().hp
 	shortcut.physical_keycode = KEY_E
 	field._unhandled_key_input(shortcut)
-	check(bar.selected.mp == "magic_greater" and game.quantity("magic_greater") == 0 and game.player.mp > 1, "E uses selected grade")
-	game.player.mp = 1
+	check(game.quantity("health") == 1 and "최대치" in toast.caption.text, "full HP protects potion on E")
+	game.player.hp = 1
 	field._unhandled_key_input(shortcut)
-	check(game.player.mp == 1 and game.quantity("magic") == 2, "no silent replacement when auto off")
-	check(game.save_slot(3) == OK and game.load_slot(3) and not bar.settings("mp").auto and bar.settings("mp").type == "magic_greater", "save potion preferences")
-	bar.set_auto("mp", true)
-	check(bar.selected.mp == "magic", "re-enable lowest available potion")
+	check(game.quantity("health") == 0 and game.player.hp > 1 and buttons.E.disabled and not game.player.potionSlots.has("E"), "last health potion empties E")
+	shortcut.physical_keycode = KEY_Q
+	field._unhandled_key_input(shortcut)
+	check(game.player.mp > 1 and bar.amounts.Q == 1, "Q uses assigned mana potion")
+	game.player.mp = 1
+	await click_window(buttons.Q.get_global_rect().get_center())
+	check(game.player.mp > 1 and buttons.Q.disabled and game.player.potionSlots.is_empty() and game.quantity("magic_greater") == 1, "last potion click never changes grade")
+	game.player.potionSlots = {"hp":{"type":"health_lesser","auto":false}, "mp":{"type":"","auto":true}}
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.potionSlots == {"Q":"health_lesser"}, "migrate only explicit legacy selections")
+	check(game.consume_type("health_lesser") and game.player.potionSlots.is_empty(), "removing final stack clears binding")
 	game.player = snapshot
 	game.log_entries.assign(logs)
 	adventure.show_city()

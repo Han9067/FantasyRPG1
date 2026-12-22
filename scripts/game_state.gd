@@ -10,6 +10,7 @@ const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
+const POTION_KEYS := ["Q", "E"]
 const CaravanTrade := preload("res://scripts/caravan_trade.gd")
 const SUPPLY_STOCK_TARGET := 150
 const IMPORT_STOCK_MAX := 40
@@ -219,6 +220,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 	var kind: String = data.items.get(weapon_type, {}).get("kind", "sword")
 	var template: Dictionary = data.templates.get(kind, data.templates.sword)
 	player = template.duplicate(true)
+	player.potionSlots = {}
 	_init_markets()
 	player.items = []
 	player.appearance = identity.duplicate(true)
@@ -320,6 +322,30 @@ func quantity(type: String) -> int:
 		if item.type == type and not item.has("slot"):
 			total += int(item.get("quantity", 1))
 	return total
+
+
+func is_potion(type: String) -> bool:
+	return data.items.get(type, {}).get("itemClass") == "물약"
+
+
+func assign_potion(key: String, type: String) -> bool:
+	if key not in POTION_KEYS or not is_potion(type) or quantity(type) == 0:
+		return false
+	player.potionSlots[key] = type
+	return true
+
+
+func _restore_potion_slots() -> void:
+	var saved: Variant = player.get("potionSlots", {})
+	player.potionSlots = {}
+	if not saved is Dictionary:
+		return
+	for key: String in POTION_KEYS:
+		# Older saves kept explicit selections under hp/mp. Automatic defaults had no type.
+		var old: Variant = saved.get("hp" if key == "Q" else "mp", {})
+		var type: Variant = saved.get(key, old.get("type", "") if old is Dictionary else "")
+		if type is String:
+			assign_potion(key, type)
 
 
 func bag_item_at(at: Vector2i) -> Dictionary:
@@ -439,6 +465,10 @@ func remove_item(item: Dictionary) -> void:
 	for index in range(player.items.size()):
 		if is_same(player.items[index], item):
 			player.items.remove_at(index)
+			if is_potion(item.type) and quantity(item.type) == 0:
+				for key: String in POTION_KEYS:
+					if player.potionSlots.get(key) == item.type:
+						player.potionSlots.erase(key)
 			return
 
 
@@ -1195,6 +1225,7 @@ func load_slot(slot: int) -> bool:
 	if not saved.appearance.weapon is Dictionary or int(saved.appearance.color) not in range(6):
 		return false
 	player = saved
+	_restore_potion_slots()
 	if not player.get("activities") is Array:
 		player.activities = []
 	if player.activities.size() > ACTIVITY_LIMIT:

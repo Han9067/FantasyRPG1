@@ -1293,7 +1293,6 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 	var popup := _modal(section, owner_popup)
 	if personal:
 		personal_popup = popup
-	if personal or section in ["hp_potion", "mp_potion"]:
 		_modal_scrim(owner_popup if owner_popup else screen, popup)
 	elif path == "city":
 		_modal_scrim(owner_popup if owner_popup else screen, popup, Color(0, 0, 0, 0.75))
@@ -1365,8 +1364,6 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 	if section in ["journal", "companions"]:
 		Game.mark_read(section)
 	var titles := {"outfit": "외형 편집", "inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
-	titles.hp_potion = "체력 물약 선택"
-	titles.mp_potion = "마나 물약 선택"
 	var title: String = titles.get(section, Game.data.merchants[merchant])
 	var stack := _service_popup_body(popup, title)
 	match section:
@@ -1378,7 +1375,6 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 			var journal := Journal.new()
 			stack.add_child(journal)
 			journal.setup(self)
-		"hp_potion", "mp_potion": _potion_picker(stack, popup, section.trim_suffix("_potion"))
 		"inventory": _inventory(stack)
 		"outfit": _outfit_preview(stack)
 		"inn":
@@ -1498,6 +1494,8 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 			actions.equip = "착용하기"
 		elif definition.get("category") == "consumable":
 			actions.use = "사용하기"
+			if Game.is_potion(item.type):
+				actions.quick = "퀵슬롯"
 		actions.discard = "버리기"
 	for action: String in actions:
 		var button := _button(column, actions[action], _choose_item_action.bind(menu, owner_popup, action, item, grid.merchant))
@@ -1617,7 +1615,9 @@ func _choose_item_action(menu: PopupPanel, popup: PopupPanel, action: String, it
 	if not is_instance_valid(menu) or not menu.visible:
 		return
 	menu.hide()
-	if action == "discard":
+	if action == "quick":
+		_potion_picker(popup, item.type)
+	elif action == "discard":
 		var prompt := "%s %d개를 버릴까요?" % [Game.data.items[item.type].name, item.get("quantity", 1)]
 		_confirm(popup, prompt, _apply_item_action.bind(popup, action, item, shop))
 	else:
@@ -1715,28 +1715,33 @@ func _dash_help(owner_popup: PopupPanel) -> void:
 	confirm.grab_focus()
 
 
-func _potion_picker(body: VBoxContainer, popup: PopupPanel, key: String) -> void:
-	var bar = field.shortcuts
-	body.custom_minimum_size.x = 400
-	var choices: Array = bar.available(key)
-	if choices.is_empty():
-		_label(body, "보유한 물약이 없습니다.", 22, MUTED)
-	for id: String in choices:
-		var item: Dictionary = Game.data.items[id]
-		var label := "%s  ×%d   +%d" % [item.name, bar.stock[key][id], item.amount]
-		var button := _button(body, label, func():
-			bar.choose(key, id)
+func _potion_picker(owner_popup: PopupPanel, type: String) -> void:
+	var popup := _skill_popup(owner_popup, "quick_slots")
+	var body := _service_popup_body(popup, "퀵슬롯 설정", true)
+	body.add_theme_constant_override("separation", 18)
+	var prompt := _row(body)
+	prompt.alignment = BoxContainer.ALIGNMENT_CENTER
+	var potion: Dictionary = Game.data.items[type]
+	_texture_rect(prompt, Game.texture(potion.image), Vector2(48, 48))
+	var label := _label(prompt, "%s을 등록할 슬롯을 선택하세요." % potion.name, 26)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var slots := _row(body)
+	slots.alignment = BoxContainer.ALIGNMENT_CENTER
+	slots.add_theme_constant_override("separation", 16)
+	for key: String in Game.POTION_KEYS:
+		var bound: String = Game.player.potionSlots.get(key, "")
+		var current: Dictionary = Game.data.items.get(bound, {})
+		var button := _button(slots, "%s\n%s" % [key, current.get("name", "비어 있음")], func():
+			Game.assign_potion(key, type)
 			popup.hide()
-		, bar.selected[key] == id)
-		button.icon = Game.texture(item.image)
-		button.add_theme_font_size_override("font_size", 21)
-		button.tooltip_text = item.description
-	var enabled: bool = bar.settings(key).auto
-	_button(body, "자동 교체  " + ("켜짐" if enabled else "꺼짐"), func():
-		bar.set_auto(key, not enabled)
-		popup.hide()
-	, enabled)
-	_label(body, "소진 시 남은 물약 중 낮은 등급부터 사용합니다." if enabled else "선택한 등급의 물약만 사용합니다.", 18, MUTED)
+		, bound == type)
+		button.custom_minimum_size = Vector2(245, 96)
+		button.add_theme_font_size_override("font_size", 24)
+	var cancel := _button(body, "취소", popup.hide)
+	cancel.custom_minimum_size = Vector2(180, 56)
+	cancel.add_theme_font_size_override("font_size", 26)
+	cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_fit_service(popup)
 
 
 func _inn_rest(parent: VBoxContainer) -> void:
