@@ -870,7 +870,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "blade_spider"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "armored_spider", "blade_spider"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 			if kinds[i] == "skeleton_elite":
 				var portrait = card.get_child(0).get_child(0)
@@ -2520,7 +2520,9 @@ func test_spider_cave() -> void:
 		var spiders: Array = field.enemies.filter(func(e): return e.kind == "giant_spider")
 		var blades: Array = field.enemies.filter(func(e): return e.kind == "blade_spider")
 		check(blades.size() == 3 and blades.all(func(e): return e.has("animal") and e.hp == 194), "blade spiders on cave floor " + str(floor_index + 1))
-		check(spiders.size() == 7 and spiders.all(func(e): return e.has("animal") and e.hp == 190), "giant spiders on cave floor " + str(floor_index + 1))
+		var armored: Array = field.enemies.filter(func(e): return e.kind == "armored_spider")
+		check(armored.size() == 2 and armored.all(func(e): return e.has("animal") and e.hp == armor.max), "armored spiders on cave floor " + str(floor_index + 1))
+		check(spiders.size() == 5 and spiders.all(func(e): return e.has("animal") and e.hp == 190), "giant spiders on cave floor " + str(floor_index + 1))
 	field.free()
 
 
@@ -4128,6 +4130,7 @@ func test_field_attack() -> void:
 	test_monster_spacing(field)
 	test_animal_frames(field, "wolf", "Wolf", Vector2(40, 32), 82.5)
 	test_animal_frames(field, "boar", "Boar", Vector2(52, 36), 72.0)
+	test_animal_frames(field, "armored_spider", "GiantArmoredSpider", Vector2(48, 44), 82.5)
 	test_animal_frames(field, "blade_spider", "GiantBladeSpider", Vector2(44, 40), 90.0)
 	test_animal_frames(field, "giant_spider", "GiantSpider", Vector2(44, 40), 86.25)
 	test_animal_frames(field, "redmane_boar", "WhiteMane", Vector2(68, 48), 96.0)
@@ -4490,7 +4493,7 @@ func test_monster_behavior(field: Control) -> void:
 func test_monster_health_bars(field: Control) -> void:
 	var feet := Vector2(600, 400)
 	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar",
-			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "blade_spider"]:
+			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "armored_spider", "blade_spider"]:
 		var actor: Dictionary = field._spawn(kind, feet)
 		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		check(bar.x == feet.x and bar.y >= feet.y + 8 and bar.y <= feet.y + 16, "health bar just below feet: " + kind)
@@ -4600,11 +4603,15 @@ func test_animal_frames(field: Control, kind: String, folder: String, size: Vect
 	var first: Texture2D = actor.animal.frames[0]
 	var red := kind == "gray_wolf"
 	check(first.get_size() == size, "actor idle size " + kind)
-	check((actor.animal.ground_shadow != null) == (kind in ["redmane_boar", "giant_spider", "blade_spider"]), "separate animal shadow " + kind)
+	check((actor.animal.ground_shadow != null) == (kind in ["redmane_boar", "giant_spider", "armored_spider", "blade_spider"]), "separate animal shadow " + kind)
 	if kind == "redmane_boar":
 		check(actor.animal.ground_shadow.get_size() == size and actor.animal.feet == Vector2(34, 44), "WhiteMane shadow and feet align")
 		for texture: Texture2D in actor.animal.frames + actor.animal.run_frames:
 			check(texture.get_image().detect_alpha() != Image.ALPHA_BLEND, "no baked shadow in " + texture.resource_path)
+	if kind == "armored_spider":
+		check(actor.hp == 304 and actor.animal.feet == Vector2(24, 41), "armored spider uses its own anchor")
+		check(actor.animal.ground_shadow.resource_path.ends_with("/GiantArmoredSpider/Shadow.png"), "dedicated armored spider shadow")
+		check(actor.animal.ground_shadow.get_size() == size, "armored spider shadow matches the frame canvas")
 	if kind == "blade_spider":
 		check(actor.hp == 194 and actor.animal.feet == Vector2(22, 38), "blade spider uses its own anchor")
 		check(actor.animal.ground_shadow.resource_path.ends_with("/GiantBladeSpider/Shadow.png"), "dedicated blade spider shadow")

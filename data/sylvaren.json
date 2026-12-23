@@ -10995,6 +10995,7 @@
       "stars": 3,
       "monsters": [
         "거대 거미",
+        "거대 갑옷 거미",
         "거대 칼날 거미"
       ],
       "floors": [
@@ -11027,7 +11028,7 @@
               "boss": false
             },
             {
-              "kind": "giant_spider",
+              "kind": "armored_spider",
               "x": 1248,
               "y": 496,
               "boss": false
@@ -11039,7 +11040,7 @@
               "boss": false
             },
             {
-              "kind": "giant_spider",
+              "kind": "armored_spider",
               "x": 1632,
               "y": 1200,
               "boss": false
@@ -12199,7 +12200,7 @@
               "boss": false
             },
             {
-              "kind": "giant_spider",
+              "kind": "armored_spider",
               "x": 1248,
               "y": 944,
               "boss": false
@@ -12211,7 +12212,7 @@
               "boss": false
             },
             {
-              "kind": "giant_spider",
+              "kind": "armored_spider",
               "x": 1632,
               "y": 432,
               "boss": false
@@ -13371,7 +13372,7 @@
               "boss": false
             },
             {
-              "kind": "giant_spider",
+              "kind": "armored_spider",
               "x": 1248,
               "y": 880,
               "boss": false
@@ -13383,7 +13384,7 @@
               "boss": false
             },
             {
-              "kind": "giant_spider",
+              "kind": "armored_spider",
               "x": 1568,
               "y": 1328,
               "boss": false
@@ -34813,6 +34814,7 @@
     "grootslang": "assets/monsters/grootslang-316.png",
     "orc": "resource/Sprites/Monster/Orc/1.png",
     "giant_spider": "resource/Sprites/Monster/GiantSpider/1.png",
+    "armored_spider": "resource/Sprites/Monster/GiantArmoredSpider/1.png",
     "blade_spider": "resource/Sprites/Monster/GiantBladeSpider/1.png",
     "slime": "resource/Sprites/Monster/Slime/1.png",
     "mine_slime": "assets/monsters/mine_slime.png",
