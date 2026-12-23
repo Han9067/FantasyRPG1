@@ -870,7 +870,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 			if kinds[i] == "skeleton_elite":
 				var portrait = card.get_child(0).get_child(0)
@@ -2498,7 +2498,20 @@ func check_meadow_paths(field: Control, label: String) -> void:
 		check(order.find(ally) < order.find(bush) and order.find(bush) < order.find(player), "bush reverses order after crossing " + label)
 
 
+func test_spider_cave() -> void:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions.filter(func(r): return r.id == "spider_cave")[0]
+	root.add_child(field)
+	for floor_index in field.region.floors.size():
+		if floor_index > 0:
+			field._enter_floor(floor_index, false)
+		var spiders: Array = field.enemies.filter(func(e): return e.kind == "giant_spider")
+		check(spiders.size() == 7 and spiders.all(func(e): return e.has("animal") and e.hp == 190), "giant spiders on cave floor " + str(floor_index + 1))
+	field.free()
+
+
 func test_field_spawns() -> void:
+	test_spider_cave()
 	var count := 0
 	var forests := 0
 	for region: Dictionary in game.data.regions:
@@ -3988,7 +4001,7 @@ func test_field_loot() -> void:
 	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
 	check(game.data.drops.bandit_leader.size() == 3 and not game.data.drops.bandit_leader.any(
 		func(rule): return rule.type == "chain_boots"), "bandit leader no longer drops boots")
-	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]:
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider"]:
 		var code: String = game.data.monsters[kind].monsterCode
 		var expected: PackedStringArray = rules[code].split(",", false)
 		var drops: Array = game.data.drops.get(kind, [])
@@ -4044,6 +4057,17 @@ func test_field_loot() -> void:
 	game.player.items.pop_back()
 	field._pickup()
 	check(game.quantity("slime_gel") == 10000 and field.loot.is_empty() and not field.loot_panel.visible, "last stack closes the pouch")
+	game.player.items.clear()
+	game.sync_monster_drops({"GiantSpider": "거대 거미의 외피 100%, 거대 거미의 거미줄 100%"})
+	var spider: Dictionary = field._spawn("giant_spider", origin)
+	field.enemies.append(spider)
+	field._deal_damage(spider, 190)
+	field.clock += 0.6
+	field._refresh_loot()
+	field._pickup()
+	for id in ["spider_chitin", "spider_web"]:
+		var icon: Texture2D = game.texture(game.data.items[id].image)
+		check(game.quantity(id) == 1 and icon != null and icon.get_size() == Vector2(32, 32), "spider pickup and icon " + id)
 	field.free()
 	game.player = saved
 	game.sync_monster_drops(rules)
@@ -4090,6 +4114,7 @@ func test_field_attack() -> void:
 	test_monster_spacing(field)
 	test_animal_frames(field, "wolf", "Wolf", Vector2(40, 32), 82.5)
 	test_animal_frames(field, "boar", "Boar", Vector2(52, 36), 72.0)
+	test_animal_frames(field, "giant_spider", "GiantSpider", Vector2(44, 40), 86.25)
 	test_animal_frames(field, "redmane_boar", "WhiteMane", Vector2(68, 48), 96.0)
 	test_animal_frames(field, "gray_wolf", "RedWolf", Vector2(48, 40), 96.0)
 	test_goblins(field)
@@ -4450,7 +4475,7 @@ func test_monster_behavior(field: Control) -> void:
 func test_monster_health_bars(field: Control) -> void:
 	var feet := Vector2(600, 400)
 	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar",
-			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]:
+			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider"]:
 		var actor: Dictionary = field._spawn(kind, feet)
 		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		check(bar.x == feet.x and bar.y >= feet.y + 8 and bar.y <= feet.y + 16, "health bar just below feet: " + kind)
@@ -4560,16 +4585,21 @@ func test_animal_frames(field: Control, kind: String, folder: String, size: Vect
 	var first: Texture2D = actor.animal.frames[0]
 	var red := kind == "gray_wolf"
 	check(first.get_size() == size, "actor idle size " + kind)
-	check((actor.animal.ground_shadow != null) == (kind == "redmane_boar"), "separate animal shadow " + kind)
+	check((actor.animal.ground_shadow != null) == (kind in ["redmane_boar", "giant_spider"]), "separate animal shadow " + kind)
 	if kind == "redmane_boar":
 		check(actor.animal.ground_shadow.get_size() == size and actor.animal.feet == Vector2(34, 44), "WhiteMane shadow and feet align")
 		for texture: Texture2D in actor.animal.frames + actor.animal.run_frames:
 			check(texture.get_image().detect_alpha() != Image.ALPHA_BLEND, "no baked shadow in " + texture.resource_path)
+	if kind == "giant_spider":
+		check(actor.hp == 190 and actor.animal.feet == Vector2(22, 38), "spider uses sheet HP and a fixed anchor")
+		check(actor.animal.ground_shadow.resource_path.ends_with("/GiantSpider/Shadow.png"), "separate spider shadow")
 	if red:
 		check(ground_bounds.size == Vector2(94, 60), "red wolf uses its own silhouette at 2x")
 	if kind == "boar":
 		check(ground_bounds.size == Vector2(92, 56) and actor.animal.feet == Vector2(26, 33), "boar hitbox excludes baked shadow")
 		check(not actor.has("animal_skills"), "boar uses ordinary melee behavior")
+	# The spider's longest leg extends one source pixel below its resting stance.
+	var max_foot_y: float = actor.at.round().y + (field.OBJECT_SCALE if kind == "giant_spider" else 0.0)
 	var label_y: float = actor.animal.label_top(actor.at, field.OBJECT_SCALE)
 	for cycle in 2:
 		for step in 8:
@@ -4578,7 +4608,7 @@ func test_animal_frames(field: Control, kind: String, folder: String, size: Vect
 			check(art.get_size() == size, "run frame matches idle dimensions " + kind)
 			check(field._enemy_bounds(actor) == ground_bounds, "running leaves combat bounds grounded")
 			var visible: Rect2 = actor.animal.pose(actor.at, field.OBJECT_SCALE) * field.FieldAnimal._body_rect(art)
-			check(visible.position.y >= label_y and visible.end.y <= actor.at.round().y, "running stays below label and above ground")
+			check(visible.position.y >= label_y and visible.end.y <= max_foot_y, "running stays below label and above ground")
 			actor.animal.advance(Vector2.RIGHT * (stride / 8.0), 0.0625 if cycle == 0 else 0.125)
 	actor.animal.advance(Vector2.UP * (stride / 4.0), 0.1)
 	check(actor.animal.facing == 1 and field._enemy_texture(actor).resource_path.ends_with("/7.png"), "vertical movement retains facing and advances by distance")

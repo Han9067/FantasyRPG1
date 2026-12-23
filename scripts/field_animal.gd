@@ -65,12 +65,30 @@ const WHITE_MANE_RUN_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/WhiteMane/11.png"),
 	preload("res://resource/Sprites/Monster/WhiteMane/12.png"),
 ]
+const SPIDER_SHADOW := preload("res://resource/Sprites/Monster/GiantSpider/Shadow.png")
+const SPIDER_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/Monster/GiantSpider/1.png"),
+	preload("res://resource/Sprites/Monster/GiantSpider/2.png"),
+	preload("res://resource/Sprites/Monster/GiantSpider/3.png"),
+	preload("res://resource/Sprites/Monster/GiantSpider/4.png"),
+]
+const SPIDER_RUN_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/Monster/GiantSpider/5.png"),
+	preload("res://resource/Sprites/Monster/GiantSpider/6.png"),
+	preload("res://resource/Sprites/Monster/GiantSpider/7.png"),
+	preload("res://resource/Sprites/Monster/GiantSpider/8.png"),
+	preload("res://resource/Sprites/Monster/GiantSpider/9.png"),
+	preload("res://resource/Sprites/Monster/GiantSpider/10.png"),
+	preload("res://resource/Sprites/Monster/GiantSpider/11.png"),
+	preload("res://resource/Sprites/Monster/GiantSpider/12.png"),
+]
 const IDLE_FPS := 4.0
 # World pixels per running cycle at the field's 2x sprite size.
 const STRIDE := 82.5
 const RED_STRIDE := 96.0
 const BOAR_STRIDE := 72.0
 const WHITE_MANE_STRIDE := 96.0
+const SPIDER_STRIDE := 86.25 # One cycle per second on patrol, two in pursuit at 30 agility.
 static var body_rects: Dictionary[Texture2D, Rect2] = {}
 var ground_shadow: Texture2D
 var frames: Array[Texture2D]
@@ -92,6 +110,9 @@ func _init(kind: String) -> void:
 		"redmane_boar":
 			run_frames = WHITE_MANE_RUN_FRAMES
 			stride_length = WHITE_MANE_STRIDE
+		"giant_spider":
+			run_frames = SPIDER_RUN_FRAMES
+			stride_length = SPIDER_STRIDE
 		"boar":
 			run_frames = BOAR_RUN_FRAMES
 			stride_length = BOAR_STRIDE
@@ -112,11 +133,15 @@ func _init(kind: String) -> void:
 
 
 static func shadow_for(kind: String) -> Texture2D:
-	return WHITE_MANE_SHADOW if kind == "redmane_boar" else null
+	match kind:
+		"giant_spider": return SPIDER_SHADOW
+		"redmane_boar": return WHITE_MANE_SHADOW
+		_: return null
 
 
 static func frames_for(kind: String) -> Array[Texture2D]:
 	match kind:
+		"giant_spider": return SPIDER_FRAMES
 		"boar": return BOAR_FRAMES
 		"redmane_boar": return WHITE_MANE_FRAMES
 		"gray_wolf": return RED_FRAMES

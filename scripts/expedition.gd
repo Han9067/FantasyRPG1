@@ -388,7 +388,7 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 	_reset_behavior(actor)
 	if type in ["goblin", "hobgoblin", "orc"] or type in FieldHumanoid.SKELETONS or type in FieldHumanoid.BANDITS:
 		actor.humanoid = FieldHumanoid.new(type, weapon)
-	elif type in ["wolf", "gray_wolf", "boar", "redmane_boar"]:
+	elif type in ["wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider"]:
 		actor.animal = FieldAnimal.new(type)
 	# Use the resting body to keep contact stable while the sprite bobs or walks.
 	var body := _enemy_bounds(actor, true)
