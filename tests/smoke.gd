@@ -4128,7 +4128,7 @@ func test_field_attack() -> void:
 	test_monster_spacing(field)
 	test_animal_frames(field, "wolf", "Wolf", Vector2(40, 32), 82.5)
 	test_animal_frames(field, "boar", "Boar", Vector2(52, 36), 72.0)
-	test_animal_frames(field, "blade_spider", "GiantBladeSpider", Vector2(48, 44), 90.0)
+	test_animal_frames(field, "blade_spider", "GiantBladeSpider", Vector2(44, 40), 90.0)
 	test_animal_frames(field, "giant_spider", "GiantSpider", Vector2(44, 40), 86.25)
 	test_animal_frames(field, "redmane_boar", "WhiteMane", Vector2(68, 48), 96.0)
 	test_animal_frames(field, "gray_wolf", "RedWolf", Vector2(48, 40), 96.0)
@@ -4606,8 +4606,9 @@ func test_animal_frames(field: Control, kind: String, folder: String, size: Vect
 		for texture: Texture2D in actor.animal.frames + actor.animal.run_frames:
 			check(texture.get_image().detect_alpha() != Image.ALPHA_BLEND, "no baked shadow in " + texture.resource_path)
 	if kind == "blade_spider":
-		check(actor.hp == 194 and actor.animal.feet == Vector2(24, 40), "blade spider uses its own anchor")
+		check(actor.hp == 194 and actor.animal.feet == Vector2(22, 38), "blade spider uses its own anchor")
 		check(actor.animal.ground_shadow.resource_path.ends_with("/GiantBladeSpider/Shadow.png"), "dedicated blade spider shadow")
+		check(actor.animal.ground_shadow.get_size() == size, "blade spider shadow matches the frame canvas")
 	if kind == "giant_spider":
 		check(actor.hp == 190 and actor.animal.feet == Vector2(22, 38), "spider uses sheet HP and a fixed anchor")
 		check(actor.animal.ground_shadow.resource_path.ends_with("/GiantSpider/Shadow.png"), "separate spider shadow")
