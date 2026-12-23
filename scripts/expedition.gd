@@ -1083,10 +1083,20 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 			var definition: Dictionary = Game.data.monsters[actor.kind]
 			if player:
 				strike.center = _player_body_bounds().get_center()
-				_take_monster_hit(definition)
+				if _take_monster_hit(definition) and not closed:
+					match strike.roll_status():
+						"기절":
+							stun_party_member({}, clock + MonsterAttack.SPIDER_STUN)
+						"출혈":
+							_apply_bleed({}, definition.name)
 			else:
 				strike.center = _enemy_bounds(victim).get_center()
-				_hit(victim, definition.damage, false, 1.0, true)
+				var dealt := _hit(victim, definition.damage, false, 1.0, true)
+				if dealt > 0 and victim.hp > 0:
+					var status := strike.roll_status()
+					if not status.is_empty():
+						var duration := MonsterAttack.SPIDER_STUN if status == "기절" else FieldSkills.STATUS_SECONDS["출혈"]
+						skills.apply_status(victim, status, dealt, duration)
 	if elapsed >= MonsterAttack.END:
 		actor.erase("strike")
 	if elapsed >= MonsterAttack.RETURNED:
@@ -1110,13 +1120,14 @@ func _player_body_bounds() -> Rect2:
 	return _field_body_transform(position_on_map.round()) * bounds
 
 
-func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0) -> void:
+func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0) -> bool:
 	if clock < skills.dodge_until:
-		return
+		return false
 	last_combat = clock
 	var taken := _damage(float(definition.damage), float(Game.stats().defense))
 	taken = maxi(1, roundi(taken * damage_fraction))
 	_hurt_player(taken, definition.name)
+	return true
 
 
 func _hurt_player(taken: int, source: String, bleeding := false) -> void:

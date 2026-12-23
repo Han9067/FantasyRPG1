@@ -2628,10 +2628,48 @@ func test_orc_forest() -> void:
 	field.free()
 
 
+func test_spider_hits(field: Control, origin: Vector2) -> void:
+	var saved_hp: int = game.player.hp
+	check(field.MonsterAttack.SPIDER_STATUS_CHANCE == 30, "spider chance per contact")
+	var foe: Dictionary = field._spawn("slime_king", origin)
+	field.enemies.append(foe)
+	for kind in ["giant_spider", "armored_spider", "blade_spider"]:
+		var actor: Dictionary = field._spawn(kind, origin + Vector2(32, 0))
+		var expected: String = {"giant_spider": "", "armored_spider": "기절", "blade_spider": "출혈"}[kind]
+		for mode in ["dodge", "player", "tamed"]:
+			var applied := 0
+			for i in 100:
+				field.clock += 5.0
+				field.skills.dodge_until = field.clock + 1 if mode == "dodge" else 0
+				field.player_stun_until = 0.0
+				field.player_bleed.clear()
+				foe.erase("status")
+				foe.hp = 1000
+				game.player.hp = 1000
+				actor.strike = field.MonsterAttack.new(actor, origin, origin, field.clock, foe if mode == "tamed" else {})
+				field.clock += 0.11
+				field._advance_strike(actor, 0.11)
+				var actual: String = foe.get("status", {}).get("type", "")
+				if mode != "tamed":
+					actual = "기절" if field.clock < field.player_stun_until else ("" if field.player_bleed.is_empty() else "출혈")
+				if mode == "dodge":
+					check(game.player.hp == 1000 and actual.is_empty(), kind + " no effect on dodge")
+				if not actual.is_empty():
+					applied += 1
+					check(actual == expected, kind + " correct status on " + mode)
+			if mode != "dodge" and not expected.is_empty():
+				check(applied > 0 and applied < 100, kind + " sometimes applies status on " + mode)
+	field.enemies.erase(foe)
+	field.effects.clear()
+	field.player_stun_until = 0.0
+	field.player_bleed.clear()
+	game.player.hp = saved_hp
+
+
 func test_monster_attacks() -> void:
 	test_orc_forest()
 	var old_hp: int = game.player.hp
-	game.player.hp = 500
+	game.player.hp = 1000
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions[0].duplicate(true)
 	root.add_child(field)
@@ -2641,7 +2679,7 @@ func test_monster_attacks() -> void:
 	field.floor_data.trees = []
 	var origin := Vector2(1200, 900)
 	field.position_on_map = origin
-	for kind in ["slime", "slime_king", "wolf", "gray_wolf", "boar", "redmane_boar"]:
+	for kind in ["slime", "slime_king", "wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider"]:
 		var start: float = field.clock + 2
 		field.clock = start
 		var feet := origin + Vector2(32, 0)
@@ -2653,8 +2691,10 @@ func test_monster_attacks() -> void:
 		var expected: Texture2D
 		if kind in ["wolf", "gray_wolf"]:
 			expected = field.MonsterAttack.CLAWS
-		elif kind in ["slime", "slime_king"]:
+		elif kind in ["slime", "slime_king", "giant_spider", "armored_spider"]:
 			expected = field.MonsterAttack.WAVE
+		elif kind == "blade_spider":
+			expected = field.FieldWeapon.SLASH_FRAMES[0]
 		check(strike.texture == expected and strike.frame(start) == -1, kind + " selects the family effect")
 		field.clock = start + 0.08
 		field._tick_enemy(actor, 0.08)
@@ -2670,6 +2710,7 @@ func test_monster_attacks() -> void:
 		field.clock = start + 0.32
 		field._tick_enemy(actor, 0.07)
 		check(not actor.has("strike") and game.player.hp == after, kind + " clears effect without a second hit")
+	test_spider_hits(field, origin)
 	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]:
 		var boss: bool = kind in ["hobgoblin", "bandit_leader", "red_hood_bandit_leader", "skeleton_knight"]
 		var heavy: bool = boss or kind in ["skeleton_elite", "orc"]

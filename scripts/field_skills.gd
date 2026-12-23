@@ -467,13 +467,17 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1) -> void
 	apply_status(enemy, status, dealt)
 
 
-func apply_status(enemy: Dictionary, status: String, dealt: int) -> void:
+func apply_status(enemy: Dictionary, status: String, dealt: int, duration := 0.0) -> void:
 	var dot := 0
 	if status == "출혈":
 		dot = maxi(1, floori(Game.data.monsters[enemy.kind].max * 0.01))
 	elif status == "화상":
 		dot = maxi(1, floori(dealt * 0.1))
-	enemy.status = {"type": status, "until": field.clock + STATUS_SECONDS[status], "next": field.clock + 0.5, "damage": dot}
+	var until: float = field.clock + (duration if duration > 0 else STATUS_SECONDS[status])
+	if duration > 0 and enemy.get("status", {}).get("type") == status:
+		enemy.status.until = maxf(enemy.status.until, until)
+		return
+	enemy.status = {"type": status, "until": until, "next": field.clock + 0.5, "damage": dot}
 
 
 func tick_status(enemy: Dictionary) -> void:
