@@ -10995,7 +10995,7 @@
       "stars": 3,
       "monsters": [
         "거대 거미",
-        "거대 정예 거미"
+        "거대 칼날 거미"
       ],
       "floors": [
         {
@@ -11015,7 +11015,7 @@
               "boss": false
             },
             {
-              "kind": "elite_spider",
+              "kind": "blade_spider",
               "x": 736,
               "y": 496,
               "boss": false
@@ -11033,7 +11033,7 @@
               "boss": false
             },
             {
-              "kind": "elite_spider",
+              "kind": "blade_spider",
               "x": 1376,
               "y": 592,
               "boss": false
@@ -11051,7 +11051,7 @@
               "boss": false
             },
             {
-              "kind": "elite_spider",
+              "kind": "blade_spider",
               "x": 2080,
               "y": 880,
               "boss": false
@@ -12187,7 +12187,7 @@
               "boss": false
             },
             {
-              "kind": "elite_spider",
+              "kind": "blade_spider",
               "x": 736,
               "y": 1328,
               "boss": false
@@ -12205,7 +12205,7 @@
               "boss": false
             },
             {
-              "kind": "elite_spider",
+              "kind": "blade_spider",
               "x": 1376,
               "y": 1040,
               "boss": false
@@ -12223,7 +12223,7 @@
               "boss": false
             },
             {
-              "kind": "elite_spider",
+              "kind": "blade_spider",
               "x": 2080,
               "y": 880,
               "boss": false
@@ -13359,7 +13359,7 @@
               "boss": false
             },
             {
-              "kind": "elite_spider",
+              "kind": "blade_spider",
               "x": 736,
               "y": 432,
               "boss": false
@@ -13377,7 +13377,7 @@
               "boss": false
             },
             {
-              "kind": "elite_spider",
+              "kind": "blade_spider",
               "x": 1376,
               "y": 976,
               "boss": false
@@ -13395,7 +13395,7 @@
               "boss": false
             },
             {
-              "kind": "elite_spider",
+              "kind": "blade_spider",
               "x": 2080,
               "y": 880,
               "boss": false
@@ -33778,43 +33778,82 @@
       "sheetOrder": 16,
       "skills": []
     },
-    "elite_spider": {
-      "name": "거대 정예 거미",
+    "armored_spider": {
+      "name": "거대 갑옷 거미",
       "attributes": {
-        "vit": 52,
-        "end": 30,
-        "str": 32,
-        "agi": 40,
-        "for": 20,
+        "vit": 56,
+        "end": 36,
+        "str": 30,
+        "agi": 24,
+        "for": 10,
         "int": 12,
-        "cha": 10,
-        "luk": 12
+        "cha": 8,
+        "luk": 8
       },
-      "level": 159,
-      "grade": "E",
+      "level": 135,
+      "grade": "D",
       "monsterType": "일반",
       "taming": 0,
       "tameable": true,
       "attackInterval": 0.8,
-      "trait": "거대 정예 거미 : HP +140, 공격력 +48, 방어력 +30, 마법 방어력 +24",
+      "trait": "거대 갑옷 거미 : HP +80, 공격력 +32, 방어력 +40, 마법 방어력 +24",
       "traitBonus": {
-        "hp": 140,
-        "attack": 48,
-        "defense": 30,
+        "hp": 80,
+        "attack": 32,
+        "defense": 40,
         "magicDefense": 24
       },
-      "max": 348,
-      "damage": 56,
-      "defense": 30,
+      "max": 304,
+      "damage": 39,
+      "defense": 40,
       "magicDefense": 24,
       "scale": 1,
       "weaponDropChance": 0,
       "spider": true,
       "bodySize": 1,
-      "englishName": "Giant Elite Spider",
-      "monsterCode": "GiantEliteSpider",
+      "englishName": "Giant Armored Spider",
+      "monsterCode": "GiantArmoredSpider",
       "features": "",
       "sheetOrder": 17,
+      "skills": []
+    },
+    "blade_spider": {
+      "name": "거대 칼날 거미",
+      "attributes": {
+        "vit": 36,
+        "end": 24,
+        "str": 44,
+        "agi": 42,
+        "for": 10,
+        "int": 12,
+        "cha": 8,
+        "luk": 8
+      },
+      "level": 135,
+      "grade": "D",
+      "monsterType": "일반",
+      "taming": 0,
+      "tameable": true,
+      "attackInterval": 0.8,
+      "trait": "거대 칼날 거미 : HP +50, 공격력 +48, 방어력 +20, 마법 방어력 +16",
+      "traitBonus": {
+        "hp": 50,
+        "attack": 48,
+        "defense": 20,
+        "magicDefense": 16
+      },
+      "max": 194,
+      "damage": 59,
+      "defense": 20,
+      "magicDefense": 16,
+      "scale": 1,
+      "weaponDropChance": 0,
+      "spider": true,
+      "bodySize": 1,
+      "englishName": "Giant Blade Spider",
+      "monsterCode": "GiantBladeSpider",
+      "features": "",
+      "sheetOrder": 18,
       "skills": []
     },
     "queen_spider": {
@@ -33853,7 +33892,7 @@
       "englishName": "Giant Queen Spider",
       "monsterCode": "GiantQueenSpider",
       "features": "",
-      "sheetOrder": 18,
+      "sheetOrder": 19,
       "skills": []
     },
     "red_hood_bandit": {
@@ -34026,7 +34065,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 19,
+      "sheetOrder": 20,
       "scale": 1,
       "baseKind": "slime"
     },
@@ -34064,7 +34103,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 20,
+      "sheetOrder": 21,
       "scale": 1,
       "sprite217": "corrupted_golem",
       "spriteWidth": 64,
@@ -34104,7 +34143,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 21,
+      "sheetOrder": 22,
       "scale": 1,
       "sprite217": "warg",
       "spriteWidth": 70,
@@ -34144,7 +34183,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 22,
+      "sheetOrder": 23,
       "scale": 1.5,
       "sprite217": "warg",
       "spriteWidth": 70,
@@ -34189,7 +34228,7 @@
       "defaultShield": "kite_shield",
       "weaponDropChance": 0.1,
       "weaponDropIncludesShield": false,
-      "sheetOrder": 23,
+      "sheetOrder": 24,
       "features": "무기는 메이스 또는 양날 도끼, 방패로 카이트 실드 착용",
       "skills": []
     },
@@ -34233,7 +34272,7 @@
       "spriteHeight": 78,
       "collisionRadius": 28,
       "bodySize": 1.5,
-      "sheetOrder": 24,
+      "sheetOrder": 25,
       "weaponDropChance": 0,
       "skills": [],
       "features": ""
@@ -34278,7 +34317,7 @@
       "spriteHeight": 76,
       "collisionRadius": 28,
       "bodySize": 1.5,
-      "sheetOrder": 25,
+      "sheetOrder": 26,
       "weaponDropChance": 0,
       "skills": [
         "화염구",
@@ -34326,7 +34365,7 @@
       "spriteHeight": 108,
       "collisionRadius": 34,
       "bodySize": 1.5,
-      "sheetOrder": 26,
+      "sheetOrder": 27,
       "weaponDropChance": 0,
       "skills": [
         "화염구",
@@ -34369,7 +34408,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 27,
+      "sheetOrder": 28,
       "scale": 1,
       "bodySize": 1,
       "sprite217": "bear",
@@ -34411,7 +34450,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 28,
+      "sheetOrder": 29,
       "scale": 1,
       "bodySize": 1.5,
       "sprite217": "dire_wolf",
@@ -34453,7 +34492,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 29,
+      "sheetOrder": 30,
       "scale": 1,
       "bodySize": 1.2,
       "sprite217": "red_bear",
@@ -34495,7 +34534,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 33,
+      "sheetOrder": 34,
       "scale": 1,
       "baseKind": "slime",
       "slimePalette": "swamp"
@@ -34535,7 +34574,7 @@
       "features": "날개창 착용",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 34,
+      "sheetOrder": 35,
       "scale": 1,
       "sprite217": "lizardman",
       "spriteWidth": 62,
@@ -34577,7 +34616,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 35,
+      "sheetOrder": 36,
       "scale": 1,
       "sprite217": "giant_crocodile",
       "spriteWidth": 128,
@@ -34618,7 +34657,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 30,
+      "sheetOrder": 31,
       "scale": 1,
       "sprite217": "wasteland_troll",
       "spriteWidth": 86,
@@ -34660,7 +34699,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 31,
+      "sheetOrder": 32,
       "scale": 1,
       "sprite217": "basilisk",
       "spriteWidth": 112,
@@ -34702,7 +34741,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 32,
+      "sheetOrder": 33,
       "scale": 1,
       "sprite217": "ogre",
       "spriteWidth": 94,
@@ -34745,7 +34784,7 @@
       "features": "",
       "skills": [],
       "weaponDropChance": 0,
-      "sheetOrder": 36,
+      "sheetOrder": 37,
       "scale": 1,
       "sprite217": "grootslang",
       "spriteWidth": 153.6,
@@ -34774,6 +34813,7 @@
     "grootslang": "assets/monsters/grootslang-316.png",
     "orc": "resource/Sprites/Monster/Orc/1.png",
     "giant_spider": "resource/Sprites/Monster/GiantSpider/1.png",
+    "blade_spider": "resource/Sprites/Monster/GiantBladeSpider/1.png",
     "slime": "resource/Sprites/Monster/Slime/1.png",
     "mine_slime": "assets/monsters/mine_slime.png",
     "swamp_slime": "assets/monsters/swamp_slime.png",

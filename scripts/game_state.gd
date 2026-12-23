@@ -1215,6 +1215,14 @@ func load_slot(slot: int) -> bool:
 		return false
 	saved.merge(data.templates.sword.duplicate(true))
 	_migrate_weapon_skills(saved)
+	# The former elite cave spawn is now the blade spider.
+	for ally: Dictionary in saved.get("companions", []):
+		if ally.get("kind") == "elite_spider":
+			var blade: Dictionary = data.monsters.blade_spider
+			ally.kind = "blade_spider"
+			if ally.get("name") == "거대 정예 거미":
+				ally.name = blade.name
+			ally.hp = minf(ally.hp, blade.max)
 	saved.get("unread", {}).erase("inventory")  # Legacy 0.0.104 pickup notice.
 	var legacy_appearance: bool = not saved.has("appearance")
 	if legacy_appearance:

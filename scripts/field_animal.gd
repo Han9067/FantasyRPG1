@@ -82,6 +82,23 @@ const SPIDER_RUN_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/GiantSpider/11.png"),
 	preload("res://resource/Sprites/Monster/GiantSpider/12.png"),
 ]
+const BLADE_SPIDER_SHADOW := preload("res://resource/Sprites/Monster/GiantBladeSpider/Shadow.png")
+const BLADE_SPIDER_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/1.png"),
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/2.png"),
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/3.png"),
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/4.png"),
+]
+const BLADE_SPIDER_RUN_FRAMES: Array[Texture2D] = [
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/5.png"),
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/6.png"),
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/7.png"),
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/8.png"),
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/9.png"),
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/10.png"),
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/11.png"),
+	preload("res://resource/Sprites/Monster/GiantBladeSpider/12.png"),
+]
 const IDLE_FPS := 4.0
 # World pixels per running cycle at the field's 2x sprite size.
 const STRIDE := 82.5
@@ -89,6 +106,7 @@ const RED_STRIDE := 96.0
 const BOAR_STRIDE := 72.0
 const WHITE_MANE_STRIDE := 96.0
 const SPIDER_STRIDE := 86.25 # One cycle per second on patrol, two in pursuit at 30 agility.
+const BLADE_SPIDER_STRIDE := 90.0 # Same gait at 42 agility (180 px/s).
 static var body_rects: Dictionary[Texture2D, Rect2] = {}
 var ground_shadow: Texture2D
 var frames: Array[Texture2D]
@@ -113,6 +131,9 @@ func _init(kind: String) -> void:
 		"giant_spider":
 			run_frames = SPIDER_RUN_FRAMES
 			stride_length = SPIDER_STRIDE
+		"blade_spider":
+			run_frames = BLADE_SPIDER_RUN_FRAMES
+			stride_length = BLADE_SPIDER_STRIDE
 		"boar":
 			run_frames = BOAR_RUN_FRAMES
 			stride_length = BOAR_STRIDE
@@ -135,6 +156,7 @@ func _init(kind: String) -> void:
 static func shadow_for(kind: String) -> Texture2D:
 	match kind:
 		"giant_spider": return SPIDER_SHADOW
+		"blade_spider": return BLADE_SPIDER_SHADOW
 		"redmane_boar": return WHITE_MANE_SHADOW
 		_: return null
 
@@ -142,6 +164,7 @@ static func shadow_for(kind: String) -> Texture2D:
 static func frames_for(kind: String) -> Array[Texture2D]:
 	match kind:
 		"giant_spider": return SPIDER_FRAMES
+		"blade_spider": return BLADE_SPIDER_FRAMES
 		"boar": return BOAR_FRAMES
 		"redmane_boar": return WHITE_MANE_FRAMES
 		"gray_wolf": return RED_FRAMES

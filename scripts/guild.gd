@@ -179,9 +179,12 @@ func restore_kills(entries: Array[String]) -> void:
 	# Older Godot saves kept only the most recent 40 events.
 	var state := ledger()
 	if state.has("kills"):
+		if state.kills.has("elite_spider"):
+			state.kills.blade_spider = state.kills.get("blade_spider", 0) + state.kills.elite_spider
+			state.kills.erase("elite_spider")
 		return
 	state.kills = {}
-	var by_name := {}
+	var by_name := {"거대 정예 거미": "blade_spider"}
 	for kind: String in Game.data.monsters:
 		by_name[Game.data.monsters[kind].name] = kind
 	for entry: String in entries:

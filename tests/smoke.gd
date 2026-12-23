@@ -870,7 +870,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "blade_spider"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 			if kinds[i] == "skeleton_elite":
 				var portrait = card.get_child(0).get_child(0)
@@ -885,7 +885,13 @@ func test_journal() -> void:
 	check(game.save_slot(2) == OK and game.load_slot(2), "restore old journal")
 	check(guild.ledger().kills == {"slime": 1, "boar": 1}, "recover confirmed kills from previous saves")
 	game.defeat("slime")
+	guild.ledger().kills.elite_spider = 3
+	game.player.get_or_add("companions", []).append({"kind":"elite_spider", "name":"거대 정예 거미", "hp":348})
 	check(game.save_slot(2) == OK and game.load_slot(2) and guild.ledger().kills.slime == 2, "saved kills never count twice")
+	check(guild.ledger().kills.get("blade_spider") == 3 and not guild.ledger().kills.has("elite_spider"), "former elite kills transfer to blade spider")
+	var ally: Dictionary = game.player.companions.pop_back()
+	check(ally.kind == "blade_spider" and ally.hp == 194 and ally.name == "거대 칼날 거미", "former elite companions stay usable")
+	guild.ledger().kills.erase("blade_spider")
 	journal.show_tab(2)
 	cards = journal.content.get_child(0)
 	for index in [kinds.find("slime"), kinds.find("boar")]:
@@ -2499,6 +2505,12 @@ func check_meadow_paths(field: Control, label: String) -> void:
 
 
 func test_spider_cave() -> void:
+	var armor: Dictionary = game.data.monsters.armored_spider
+	var blade: Dictionary = game.data.monsters.blade_spider
+	check(armor.monsterCode == "GiantArmoredSpider" and armor.max == 304 and armor.damage == 39 and armor.defense == 40 and armor.magicDefense == 24, "armored spider sheet and trait")
+	check(blade.monsterCode == "GiantBladeSpider" and blade.max == 194 and blade.damage == 59 and blade.defense == 20 and blade.magicDefense == 16, "blade spider sheet and trait")
+	for monster in [armor, blade]:
+		check(monster.level == 135 and monster.grade == "D" and monster.tameable and is_equal_approx(monster.attackInterval, 0.8), "D-grade spider settings")
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions.filter(func(r): return r.id == "spider_cave")[0]
 	root.add_child(field)
@@ -2506,6 +2518,8 @@ func test_spider_cave() -> void:
 		if floor_index > 0:
 			field._enter_floor(floor_index, false)
 		var spiders: Array = field.enemies.filter(func(e): return e.kind == "giant_spider")
+		var blades: Array = field.enemies.filter(func(e): return e.kind == "blade_spider")
+		check(blades.size() == 3 and blades.all(func(e): return e.has("animal") and e.hp == 194), "blade spiders on cave floor " + str(floor_index + 1))
 		check(spiders.size() == 7 and spiders.all(func(e): return e.has("animal") and e.hp == 190), "giant spiders on cave floor " + str(floor_index + 1))
 	field.free()
 
@@ -4114,6 +4128,7 @@ func test_field_attack() -> void:
 	test_monster_spacing(field)
 	test_animal_frames(field, "wolf", "Wolf", Vector2(40, 32), 82.5)
 	test_animal_frames(field, "boar", "Boar", Vector2(52, 36), 72.0)
+	test_animal_frames(field, "blade_spider", "GiantBladeSpider", Vector2(48, 44), 90.0)
 	test_animal_frames(field, "giant_spider", "GiantSpider", Vector2(44, 40), 86.25)
 	test_animal_frames(field, "redmane_boar", "WhiteMane", Vector2(68, 48), 96.0)
 	test_animal_frames(field, "gray_wolf", "RedWolf", Vector2(48, 40), 96.0)
@@ -4475,7 +4490,7 @@ func test_monster_behavior(field: Control) -> void:
 func test_monster_health_bars(field: Control) -> void:
 	var feet := Vector2(600, 400)
 	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar",
-			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider"]:
+			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "blade_spider"]:
 		var actor: Dictionary = field._spawn(kind, feet)
 		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		check(bar.x == feet.x and bar.y >= feet.y + 8 and bar.y <= feet.y + 16, "health bar just below feet: " + kind)
@@ -4585,11 +4600,14 @@ func test_animal_frames(field: Control, kind: String, folder: String, size: Vect
 	var first: Texture2D = actor.animal.frames[0]
 	var red := kind == "gray_wolf"
 	check(first.get_size() == size, "actor idle size " + kind)
-	check((actor.animal.ground_shadow != null) == (kind in ["redmane_boar", "giant_spider"]), "separate animal shadow " + kind)
+	check((actor.animal.ground_shadow != null) == (kind in ["redmane_boar", "giant_spider", "blade_spider"]), "separate animal shadow " + kind)
 	if kind == "redmane_boar":
 		check(actor.animal.ground_shadow.get_size() == size and actor.animal.feet == Vector2(34, 44), "WhiteMane shadow and feet align")
 		for texture: Texture2D in actor.animal.frames + actor.animal.run_frames:
 			check(texture.get_image().detect_alpha() != Image.ALPHA_BLEND, "no baked shadow in " + texture.resource_path)
+	if kind == "blade_spider":
+		check(actor.hp == 194 and actor.animal.feet == Vector2(24, 40), "blade spider uses its own anchor")
+		check(actor.animal.ground_shadow.resource_path.ends_with("/GiantBladeSpider/Shadow.png"), "dedicated blade spider shadow")
 	if kind == "giant_spider":
 		check(actor.hp == 190 and actor.animal.feet == Vector2(22, 38), "spider uses sheet HP and a fixed anchor")
 		check(actor.animal.ground_shadow.resource_path.ends_with("/GiantSpider/Shadow.png"), "separate spider shadow")
