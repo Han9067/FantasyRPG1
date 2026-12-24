@@ -62,9 +62,9 @@ func attack(target: String, amount: int, companion := false) -> void:
 		_append(Event.ATTACK, target + "에게 ", str(amount), " 피해를 입혔습니다.")
 
 
-func hit(source: String, amount: int, bleeding := false) -> void:
-	if bleeding:
-		_append(Event.HIT, "출혈(" + source + ")로 ", str(amount), " 피해를 받았습니다.")
+func hit(source: String, amount: int, status := "") -> void:
+	if not status.is_empty():
+		_append(Event.HIT, status + "(" + source + ")로 ", str(amount), " 피해를 받았습니다.")
 	else:
 		_append(Event.HIT, source + "에게 ", str(amount), " 피해를 받았습니다.")
 

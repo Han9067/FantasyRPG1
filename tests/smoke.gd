@@ -2504,6 +2504,106 @@ func check_meadow_paths(field: Control, label: String) -> void:
 		check(order.find(ally) < order.find(bush) and order.find(bush) < order.find(player), "bush reverses order after crossing " + label)
 
 
+func test_spider_skills(field: Control) -> void:
+	var saved_hp: int = game.player.hp
+	game.player.hp = 1000
+	field.field_companions.clear()
+	var origin := Vector2(1248, 496)
+	field.position_on_map = origin + Vector2.LEFT * 140
+	var spider: Dictionary = field._spawn("giant_spider", origin)
+	var venom = spider.animal_skills
+	field._tick_enemy(spider, 0)
+	check(not venom.active(), "no instant spit on detection")
+	field.clock = 0.25
+	field._tick_enemy(spider, 0)
+	check(venom.active() and venom.ready_at == 7.25, "spit after notice, seven second cooldown")
+	field.clock = venom.impact - 0.01
+	field._tick_enemy(spider, 0.79)
+	check(field.venom_shots.is_empty(), "spit waits for charge")
+	field.clock = venom.impact + 0.01
+	field._tick_enemy(spider, 0.02)
+	check(field.venom_shots.size() == 1, "one venom projectile")
+	field.clock += 0.5
+	field._tick_venom()
+	field._tick_enemy(spider, 0.5)
+	check(game.player.hp < 1000 and not field.player_poison.is_empty(), "projectile hits across a long frame")
+	check(not venom.active() and not venom.try_skill(field, spider, 140), "spit stays on cooldown after recovery")
+	var hp: int = game.player.hp
+	var damage := maxi(1, floori(game.stats().hp * 0.01))
+	field.clock += 0.5
+	field._apply_poison({}, "거대 거미")
+	field._apply_bleed({}, "거대 칼날 거미")
+	field.clock += 0.51
+	field._tick_periodic_damage(field.player_poison, {}, "중독")
+	check(game.player.hp == hp - damage and field.combat_log.rows.back().parts[0].begins_with("중독"), "poison refresh keeps first tick, logs damage")
+	field._tick_periodic_damage(field.player_bleed, {}, "출혈")
+	check(game.player.hp < hp - damage, "bleeding coexists with poison")
+	field.clock += 4.5
+	field._tick_periodic_damage(field.player_poison, {}, "중독")
+	check(field.player_poison.is_empty() and game.player.hp == hp - 5 * damage - field.player_bleed.damage, "five poison ticks then expiry")
+	field.player_bleed.clear()
+	field._tick_venom()
+	field.clock = venom.ready_at
+	check(venom.try_skill(field, spider, 140), "spit ready at cooldown boundary")
+	field.clock += 1.2
+	field._tick_enemy(spider, 1.2)
+	field.skills.dodge_until = field.clock + 0.1
+	field._tick_venom()
+	check(field.venom_shots.is_empty() and field.player_poison.is_empty(), "dodging avoids poison")
+	field.skills.dodge_until = 0
+	field.position_on_map = origin + Vector2.DOWN * 310
+	field.venom_shots.append(field.SpiderSkills.Venom.new(origin, field.position_on_map, -1, field.clock))
+	field.clock += 0.8
+	field._tick_venom()
+	check(field.venom_shots.is_empty() and field.player_poison.is_empty(), "cave wall stops venom")
+	field.position_on_map = origin + Vector2.LEFT * 140
+	var ally: Dictionary = field.add_field_companion({"kind": "wolf", "hp": 200}, origin + Vector2.LEFT * 80)
+	hp = game.player.hp
+	field.venom_shots.append(field.SpiderSkills.Venom.new(origin, field.position_on_map, -1, field.clock))
+	field.clock += 0.5
+	field._tick_venom()
+	check(game.player.hp == hp and ally.hp < 200 and not ally.get("poison", {}).is_empty(), "venom stops at first companion")
+	var armor: Dictionary = field._spawn("armored_spider", origin)
+	var run = armor.animal_skills
+	field.position_on_map = origin + Vector2.DOWN * 120
+	check(run.try_skill(field, armor, 120) and run.ready_at == field.clock + 9, "armored charge cooldown")
+	check(run.distance >= 120 and run.distance < 370 and field._passable(origin + Vector2.DOWN * run.distance), "cave wall clips charge")
+	field.clock = run.impact + 0.52
+	field._tick_enemy(armor, 0.52)
+	check(game.player.hp < hp and armor.at == origin + Vector2.DOWN * run.distance, "charge sweeps once up to advertised end")
+	hp = game.player.hp
+	field.clock += 0.7
+	field._tick_enemy(armor, 0.7)
+	check(game.player.hp == hp and not run.active(), "charge does not hit twice")
+	field.clock = run.ready_at
+	armor.at = origin
+	field.position_on_map = origin + Vector2.LEFT * 140
+	check(run.try_skill(field, armor, 140), "charge available again after nine seconds")
+	field.position_on_map.y += 50
+	field.clock = run.impact - 0.05
+	field._tick_enemy(armor, 0.99)
+	field.clock += 0.55
+	field._tick_enemy(armor, 0.55)
+	check(game.player.hp == hp, "stepping out of charge lane before launch avoids hit")
+	var blade: Dictionary = field._spawn("blade_spider", origin)
+	var slash = blade.animal_skills
+	field.position_on_map = origin + Vector2.LEFT * 110
+	check(not slash.try_skill(field, blade, 129) and slash.try_skill(field, blade, 110) and slash.ready_at == field.clock + 8, "slash range and cooldown")
+	field.position_on_map = origin + Vector2.DOWN * 100
+	var previous_hp: int = ally.hp
+	field.clock = slash.impact + 0.13
+	field._tick_enemy(blade, 0.13)
+	check(ally.hp < previous_hp and game.player.hp == hp, "slash hits inside fan only, does not turn")
+	field.clock += 1
+	field._tick_enemy(blade, 1)
+	field.clock = slash.ready_at
+	slash.try_skill(field, blade, 100)
+	field.skills.apply_status(blade, "기절", 0)
+	field._tick_enemy(blade, 0)
+	check(not slash.active() and slash.ready_at > field.clock, "stun interrupts windup without resetting cooldown")
+	game.player.hp = saved_hp
+
+
 func test_spider_cave() -> void:
 	var armor: Dictionary = game.data.monsters.armored_spider
 	var blade: Dictionary = game.data.monsters.blade_spider
@@ -2514,6 +2614,7 @@ func test_spider_cave() -> void:
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions.filter(func(r): return r.id == "spider_cave")[0]
 	root.add_child(field)
+	test_spider_skills(field)
 	for floor_index in field.region.floors.size():
 		if floor_index > 0:
 			field._enter_floor(floor_index, false)
@@ -3660,15 +3761,15 @@ func test_red_wolf_skills() -> void:
 	var hp: int = game.player.hp
 	var ally_hp: int = ally.hp
 	field.clock += 0.5
-	field._tick_bleed(field.player_bleed, {})
-	field._tick_bleed(ally.bleed, ally)
+	field._tick_periodic_damage(field.player_bleed, {}, "출혈")
+	field._tick_periodic_damage(ally.bleed, ally, "출혈")
 	check(game.player.hp < hp and ally.hp < ally_hp and ally.hp == field.companion_hp[0], "bleed ticks and persists on the companion")
 	field.clock += 0.5
 	field._tick_enemy(wolf, 0.5)
 	check(not skills.active() and not skills.try_skill(field, wolf, 90), "bite recovers but remains on cooldown")
 	field.clock += 3.1
-	field._tick_bleed(field.player_bleed, {})
-	field._tick_bleed(ally.bleed, ally)
+	field._tick_periodic_damage(field.player_bleed, {}, "출혈")
+	field._tick_periodic_damage(ally.bleed, ally, "출혈")
 	check(field.player_bleed.is_empty() and ally.bleed.is_empty(), "party bleeds expire after four seconds")
 	skills.charge_ready = INF # Isolate the claw sequence.
 	field.position_on_map = origin + Vector2(320, 0)
@@ -3708,7 +3809,7 @@ func test_red_wolf_skills() -> void:
 	check(not skills.active(), "red wolf death cancels pending hits")
 	game.player.hp = 1
 	field.clock += 0.6
-	field._tick_bleed(field.player_bleed, {})
+	field._tick_periodic_damage(field.player_bleed, {}, "출혈")
 	check(field.closed, "a fatal bleed ends a boss test")
 	field.free()
 

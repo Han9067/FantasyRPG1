@@ -51,6 +51,7 @@ const FieldSlimeKing := preload("res://scripts/field_slime_king.gd")
 const MonsterAttack := preload("res://scripts/monster_attack.gd")
 const WhiteMane := preload("res://scripts/field_white_mane.gd")
 const RedWolfSkills := preload("res://scripts/field_red_wolf.gd")
+const SpiderSkills := preload("res://scripts/field_spider.gd")
 const FieldAnimal := preload("res://scripts/field_animal.gd")
 const BanditLeaderSkills := preload("res://scripts/field_bandit_leader.gd")
 const RedHoodSlam := preload("res://scripts/field_red_hood_slam.gd")
@@ -116,6 +117,8 @@ var action_fx := FieldActionFx.new()
 var cooldown_labels: Array[Label] = []
 var field_companions: Array[Dictionary] = []
 var player_bleed: Dictionary = {}
+var player_poison: Dictionary = {}
+var venom_shots: Array[SpiderSkills.Venom] = []
 var player_lift: Dictionary = {}
 var player_stun_until := 0.0
 var companion_hp := {}  # Roster index to HP for this expedition, including floor changes.
@@ -419,6 +422,8 @@ func _enter_floor(index: int, right: bool) -> void:
 	loot = []
 	skills.reset()
 	player_bleed.clear()
+	player_poison.clear()
+	venom_shots.clear()
 	player_lift.clear()
 	player_stun_until = 0.0
 	action_fx.reset()
@@ -513,7 +518,9 @@ func _process(delta: float) -> void:
 	if closed or region.is_empty():
 		return
 	clock += delta
-	_tick_bleed(player_bleed, {})
+	_tick_periodic_damage(player_bleed, {}, "출혈")
+	if not closed:
+		_tick_periodic_damage(player_poison, {}, "중독")
 	if closed:
 		return
 	action_fx.advance(clock)
@@ -570,6 +577,8 @@ func _process(delta: float) -> void:
 		if closed:
 			return
 	_tick_shots(delta)
+	if not closed:
+		_tick_venom()
 	if closed:
 		return
 	skills.advance(delta)
@@ -809,6 +818,8 @@ func _reset_behavior(enemy: Dictionary) -> void:
 		enemy.technique = RedHoodSlam.new()
 	elif enemy.kind == "skeleton_knight":
 		enemy.technique = KnightSmash.new()
+	elif enemy.kind in SpiderSkills.RULES:
+		enemy.animal_skills = SpiderSkills.new(enemy.kind)
 	elif enemy.kind == "redmane_boar":
 		enemy.animal_skills = WhiteMane.new()
 	elif enemy.kind == "gray_wolf":
@@ -1012,7 +1023,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			enemy.behavior = Behavior.CHASE
 			enemy.notice_until = clock + NOTICE_DURATION
 			if special:
-				special.first_ready = clock + (0.25 if enemy.kind == "redmane_boar" else 0.4)
+				special.first_ready = clock + (0.4 if enemy.kind == "gray_wolf" else 0.25)
 			if king:
 				king.next_skill = clock + FieldSlimeKing.FIRST_DELAY
 	var chasing: bool = enemy.behavior == Behavior.CHASE
@@ -1130,8 +1141,8 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0) -> bool:
 	return true
 
 
-func _hurt_player(taken: int, source: String, bleeding := false) -> void:
-	combat_log.hit(source, taken, bleeding)
+func _hurt_player(taken: int, source: String, status := "") -> void:
+	combat_log.hit(source, taken, status)
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
 	world_view.queue_redraw()
@@ -1408,6 +1419,15 @@ func _fire_bandit_arrow(enemy: Dictionary) -> void:
 	shots.append({"at":origin, "origin":origin, "launch":center, "direction":archer.aim, "enemy_kind":enemy.kind, "left":600.0})
 
 
+func _tick_venom() -> void:
+	for i in range(venom_shots.size() - 1, -1, -1):
+		var alive := venom_shots[i].advance(self)
+		if closed:
+			return
+		if not alive:
+			venom_shots.remove_at(i)
+
+
 func _tick_shots(delta: float) -> void:
 	for index in range(shots.size() - 1, -1, -1):
 		var shot := shots[index]
@@ -1469,42 +1489,54 @@ func _wolf_hit(ally: Dictionary, fraction: float) -> void:
 
 
 func _apply_bleed(ally: Dictionary, source: String) -> void:
-	var player := ally.is_empty()
-	var bleed: Dictionary = player_bleed if player else ally.get_or_add("bleed", {})
-	# Refresh duration without stacking ticks or delaying the next one.
-	if bleed.is_empty():
-		var maximum: float = Game.stats().hp if player else Game.data.monsters[ally.kind].max
-		bleed.damage = maxi(1, floori(maximum * 0.01))
-		bleed.next = clock + 0.5
-	bleed.source = source
-	if clock >= bleed.get("notice_ready", 0.0):
-		bleed.notice_ready = clock + 0.6
-		var at: Vector2 = position_on_map if player else ally.at
-		effects.append({"at": at + Vector2.UP * 62, "until": clock + 0.6, "label": "출혈", "bleeding": true,
-			"color": Color("#ffb59a"), "outline": Color("#401722")})
-	bleed.until = clock + FieldSkills.STATUS_SECONDS["출혈"]
+	var bleed: Dictionary = player_bleed if ally.is_empty() else ally.get_or_add("bleed", {})
+	_apply_periodic_damage(bleed, ally, source, "출혈")
 
 
-func _tick_bleed(bleed: Dictionary, ally: Dictionary) -> void:
-	if bleed.is_empty():
+func _apply_poison(ally: Dictionary, source: String) -> void:
+	var poison: Dictionary = player_poison if ally.is_empty() else ally.get_or_add("poison", {})
+	_apply_periodic_damage(poison, ally, source, "중독")
+
+
+func _apply_periodic_damage(state: Dictionary, ally: Dictionary, source: String, status: String) -> void:
+	# Reapplication extends the duration without stacking damage or delaying the next tick.
+	if state.is_empty():
+		var maximum: float = Game.stats().hp if ally.is_empty() else Game.data.monsters[ally.kind].max
+		state.damage = maxi(1, floori(maximum * 0.01))
+		state.next = clock + FieldSkills.tick_interval(status)
+	state.source = source
+	state.until = clock + FieldSkills.STATUS_SECONDS[status]
+	if clock >= state.get("notice_ready", 0.0):
+		state.notice_ready = clock + 0.6
+		var feet: Vector2 = position_on_map if ally.is_empty() else ally.at
+		var bleeding := status == "출혈"
+		effects.append({"at": feet + Vector2.UP * (62 if bleeding else 20), "until": clock + 0.6,
+			"label": status, "bleeding": bleeding, "color": Color("ffb59a") if bleeding else Color("ceff74"),
+			"outline": Color("401722") if bleeding else Color("23352b")})
+
+
+func _tick_periodic_damage(state: Dictionary, ally: Dictionary, status: String) -> void:
+	if state.is_empty():
 		return
-	while bleed.next <= minf(clock, bleed.until):
-		bleed.next += 0.5
+	while state.next <= minf(clock, state.until):
+		state.next += FieldSkills.tick_interval(status)
 		last_combat = clock
 		var at: Vector2 = position_on_map if ally.is_empty() else ally.at
-		effects.append({"at": at + Vector2.UP * 23, "until": clock + 0.45, "label": "-%d" % bleed.damage,
-			"color": Color("#ff9282"), "outline": Color("#401722")})
+		if status == "중독":
+			at.y -= 22 # Keep simultaneous bleed and poison ticks readable.
+		effects.append({"at": at + Vector2.UP * 23, "until": clock + 0.45, "label": "-%d" % state.damage,
+			"color": Color("ceff74") if status == "중독" else Color("#ff9282"), "outline": Color("#401722")})
 		if ally.is_empty():
-			_hurt_player(bleed.damage, bleed.source, true)
+			_hurt_player(state.damage, state.source, status)
 			if closed:
 				return
 		else:
-			_hurt_companion(ally, bleed.damage)
+			_hurt_companion(ally, state.damage)
 			if ally.hp <= 0:
-				bleed.clear()
+				state.clear()
 				return
-	if clock >= bleed.until:
-		bleed.clear()
+	if clock >= state.until:
+		state.clear()
 
 
 func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float) -> void:
@@ -1538,7 +1570,9 @@ func _tick_companions(delta: float) -> void:
 	for index in field_companions.size():
 		var ally := field_companions[index]
 		if ally.has("bleed") and ally.hp > 0:
-			_tick_bleed(ally.bleed, ally)
+			_tick_periodic_damage(ally.bleed, ally, "출혈")
+		if ally.has("poison") and ally.hp > 0:
+			_tick_periodic_damage(ally.poison, ally, "중독")
 		if ally.hp <= 0:
 			continue
 		ally.cooldown = maxf(0, ally.cooldown - delta)
@@ -1941,8 +1975,14 @@ func _draw_world() -> void:
 	skills.draw()
 	action_fx.draw_arrows(world_view, shots, clock)
 	action_fx.draw_sparks(world_view, clock)
+	for shot in venom_shots:
+		shot.draw(world_view, clock)
+	if not player_poison.is_empty():
+		SpiderSkills.Venom.draw_poison(world_view, position_on_map, clock)
 	WhiteMane.Stomp.draw_stun(world_view, position_on_map, player_stun_until - clock)
 	for ally: Dictionary in field_companions:
+		if ally.hp > 0 and not ally.get("poison", {}).is_empty():
+			SpiderSkills.Venom.draw_poison(world_view, ally.at, clock)
 		if ally.hp > 0 and ally.has("stun_until"):
 			WhiteMane.Stomp.draw_stun(world_view, ally.at, ally.stun_until - clock)
 	for actor: Dictionary in order:
@@ -2099,11 +2139,18 @@ func _ground_anchor(entity: Dictionary) -> Vector2:
 	return ground.round()
 
 
+func _attack_offset(actor: Dictionary) -> Vector2:
+	var step := MonsterAttack.offset(actor, clock, OBJECT_SCALE)
+	if actor.get("animal_skills") is SpiderSkills:
+		step += actor.animal_skills.offset(clock)
+	return step
+
+
 func _shadow_anchor(entity: Dictionary) -> Vector2:
 	var ground := _ground_anchor(entity)
 	# Share the body's short attack step, but never its airborne height.
 	if entity.has("animal") and entity.animal.ground_shadow and entity.hp > 0:
-		ground += MonsterAttack.offset(entity, clock, OBJECT_SCALE)
+		ground += _attack_offset(entity)
 	return ground
 
 
@@ -2156,13 +2203,14 @@ func _enemy_overhead_anchor(enemy: Dictionary) -> Vector2:
 func _draw_enemy(enemy: Dictionary) -> void:
 	var at := _visual_feet(enemy)
 	if enemy.hp > 0:
-		at += MonsterAttack.offset(enemy, clock, OBJECT_SCALE)
+		at += _attack_offset(enemy)
 		if enemy.kind == "gray_wolf":
 			at += enemy.animal_skills.offset(clock)
 	var tint := Color.WHITE
 	match enemy.get("status", {}).get("type", ""):
 		"동상": tint = Color("#8bcfff")
 		"화상": tint = Color("#ffad75")
+		"중독": tint = Color("#bcf57c")
 		"감전", "기절": tint = Color("#ffe78a")
 	var reveal: float = enemy.get("tame_reveal_at", -INF)
 	if not enemy.has("companion") and clock >= reveal and clock < reveal + 0.15:

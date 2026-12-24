@@ -33777,7 +33777,9 @@
       "monsterCode": "GiantSpider",
       "features": "",
       "sheetOrder": 16,
-      "skills": []
+      "skills": [
+        "독액 발사"
+      ]
     },
     "armored_spider": {
       "name": "거대 갑옷 거미",
@@ -33816,7 +33818,9 @@
       "monsterCode": "GiantArmoredSpider",
       "features": "",
       "sheetOrder": 17,
-      "skills": []
+      "skills": [
+        "돌진"
+      ]
     },
     "blade_spider": {
       "name": "거대 칼날 거미",
@@ -33855,7 +33859,9 @@
       "monsterCode": "GiantBladeSpider",
       "features": "",
       "sheetOrder": 18,
-      "skills": []
+      "skills": [
+        "부채꼴 베기"
+      ]
     },
     "queen_spider": {
       "name": "거대 여왕 거미",

@@ -9,7 +9,7 @@ const TamingFx := preload("res://scripts/field_taming_fx.gd")
 const DODGE_SECONDS := 0.12
 const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
 const MAGIC_PRACTICE := {"일반 마법": "normal_magic", "화염 마법": "fire_magic", "얼음 마법": "ice_magic", "전기 마법": "electric_magic"}
-const STATUS_SECONDS := {"출혈": 4.0, "화상": 5.0, "동상": 3.0, "감전": 6.0, "기절": 2.0}
+const STATUS_SECONDS := {"출혈": 4.0, "중독": 5.0, "화상": 5.0, "동상": 3.0, "감전": 6.0, "기절": 2.0}
 
 var field: Control
 var aiming := ""
@@ -469,15 +469,19 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1) -> void
 
 func apply_status(enemy: Dictionary, status: String, dealt: int, duration := 0.0) -> void:
 	var dot := 0
-	if status == "출혈":
+	if status in ["출혈", "중독"]:
 		dot = maxi(1, floori(Game.data.monsters[enemy.kind].max * 0.01))
 	elif status == "화상":
 		dot = maxi(1, floori(dealt * 0.1))
 	var until: float = field.clock + (duration if duration > 0 else STATUS_SECONDS[status])
-	if duration > 0 and enemy.get("status", {}).get("type") == status:
+	if (duration > 0 or status == "중독") and enemy.get("status", {}).get("type") == status:
 		enemy.status.until = maxf(enemy.status.until, until)
 		return
-	enemy.status = {"type": status, "until": until, "next": field.clock + 0.5, "damage": dot}
+	enemy.status = {"type": status, "until": until, "next": field.clock + tick_interval(status), "damage": dot}
+
+
+static func tick_interval(status: String) -> float:
+	return 1.0 if status == "중독" else 0.5
 
 
 func tick_status(enemy: Dictionary) -> void:
@@ -486,7 +490,7 @@ func tick_status(enemy: Dictionary) -> void:
 		return
 	while status.damage > 0 and status.next <= minf(field.clock, status.until) and enemy.hp > 0:
 		field._deal_damage(enemy, status.damage)
-		status.next += 0.5
+		status.next += tick_interval(status.type)
 	if field.clock >= status.until or enemy.hp <= 0:
 		enemy.erase("status")
 
