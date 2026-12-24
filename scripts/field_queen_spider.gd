@@ -6,18 +6,23 @@ const Brood := preload("res://scripts/field_queen_brood.gd")
 const SPIT_RANGE := 460.0
 const SWIPE_RANGE := 150.0
 const SWIPE_HALF_ANGLE := PI / 3
+const MIST_RADIUS := 148.0
+const MIST_WINDUP := 1.05
+const MIST_HIT_DELAY := 0.09
+const MIST_COOLDOWN := 10.0
 const MASS_INTERVAL := 0.30
 const MASS_COOLDOWN := 12.0
 const RAIN_RADIUS := 480.0
 const RAIN_COOLDOWN := 16.0
 const RAIN_WARNING := 0.98
-enum Action { IDLE, SPIT, MASS, SWIPE, RAIN }
+enum Action { IDLE, SPIT, MASS, SWIPE, RAIN, MIST }
 
 var action := Action.IDLE
 var first_ready := 0.0
 var next_attack := 0.0
 var next_mass := INF
 var next_rain := INF
+var next_mist := INF
 var origin: Vector2
 var aim: Vector2
 var impact: float
@@ -37,6 +42,7 @@ func cancel() -> void:
 func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	var now: float = field.clock
 	if is_inf(next_mass):
+		next_mist = first_ready + 2.0
 		next_mass = first_ready + 3.0
 		next_rain = first_ready + 8.0
 	if active() or now < maxf(first_ready, next_attack):
@@ -59,6 +65,11 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 		next_mass = now + MASS_COOLDOWN
 		impact = now + 1.1
 		next_attack = impact + 5 * MASS_INTERVAL + 0.9
+	elif now >= next_mist and gap <= MIST_RADIUS:
+		action = Action.MIST
+		next_mist = now + MIST_COOLDOWN
+		impact = now + MIST_WINDUP
+		next_attack = impact + Fx.MIST_DURATION + 0.5
 	elif gap <= SWIPE_RANGE:
 		action = Action.SWIPE
 		impact = now + 1.02
@@ -108,6 +119,8 @@ func _area_hit(field: Control, at: Vector2, radius: float, when: float) -> void:
 			continue
 		if action == Action.RAIN:
 			Venom.poison_hit(field, ally, when, 0.48)
+		elif action == Action.MIST:
+			Venom.poison_hit(field, ally, when, 0.55)
 		elif absf(aim.angle_to(feet - at)) <= SWIPE_HALF_ANGLE:
 			if ally.is_empty():
 				if when >= field.skills.dodge_until:
@@ -141,6 +154,13 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 				released += 1
 			if age >= 5 * MASS_INTERVAL + 0.4:
 				cancel()
+		Action.MIST:
+			# The cloud is a single pulse. Only the poison can keep ticking.
+			if released == 0 and age >= MIST_HIT_DELAY:
+				released = 1
+				_area_hit(field, origin, MIST_RADIUS, impact + MIST_HIT_DELAY)
+			if age >= Fx.MIST_DURATION:
+				cancel()
 		Action.SWIPE:
 			if age >= 0.115 and released == 0:
 				released = 1
@@ -167,7 +187,9 @@ func offset(now: float) -> Vector2:
 
 
 func draw_ground(canvas: Node2D, now: float) -> void:
-	if action == Action.SWIPE:
+	if action == Action.MIST:
+		Fx.mist(canvas, origin, MIST_RADIUS, now - impact, MIST_WINDUP, false)
+	elif action == Action.SWIPE:
 		Fx.Common.fan(canvas, origin, aim, SWIPE_RANGE, SWIPE_HALF_ANGLE, now - impact, 1.02)
 	elif action == Action.RAIN:
 		for drop in rain:
@@ -181,6 +203,8 @@ func draw_front(canvas: Node2D, now: float) -> void:
 			Fx.charge(canvas, origin + Vector2(20 if aim.x > 0 else -20, -24), 1 + age / 0.41)
 		Action.MASS:
 			Fx.volley(canvas, origin + Vector2.UP * 24, age, released, MASS_INTERVAL)
+		Action.MIST:
+			Fx.mist(canvas, origin, MIST_RADIUS, age, MIST_WINDUP, true)
 		Action.SWIPE:
 			Fx.sweep(canvas, origin, aim, age)
 		Action.RAIN:

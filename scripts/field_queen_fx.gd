@@ -2,6 +2,8 @@ extends RefCounted
 
 const Common := preload("res://scripts/field_white_mane_fx.gd")
 const SWEEP := preload("res://resource/Sprites/VFX/monster/spider_sweep.png")
+const MIST := preload("res://resource/Sprites/VFX/monster/queen_mist.png")
+const MIST_DURATION := 0.76
 
 
 static func dot(canvas: Node2D, at: Vector2, radius: float, color: Color) -> void:
@@ -62,13 +64,51 @@ static func sweep(canvas: Node2D, at: Vector2, aim: Vector2, age: float) -> void
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
+static func warning_circle(canvas: Node2D, p: Vector2, radius: float, fill: float) -> void:
+	dot(canvas, p, radius, Color("b0183e45"))
+	dot(canvas, p, radius * fill, Color("ee3c4261"))
+	canvas.draw_circle(p, radius, Color("ff9183"), false, 2)
+
+
+static func mist(canvas: Node2D, p: Vector2, radius: float, age: float, windup: float, front: bool) -> void:
+	if age < 0:
+		if front:
+			sparkle(canvas, p + Vector2.UP * 43, age + windup)
+		else:
+			var fill := clampf(1.0 + age / windup, 0, 1)
+			warning_circle(canvas, p, radius, fill)
+			if fill > 0.03:
+				canvas.draw_circle(p, radius * fill, Color("ffc6ae7a"), false, 2)
+		return
+	if age >= MIST_DURATION:
+		return
+	var grow := sqrt(minf(age / 0.17, 1.0))
+	var alpha := 1.0 - smoothstep(0.25, MIST_DURATION, age)
+	if not front:
+		dot(canvas, p, radius * grow, Color("8d2db9", 0.34 * alpha))
+		canvas.draw_circle(p, radius * grow, Color("e790fa", 0.7 * alpha), false, 2)
+	# Split the puffs at the queen's feet so the back half stays behind her.
+	for i in 40:
+		var offset := Vector2.from_angle(i * 2.4) * sqrt((i + 1) / 40.0) * grow * (radius - 32 + 29 * age)
+		if (offset.y > 7) != front:
+			continue
+		offset.y -= age * (32 + (i % 5) * 9)
+		var point := ((p + offset) / 2).round() * 2
+		var size := 3 if i % 3 == 0 else 2
+		var opacity := alpha * (0.58 + 0.38 * sin(2.8 * age + i * 0.39) ** 2)
+		var box := Rect2(point - Vector2(16, 13) * size, MIST.get_size() * size)
+		canvas.draw_texture_rect(MIST, box, false, Color(1, 1, 1, opacity))
+		if i % 2 == 0:
+			var star := point + Vector2(4, -28)
+			canvas.draw_rect(Rect2(star - Vector2(1, 4), Vector2(2, 8)), Color("fde3ff", alpha))
+			canvas.draw_rect(Rect2(star - Vector2(4, 1), Vector2(8, 2)), Color("fde3ff", alpha))
+
+
 static func rain_ground(canvas: Node2D, p: Vector2, radius: float, age: float, warning: float) -> void:
 	if age < -warning or age >= 0.84:
 		return
 	if age < 0:
-		dot(canvas, p, radius, Color("b0183e45"))
-		dot(canvas, p, radius * (1 + age / warning), Color("ee3c4261"))
-		canvas.draw_circle(p, radius, Color("ff9183"), false, 2)
+		warning_circle(canvas, p, radius, 1 + age / warning)
 	else:
 		var extent := radius * sqrt(minf(1.0, age / 0.25))
 		var alpha := 1 - smoothstep(0.19, 0.84, age)

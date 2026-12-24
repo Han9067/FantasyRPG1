@@ -2606,6 +2606,53 @@ func test_spider_skills(field: Control) -> void:
 	game.player.hp = saved_hp
 
 
+func test_queen_mist(field: Control, origin: Vector2) -> void:
+	var actor: Dictionary = field._spawn("queen_spider", origin, "", true)
+	var cast = actor.animal_skills
+	field.position_on_map = origin + Vector2.LEFT * 148
+	field._tick_enemy(actor, 0)
+	field.clock = cast.first_ready
+	field._tick_enemy(actor, 0)
+	check(cast.action == cast.Action.SWIPE, "first close attack uses the fan")
+	field.clock = cast.next_attack
+	field._tick_enemy(actor, 0)
+	field._tick_enemy(actor, 0)
+	check(cast.action == cast.Action.MIST and is_equal_approx(cast.impact, field.clock + 1.05), "mist warns after the first fan")
+	check(is_equal_approx(cast.next_mist, field.clock + 10.0), "mist has an independent ten second cooldown")
+	var ally: Dictionary = field.add_field_companion({"kind": "wolf", "hp": 200}, origin + Vector2.RIGHT * 110)
+	var outside: Dictionary = field.add_field_companion({"kind": "wolf", "hp": 200}, origin + Vector2.DOWN * 149)
+	var hp: int = game.player.hp
+	field.clock = cast.impact - 0.01
+	field._tick_enemy(actor, 0.01)
+	check(actor.at == origin and hp == game.player.hp and field.player_poison.is_empty(), "stationary mist warning is safe")
+	field.clock = cast.impact + 0.1
+	field._tick_enemy(actor, 0.11)
+	check(game.player.hp < hp and not field.player_poison.is_empty(), "mist poisons player on boundary")
+	check(ally.hp < 200 and not ally.get("poison", {}).is_empty() and outside.hp == 200, "mist hits behind but outside companion is safe")
+	hp = game.player.hp
+	var expiry: float = field.player_poison.until
+	field.clock = cast.impact + 0.77
+	field._tick_enemy(actor, 0.67)
+	check(not cast.active() and game.player.hp == hp and field.player_poison.until == expiry, "fading mist has no repeated hits")
+	field.field_companions.clear()
+	field.player_poison.clear()
+	# Isolate the cooldown and dodge checks from the two long-range specials.
+	cast.next_mass = field.clock + 60
+	cast.next_rain = field.clock + 60
+	field.clock = cast.next_attack
+	field._tick_enemy(actor, 0)
+	check(cast.action == cast.Action.SWIPE, "mist on cooldown yields to swipe")
+	cast.cancel()
+	field.clock = cast.next_mist
+	field._tick_enemy(actor, 0)
+	check(cast.action == cast.Action.MIST, "mist becomes available again")
+	field.skills.dodge_until = cast.impact + 0.2
+	field.clock = cast.impact + 0.8
+	field._tick_enemy(actor, 0.8)
+	check(game.player.hp == hp and field.player_poison.is_empty(), "dash across mist impact avoids damage even on slow frame")
+	field.skills.dodge_until = 0
+
+
 func test_queen_skills(field: Control, queen: Dictionary) -> void:
 	var saved_hp: int = game.player.hp
 	game.player.hp = 2000
@@ -2669,6 +2716,7 @@ func test_queen_skills(field: Control, queen: Dictionary) -> void:
 	check(game.player.hp < hp and not field.player_poison.is_empty(), "rain impact deals poison damage")
 	cast.cancel()
 	field.player_poison.clear()
+	test_queen_mist(field, origin)
 	field.position_on_map = origin + Vector2.LEFT * 620
 	for step in 4:
 		queen.hp = 740 - 148 * (step + 1)
