@@ -987,7 +987,7 @@ func test_boss_arena() -> void:
 	check(arena.testing and arena.world_size == Vector2(1800, 1800) and arena.enemies.is_empty(), "empty v318 boss test field")
 	check(arena.position_on_map == Vector2(112, 900) and not arena.exits.visible, "test starts beside west exit")
 	var summons: Array = arena.title_label.get_parent().find_children("*", "Button", true, false)
-	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목", "흰색 갈기", "해골 기사", "붉은 두건 도적단 두목"], "all supported bosses are offered")
+	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목", "흰색 갈기", "해골 기사", "붉은 두건 도적단 두목", "거대 여왕 거미"], "all supported bosses are offered")
 	arena._summon_test_boss("wolf")
 	check(arena.enemies.is_empty(), "non-test boss rejected")
 	for button: Button in summons:
@@ -995,6 +995,9 @@ func test_boss_arena() -> void:
 	summons[0].pressed.emit()
 	check(arena.enemies.size() == summons.size() + 1 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
 	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("animal"), "red wolf summon uses the wolf animator")
+	var queen: Dictionary = arena.enemies[7]
+	check(queen.kind == "queen_spider" and queen.has("animal") and queen.animal_skills.get_script() == arena.Queen,
+		"queen test summon uses the cave boss animator and skill controller")
 	var red: Dictionary = arena.enemies[6]
 	check(red.kind == "red_hood_bandit_leader" and red.hp == 300 and red.has("dash")
 		and red.humanoid.look.armor == "RedBrigandine" and red.humanoid.look.helmetPath == "Monster/RedHoodBandit/Helmet"

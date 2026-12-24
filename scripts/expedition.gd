@@ -17,6 +17,7 @@ const TEST_BOSSES := {
 	"slime_king": "대왕슬라임", "hobgoblin": "홉고블린", "gray_wolf": "붉은 늑대", "bandit_leader": "도적 두목",
 	"redmane_boar": "흰색 갈기", "skeleton_knight": "해골 기사",
 	"red_hood_bandit_leader": "붉은 두건 도적단 두목",
+	"queen_spider": "거대 여왕 거미",
 }
 const Obstacles := preload("res://scripts/field_obstacles.gd")
 const Meadow := preload("res://scripts/field_meadow.gd")
