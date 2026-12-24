@@ -35,7 +35,7 @@ func _init(actor: Dictionary, feet: Vector2, point: Vector2, now: float, victim:
 	if direction == Vector2.ZERO:
 		direction = Vector2(actor.animal.facing, 0) if actor.has("animal") else Vector2.LEFT
 	match actor.kind:
-		"slime", "slime_king", "giant_spider":
+		"slime", "slime_king", "giant_spider", "queen_spider":
 			texture = WAVE
 		"armored_spider":
 			texture = WAVE

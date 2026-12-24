@@ -1,7 +1,7 @@
 extends VBoxContainer
 
 const TABS := ["퀘스트", "평판", "몬스터 도감", "통계"]
-const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]
+const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]
 const PAPER := Color("#e3cca6")
 var ui: Control
 var tabs: HBoxContainer
@@ -262,7 +262,7 @@ class Portrait extends Control:
 				humanoid = Field.FieldHumanoid.new(kind, "bandit_axe" if kind == "red_hood_bandit" else "bandit_sword")
 			"slime": frames = Field.SLIME_FRAMES
 			"slime_king": frames = Field.SLIME_KING_FRAMES
-			"wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider":
+			"wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider":
 				frames = Field.FieldAnimal.frames_for(kind)
 				ground_shadow = Field.FieldAnimal.shadow_for(kind)
 				fps = Field.FieldAnimal.IDLE_FPS
@@ -290,6 +290,8 @@ class Portrait extends Control:
 		else:
 			var image := frames[int(time)]
 			var dimensions := image.get_size() * Field.OBJECT_SCALE
+			if dimensions.x > size.x or dimensions.y > size.y:
+				dimensions = (dimensions * minf(size.x / dimensions.x, size.y / dimensions.y)).floor()
 			var frame_rect := Rect2(center - dimensions / 2, dimensions)
 			if ground_shadow:
 				draw_texture_rect(ground_shadow, frame_rect, false)

@@ -20,6 +20,7 @@ const TEST_BOSSES := {
 }
 const Obstacles := preload("res://scripts/field_obstacles.gd")
 const Meadow := preload("res://scripts/field_meadow.gd")
+const Cave := preload("res://scripts/field_cave.gd")
 const Forest := preload("res://scripts/field_forest.gd")
 const Outpost := preload("res://scripts/guild_outpost.gd")
 const TILE := 64
@@ -185,7 +186,7 @@ func _ready() -> void:
 		if meadow_layouts.is_empty():
 			meadow = GRASSLAND_ATLAS
 			ground_tile_size = meadow.get_height()
-	elif not region.floors[0].has("grove"):
+	elif not region.floors[0].has("grove") and not region.floors[0].has("cave"):
 		meadow = Game.texture("assets/terrain/cave.png" if region.type == "던전" else "assets/terrain/meadow-variants64.png")
 	adventurers = Game.texture("assets/adventurers.png")
 	cooldowns = Game.player.get_or_add("skillCooldowns", {})
@@ -391,7 +392,7 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 	_reset_behavior(actor)
 	if type in ["goblin", "hobgoblin", "orc"] or type in FieldHumanoid.SKELETONS or type in FieldHumanoid.BANDITS:
 		actor.humanoid = FieldHumanoid.new(type, weapon)
-	elif type in ["wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider"]:
+	elif type in ["wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
 		actor.animal = FieldAnimal.new(type)
 	# Use the resting body to keep contact stable while the sprite bobs or walks.
 	var body := _enemy_bounds(actor, true)
@@ -456,6 +457,10 @@ func _enter_floor(index: int, right: bool) -> void:
 		grassland = Meadow.new(meadow_layouts[index], world_size, index == 1)
 		grassland_tiles = grassland.tiles
 		meadow = grassland.ground
+	elif floor_data.has("cave"):
+		obstacles = Cave.new(floor_data.cave, world_size)
+		navigation = obstacles.movement
+		meadow = load("res://assets/terrain/spider_cave/%s.png" % floor_data.cave)
 	elif floor_data.has("grove"):
 		forest = Forest.new(floor_data.grove, world_size)
 		obstacles = forest
@@ -494,7 +499,7 @@ func _enter_floor(index: int, right: bool) -> void:
 		if Game.data.monsters.has(record.kind) and companion_hp.get(slot, record.hp) > 0:
 			add_field_companion(record, position_on_map, slot)
 	_separate_monsters()
-	title_label.text = region.name
+	title_label.text = "%s %d층" % [region.name, index + 1] if floor_data.has("cave") else region.name
 	exits.visible = _is_exit()
 	_update_camera()
 	_refresh_loot()
@@ -859,6 +864,8 @@ func _open_segment(from: Vector2, to: Vector2) -> bool:
 
 
 func _patrol(enemy: Dictionary, step: float, delta: float) -> void:
+	if enemy.kind == "queen_spider":
+		return
 	if enemy.behavior == Behavior.IDLE:
 		enemy.wait -= delta
 		if enemy.wait > 0:
@@ -1853,7 +1860,7 @@ func screen_to_world(point: Vector2) -> Vector2:
 
 
 func _draw_terrain(visible_area: Rect2) -> void:
-	if outpost or forest or grassland:
+	if outpost or obstacles or grassland:
 		world_view.draw_texture_rect(meadow, Rect2(Vector2.ZERO, world_size), false)
 		if grassland:
 			grassland.draw_mushrooms(world_view, visible_area)
@@ -1888,13 +1895,14 @@ func _draw_world() -> void:
 		return
 	var visible_area := Rect2(camera, size / CAMERA_ZOOM)
 	_draw_terrain(visible_area)
-	if floor_index == 0:
-		var exit_area := _city_exit_area()
-		world_view.draw_rect(exit_area, Color("#d4bc7468"))
-	else:
-		world_view.draw_rect(Rect2(Vector2(0, world_size.y / 2 - 70), Vector2(74, 114)), Color("#a6dfc099"))
-	if floor_index + 1 < int(region.maps):
-		world_view.draw_rect(Rect2(Vector2(world_size.x - 74, world_size.y / 2 - 70), Vector2(74, 114)), Color("#a6dfc099"))
+	# The spider cave already has stairs painted at its active exits.
+	if not floor_data.has("cave"):
+		if floor_index == 0:
+			world_view.draw_rect(_city_exit_area(), Color("#d4bc7468"))
+		else:
+			world_view.draw_rect(Rect2(Vector2(0, world_size.y / 2 - 70), Vector2(74, 114)), Color("#a6dfc099"))
+		if floor_index + 1 < int(region.maps):
+			world_view.draw_rect(Rect2(Vector2(world_size.x - 74, world_size.y / 2 - 70), Vector2(74, 114)), Color("#a6dfc099"))
 	for entry: Dictionary in loot:
 		if visible_area.grow(64).has_point(entry.at):
 			FieldLoot.draw_bag(world_view, entry, clock)

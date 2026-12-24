@@ -870,7 +870,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "armored_spider", "blade_spider"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 			if kinds[i] == "skeleton_elite":
 				var portrait = card.get_child(0).get_child(0)
@@ -2508,7 +2508,7 @@ func test_spider_skills(field: Control) -> void:
 	var saved_hp: int = game.player.hp
 	game.player.hp = 1000
 	field.field_companions.clear()
-	var origin := Vector2(1248, 496)
+	var origin := Vector2(1248, 410)
 	field.position_on_map = origin + Vector2.LEFT * 140
 	var spider: Dictionary = field._spawn("giant_spider", origin)
 	var venom = spider.animal_skills
@@ -2614,10 +2614,36 @@ func test_spider_cave() -> void:
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions.filter(func(r): return r.id == "spider_cave")[0]
 	root.add_child(field)
+	field.set_process(false)
 	test_spider_skills(field)
+	check(field.region.floors.size() == 3, "three spider cave floors")
 	for floor_index in field.region.floors.size():
-		if floor_index > 0:
-			field._enter_floor(floor_index, false)
+		field._enter_floor(floor_index, false)
+		var entry: Vector2 = field.position_on_map
+		var grid: AStarGrid2D = field.navigation
+		check(field.obstacles != null and field.meadow.get_size() * 2 == field.world_size, "cave art and collision scale")
+		check(field._passable(entry) and field._open_segment(entry, Vector2(35, 900)), "walkable west stairs")
+		check(not field._passable(Vector2(160, 120)), "rock is solid")
+		for enemy: Dictionary in field.enemies:
+			var route := grid.get_point_path(field._tile_at(enemy.at), field._tile_at(entry))
+			check(field._passable(enemy.at) and not route.is_empty(), "cave spawn connected to entrance")
+			for step in range(1, route.size()):
+				check(field._open_segment(route[step - 1], route[step]), "cave route clears walls")
+		if floor_index == 2:
+			check(field.enemies.size() == 1 and field.enemies[0].boss and field.enemies[0].kind == "queen_spider", "queen alone on final floor")
+			var queen: Dictionary = field.enemies[0]
+			field._tick_enemy(queen, 6.0)
+			check(queen.at == field.world_size / 2 and queen.animal.run_frames.size() == 8, "queen waits at centre")
+			for i in 16:
+				check(field._open_segment(queen.at, queen.at + Vector2.from_angle(TAU * i / 16) * 500), "clear combat arena")
+			field.position_on_map = queen.at + Vector2.LEFT * 200
+			field._tick_enemy(queen, 0.1)
+			check(queen.at.x < queen.home.x and queen.animal.moving, "queen starts pursuit")
+			continue
+		field._set_destination(Vector2(2360, 900))
+		check(not field.waypoints.is_empty() and field.waypoints[-1] == Vector2(2360, 900), "route around rock to east stairs")
+		check(not field._clear_line(entry, Vector2(2360, 900)), "cave walls block straight shots")
+		check(field.enemies.size() == 10, "ten spiders per outer floor")
 		var spiders: Array = field.enemies.filter(func(e): return e.kind == "giant_spider")
 		var blades: Array = field.enemies.filter(func(e): return e.kind == "blade_spider")
 		check(blades.size() == 3 and blades.all(func(e): return e.has("animal") and e.hp == 194), "blade spiders on cave floor " + str(floor_index + 1))
@@ -4644,7 +4670,7 @@ func test_monster_behavior(field: Control) -> void:
 func test_monster_health_bars(field: Control) -> void:
 	var feet := Vector2(600, 400)
 	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar",
-			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "armored_spider", "blade_spider"]:
+			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
 		var actor: Dictionary = field._spawn(kind, feet)
 		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		check(bar.x == feet.x and bar.y >= feet.y + 8 and bar.y <= feet.y + 16, "health bar just below feet: " + kind)
