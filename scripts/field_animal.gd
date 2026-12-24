@@ -123,7 +123,7 @@ const RED_STRIDE := 96.0
 const BOAR_STRIDE := 72.0
 const WHITE_MANE_STRIDE := 96.0
 const SPIDER_STRIDE := 86.25 # One cycle per second on patrol, two in pursuit at 30 agility.
-const BLADE_SPIDER_STRIDE := 90.0 # Same gait at 42 agility (180 px/s).
+const FAST_SPIDER_STRIDE := 90.0 # Blade and queen spiders at 40–49 agility (180 px/s).
 const ARMORED_SPIDER_STRIDE := 82.5 # Same gait at 24 agility (165 px/s).
 const QUEEN_SHADOW := preload("res://resource/Sprites/Monster/GiantQueenSpider/Shadow.png")
 const QUEEN_FRAMES: Array[Texture2D] = [
@@ -166,13 +166,13 @@ func _init(kind: String) -> void:
 			stride_length = WHITE_MANE_STRIDE
 		"queen_spider":
 			run_frames = QUEEN_RUN_FRAMES
-			stride_length = SPIDER_STRIDE * 1.5
+			stride_length = FAST_SPIDER_STRIDE
 		"giant_spider":
 			run_frames = SPIDER_RUN_FRAMES
 			stride_length = SPIDER_STRIDE
 		"blade_spider":
 			run_frames = BLADE_SPIDER_RUN_FRAMES
-			stride_length = BLADE_SPIDER_STRIDE
+			stride_length = FAST_SPIDER_STRIDE
 		"armored_spider":
 			run_frames = ARMORED_SPIDER_RUN_FRAMES
 			stride_length = ARMORED_SPIDER_STRIDE
