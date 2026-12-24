@@ -2090,7 +2090,7 @@ func _visual_feet(enemy: Dictionary) -> Vector2:
 	return at.round()
 
 
-func _shadow_anchor(entity: Dictionary) -> Vector2:
+func _ground_anchor(entity: Dictionary) -> Vector2:
 	var ground: Vector2 = entity.at
 	if entity.kind == "" or entity.kind in FieldHumanoid.SKELETONS or entity.kind in FieldHumanoid.BANDITS:
 		ground.y += OBJECT_SCALE
@@ -2099,9 +2099,17 @@ func _shadow_anchor(entity: Dictionary) -> Vector2:
 	return ground.round()
 
 
-# Keep the health bar just below the shadow throughout attacks and jumps.
+func _shadow_anchor(entity: Dictionary) -> Vector2:
+	var ground := _ground_anchor(entity)
+	# Share the body's short attack step, but never its airborne height.
+	if entity.has("animal") and entity.animal.ground_shadow and entity.hp > 0:
+		ground += MonsterAttack.offset(entity, clock, OBJECT_SCALE)
+	return ground
+
+
+# Keep the health bar steady throughout attacks and jumps.
 func _enemy_health_bar_anchor(enemy: Dictionary) -> Vector2:
-	var ground := _shadow_anchor(enemy)
+	var ground := _ground_anchor(enemy)
 	if enemy.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 		ground.y += (AdventurerPreview.SHADOW.get_height() - AdventurerPreview.SHADOW_ABOVE_FEET) * OBJECT_SCALE
 	elif enemy.has("animal"):

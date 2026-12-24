@@ -2688,6 +2688,8 @@ func test_monster_attacks() -> void:
 		field._tick_enemy(actor, 0)
 		check(actor.has("strike") and game.player.hp == hp, kind + " prepares contact")
 		var strike = actor.strike
+		var separate_shadow: bool = kind in ["redmane_boar", "giant_spider", "armored_spider", "blade_spider"]
+		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		var expected: Texture2D
 		if kind in ["wolf", "gray_wolf"]:
 			expected = field.MonsterAttack.CLAWS
@@ -2699,6 +2701,9 @@ func test_monster_attacks() -> void:
 		field.clock = start + 0.08
 		field._tick_enemy(actor, 0.08)
 		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2(-6, 0) and actor.at == feet, kind + " visual lunge only")
+		if separate_shadow:
+			check(field._shadow_anchor(actor) == feet + Vector2(-6, 0), kind + " shadow follows contact")
+			check(field._enemy_health_bar_anchor(actor) == bar and field._visual_feet(actor) == feet, kind + " stable bar and hitbox origin")
 		check((strike.frame(field.clock) >= 0) == (expected != null) and game.player.hp == hp, kind + " impact begins at full extension")
 		field.clock = start + 0.10
 		field._tick_enemy(actor, 0.02)
@@ -2707,6 +2712,8 @@ func test_monster_attacks() -> void:
 		field.clock = start + 0.25
 		field._tick_enemy(actor, 0.15)
 		check(field.MonsterAttack.offset(actor, field.clock, field.OBJECT_SCALE) == Vector2.ZERO and actor.at == feet, kind + " returns in place")
+		if separate_shadow:
+			check(field._shadow_anchor(actor) == feet, kind + " shadow returns with body")
 		field.clock = start + 0.32
 		field._tick_enemy(actor, 0.07)
 		check(not actor.has("strike") and game.player.hp == after, kind + " clears effect without a second hit")
@@ -3430,6 +3437,7 @@ func test_white_mane_stomp() -> void:
 	field._tick_enemy(boss, 1.12)
 	check(skills.offset(field.clock) == Vector2.UP * 18 and skills.lunge(field.clock) == Vector2.ZERO
 		and boss.at == origin and boss.animal.body() == boss.animal.frames[0], "hop lifts the body alone by 18 pixels")
+	check(field._shadow_anchor(boss) == origin, "WhiteMane shadow stays grounded during stomp")
 	check(game.player.hp == 500 and inside.hp == 200, "no damage in flight")
 	field.clock = skills.impact
 	field._tick_enemy(boss, 0.18)
@@ -3457,6 +3465,7 @@ func test_white_mane_stomp() -> void:
 	field.clock = skills.impact + 1.09 - 0.18
 	field._tick_enemy(boss, 0.91)
 	check(skills.offset(field.clock) == Vector2.UP * 18, "repeat has its own hop")
+	check(field._shadow_anchor(boss) == boss.at.round(), "WhiteMane shadow stays grounded during second stomp")
 	field.clock = skills.impact + 1.09
 	field._tick_enemy(boss, 0.18)
 	check(game.player.hp < after and skills.stomp.resolved == 2, "second landing independently checks dodge")
