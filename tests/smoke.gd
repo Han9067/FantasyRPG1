@@ -892,9 +892,10 @@ func test_journal() -> void:
 	var ally: Dictionary = game.player.companions.pop_back()
 	check(ally.kind == "blade_spider" and ally.hp == 194 and ally.name == "거대 칼날 거미", "former elite companions stay usable")
 	guild.ledger().kills.erase("blade_spider")
+	guild.ledger().kills.queen_spider = 1
 	journal.show_tab(2)
 	cards = journal.content.get_child(0)
-	for index in [kinds.find("slime"), kinds.find("boar")]:
+	for index in [kinds.find("slime"), kinds.find("boar"), kinds.find("queen_spider")]:
 		var entry := cards.get_child(index) as Button
 		check(not entry.disabled, "defeat unlocks bestiary entry")
 		entry.pressed.emit()
@@ -908,6 +909,7 @@ func test_journal() -> void:
 		detail.hide()
 		await process_frame
 		await process_frame
+	guild.ledger().kills.erase("queen_spider")
 	journal.show_tab(3)
 	await process_frame
 	check(journal.content.get_child_count() == 5 and journal.content.get_child(0).get_child(1).text == "3마리", "statistics count all kills")
@@ -2633,15 +2635,15 @@ func test_spider_cave() -> void:
 			check(field.enemies.size() == 1 and field.enemies[0].boss and field.enemies[0].kind == "queen_spider", "queen alone on final floor")
 			var queen: Dictionary = field.enemies[0]
 			var stats: Dictionary = game.data.monsters.queen_spider
-			check(queen.hp == 300 and stats.level == 211 and stats.grade == "C" and not stats.tameable, "queen sheet identity and health")
-			check(stats.damage == 80 and stats.defense == 50 and stats.magicDefense == 40 and stats.attackInterval == 0.8, "queen combat stats")
+			check(queen.hp == 740 and stats.level == 282 and stats.grade == "B" and not stats.tameable, "queen sheet identity and health")
+			check(stats.damage == 77 and stats.magicAttack == 97 and stats.defense == 50 and stats.magicDefense == 40 and stats.attackInterval == 0.8, "queen combat stats")
 			field._tick_enemy(queen, 6.0)
 			check(queen.at == field.world_size / 2 and queen.animal.run_frames.size() == 8, "queen waits at centre")
 			for i in 16:
 				check(field._open_segment(queen.at, queen.at + Vector2.from_angle(TAU * i / 16) * 500), "clear combat arena")
 			field.position_on_map = queen.at + Vector2.LEFT * 200
 			field._tick_enemy(queen, 0.1)
-			check(is_equal_approx(queen.home.x - queen.at.x, 18.0) and queen.animal.moving, "queen starts pursuit")
+			check(is_equal_approx(queen.home.x - queen.at.x, 17.25) and queen.animal.moving, "queen starts pursuit")
 			continue
 		field._set_destination(Vector2(2360, 900))
 		check(not field.waypoints.is_empty() and field.waypoints[-1] == Vector2(2360, 900), "route around rock to east stairs")
@@ -4197,7 +4199,7 @@ func test_field_loot() -> void:
 	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
 	check(game.data.drops.bandit_leader.size() == 3 and not game.data.drops.bandit_leader.any(
 		func(rule): return rule.type == "chain_boots"), "bandit leader no longer drops boots")
-	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "queen_spider"]:
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
 		var code: String = game.data.monsters[kind].monsterCode
 		var expected: PackedStringArray = rules[code].split(",", false)
 		var drops: Array = game.data.drops.get(kind, [])
@@ -4256,20 +4258,21 @@ func test_field_loot() -> void:
 	game.player.items.clear()
 	game.sync_monster_drops({
 		"GiantSpider": "거대 거미의 외피 100%, 거대 거미의 거미줄 100%",
+		"GiantArmoredSpider": "거대 갑옷 거미의 갑각 100%, 거대 거미의 거미줄 100%",
+		"GiantBladeSpider": "거대 칼날 거미의 다리 100%, 거대 거미의 거미줄 100%",
 		"GiantQueenSpider": "거대 여왕 거미의 외피 100%, 거대 여왕 거미의 거미줄 100%"
 	})
-	for kind in ["giant_spider", "queen_spider"]:
+	for kind in ["giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
 		var spider: Dictionary = field._spawn(kind, origin, "", kind == "queen_spider")
 		field.enemies.append(spider)
 		field._deal_damage(spider, int(spider.hp))
-	field.clock += 0.6
-	field._refresh_loot()
-	field._pickup()
-	field._refresh_loot()
-	field._pickup()
-	for id in ["spider_chitin", "spider_web", "queen_spider_chitin", "queen_spider_web"]:
+		field.clock += 0.6
+		field._refresh_loot()
+		field._pickup()
+	check(game.data.items.armored_spider_carapace.price == 1250 and game.data.items.blade_spider_leg.price == 1280, "spider sheet prices")
+	for id in ["spider_chitin", "armored_spider_carapace", "blade_spider_leg", "spider_web", "queen_spider_chitin", "queen_spider_web"]:
 		var icon: Texture2D = game.texture(game.data.items[id].image)
-		check(game.quantity(id) == 1 and icon != null and icon.get_size() == Vector2(32, 32), "spider pickup and icon " + id)
+		check(game.quantity(id) == (3 if id == "spider_web" else 1) and icon != null and icon.get_size() == Vector2(32, 32), "spider pickup and icon " + id)
 	field.free()
 	game.player = saved
 	game.sync_monster_drops(rules)
@@ -4318,7 +4321,7 @@ func test_field_attack() -> void:
 	test_animal_frames(field, "boar", "Boar", Vector2(52, 36), 72.0)
 	test_animal_frames(field, "armored_spider", "GiantArmoredSpider", Vector2(44, 40), 82.5)
 	test_animal_frames(field, "blade_spider", "GiantBladeSpider", Vector2(44, 38), 90.0)
-	test_animal_frames(field, "queen_spider", "GiantQueenSpider", Vector2(46, 42), 90.0)
+	test_animal_frames(field, "queen_spider", "GiantQueenSpider", Vector2(46, 42), 86.25)
 	test_animal_frames(field, "giant_spider", "GiantSpider", Vector2(44, 40), 86.25)
 	test_animal_frames(field, "redmane_boar", "WhiteMane", Vector2(68, 48), 96.0)
 	test_animal_frames(field, "gray_wolf", "RedWolf", Vector2(48, 40), 96.0)

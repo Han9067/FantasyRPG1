@@ -212,7 +212,7 @@ func _monster_detail(kind: String) -> void:
 	_row(combat, "MP", a.for * 4)
 	_row(combat, "공격력", monster.damage)
 	_row(combat, "방어력", monster.defense)
-	_row(combat, "마법 공격력", floori(a.int / 4.0))
+	_row(combat, "마법 공격력", monster.magicAttack)
 	_row(combat, "마법 방어력", monster.magicDefense)
 	_row(secondary, "치명타 피해", "%d%%" % floori(a.agi / 4.0))
 	_row(secondary, "치명타 확률", "%d%%" % floori(a.luk / 4.0))

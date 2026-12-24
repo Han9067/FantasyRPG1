@@ -43,6 +43,9 @@ var regular_supplies: Dictionary = {}
 
 func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/sylvaren.json"))
+	for monster: Dictionary in data.monsters.values():
+		var bonus: Dictionary = monster.get("traitBonus", {})
+		monster.magicAttack = floori(monster.attributes.int / 4.0) + int(bonus.get("magicAttack", 0))
 	sync_monster_resistances(JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_resistances.json")))
 	monster_drop_rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_drops.json"))
 	var item_ids: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/inventory_item_ids.json"))
