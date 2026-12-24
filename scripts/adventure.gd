@@ -441,7 +441,7 @@ func new_character() -> void:
 	var attributes := {}
 	for attr: Array in Game.data.attributes:
 		attributes[attr[0]] = 5
-	identity = {"name": "", "age": 20, "gender": 0, "skin": 1, "eye": 1, "hair": 1, "color": 0, "armor": "Shirt", "weapon": {}, "attributes": attributes}
+	identity = {"difficulty": Game.NORMAL, "name": "", "age": 20, "gender": 0, "skin": 1, "eye": 1, "hair": 1, "color": 0, "armor": "Shirt", "weapon": {}, "attributes": attributes}
 	sheet.refresh()
 	selected_city = 1
 	show_creator()
@@ -457,6 +457,7 @@ func show_creator(preset_message := "") -> void:
 	layout.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var presets := _row(layout)
 	var body := _row(layout)
+	_creator_difficulty(layout)
 	var footer := _row(layout)
 	var profile := _panel(body)
 	profile.custom_minimum_size.x = 320
@@ -532,6 +533,33 @@ func show_creator(preset_message := "") -> void:
 	_appearance_arrows(appearance, preview, "머리 색상", "color", range(AdventurerPreview.COLORS.size()))
 	_creator_attributes(detail)
 	_starting_slots(_panel(detail), preview, create)
+
+
+func _creator_difficulty(layout: VBoxContainer) -> void:
+	var row := _row(_panel(layout, 12))
+	row.add_theme_constant_override("separation", 14)
+	_label(row, "난이도", 23, OCHRE).custom_minimum_size.x = 88
+	var group := ButtonGroup.new()
+	var description := Label.new()
+	var update := func(mode: String):
+		identity.difficulty = mode
+		description.text = "전투에서 쓰러지면 가방 속 물품을 모두 잃습니다." if mode == Game.IRONMAN else "전투에서 쓰러져도 가방 속 물품을 모두 보관합니다."
+	for mode: String in [Game.NORMAL, Game.IRONMAN, "hell"]:
+		var caption: String = {Game.NORMAL: "일반", Game.IRONMAN: "철인", "hell": "지옥"}[mode]
+		var choice := _button(row, caption, update.bind(mode) if mode != "hell" else Callable())
+		choice.custom_minimum_size = Vector2(120, 46)
+		choice.toggle_mode = true
+		choice.theme_type_variation = &"CreatorChoice"
+		choice.button_group = group
+		choice.disabled = mode == "hell"
+		if choice.disabled:
+			choice.tooltip_text = "준비 중"
+			choice.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		choice.button_pressed = identity.difficulty == mode
+	row.add_child(description)
+	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	update.call(identity.difficulty)
 
 
 func _starting_weapon(preferred: String) -> Dictionary:
@@ -802,6 +830,7 @@ func _load_preset(slot: int) -> void:
 	if preset.armor != "Shirt" or preset.weapon not in STARTING_WEAPONS or not sheet.weapons.has(preset.weapon):
 		message = "%d번 프리셋을 현재 시작 장비에 맞춰 불러왔습니다." % slot
 	preset.weapon = _starting_weapon(preset.weapon)
+	preset.difficulty = Game.IRONMAN if preset.get("difficulty") == Game.IRONMAN else Game.NORMAL
 	identity = preset
 	show_creator(message)
 

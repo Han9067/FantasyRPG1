@@ -348,6 +348,15 @@ func test_monster_resistances() -> void:
 func test_starting_slots(buttons: Array) -> void:
 	var saved: Dictionary = game.player
 	var logs: Array = game.log_entries.duplicate()
+	var modes := buttons.filter(func(b): return b.text in ["일반", "철인", "지옥"])
+	check(modes.size() == 3 and modes[0].button_pressed and modes[2].disabled, "default normal difficulty and unavailable hell")
+	await click_window(modes[1].get_global_rect().get_center())
+	check(modes[1].button_pressed and not modes[0].button_pressed and adventure.identity.difficulty == game.IRONMAN, "exclusive ironman selection")
+	game.start(adventure.identity, 1)
+	check(game.save_slot(2) == OK and game.load_slot(2) and game.player.difficulty == game.IRONMAN, "ironman saved")
+	game.player.erase("difficulty")
+	check(game.save_slot(2) == OK and game.load_slot(2) and game.player.difficulty == game.IRONMAN, "legacy save retains bag loss")
+	await click_window(modes[0].get_global_rect().get_center())
 	var ids := ["TrainingSword", "HandAxe", "WoodenClub", "ShortSpear", "TrainingStaff", "Shortbow"]
 	var slots := buttons.filter(func(b: Button): return str(b.name) in ids)
 	check(slots.size() == 6 and slots[0].button_pressed, "six starter slots, sword selected")
@@ -370,7 +379,7 @@ func test_starting_slots(buttons: Array) -> void:
 		if id == "TrainingStaff":
 			quick[0] = "skill:magic_arrow"
 		check(game.player.activeSkills == learned and game.player.activeProgress.keys() == learned and game.player.quickSlots == quick, "initial skills " + id)
-		check(game.save_slot(2) == OK and game.load_slot(2) and game.player.activeSkills == learned and game.player.quickSlots == quick, "reload preserves starter balance " + id)
+		check(game.save_slot(2) == OK and game.load_slot(2) and game.player.difficulty == game.NORMAL and game.player.activeSkills == learned and game.player.quickSlots == quick, "reload preserves starter balance " + id)
 	check(adventure._starting_weapon("Claymore").label == "훈련용 검", "legacy preset weapon fallback")
 	adventure.show_world()
 	var back: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.text == "이전으로 돌아가기")[0]
@@ -5762,8 +5771,10 @@ func test_active_skills() -> void:
 
 func test_rescue() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
-	for cause in ["defeat", "exhaustion", "dungeon", "voluntary"]:
+	for cause in ["defeat", "ironman", "exhaustion", "dungeon", "voluntary"]:
 		game.player = saved.duplicate(true)
+		game.player.difficulty = game.IRONMAN if cause == "ironman" else game.NORMAL
+		game.assign_potion("Q", "health")
 		var region: Dictionary = game.data.regions[0]
 		if cause == "dungeon":
 			region = game.data.regions.filter(func(r): return r.id == "crypt")[0]
@@ -5772,7 +5783,7 @@ func test_rescue() -> void:
 		for key in ["hp", "mp", "sp", "actionPoints"]:
 			game.player[key] = 1
 		game.player.spRecovering = true
-		if cause in ["defeat", "dungeon"]:
+		if cause in ["defeat", "ironman", "dungeon"]:
 			field._take_monster_hit({"damage": 999, "name": "늑대"})
 		elif cause == "exhaustion":
 			field.action_clock = 24
@@ -5792,7 +5803,9 @@ func test_rescue() -> void:
 		var maximum: Dictionary = game.stats()
 		check(game.player.hp == maximum.hp and game.player.mp == maximum.mp and game.player.sp == maximum.sp and not game.player.spRecovering, "restores HP, MP and SP after " + cause)
 		check(game.player.actionPoints == (0 if cause == "exhaustion" else maximum.actionPoints), "correct action points after " + cause)
-		check(game.quantity("health") == 0 and game.item_at_slot("left").type == "sword", "rescue removes only bag contents")
+		var keep: bool = cause in ["defeat", "dungeon"]
+		check(game.quantity("health") == (4 if keep else 0) and game.item_at_slot("left").type == "sword", "bag rule after " + cause)
+		check(game.player.potionSlots.has("Q") == keep, "potion key matches remaining bag after " + cause)
 		check(popups.size() == 1, "one rescue dialog")
 		if popups.size() != 1:
 			continue
@@ -5802,6 +5815,8 @@ func test_rescue() -> void:
 		var labels := popup.find_children("*", "Label", true, false)
 		var needle := "행동력은 0" if cause == "exhaustion" else "행동력이 모두 회복"
 		check(labels.any(func(l): return needle in l.text), "dialog describes actual recovery")
+		var bag_text := "보관했습니다" if keep else "잃었습니다"
+		check(labels.any(func(l): return bag_text in l.text), "dialog reports bag result after " + cause)
 		await process_frame
 		await process_frame
 		check_fixed_popup(popup, Vector2i(614, 311), "탐험 실패")

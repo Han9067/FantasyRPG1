@@ -8,6 +8,8 @@ const MALE := [0, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const FEMALE := [1, 2, 3, 13, 14, 15, 16, 17, 18, 19]
 const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
+const NORMAL := "normal"
+const IRONMAN := "ironman"
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const POTION_KEYS := ["Q", "E"]
@@ -223,10 +225,12 @@ func start(identity: Dictionary, city_id: int) -> void:
 	var kind: String = data.items.get(weapon_type, {}).get("kind", "sword")
 	var template: Dictionary = data.templates.get(kind, data.templates.sword)
 	player = template.duplicate(true)
+	player.difficulty = IRONMAN if identity.get("difficulty") == IRONMAN else NORMAL
 	player.potionSlots = {}
 	_init_markets()
 	player.items = []
 	player.appearance = identity.duplicate(true)
+	player.appearance.erase("difficulty")
 	player.appearance.armor = "Shirt"
 	player.name = str(identity.name).strip_edges()
 	if player.name.is_empty():
@@ -1236,6 +1240,8 @@ func load_slot(slot: int) -> bool:
 	if not saved.appearance.weapon is Dictionary or int(saved.appearance.color) not in range(6):
 		return false
 	player = saved
+	# Existing journeys used the ironman bag-loss rule.
+	player.difficulty = IRONMAN if saved.get("difficulty", IRONMAN) == IRONMAN else NORMAL
 	_restore_potion_slots()
 	if not player.get("activities") is Array:
 		player.activities = []

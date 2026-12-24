@@ -1765,9 +1765,11 @@ func _rescue(cause: RescueCause) -> void:
 		Toast.post("보스 테스트를 마치고 도시로 돌아왔습니다.")
 		_finish()
 		return
-	for index in range(Game.player.items.size() - 1, -1, -1):
-		if not Game.player.items[index].has("slot"):
-			Game.player.items.remove_at(index)
+	var lose_bag: bool = cause == RescueCause.EXHAUSTION or Game.player.difficulty == Game.IRONMAN
+	if lose_bag:
+		for item: Dictionary in Game.player.items.duplicate():
+			if not item.has("slot"):
+				Game.remove_item(item)
 	var maximum := Game.stats()
 	for meter in ["hp", "mp", "sp"]:
 		Game.player[meter] = maximum[meter]
@@ -1775,13 +1777,14 @@ func _rescue(cause: RescueCause) -> void:
 	var exhausted_on_return := cause == RescueCause.EXHAUSTION
 	Game.player.actionPoints = 0 if exhausted_on_return else maximum.actionPoints
 	var reason := "행동력이 바닥나 의식을 잃었습니다." if exhausted_on_return else "전투 중 쓰러져 의식을 잃었습니다."
-	Game.record(reason + " 도시로 구조되었으며 가방 속 물품을 잃었습니다.")
+	var bag_notice := "가방 속 물품을 모두 잃었습니다." if lose_bag else "가방 속 물품을 모두 보관했습니다."
+	Game.record(reason + " 도시로 구조되었습니다. " + bag_notice)
 	if region.type == "던전":
 		Game.add_activity("dungeon_failure", "던전 공략 실패", "%s에서 구조됨" % region.name)
 	else:
 		Game.add_activity("failure", "탐험 실패", "%s에서 구조됨" % region.name)
 	var recovery := "HP, MP, SP가 모두 회복되었습니다. 행동력은 0입니다." if exhausted_on_return else "HP, MP, SP와 행동력이 모두 회복되었습니다."
-	_finish(reason + "\n지나가던 모험가들이 당신을 도시까지 데려다주었습니다.\n구조 과정에서 가방 속 물품을 잃었습니다.\n\n" + recovery)
+	_finish(reason + "\n지나가던 모험가들이 당신을 도시까지 데려다주었습니다.\n" + bag_notice + "\n\n" + recovery)
 
 
 func _finish(rescue_message := "") -> void:
