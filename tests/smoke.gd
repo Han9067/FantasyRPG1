@@ -2606,6 +2606,99 @@ func test_spider_skills(field: Control) -> void:
 	game.player.hp = saved_hp
 
 
+func test_queen_skills(field: Control, queen: Dictionary) -> void:
+	var saved_hp: int = game.player.hp
+	game.player.hp = 2000
+	field.field_companions.clear()
+	field.skills.dodge_until = 0
+	var origin: Vector2 = queen.at
+	var cast = queen.animal_skills
+	field.position_on_map = origin + Vector2.RIGHT * 205
+	field.clock = cast.first_ready
+	field._tick_enemy(queen, 0.01)
+	check(cast.action == cast.Action.SPIT and not queen.has("strike"), "queen uses spit at range")
+	field.clock = cast.impact + 0.01
+	field._tick_enemy(queen, 0.01)
+	check(field.venom_shots.size() == 1, "one aimed venom shot")
+	field.clock += 0.4
+	field._tick_venom()
+	check(game.player.hp < 2000 and not field.player_poison.is_empty(), "queen venom hits and poisons")
+	field.venom_shots.clear()
+	field.player_poison.clear()
+	field.position_on_map = origin + Vector2.LEFT * 80
+	field.clock = cast.next_attack
+	field._tick_enemy(queen, 0.01)
+	check(cast.action == cast.Action.SWIPE, "queen uses fan instead of contact attack")
+	var hp: int = game.player.hp
+	field.position_on_map = origin + Vector2.RIGHT * 80
+	field.clock = cast.impact + 0.65
+	field._tick_enemy(queen, 0.65)
+	check(game.player.hp == hp, "queen fan direction locked")
+	field.clock = maxf(cast.next_mass, cast.next_attack)
+	field._tick_enemy(queen, 0)
+	check(cast.action == cast.Action.MASS and cast.next_mass == field.clock + 12, "mass cast priority and cooldown")
+	field.clock = cast.impact - 0.02
+	field._tick_enemy(queen, 0.1)
+	check(field.venom_shots.is_empty(), "mass windup")
+	for wave in 6:
+		field.clock = cast.impact + wave * 0.3
+		field._tick_enemy(queen, 0.3)
+		check(field.venom_shots.size() == (wave + 1) * 12, "12 shots per wave")
+		for i in 12:
+			var shot = field.venom_shots[wave * 12 + i]
+			var ray := Vector2.from_angle(deg_to_rad(i * 30 + wave * 4))
+			check(shot.direction.is_equal_approx(ray) and shot.speed == 230.0, "mass shot direction and speed")
+	field.clock += 1
+	field._tick_enemy(queen, 1)
+	field._tick_venom()
+	check(game.player.hp < hp, "mass hit even on slow frame")
+	field.venom_shots.clear()
+	field.player_poison.clear()
+	field.clock = maxf(cast.next_rain, cast.next_attack)
+	field._tick_enemy(queen, 0.1)
+	check(cast.action == cast.Action.RAIN and cast.next_rain == field.clock + 16 and cast.rain.size() == 20, "queen rain cooldown and count")
+	for drop in cast.rain:
+		check(drop.at.distance_to(origin) + drop.radius <= 480.01 and field._passable(drop.at), "rain extent and valid floor")
+	field.position_on_map = cast.rain.front().at
+	hp = game.player.hp
+	field.clock = cast.rain.front().when - 0.01
+	field._tick_enemy(queen, 0.01)
+	check(game.player.hp == hp, "rain warning safe")
+	field.clock += 0.02
+	field._tick_enemy(queen, 0.02)
+	check(game.player.hp < hp and not field.player_poison.is_empty(), "rain impact deals poison damage")
+	cast.cancel()
+	field.player_poison.clear()
+	field.position_on_map = origin + Vector2.LEFT * 620
+	for step in 4:
+		queen.hp = 740 - 148 * (step + 1)
+		field._tick_enemy(queen, 0.0)
+		field._tick_enemy(queen, 0.0)
+		check(queen.flights.size() == 3 and field.enemies.size() == 1 + 3 * step, "eggs cannot block attacks in flight")
+		field.clock += 1
+		field._tick_enemy(queen, 0.0)
+		check(field.enemies.size() == 1 + 3 * (step + 1), "one clutch at threshold")
+		var egg: Dictionary = field.enemies[-1]
+		check(egg.has("egg") and field._passable(egg.at), "attackable egg on cave floor")
+		field._deal_damage(egg, 99)
+		field.clock += 3.6
+		field._tick_enemy(egg, 0.1)
+		field._tick_enemy(field.enemies[-2], 0.1)
+		check(egg.hp <= 0 and field.enemies[-2].hp == 190 and not field.enemies[-2].has("egg"), "broken egg stays dead, surviving egg hatches")
+	field._enter_floor(1, true)
+	field._enter_floor(2, false)
+	queen.hp = 1
+	field._tick_enemy(queen, 0)
+	check(field.enemies.size() == 13, "floor reset does not replay broods")
+	var was_testing: bool = field.testing
+	field.testing = true
+	field._deal_damage(queen, 1)
+	field._tick_enemy(queen, 0)
+	check(field.enemies.size() == 13 and field.enemies[-3].hp == 0, "no egg at death and unhatched eggs removed")
+	field.testing = was_testing
+	game.player.hp = saved_hp
+
+
 func test_spider_cave() -> void:
 	var armor: Dictionary = game.data.monsters.armored_spider
 	var blade: Dictionary = game.data.monsters.blade_spider
@@ -2644,6 +2737,7 @@ func test_spider_cave() -> void:
 			field.position_on_map = queen.at + Vector2.LEFT * 200
 			field._tick_enemy(queen, 0.1)
 			check(is_equal_approx(queen.home.x - queen.at.x, 17.25) and queen.animal.moving, "queen starts pursuit")
+			test_queen_skills(field, queen)
 			continue
 		field._set_destination(Vector2(2360, 900))
 		check(not field.waypoints.is_empty() and field.waypoints[-1] == Vector2(2360, 900), "route around rock to east stairs")
@@ -2811,21 +2905,21 @@ func test_monster_attacks() -> void:
 	field.floor_data.trees = []
 	var origin := Vector2(1200, 900)
 	field.position_on_map = origin
-	for kind in ["slime", "slime_king", "wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
+	for kind in ["slime", "slime_king", "wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider"]:
 		var start: float = field.clock + 2
 		field.clock = start
 		var feet := origin + Vector2(32, 0)
-		var actor: Dictionary = field._spawn(kind, feet, "", kind in ["slime_king", "gray_wolf", "redmane_boar", "queen_spider"])
+		var actor: Dictionary = field._spawn(kind, feet, "", kind in ["slime_king", "gray_wolf", "redmane_boar"])
 		var hp: int = game.player.hp
 		field._tick_enemy(actor, 0)
 		check(actor.has("strike") and game.player.hp == hp, kind + " prepares contact")
 		var strike = actor.strike
-		var separate_shadow: bool = kind in ["redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]
+		var separate_shadow: bool = kind in ["redmane_boar", "giant_spider", "armored_spider", "blade_spider"]
 		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		var expected: Texture2D
 		if kind in ["wolf", "gray_wolf"]:
 			expected = field.MonsterAttack.CLAWS
-		elif kind in ["slime", "slime_king", "giant_spider", "armored_spider", "queen_spider"]:
+		elif kind in ["slime", "slime_king", "giant_spider", "armored_spider"]:
 			expected = field.MonsterAttack.WAVE
 		elif kind == "blade_spider":
 			expected = field.FieldWeapon.SLASH_FRAMES[0]

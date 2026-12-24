@@ -30566,7 +30566,13 @@
       "monsterCode": "GiantQueenSpider",
       "features": "",
       "sheetOrder": 19,
-      "skills": []
+      "skills": [
+        "독액 발사",
+        "독액 대량 발사",
+        "휘두르기",
+        "맹독비",
+        "거미알 부화"
+      ]
     },
     "red_hood_bandit": {
       "name": "붉은 두건 도적",

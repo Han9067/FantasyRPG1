@@ -112,7 +112,7 @@ func cast(id: String, point: Vector2) -> bool:
 		if selected.is_empty():
 			Toast.post("사거리 안의 대상을 클릭하세요.")
 			return false
-		if id == "taming" and Game.data.monsters[selected.kind].get("taming", 1) != 0:
+		if id == "taming" and (selected.has("egg") or Game.data.monsters[selected.kind].get("taming", 1) != 0):
 			Toast.post("길들일 수 없는 대상입니다.")
 			return false
 	if skill.castType == "area" and skill.category == "무기":

@@ -52,6 +52,7 @@ const FieldSlimeKing := preload("res://scripts/field_slime_king.gd")
 const MonsterAttack := preload("res://scripts/monster_attack.gd")
 const WhiteMane := preload("res://scripts/field_white_mane.gd")
 const RedWolfSkills := preload("res://scripts/field_red_wolf.gd")
+const Queen := preload("res://scripts/field_queen_spider.gd")
 const SpiderSkills := preload("res://scripts/field_spider.gd")
 const FieldAnimal := preload("res://scripts/field_animal.gd")
 const BanditLeaderSkills := preload("res://scripts/field_bandit_leader.gd")
@@ -577,8 +578,9 @@ func _process(delta: float) -> void:
 		locomotion_time = fmod(locomotion_time + delta * (18 if running else (12 if walking else 6)), 4.0)
 	_tick_basic_attack(delta)
 	exits.visible = _is_exit()
-	for enemy: Dictionary in enemies:
-		_tick_enemy(enemy, delta)
+	# New clutches join the update on the following frame.
+	for index in enemies.size():
+		_tick_enemy(enemies[index], delta)
 		if closed:
 			return
 	_tick_shots(delta)
@@ -776,7 +778,7 @@ func _contact_center(actor: Dictionary) -> Vector2:
 
 
 func _locked_in_skill(actor: Dictionary) -> bool:
-	return (actor.has("king") and actor.king.active()) \
+	return actor.has("egg") or (actor.has("king") and actor.king.active()) \
 		or (actor.has("dash") and actor.dash.active()) \
 		or (actor.has("technique") and actor.technique.active()) \
 		or (actor.has("animal_skills") and actor.animal_skills.active())
@@ -823,6 +825,8 @@ func _reset_behavior(enemy: Dictionary) -> void:
 		enemy.technique = RedHoodSlam.new()
 	elif enemy.kind == "skeleton_knight":
 		enemy.technique = KnightSmash.new()
+	elif enemy.kind == "queen_spider":
+		enemy.animal_skills = Queen.new()
 	elif enemy.kind in SpiderSkills.RULES:
 		enemy.animal_skills = SpiderSkills.new(enemy.kind)
 	elif enemy.kind == "redmane_boar":
@@ -966,6 +970,11 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			elif enemy.has("animal"):
 				enemy.animal = FieldAnimal.new(enemy.kind)
 		return
+	if enemy.has("egg"):
+		Queen.Brood.tick_egg(self, enemy)
+		return
+	if enemy.kind == "queen_spider":
+		Queen.Brood.advance(self, enemy)
 	var king: FieldSlimeKing = enemy.get("king")
 	if king and king.phase == FieldSlimeKing.Phase.VOLLEY:
 		for hit_at: float in king.advance_volley(position_on_map, clock):
@@ -1049,6 +1058,10 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if special and visible and special.try_skill(self, enemy, distance):
 			enemy.cooldown = 0.35
 			return
+		if enemy.kind == "queen_spider" and visible and distance <= Queen.SPIT_RANGE and clock >= special.first_ready:
+			enemy.animal.advance(Vector2.ZERO, delta)
+			enemy.animal.facing = 1 if position_on_map.x > enemy.at.x else -1
+			return
 		if king and visible and king.try_skill(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max):
 			enemy.cooldown = 0.0
 			return
@@ -1058,7 +1071,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			stop = FieldHumanoid.BOW_RANGE
 		if not visible or (distance > stop and not is_equal_approx(distance, stop)):
 			_pursue_point(enemy, position_on_map, minf(step, distance - stop) if visible else step)
-		elif not enemy.has("humanoid") and enemy.cooldown == 0:
+		elif enemy.kind != "queen_spider" and not enemy.has("humanoid") and enemy.cooldown == 0:
 			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
 			enemy.strike = MonsterAttack.new(enemy, position_on_map, _player_body_bounds().get_center(), clock)
 	else:
@@ -1138,11 +1151,11 @@ func _player_body_bounds() -> Rect2:
 	return _field_body_transform(position_on_map.round()) * bounds
 
 
-func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0) -> bool:
+func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := false) -> bool:
 	if clock < skills.dodge_until:
 		return false
 	last_combat = clock
-	var taken := _damage(float(definition.damage), float(Game.stats().defense))
+	var taken := _damage(float(definition.magicAttack if magic else definition.damage), float(Game.stats().defense))
 	taken = maxi(1, roundi(taken * damage_fraction))
 	_hurt_player(taken, definition.name)
 	return true
@@ -1351,6 +1364,8 @@ func _enemy_texture(enemy: Dictionary, resting := false) -> Texture2D:
 
 
 func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
+	if enemy.has("egg"):
+		return Rect2(enemy.at - Vector2(20, 40), Vector2(40, 42))
 	if not resting and enemy.has("king") and enemy.king.leaping():
 		return enemy.king.bounds(enemy.at, clock)
 	if enemy.has("animal"):
@@ -1382,7 +1397,7 @@ func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, comp
 func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false, companion := false) -> void:
 	if dealt <= 0 or enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return
-	var target: String = Game.data.monsters[enemy.kind].name
+	var target: String = "거미알" if enemy.has("egg") else Game.data.monsters[enemy.kind].name
 	combat_log.attack(target, dealt, companion)
 	enemy.hp -= dealt
 	enemy.hit_until = clock + HIT_FLASH_DURATION
@@ -1397,6 +1412,15 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false, companion
 		if enemy.has("king"):
 			enemy.king.phase = FieldSlimeKing.Phase.READY
 			enemy.king.volley.shots.clear()
+		if enemy.has("egg"):
+			enemy.broken = clock
+			enemy.hit_until = clock + 0.42
+			return
+		if enemy.kind == "queen_spider":
+			for egg: Dictionary in enemies:
+				if egg.has("egg") and egg.hp > 0 and is_same(egg.egg.owner, enemy):
+					egg.hp = 0
+					egg.hit_until = 0.0
 		var equipped: String = enemy.humanoid.weapon if enemy.has("humanoid") else ""
 		var drops: Array[String]
 		var previous_xp := int(Game.player.experience)
@@ -1546,9 +1570,10 @@ func _tick_periodic_damage(state: Dictionary, ally: Dictionary, status: String) 
 		state.clear()
 
 
-func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float) -> void:
-	var defense: float = Game.data.monsters[ally.kind].defense
-	var damage := maxi(1, roundi(_damage(attacker.damage, defense) * fraction))
+func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, magic := false) -> void:
+	var monster: Dictionary = Game.data.monsters[ally.kind]
+	var defense: float = monster.magicDefense if magic else monster.defense
+	var damage := maxi(1, roundi(_damage(attacker.magicAttack if magic else attacker.damage, defense) * fraction))
 	_hurt_companion(ally, damage)
 
 
@@ -1930,7 +1955,7 @@ func _draw_world() -> void:
 			AdventurerPreview.draw_ground_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
 		elif entity.kind == "orc":
 			FieldHumanoid.draw_orc_shadow(world_view, entity.at)
-		elif entity.has("animal"):
+		elif entity.has("animal") and not entity.has("egg"):
 			entity.animal.draw_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
 		if entity.has("dash") and entity.hp > 0:
 			entity.dash.fx.draw_dash(world_view, clock)
@@ -1976,6 +2001,8 @@ func _draw_world() -> void:
 	for enemy: Dictionary in enemies:
 		if enemy.has("animal_skills") and enemy.hp > 0:
 			enemy.animal_skills.draw_front(world_view, clock)
+			if enemy.kind == "queen_spider":
+				Queen.Brood.draw_flights(world_view, enemy, clock)
 		if enemy.has("technique") and enemy.hp > 0:
 			enemy.technique.draw_front(world_view, clock)
 		if enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY:
@@ -2149,7 +2176,7 @@ func _ground_anchor(entity: Dictionary) -> Vector2:
 
 func _attack_offset(actor: Dictionary) -> Vector2:
 	var step := MonsterAttack.offset(actor, clock, OBJECT_SCALE)
-	if actor.get("animal_skills") is SpiderSkills:
+	if actor.get("animal_skills") is SpiderSkills or actor.get("animal_skills") is Queen:
 		step += actor.animal_skills.offset(clock)
 	return step
 
@@ -2224,6 +2251,11 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if not enemy.has("companion") and clock >= reveal and clock < reveal + 0.15:
 		tint = Color("#ffc7a3")
 	tint = _hit_tint(enemy.hit_until, tint)
+	if enemy.has("egg"):
+		Queen.Brood.draw(world_view, enemy, clock, tint)
+		return
+	if enemy.has("born"):
+		Queen.Fx.burst(world_view, at + Vector2.UP * 20, (clock - enemy.born) / 0.49, 49)
 	if enemy.has("king") and enemy.king.leaping():
 		enemy.king.draw_body(world_view, at, clock, tint)
 	elif enemy.has("technique") and enemy.technique.active():

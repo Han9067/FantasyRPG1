@@ -5,6 +5,9 @@ const RANGE_PX := 460.0
 const HEIGHT := Vector2.UP * 20
 const RADIUS := 22.0
 
+var speed := SPEED
+var reach := RANGE_PX
+var hit_radius := RADIUS
 var start: Vector2
 var direction: Vector2
 var launched: float
@@ -28,7 +31,7 @@ func _init(origin: Vector2, target: Vector2, facing: int, now: float) -> void:
 func advance(field: Control) -> bool:
 	if is_finite(burst):
 		return field.clock < burst + 0.42
-	var next := minf(RANGE_PX, (field.clock - launched) * SPEED)
+	var next := clampf((field.clock - launched) * speed, 0, reach)
 	var end := start + direction * next
 	var victim := {}
 	var nearest := INF
@@ -36,33 +39,39 @@ func advance(field: Control) -> bool:
 		if not ally.is_empty() and ally.hp <= 0:
 			continue
 		var feet: Vector2 = field.position_on_map if ally.is_empty() else ally.at
-		var entry := Geometry2D.segment_intersects_circle(at, end, feet, RADIUS)
-		if at.distance_squared_to(feet) <= RADIUS * RADIUS:
+		var entry := Geometry2D.segment_intersects_circle(at, end, feet, hit_radius)
+		if at.distance_squared_to(feet) <= hit_radius * hit_radius:
 			entry = 0.0
 		if entry >= 0 and entry < nearest and field._clear_line(at, at.lerp(end, entry)) and field._clear_line(at.lerp(end, entry), feet):
 			victim = ally
 			nearest = entry
 	if is_finite(nearest):
 		at = at.lerp(end, nearest)
-		var when := launched + maxf(0.0, (at - start).dot(direction)) / SPEED
-		var attacker: Dictionary = Game.data.monsters.giant_spider
-		if victim.is_empty():
-			if when < field.skills.dodge_until or not field._take_monster_hit(attacker, 0.8) or field.closed:
-				return false
-			at = field.position_on_map
-			field.position_on_map = field._move(at, direction * 5)
-		else:
-			field._hit_companion(victim, attacker, 0.8)
-			at = victim.at
-			if victim.hp > 0:
-				victim.at = field._move(at, direction * 5)
-		if victim.is_empty() or victim.hp > 0:
-			field._apply_poison(victim, attacker.name)
+		var when := launched + maxf(0.0, (at - start).dot(direction)) / speed
+		if not impact(field, victim, when):
+			return false
 		burst = field.clock
-	elif not field._clear_line(at, end) or next >= RANGE_PX:
+	elif not field._clear_line(at, end) or next >= reach:
 		return false
 	else:
 		at = end
+	return true
+
+
+func impact(field: Control, victim: Dictionary, when: float) -> bool:
+	var attacker: Dictionary = Game.data.monsters.giant_spider
+	if victim.is_empty():
+		if when < field.skills.dodge_until or not field._take_monster_hit(attacker, 0.8) or field.closed:
+			return false
+		at = field.position_on_map
+		field.position_on_map = field._move(at, direction * 5)
+	else:
+		field._hit_companion(victim, attacker, 0.8)
+		at = victim.at
+		if victim.hp > 0:
+			victim.at = field._move(at, direction * 5)
+	if victim.is_empty() or victim.hp > 0:
+		field._apply_poison(victim, attacker.name)
 	return true
 
 
