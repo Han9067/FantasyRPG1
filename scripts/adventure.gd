@@ -1485,7 +1485,7 @@ func _inventory(parent: Control) -> void:
 	_separator(gear)
 	var stats := Game.stats()
 	_label(gear, "HP  %d / %d" % [Game.player.hp, stats.hp], 30)
-	_label(gear, "공격력  %d" % stats.attack, 30)
+	_label(gear, "공격력  " + Game.attack_text(stats), 30)
 	_label(gear, "방어력  %d" % stats.defense, 30)
 	var bag := _panel(row, 24)
 	_bag(bag, BagGrid.Layout.BAG)

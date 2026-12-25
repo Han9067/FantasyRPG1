@@ -1231,7 +1231,8 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 		Toast.post("공격에 필요한 SP가 부족합니다.")
 		return false
 	var kind := str(weapon.get("kind", ""))
-	var damage := float(Game.stats().attack)
+	var stats := Game.stats()
+	var damage := Game.attack_power(stats, slot)
 	if kind == "bow" and not Game.consume_arrow():
 		Toast.post("화살이 없습니다. 대장간에서 구입하세요.")
 		return false
@@ -1243,7 +1244,10 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	Game.player.sp -= cost
 	if Game.player.sp <= 0:
 		Game.player.spRecovering = true
-	attack_delay = maxf(0.001, float(weapon.get("attackInterval", 0.42)))
+	var interval := float(weapon.get("attackInterval", 0.42))
+	if stats.has("offhandAttack"):
+		interval *= Game.DUAL_INTERVAL_FACTOR
+	attack_delay = maxf(0.001, interval)
 	_begin_weapon_motion(slot, aim_at, kind, attack_delay)
 	attack_damage = damage
 	attack_stun_chance = float(weapon.get("stunChance", 0))
@@ -1283,7 +1287,7 @@ func _begin_weapon_motion(slot: String, aim_at: Vector2, kind: String, duration:
 	world_view.queue_redraw()
 
 
-func _tick_basic_attack(delta: float) -> void:
+func _advance_attack(delta: float) -> void:
 	attack_delay = maxf(0.0, attack_delay - delta)
 	if attack_duration > 0:
 		var previous := attack_elapsed
@@ -1298,6 +1302,12 @@ func _tick_basic_attack(delta: float) -> void:
 			cut_center = _weapon_center(attack_sprite)
 		if phase >= 1.0:
 			attack_duration = 0.0
+
+
+func _tick_basic_attack(delta: float) -> void:
+	# Carry frame overshoot into the next hand so 0.336 s does not round up every swing.
+	var remaining := delta - attack_delay if 0.0 < attack_delay and attack_delay < delta else 0.0
+	_advance_attack(delta)
 	if attack_delay == 0 and not pending_offhand.is_empty():
 		var queued := pending_offhand
 		pending_offhand = {}
@@ -1308,6 +1318,8 @@ func _tick_basic_attack(delta: float) -> void:
 			_basic_attack()
 		else:
 			attack_held = false
+	if remaining > 0.0 and attack_delay > 0.0 and Game.dual_wielding():
+		_advance_attack(remaining)
 
 
 func _field_body_transform(feet: Vector2) -> Transform2D:
@@ -2073,7 +2085,7 @@ func _hit_tint(until: float, base := Color.WHITE) -> Color:
 func _draw_adventurer() -> void:
 	var lift := WhiteMane.lift_offset(player_lift, clock)
 	var tint := _hit_tint(player_hit_until)
-	var dual := not Game.attack_weapon("right").is_empty() and not Game.attack_weapon("left").is_empty()
+	var dual := Game.dual_wielding()
 	_draw_field_weapons(false, tint, lift, dual)
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
 	var lean := Vector2.ZERO

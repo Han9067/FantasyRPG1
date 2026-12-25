@@ -4683,8 +4683,55 @@ func test_field_attack() -> void:
 	check(field.attack_duration == 0 and field.pending_offhand.is_empty(), "dual attack returns to rest after two swings")
 	test_dual_poses(field)
 	weapon.attackInterval = interval
+	test_dual_attack(field)
 	game.player = snapshot
 	adventure.show_city()
+
+
+func test_dual_attack(field: Control) -> void:
+	game.player.items.clear()
+	game.player.attributes.str = 8
+	game.player.sp = 28
+	game.player.spRecovering = false
+	var main := {"type": "sword", "slot": "left", "quantity": 1}
+	var second := {"type": "mace", "slot": "right", "quantity": 1}
+	game.player.items.append(main)
+	game.player.items.append(second)
+	check(game.attack_text(game.stats()) == "7 / 8", "dual attack includes strength once per hand")
+	game.player.attributes.str = 12
+	check(game.attack_text(game.stats()) == "8 / 9", "raising strength increases both attacks")
+	game.player.attributes.str = 8
+	field._basic_attack()
+	check(field.attack_damage == 7 and field.attack_stun_chance == 0 and game.player.sp == 26, "sword cannot borrow mace damage or stun")
+	check(is_equal_approx(field.attack_delay, 0.336), "dual sword cooldown")
+	field._tick_basic_attack(0.335)
+	check(field.attack_slot == "left" and game.player.sp == 26, "no early follow-up")
+	field._tick_basic_attack(0.002)
+	check(field.attack_slot == "right" and field.attack_damage == 8 and game.player.sp == 24, "follow-up uses mace power and SP")
+	check(is_equal_approx(field.attack_stun_chance, 0.1) and is_equal_approx(field.attack_delay, 0.335), "mace stun and carried sub-frame time")
+	field._tick_basic_attack(0.34)
+	main.type = "spiked_club"
+	second.type = "sword"
+	var interval: float = game.data.items.spiked_club.attackInterval
+	game.data.items.spiked_club.attackInterval = 0.6
+	field._basic_attack()
+	check(is_equal_approx(field.attack_delay, 0.48) and game.player.sp == 21 and field.attack_damage == 14, "distinct primary timing, cost and attack")
+	check(is_equal_approx(field.attack_stun_chance, 0.1), "mace stun in main hand")
+	field._tick_basic_attack(field.attack_delay)
+	check(is_equal_approx(field.attack_delay, 0.336) and field.attack_stun_chance == 0 and game.player.sp == 19 and field.attack_damage == 7, "sword resets offhand effects")
+	game.data.items.spiked_club.attackInterval = interval
+	field._tick_basic_attack(field.attack_delay)
+	main.type = "sword"
+	second.type = "spiked_club"
+	game.player.sp = 4
+	field._basic_attack()
+	field._tick_basic_attack(field.attack_delay)
+	check(field.attack_duration == 0 and game.player.sp == 2 and field.pending_offhand.is_empty(), "insufficient SP cancels only the second attack")
+	second.type = "shield"
+	game.player.sp = 20
+	field._basic_attack()
+	check(game.attack_text(game.stats()) == "7" and is_equal_approx(field.attack_delay, 0.42) and field.pending_offhand.is_empty(), "shield gives no dual bonus")
+	field._tick_basic_attack(field.attack_delay)
 
 
 func test_dual_poses(field: Control) -> void:

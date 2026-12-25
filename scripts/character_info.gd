@@ -172,7 +172,7 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(pairs, "치명타 확률", "%s%%" % (floori(luck / 4.0) + gear_bonuses.get("criticalChance", 0)), reference)
 	_metric(pairs, "MP", "%d / %d" % [ceili(p.mp), stats.mp])
 	_metric(pairs, "이동속도", "%s px/s" % str(stats.walkSpeed).trim_suffix(".0"))
-	_metric(pairs, "공격력", stats.attack)
+	_metric(pairs, "공격력", Game.attack_text(stats))
 	_metric(pairs, "발견력", luck * 2 + gear_bonuses.get("discovery", 0), reference)
 	_metric(pairs, "방어력", stats.defense)
 	_metric(pairs, "HP 재생", "1/초")

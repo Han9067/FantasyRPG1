@@ -131,8 +131,11 @@ func cast(id: String, point: Vector2) -> bool:
 		return false
 	var stats := Game.stats()
 	var damage := floorf(stats.magicAttack * skill.multiplier + level * skill.additionalDamage)
+	var weapon_slot := ""
 	if skill.category == "무기":
-		damage = maxf(1, floorf(stats.attack * (skill.multiplier + level * skill.additionalDamage)))
+		weapon_slot = equipped_slot(skill.requiredWeapon)
+		var power := Game.attack_power(stats, weapon_slot)
+		damage = maxf(1, floorf(power * (skill.multiplier + level * skill.additionalDamage)))
 	Game.player[skill.resource] -= cost
 	if skill.resource == "sp" and Game.player.sp <= 0:
 		Game.player.spRecovering = true
@@ -176,7 +179,7 @@ func cast(id: String, point: Vector2) -> bool:
 			fx.struck = []
 		"double_slash", "chop", "smash":
 			var duration: float = skill.get("effectDuration", 350) / 1000.0
-			field.play_weapon_skill(equipped_slot(skill.requiredWeapon), skill.requiredWeapon, point, duration)
+			field.play_weapon_skill(weapon_slot, skill.requiredWeapon, point, duration)
 			var targets := melee_targets(point, skill.radius)
 			if id == "double_slash":
 				effect(id, point, duration)

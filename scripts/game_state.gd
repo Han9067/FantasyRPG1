@@ -13,6 +13,7 @@ const IRONMAN := "ironman"
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const POTION_COOLDOWN := 3.0
+const DUAL_INTERVAL_FACTOR := 0.8
 const POTION_KEYS := ["Q", "E"]
 const CaravanTrade := preload("res://scripts/caravan_trade.gd")
 const SUPPLY_STOCK_TARGET := 150
@@ -334,8 +335,25 @@ func unarmed() -> bool:
 	return attack_weapon("left").is_empty() and attack_weapon("right").is_empty()
 
 
+func dual_wielding() -> bool:
+	return not attack_weapon("right").is_empty() and not attack_weapon("left").is_empty()
+
+
+func attack_power(totals: Dictionary, slot: String) -> int:
+	return totals.get("offhandAttack", totals.attack) if slot == "right" else totals.attack
+
+
+func attack_text(totals: Dictionary) -> String:
+	if totals.has("offhandAttack"):
+		return "%d / %d" % [totals.attack, totals.offhandAttack]
+	return str(totals.attack)
+
+
 func stats() -> Dictionary:
 	var a: Dictionary = player.attributes
+	var left := attack_weapon("left")
+	var right := attack_weapon("right")
+	var dual := not left.is_empty() and not right.is_empty()
 	var bonuses := {"agi": 0.0, "movementSpeed": 0.0, "runCost": 0.0, "end": 0.0, "spRegen": 0.0}
 	var result := {
 		"hp": int(a.vit) * 4, "sp": int(a.end) * 4, "mp": int(a["for"]) * 4,
@@ -350,11 +368,17 @@ func stats() -> Dictionary:
 			for option: Dictionary in item.get("options", []):
 				if bonuses.has(option.id):
 					bonuses[option.id] += float(option.value)
-		for key: String in ["attack", "defense", "magicAttack"]:
+		# Split only attacking hands. Ammo and other equipment still grant their usual bonuses.
+		if not dual or item.slot not in ["left", "right"]:
+			result.attack += int(definition.get("attack", 0))
+		for key: String in ["defense", "magicAttack"]:
 			result[key] += int(definition.get(key, 0))
 		for pair: Array in [["hp", "hpFlat"], ["sp", "spFlat"], ["mp", "mpFlat"]]:
 			result[pair[0]] += int(definition.get(pair[1], 0))
-	if unarmed():
+	if dual:
+		result.offhandAttack = result.attack + int(data.items[right.type].get("attack", 0))
+		result.attack += int(data.items[left.type].get("attack", 0))
+	elif left.is_empty() and right.is_empty():
 		result.attack = 1 + floori(float(a.str) / 10)
 	result.walkSpeed = field_walk_speed(a.agi + bonuses.agi, bonuses.movementSpeed)
 	result.runSpCost = 12 * maxf(0, 1 - bonuses.runCost / 100)
