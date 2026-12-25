@@ -14,6 +14,12 @@ const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const POTION_COOLDOWN := 3.0
 const DUAL_INTERVAL_FACTOR := 0.8
+# STR share in tenths. AGI supplies the remaining tenths.
+const STRENGTH_SHARE := {
+	"one_sword": 7, "two_sword": 8, "one_axe": 8, "two_axe": 8,
+	"one_blunt": 9, "two_blunt": 9, "two_spear": 5, "two_polearm": 5,
+	"two_staff": 5, "two_bow": 2, "crossbow": 2,
+}
 const POTION_KEYS := ["Q", "E"]
 const CaravanTrade := preload("res://scripts/caravan_trade.gd")
 const SUPPLY_STOCK_TARGET := 150
@@ -339,14 +345,20 @@ func dual_wielding() -> bool:
 	return not attack_weapon("right").is_empty() and not attack_weapon("left").is_empty()
 
 
-func attack_power(totals: Dictionary, slot: String) -> int:
+func _weapon_power(item: Dictionary, strength: float, agility: float) -> float:
+	var share: int = STRENGTH_SHARE.get(weapon_sprites[item.type].family, 5)
+	return float(data.items[item.type].get("attack", 0)) + (strength * share + agility * (10 - share)) / 40.0
+
+
+func attack_power(totals: Dictionary, slot: String) -> float:
 	return totals.get("offhandAttack", totals.attack) if slot == "right" else totals.attack
 
 
 func attack_text(totals: Dictionary) -> String:
+	var text := str(totals.attack).trim_suffix(".0")
 	if totals.has("offhandAttack"):
-		return "%d / %d" % [totals.attack, totals.offhandAttack]
-	return str(totals.attack)
+		text += " / " + str(totals.offhandAttack).trim_suffix(".0")
+	return text
 
 
 func stats() -> Dictionary:
@@ -354,11 +366,13 @@ func stats() -> Dictionary:
 	var left := attack_weapon("left")
 	var right := attack_weapon("right")
 	var dual := not left.is_empty() and not right.is_empty()
-	var bonuses := {"agi": 0.0, "movementSpeed": 0.0, "runCost": 0.0, "end": 0.0, "spRegen": 0.0}
+	var bonuses := {"str": 0.0, "agi": 0.0, "int": 0.0, "attack": 0.0, "defense": 0.0,
+		"magicAttack": 0.0, "magicDefense": 0.0, "movementSpeed": 0.0, "runCost": 0.0,
+		"end": 0.0, "spRegen": 0.0}
 	var result := {
 		"hp": int(a.vit) * 4, "sp": int(a.end) * 4, "mp": int(a["for"]) * 4,
 		"actionPoints": 100 + floori(float(a.vit) / 10),
-		"attack": floori(float(a.str) / 4), "defense": 0, "magicAttack": 0,
+		"attack": 0.0, "defense": 0, "magicAttack": 0.0, "magicDefense": 0,
 	}
 	for item: Dictionary in player.items:
 		if not item.has("slot"):
@@ -369,18 +383,25 @@ func stats() -> Dictionary:
 				if bonuses.has(option.id):
 					bonuses[option.id] += float(option.value)
 		# Split only attacking hands. Ammo and other equipment still grant their usual bonuses.
-		if not dual or item.slot not in ["left", "right"]:
+		if (item.slot != "left" or left.is_empty()) and (item.slot != "right" or right.is_empty()):
 			result.attack += int(definition.get("attack", 0))
-		for key: String in ["defense", "magicAttack"]:
+		for key: String in ["defense", "magicAttack", "magicDefense"]:
 			result[key] += int(definition.get(key, 0))
 		for pair: Array in [["hp", "hpFlat"], ["sp", "spFlat"], ["mp", "mpFlat"]]:
 			result[pair[0]] += int(definition.get(pair[1], 0))
+	var strength: float = a.str + bonuses.str
+	var agility: float = a.agi + bonuses.agi
+	result.defense += bonuses.defense
+	result.magicDefense += bonuses.magicDefense
+	result.magicAttack += bonuses.magicAttack + maxf(0, a["int"] + bonuses["int"] - 5) / 4.0
+	result.attack += bonuses.attack
 	if dual:
-		result.offhandAttack = result.attack + int(data.items[right.type].get("attack", 0))
-		result.attack += int(data.items[left.type].get("attack", 0))
-	elif left.is_empty() and right.is_empty():
-		result.attack = 1 + floori(float(a.str) / 10)
-	result.walkSpeed = field_walk_speed(a.agi + bonuses.agi, bonuses.movementSpeed)
+		result.offhandAttack = result.attack + _weapon_power(right, strength, agility)
+	if left.is_empty() and right.is_empty():
+		result.attack = 1 + floori(strength / 10) + bonuses.attack
+	else:
+		result.attack += _weapon_power(right if left.is_empty() else left, strength, agility)
+	result.walkSpeed = field_walk_speed(agility, bonuses.movementSpeed)
 	result.runSpCost = 12 * maxf(0, 1 - bonuses.runCost / 100)
 	result.sp += int(bonuses.end * 4)
 	result.spRecoveryPerSecond = maxf(0, 7 + 0.2 * (a.end + bonuses.end) + bonuses.spRegen)

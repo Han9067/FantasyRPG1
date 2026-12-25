@@ -156,11 +156,9 @@ func _overview(body: VBoxContainer) -> void:
 	detail.add_child(pairs)
 	var stats := Game.stats()
 	var gear_bonuses := {}
-	var magic_defense := 0
 	for item: Dictionary in p.items:
 		if item.has("slot"):
 			var definition: Dictionary = Game.data.items[item.type]
-			magic_defense += int(definition.get("magicDefense", 0))
 			if definition.get("equipmentClass") in ["목걸이", "반지"]:
 				for option: Dictionary in item.get("options", []):
 					gear_bonuses[option.id] = gear_bonuses.get(option.id, 0) + option.value
@@ -178,7 +176,7 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(pairs, "HP 재생", "1/초")
 	_metric(pairs, "마법 공격력", stats.magicAttack)
 	_metric(pairs, "MP 재생", "1/초")
-	_metric(pairs, "마법 방어력", magic_defense + gear_bonuses.get("magicDefense", 0), reference)
+	_metric(pairs, "마법 방어력", stats.magicDefense)
 	_metric(pairs, "SP 재생", "%s SP/초" % str(snappedf(stats.spRecoveryPerSecond, 0.01)).trim_suffix(".0"))
 	var center: VBoxContainer = ui._column(columns)
 	center.add_theme_constant_override("separation", 12)

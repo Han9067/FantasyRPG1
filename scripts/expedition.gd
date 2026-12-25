@@ -1169,7 +1169,8 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := 
 	if clock < skills.dodge_until:
 		return false
 	last_combat = clock
-	var taken := _damage(float(definition.magicAttack if magic else definition.damage), float(Game.stats().defense))
+	var stats := Game.stats()
+	var taken := _damage(definition.magicAttack if magic else definition.damage, stats.magicDefense if magic else stats.defense)
 	taken = maxi(1, roundi(taken * damage_fraction))
 	_hurt_player(taken, definition.name)
 	return true

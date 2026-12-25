@@ -243,6 +243,7 @@ func run() -> void:
 	test_inventory_gear()
 	await test_unarmed()
 	test_field_attack()
+	test_combat_growth()
 	test_active_skills()
 	await test_taming_effect()
 	await test_skill_wheel()
@@ -1457,7 +1458,8 @@ func test_mage_gear() -> void:
 	game.player.gold = 63200
 	game.player.attributes.str = 10
 	game.player.attributes["for"] = 20
-	var base_magic: int = game.stats().magicAttack
+	game.player.attributes["int"] = 5
+	var base_magic: float = game.stats().magicAttack
 	for id in ["OutdatedMageOutfit", "BlueMageTunic"]:
 		var item: Dictionary = game.data.items[game.armor_types[id]]
 		check(item.image == game.ARMOR_ICONS + id + ".png" and game.texture(item.image).get_size() == Vector2(32, 32), "mage inventory icon " + id)
@@ -1471,14 +1473,14 @@ func test_mage_gear() -> void:
 		game.player.attributes["int"] += 1
 		check(game.equip(piece), "wear mage gear " + type)
 		if type == "outdated_mage_outfit":
-			check(game.player.appearance.armor == "OutdatedMageOutfit" and game.stats().magicAttack == base_magic + 6, "old robe")
+			check(game.player.appearance.armor == "OutdatedMageOutfit" and game.stats().magicAttack == base_magic + 6 + 1.75, "old robe and intelligence")
 	check(game.player.gold == 0 and game.player.appearance.armor == "BlueMageTunic" and game.player.appearance.helmet == "BlueMageHat", "blue mage set and prices")
-	check(game.item_at_slot("hands").type == "blue_mage_gloves" and game.stats().magicAttack == base_magic + 10, "blue mage bonuses")
+	check(game.item_at_slot("hands").type == "blue_mage_gloves" and game.stats().magicAttack == base_magic + 10 + 3.75, "blue mage bonuses and intelligence")
 	var original: Dictionary = game.data.items.blue_mage_tunic.duplicate(true)
 	var csv := "ID,종류,효과\nBlueMageTunic,경갑옷,\"방어력 +21,\n마법 방어력 +19,\n마법 공격력 +5\""
 	game.sync_inventory_gear(adventure.sheet._parse_table(csv).items)
 	var tunic: Dictionary = game.data.items.blue_mage_tunic
-	check(tunic.defense == 21 and tunic.magicDefense == 19 and game.stats().magicAttack == base_magic + 11, "live mage effects")
+	check(tunic.defense == 21 and tunic.magicDefense == 19 and game.stats().magicAttack == base_magic + 11 + 3.75, "live mage effects")
 	game.data.items.blue_mage_tunic = original
 	game.player = saved
 	game.log_entries.assign(log_copy)
@@ -2144,7 +2146,7 @@ func test_decorated_staves(sheet: Node) -> void:
 		game.player.attributes["int"] = row[1] - 1
 		check(not game.equip(item), "staff requirement " + id)
 		game.player.attributes["int"] = row[1]
-		check(game.equip(item) and game.stats().magicAttack == row[2] and game.player.appearance.weapon == sprite, "staff magic and appearance " + id)
+		check(game.equip(item) and game.stats().magicAttack == row[2] + (row[1] - 5) / 4.0 and game.player.appearance.weapon == sprite, "staff magic and appearance " + id)
 	game.player = saved
 
 
@@ -4691,6 +4693,7 @@ func test_field_attack() -> void:
 func test_dual_attack(field: Control) -> void:
 	game.player.items.clear()
 	game.player.attributes.str = 8
+	game.player.attributes.agi = 8
 	game.player.sp = 28
 	game.player.spRecovering = false
 	var main := {"type": "sword", "slot": "left", "quantity": 1}
@@ -4699,7 +4702,7 @@ func test_dual_attack(field: Control) -> void:
 	game.player.items.append(second)
 	check(game.attack_text(game.stats()) == "7 / 8", "dual attack includes strength once per hand")
 	game.player.attributes.str = 12
-	check(game.attack_text(game.stats()) == "8 / 9", "raising strength increases both attacks")
+	check(game.attack_text(game.stats()) == "7.7 / 8.9", "sword and club have distinct STR weights")
 	game.player.attributes.str = 8
 	field._basic_attack()
 	check(field.attack_damage == 7 and field.attack_stun_chance == 0 and game.player.sp == 26, "sword cannot borrow mace damage or stun")
@@ -5553,6 +5556,85 @@ func test_field_shortcuts() -> void:
 	game.player = snapshot
 	game.log_entries.assign(logs)
 	adventure.show_city()
+
+
+func test_combat_growth() -> void:
+	var field: Control = adventure.Expedition.new()
+	field.region = adventure.Expedition.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	var p: Dictionary = game.player
+	p.items.clear()
+	var hand := {"type": "sword", "slot": "left", "quantity": 1}
+	p.items.append(hand)
+	p.attributes["int"] = 5
+	for row in [["sword", 3.5], ["axe", 4.0], ["mace", 4.5],
+			["spear", 2.5], ["bow", 1.0], ["staff", 2.5], ["poleaxe", 2.5]]:
+		hand.type = row[0]
+		p.attributes.str = 8
+		p.attributes.agi = 8
+		var base: float = game.stats().attack
+		p.attributes.str += 20
+		check(is_equal_approx(game.stats().attack, base + row[1]), "STR scaling " + row[0])
+		p.attributes.agi += 20
+		check(is_equal_approx(game.stats().attack, base + 5), "AGI scaling " + row[0])
+	hand.type = "staff"
+	check(game.stats().magicAttack == 7, "staff baseline at INT 5")
+	p.attributes["int"] = 20
+	check(game.stats().magicAttack == 10.75, "staff and INT stack without truncation")
+	hand.type = "sword"
+	check(game.stats().magicAttack == 3.75, "INT works without a staff")
+	var count := 0
+	for skill: Dictionary in game.data.active.values():
+		if skill.category != "마법" or skill.multiplier <= 0:
+			continue
+		count += 1
+		var previous := 0.0
+		for level in 101:
+			var power: float = field.FieldSkills.magic_power(skill, 7, level)
+			check(power > previous and field.FieldSkills.resource_cost(skill, level) == skill.cost, "magic growth and MP " + skill.id)
+			previous = power
+	check(count == 13 and field.FieldSkills.resource_cost(game.data.active["return"], 10) == 37, "offensive spells and cheaper Return")
+	hand.type = "staff"
+	p.attributes["int"] = 5
+	p.attributes["for"] = 5
+	p.activeSkills = ["magic_arrow", "mana_scatter", "taming"]
+	p.activeProgress = {"magic_arrow": {"level": 10, "xp": 0}}
+	p.hp = 200
+	p.sp = 28
+	p.mp = 20
+	p.spRecovering = false
+	field.cooldowns.clear()
+	check(field.skills.cast("magic_arrow", field.position_on_map + Vector2.RIGHT * 100), "cast trained magic arrow")
+	check(p.mp == 16 and is_equal_approx(field.skills.missiles.back().damage, 8.4), "fractional projectile power and fixed MP")
+	p.attributes.cha = -999
+	for id in ["mana_scatter", "taming"]:
+		p.activeProgress[id] = {"level": 0, "xp": 9}
+		for attempt in 2:
+			var target: Dictionary = field._spawn("slime", field.position_on_map + Vector2(70, 0))
+			field.enemies.assign([target])
+			field.cooldowns.clear()
+			p.mp = game.stats().mp
+			check(field.skills.cast(id, field._enemy_bounds(target).get_center()) and p.mp == 0 and p.activeProgress[id].level == 1,
+				"can still cast after first level up " + id + str(attempt))
+	var option := {"id": "magicDefense", "value": 0}
+	p.items.append({"type": "copper_ring", "slot": "ring1", "options": [option]})
+	p.items.append({"type": "blue_mage_tunic", "slot": "body"})
+	var queen: Dictionary = game.data.monsters.queen_spider
+	for bonus in [0, 22]:
+		option.value = bonus
+		check(game.stats().magicDefense == 18 + bonus and game.stats().defense == 20, "armor and ring defenses")
+		for magic in [true, false]:
+			var power: float = queen.magicAttack if magic else queen.damage
+			var defense := 18 + int(bonus) if magic else 20
+			var fraction := 0.36 if magic else 1.0
+			for i in 12:
+				seed(2401 + i)
+				var expected := maxi(1, roundi(field._damage(power, defense) * fraction))
+				seed(2401 + i)
+				p.hp = 200
+				check(field._take_monster_hit(queen, fraction, magic) and p.hp == 200 - expected, "player defense follows damage type")
+	field.free()
 
 
 func test_active_skills() -> void:

@@ -130,12 +130,14 @@ func cast(id: String, point: Vector2) -> bool:
 		Toast.post("%s에 필요한 %s가 부족합니다." % [skill.name, str(skill.resource).to_upper()])
 		return false
 	var stats := Game.stats()
-	var damage := floorf(stats.magicAttack * skill.multiplier + level * skill.additionalDamage)
+	var damage := 0.0
 	var weapon_slot := ""
 	if skill.category == "무기":
 		weapon_slot = equipped_slot(skill.requiredWeapon)
 		var power := Game.attack_power(stats, weapon_slot)
-		damage = maxf(1, floorf(power * (skill.multiplier + level * skill.additionalDamage)))
+		damage = maxf(1, power * (skill.multiplier + level * skill.additionalDamage))
+	elif skill.category == "마법":
+		damage = magic_power(skill, stats.magicAttack, level)
 	Game.player[skill.resource] -= cost
 	if skill.resource == "sp" and Game.player.sp <= 0:
 		Game.player.spRecovering = true
@@ -502,7 +504,7 @@ func tame(enemy: Dictionary, level: int) -> void:
 	var monster: Dictionary = Game.data.monsters[enemy.kind]
 	var ratio: float = 100.0 * float(enemy.hp) / monster.max
 	var bonus := 20 if ratio <= 10 else (10 if ratio <= 25 else (0 if ratio <= 50 else (-10 if ratio <= 75 else -20)))
-	var chance := clampf(30 + (maxi(1, level) * 2 + Game.player.attributes.cha / 3.0) * 3 + bonus, 0, 100)
+	var chance := clampf(36 + level * 6 + Game.player.attributes.cha + bonus, 0, 100)
 	# Resolve exactly once at cast time. The reveal follows the live enemy or its replacement ally.
 	var direction_x := signf(enemy.at.x - field.position_on_map.x)
 	var start: Vector2 = field.position_on_map + Vector2(16 * direction_x, -23)
@@ -779,7 +781,15 @@ func draw_aim(skill: Dictionary) -> void:
 			field.world_view.draw_rect(bounds, Color("#ff7560"), false, 2)
 
 
+static func magic_power(skill: Dictionary, magic_attack: float, level: int) -> float:
+	# Preserve fractional power through projectiles and area effects until _damage().
+	return magic_attack * skill.multiplier * (1.0 + level / (40.0 + level))
+
+
 static func resource_cost(skill: Dictionary, level: int) -> int:
+	# Keep MP affordable after a level-up. Return still gets cheaper.
+	if skill.category == "마법" and skill.id != "return":
+		return int(skill.cost)
 	return maxi(0, skill.cost + floori(level * float(skill.get("additionalCost", 0))))
 
 
