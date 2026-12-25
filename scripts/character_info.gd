@@ -102,7 +102,7 @@ func _metric(parent: Control, title: String, value: Variant, hint := "") -> void
 		number.tooltip_text = hint
 
 
-func _magic_resistance(parent: VBoxContainer) -> void:
+func _magic_resistance(parent: VBoxContainer, stats: Dictionary) -> void:
 	var stack: VBoxContainer = ui._panel(parent, 4)
 	stack.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.add_theme_constant_override("separation", 0)
@@ -113,11 +113,11 @@ func _magic_resistance(parent: VBoxContainer) -> void:
 		inset.add_theme_constant_override("margin_" + side, 11 if side in ["left", "right"] else 8)
 	var rows: VBoxContainer = ui._column(inset)
 	rows.add_theme_constant_override("separation", 7)
-	# Resistance rules are pending. All four types are neutral for now.
 	for element: String in Game.MAGIC_ELEMENTS:
 		var row := _lined_row(rows)
 		ui._label(row, element, 26, ui.MUTED)
-		var number: Label = ui._label(row, "0%", 28, ui.INK)
+		var value := Game.resistance(stats, Game.MAGIC_ELEMENTS[element])
+		var number: Label = ui._label(row, str(value).trim_suffix(".0") + "%", 28, ui.INK)
 		number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
@@ -178,7 +178,7 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(growth, "레벨", Game.level())
 	_metric(growth, "현재 경험치", p.experience)
 	_metric(growth, "다음 경험치", Game.level_cost())
-	_magic_resistance(center)
+	_magic_resistance(center, stats)
 	var attributes: VBoxContainer = ui._panel(columns, 12)
 	attributes.add_theme_constant_override("separation", 3)
 	for entry: Array in Game.data.attributes:

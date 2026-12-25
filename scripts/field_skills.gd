@@ -446,7 +446,8 @@ func finish_arrow(shot: Dictionary, contact: Vector2) -> void:
 func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practice: Dictionary = {}) -> void:
 	var charged: bool = skill.get("school") == "전기 마법" and enemy.get("status", {}).get("type") == "감전"
 	var shock_multiplier := 1.0 + floorf(Game.player.attributes.agi / 4.0) / 100.0 if charged else 1.0
-	var impact: Dictionary = field._direct_hit(enemy, damage, skill.category == "마법", shock_multiplier)
+	var element: String = Game.MAGIC_ELEMENTS.get(str(skill.get("school", "")).trim_suffix(" 마법"), "normal")
+	var impact: Dictionary = field._direct_hit(enemy, damage, skill.category == "마법", shock_multiplier, false, element)
 	if impact.is_empty():
 		return
 	if not practice.is_empty() and not practice.earned:

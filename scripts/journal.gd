@@ -237,7 +237,7 @@ func _monster_detail(kind: String) -> void:
 	_row(secondary, "SP 재생", "%d%%" % mini(80, 40 + floori(a.end / 10.0) * 2))
 	var resistance := PackedStringArray()
 	for label: String in Game.MAGIC_ELEMENTS:
-		var value: float = monster.magicResistance[Game.MAGIC_ELEMENTS[label]]
+		var value := Game.resistance(monster, Game.MAGIC_ELEMENTS[label])
 		resistance.append("%s %s%%" % [label, str(value).trim_suffix(".0")])
 	_row(details, "마법 저항", ", ".join(resistance))
 	var attributes := _card(columns, "능력치")

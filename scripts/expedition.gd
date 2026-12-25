@@ -1167,13 +1167,12 @@ func _player_body_bounds() -> Rect2:
 	return _field_body_transform(position_on_map.round()) * bounds
 
 
-func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := false) -> bool:
+func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := false, element := "normal") -> bool:
 	if clock < skills.dodge_until:
 		return false
 	last_combat = clock
 	var stats := Game.stats()
-	var taken := _damage(definition.magicAttack if magic else definition.damage, stats.magicDefense if magic else stats.defense)
-	taken = maxi(1, roundi(taken * damage_fraction))
+	var taken := _monster_damage(definition, stats, damage_fraction, magic, element)
 	# Only direct hits train equipment. Repeated ticks of bleed and poison bypass this.
 	for slot: String in ["body", "right"]:
 		if magic and slot == "right":
@@ -1200,8 +1199,17 @@ func _damage_roll(attack: float, defense: float) -> float:
 	return attack * attack / maxf(1.0, attack + defense) * randf_range(0.9, 1.1)
 
 
-func _damage(attack: float, defense: float) -> int:
-	return maxi(1, floori(_damage_roll(attack, defense)))
+func _damage(attack: float, defense: float, multiplier := 1.0) -> int:
+	return maxi(1, floori(_damage_roll(attack, defense) * multiplier))
+
+
+func _monster_damage(attacker: Dictionary, target: Dictionary, fraction: float, magic: bool, element: String) -> int:
+	var base: int
+	if magic:
+		base = _damage(attacker.magicAttack, target.magicDefense, Game.element_multiplier(target, element))
+	else:
+		base = _damage(attacker.damage, target.defense)
+	return maxi(1, roundi(base * fraction))
 
 
 func _nearest(from: Vector2, maximum: float) -> Dictionary:
@@ -1433,11 +1441,14 @@ func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, comp
 	return _direct_hit(enemy, damage, magic, multiplier, companion).get("damage", 0)
 
 
-func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false) -> Dictionary:
+func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false, element := "normal") -> Dictionary:
 	if enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return {}
 	var defense := float(enemy.combat.get("magicDefense" if magic else "defense", 0))
-	var base := _damage_roll(damage, defense) * multiplier
+	var base := _damage_roll(damage, defense)
+	if magic:
+		base *= Game.element_multiplier(enemy.combat, element)
+	base *= multiplier
 	var critical := false
 	var rate := 100.0
 	if not companion:
@@ -1649,10 +1660,8 @@ func _tick_periodic_damage(state: Dictionary, ally: Dictionary, status: String) 
 		state.clear()
 
 
-func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, magic := false) -> void:
-	var monster: Dictionary = ally.combat
-	var defense: float = monster.magicDefense if magic else monster.defense
-	var damage := maxi(1, roundi(_damage(attacker.magicAttack if magic else attacker.damage, defense) * fraction))
+func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, magic := false, element := "normal") -> void:
+	var damage := _monster_damage(attacker, ally.combat, fraction, magic, element)
 	_hurt_companion(ally, damage)
 
 

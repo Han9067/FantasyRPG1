@@ -118,6 +118,15 @@ func sync_monster_resistances(rows: Dictionary) -> void:
 			resistance[key] = values.get(key, resistance.get(key, 0))
 
 
+# Percentage points. Clamp after equipment and accessory bonuses have been added.
+func resistance(combat: Dictionary, element: String) -> float:
+	return clampf(combat.get("magicResistance", {}).get(element, 0.0), -50.0, 75.0)
+
+
+func element_multiplier(combat: Dictionary, element: String) -> float:
+	return (100.0 - resistance(combat, element)) / 100.0
+
+
 func sync_inventory_gear(rows: Dictionary) -> void:
 	# Keep stable save IDs and slot assignments. Only refresh gear with packaged icons.
 	var bonus_keys := {"방어력": "defense", "마법방어력": "magicDefense", "마법공격력": "magicAttack"}
@@ -415,12 +424,15 @@ func stats() -> Dictionary:
 	var result := {
 		"hp": int(a.vit) * 4, "sp": int(a.end) * 4, "mp": int(a["for"]) * 4,
 		"actionPoints": 100 + floori(float(a.vit) / 10),
+		"magicResistance": {},
 		"attack": 0.0, "defense": 0.0, "magicAttack": 0.0, "magicDefense": 0,
 	}
 	for item: Dictionary in player.items:
 		if not item.has("slot"):
 			continue
 		var definition: Dictionary = data.items[item.type]
+		for element: String in definition.get("magicResistance", {}):
+			result.magicResistance[element] = result.magicResistance.get(element, 0.0) + definition.magicResistance[element]
 		# Split only attacking hands. Ammo and other equipment still grant their usual bonuses.
 		if (item.slot != "left" or left.is_empty()) and (item.slot != "right" or right.is_empty()):
 			result.attack += int(definition.get("attack", 0))
@@ -432,6 +444,8 @@ func stats() -> Dictionary:
 			result[pair[0]] += int(definition.get(pair[1], 0))
 	var strength: float = a.str + bonuses.str
 	var agility: float = a.agi + bonuses.agi
+	for element: String in MAGIC_ELEMENTS.values():
+		result.magicResistance[element] = result.magicResistance.get(element, 0.0) + bonuses.get(element + "Resistance", 0.0)
 	result.accessoryBonuses = bonuses
 	result.merge(luck_stats(bonuses))
 	result.defense += bonuses.defense

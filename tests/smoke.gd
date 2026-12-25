@@ -246,6 +246,7 @@ func run() -> void:
 	test_combat_growth()
 	test_combat_passives()
 	test_luck()
+	test_element_damage()
 	test_active_skills()
 	await test_taming_effect()
 	await test_skill_wheel()
@@ -5282,6 +5283,8 @@ func test_ground_fire(field: Control, center: Vector2) -> void:
 	var saved: Array = field.enemies.duplicate()
 	var victim: Dictionary = field._spawn("slime", fire.points[0])
 	var other: Dictionary = field._spawn("slime", fire.points[1])
+	other.combat = other.combat.duplicate(true)
+	other.combat.magicResistance.fire = -20
 	field.enemies.assign([victim, other])
 	var hp: float = victim.hp
 	field.clock = fire.start - 0.01
@@ -5289,7 +5292,7 @@ func test_ground_fire(field: Control, center: Vector2) -> void:
 	check(victim.hp == hp, "no contact damage before flames appear")
 	field.clock = fire.start + 0.01
 	field.skills.advance(0)
-	check(victim.hp == hp - 5 and other.hp == hp - 5, "separate targets take immediate damage")
+	check(victim.hp == hp - 5 and other.hp == hp - 6, "separate targets take immediate damage")
 	victim.at = fire.points[2]
 	other.at = center + Vector2(150, 0)
 	field.clock += 0.49
@@ -5297,15 +5300,15 @@ func test_ground_fire(field: Control, center: Vector2) -> void:
 	check(victim.hp == hp - 5, "switching patches cannot double tick")
 	field.clock += 0.01
 	field.skills.advance(0)
-	check(victim.hp == hp - 10 and other.hp == hp - 5, "half-second ticks only while standing in flames")
+	check(victim.hp == hp - 10 and other.hp == hp - 6, "half-second ticks only while standing in flames")
 	victim.at = fire.points[fire.lifetimes.find(2.6)]
 	other.at = fire.points[fire.lifetimes.find(3.5)]
 	field.clock = fire.start + 2.7
 	field.skills.advance(0)
-	check(victim.hp == hp - 10 and other.hp == hp - 10, "only unexpired fires harm enemies")
+	check(victim.hp == hp - 10 and other.hp == hp - 12, "only unexpired fires harm enemies")
 	field.clock = fire.start + 3.51
 	field.skills.advance(0)
-	check(fire.points.is_empty() and other.hp == hp - 10, "all fires expire without a final tick")
+	check(fire.points.is_empty() and other.hp == hp - 12, "all fires expire without a final tick")
 	field.enemies.assign(saved)
 	var trees: Array = field.floor_data.trees
 	field.floor_data.trees = []
@@ -5665,6 +5668,74 @@ func test_combat_growth() -> void:
 				p.hp = 200
 				check(field._take_monster_hit(queen, fraction, magic) and p.hp == 200 - expected, "player defense follows damage type")
 	field.free()
+
+
+func test_element_damage() -> void:
+	var snapshot: Dictionary = game.player.duplicate(true)
+	var field: Control = adventure.Expedition.new()
+	field.region = adventure.Expedition.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	var p: Dictionary = game.player
+	p.items.clear()
+	p.attributes.luk = 55
+	p.attributes.agi = 400
+	var target: Dictionary = field._spawn("queen_spider", field.position_on_map + Vector2.RIGHT * 80)
+	target.hp = 100000
+	var groups := {
+		"normal": ["magic_arrow", "mana_barrage", "mana_scatter", "magic_blade", "magic_cannon"],
+		"fire": ["fireball", "flamethrowing", "firestorm"],
+		"ice": ["iceball", "frost_cloud"],
+		"electric": ["electric_shock", "chain_lightning", "lightning_bolt"],
+	}
+	check(target.combat.magicDefense == 40 and game.element_multiplier(target.combat, "fire") == 1.2, "queen fire weakness from sheet")
+	check(game.element_multiplier(game.data.monsters.gray_wolf, "fire") == 0.75 and game.element_multiplier(game.data.monsters.redmane_boar, "ice") == 0.75, "forest bosses use opposite resistances")
+	# Make normal and ice distinct to catch a fallback to the wrong school.
+	target.combat = target.combat.duplicate(true)
+	target.combat.magicResistance.ice = -10
+	var factors := {"normal": 0.9, "fire": 1.2, "ice": 1.1, "electric": 0.8}
+	for school: String in groups:
+		for id: String in groups[school]:
+			var skill: Dictionary = game.data.active[id].duplicate()
+			skill.statusChance = 1.0
+			for i in 8:
+				target.erase("status")
+				seed(3120 + i)
+				var base: float = field._damage_roll(80, 40) * factors[school]
+				var amount := floori(base * (2.5 if randf() < 0.3 else 1.0))
+				var before: float = target.hp
+				seed(3120 + i)
+				field.skills.hit(target, skill, 80)
+				check(target.hp == before - amount, "apply only matching resistance before crit " + id)
+				if skill.get("statusEffect") == "화상":
+					check(target.status.damage == floori(base * 0.1), "burn inherits resistance only once")
+				field.effects.clear()
+	seed(88)
+	var physical: int = field._damage(80, target.combat.defense)
+	seed(88)
+	check(field._direct_hit(target, 80, false).base == physical, "physical hits bypass resistance")
+	var armor: Dictionary = game.data.items.blue_mage_tunic
+	armor.magicResistance = {"normal": 20, "fire": 100, "ice": -100}
+	p.items.append({"type": "blue_mage_tunic", "slot": "body"})
+	p.items.append({"type": "copper_ring", "slot": "ring1", "options": [{"id": "normalResistance", "value": 10}]})
+	var stats: Dictionary = game.stats()
+	check(game.element_multiplier(stats, "normal") == 0.7 and game.element_multiplier(stats, "fire") == 0.25 and game.element_multiplier(stats, "ice") == 1.5, "sum equipped resistance, then cap")
+	var queen: Dictionary = game.data.monsters.queen_spider
+	p.hp = 200
+	seed(89)
+	var expected := roundi(floorf(field._damage_roll(queen.magicAttack, stats.magicDefense) * 0.7) * 0.36)
+	seed(89)
+	field._take_monster_hit(queen, 0.36, true)
+	check(p.hp == 200 - expected, "queen venom checks player normal resistance")
+	seed(89)
+	expected = roundi(floorf(field._damage_roll(queen.magicAttack, 40) * 0.9) * 0.36)
+	seed(89)
+	var hp: float = target.hp
+	field._hit_companion(target, queen, 0.36, true)
+	check(target.hp == hp - expected, "companions use their own resistance")
+	armor.erase("magicResistance")
+	field.free()
+	game.player = snapshot
 
 
 func test_luck() -> void:

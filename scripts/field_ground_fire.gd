@@ -81,7 +81,8 @@ func advance(field: Control) -> void:
 			if age >= lifetimes[i] or ((enemy.at - points[i]) / CONTACT).length_squared() > 1.0:
 				continue
 			var hp: float = enemy.hp
-			field._deal_damage(enemy, 5, true)
+			var damage := maxi(1, floori(5 * Game.element_multiplier(enemy.combat, "fire")))
+			field._deal_damage(enemy, damage, true)
 			if enemy.hp < hp:
 				enemy.fire_next = field.clock + 0.5
 			break
