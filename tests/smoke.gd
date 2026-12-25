@@ -2104,16 +2104,16 @@ func test_food_and_materials() -> void:
 
 func test_spears(sheet: Node) -> void:
 	var saved: Dictionary = game.player.duplicate(true)
-	var csv := "ID,종류,착용 조건,효과\nPartisan,창,\"근력 46, 민첩 24\",\"공격력 +72, SP소모 +14\""
+	var csv := "ID,종류,가격,착용 조건,효과\nPartisan,창,56000,\"근력 46, 민첩 24\",\"공격력 +72, SP소모 +16\""
 	var trade: Dictionary = sheet._parse_table(csv).items.Partisan.trade
 	check(trade.weaponClass == "창" and trade.kind == "spear" and trade.attack == 72
-		and trade.spCost == 14 and trade.requirement == "근력 46, 민첩 24", "live spear stats")
+		and trade.spCost == 16 and trade.price == 56000 and trade.requirement == "근력 46, 민첩 24", "live spear stats")
 	game.player.gold = 150000
 	for row in [["ShortSpear", "G", 0, 0, 7, 3, 60, 460], ["MilitaryFork", "F", 14, 10, 16, 4, 100, 1200],
 			["WingedSpear", "F", 16, 12, 18, 6, 120, 1650], ["BoarSpear", "E", 22, 16, 26, 7, 160, 4750],
 			["Langdebeve", "E", 24, 16, 30, 8, 180, 5200], ["Spetum", "D", 28, 16, 38, 10, 220, 15500],
 			["Ranseur", "D", 30, 18, 40, 10, 240, 17000], ["Swordstaff", "C", 42, 24, 64, 14, 280, 38000],
-			["Partisan", "C", 46, 24, 72, 14, 300, 42000]]:
+			["Partisan", "C", 46, 24, 72, 16, 300, 56000]]:
 		var id: String = row[0]
 		var type: String = game.weapon_types[id]
 		var info: Dictionary = game.data.items[type]
@@ -2131,7 +2131,8 @@ func test_spears(sheet: Node) -> void:
 			game.player.cityReputation["3"] = threshold - 1
 			check(type not in game.stock("smith"), "spear locked before reputation threshold " + id)
 		game.player.cityReputation["3"] = threshold
-		check(game.buy("smith", type), "spear purchase " + id)
+		var gold: int = game.player.gold
+		check(game.buy("smith", type) and game.player.gold == gold - row[7], "spear purchase " + id)
 		var item: Dictionary = game.player.items.back()
 		if row[2] > 0:
 			game.player.attributes.str = row[2] - 1
@@ -2264,6 +2265,7 @@ func test_new_weapons(sheet: Node) -> void:
 		foe.hp = 10000
 		field.enemies.assign([foe, side] if thrust else [foe])
 		var starting_arrows: int = game.arrow_count()
+		var starting_sp: float = game.player.sp
 		field.attack_delay = 0
 		field._basic_attack(true)
 		check(field.attack_delay > 0 and field.attack_sprite.path == identity.weapon.path, "starts attack with " + id)
@@ -2281,6 +2283,7 @@ func test_new_weapons(sheet: Node) -> void:
 			field._tick_basic_attack(swing.start * duration - 0.001)
 			check(foe.hp == 10000, "windup cannot hit " + id)
 		if thrust:
+			check(is_equal_approx(starting_sp - game.player.sp, game.data.items[type].spCost), "thrust SP " + id)
 			check(is_equal_approx(field.attack_delay, game.data.items[type].attackInterval), "original thrust cooldown " + id)
 			check(is_equal_approx(field.attack_duration, 0.460), "fast thrust gesture " + id)
 			field._tick_basic_attack(0.104)

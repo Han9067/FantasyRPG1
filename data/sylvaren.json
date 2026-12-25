@@ -25771,10 +25771,10 @@
       "englishName": "Partisan",
       "weaponClass": "창",
       "grade": "C",
-      "price": 42000,
+      "price": 56000,
       "craftValue": 0,
       "requirement": "근력 46, 민첩 24",
-      "effect": "공격력 +72, SP소모 +14",
+      "effect": "공격력 +72, SP소모 +16",
       "attackInterval": 0.76,
       "saleLocation": "대장간",
       "preferredLocation": "대장간",
@@ -25789,7 +25789,7 @@
         "left"
       ],
       "attack": 72,
-      "spCost": 14
+      "spCost": 16
     },
     "bill": {
       "name": "빌",
