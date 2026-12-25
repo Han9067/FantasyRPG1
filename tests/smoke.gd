@@ -87,7 +87,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 57 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
+	check(sheet.weapons.size() == 59 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 14, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
@@ -1663,7 +1663,31 @@ func test_swords_axes_and_bows(sheet: Node) -> void:
 			and ("militia_longaxe" in stock) == (city not in [8, 9])
 			and ("footman_longaxe" in stock) == (city not in [8, 9]), "longaxe sales in city " + str(city))
 		check("longbow" in stock and ("militia_bow" in stock) == (city not in [9, 11])
-			and ("hunting_bow" in stock) == (city in [2, 3, 6]), "bow sales in city " + str(city))
+			and ("hunting_bow" in stock) == (city in [2, 3, 6])
+			and ("eastern_composite_bow" in stock) == (city in [4, 8])
+			and ("sniper_longbow" in stock) == (city not in [9, 11]), "bow sales in city " + str(city))
+	game.player.city = 4
+	game.player.gold = 26000
+	for row in [["EasternCompositeBow", 14, 24, 42, 10, 1.6, 220], ["SniperLongbow", 16, 28, 56, 14, 2.0, 180]]:
+		var id: String = row[0]
+		var type: String = game.weapon_types[id]
+		var info: Dictionary = game.data.items[type]
+		check(info.grade == "D" and info.price == 13000 and info.attack == row[3] and info.spCost == row[4]
+			and is_equal_approx(info.attackInterval, row[5]) and info.maxDurability == row[6], "D bow stats " + id)
+		game.player.cityReputation["4"] = 500
+		check(type not in game.stock("smith"), "D bow reputation lock " + id)
+		game.player.cityReputation["4"] = 501
+		check(game.buy("smith", type), "D bow purchase " + id)
+		var bow: Dictionary = game.player.items.back()
+		game.player.attributes.str = row[1]
+		game.player.attributes.agi = row[2] - 1
+		check(not game.equip(bow), "D bow agility requirement " + id)
+		game.player.attributes.agi = row[2]
+		game.player.attributes.str -= 1
+		check(not game.equip(bow), "D bow strength requirement " + id)
+		game.player.attributes.str += 1
+		check(game.equip(bow) and game.item_at_slot("left").type == type, "D bow equip " + id)
+	check(game.player.gold == 0 and is_equal_approx(game.data.items.longbow.attackInterval, 2.0), "bow prices and longbow interval")
 	var csv := "ID,종류,착용 조건,효과\nFalchion,한손검,근력 18,\"공격력 +21, SP소모 +5\""
 	var trade: Dictionary = sheet._parse_table(csv).items.Falchion.trade
 	check(trade.attack == 21 and trade.spCost == 5 and trade.requirement == "근력 18", "live sword stats")
@@ -2244,7 +2268,7 @@ func test_new_weapons(sheet: Node) -> void:
 			"Bill", "Fauchard", "Voulge", "Bardiche", "Poleaxe", "TrainingStaff",
 			"IronDecoratedStaff", "BronzeDecoratedStaff", "SilverDecoratedStaff", "BeardAxe", "BanditAxe", "FootmanAxe",
 			"LoggingAxe", "MilitiaLongaxe", "FootmanLongaxe", "BanditLongaxe",
-			"Shortbow", "MilitiaBow", "HuntingBow", "Longbow"]:
+			"Shortbow", "MilitiaBow", "HuntingBow", "Longbow", "EasternCompositeBow", "SniperLongbow"]:
 		field.shots.clear()
 		field.action_fx.reset()
 		identity.weapon = sheet.weapons[id]
@@ -2256,6 +2280,10 @@ func test_new_weapons(sheet: Node) -> void:
 			check(identity.weapon.equip_type == 2 and identity.weapon.y == 5 and game.data.items[type].hands == 2
 				and is_equal_approx(game.data.items[type].attackInterval, 0.95), "longaxe grips and timing " + id)
 		var is_bow: bool = identity.weapon.family == "two_bow"
+		if is_bow:
+			# This input test ticks the attack timer without ticking SP recovery.
+			game.player.attributes.end = 10
+			game.player.sp = game.stats().sp
 		var thrust: bool = game.data.items[type].kind == "spear"
 		var grip_shift := Vector2(0, -2) if thrust or identity.weapon.family == "two_polearm" else Vector2.ZERO
 		check(field._weapon_center(identity.weapon) == field._weapon_center() + grip_shift, "field weapon grip height " + id)
@@ -2296,6 +2324,10 @@ func test_new_weapons(sheet: Node) -> void:
 			field.action_fx.advance(field.clock + 0.106)
 			check(field.action_fx.sparks.is_empty(), "thrust flash expires " + id)
 		if is_bow:
+			check(identity.weapon.equip_type == 3 and identity.weapon.y == 0
+				and game.texture(game.data.items[type].image).get_size() == Vector2(32, 36), "bow artwork and grip " + id)
+			check(is_equal_approx(starting_sp - game.player.sp, game.data.items[type].spCost)
+				and is_equal_approx(field.attack_delay, game.data.items[type].attackInterval), "bow SP and delay " + id)
 			check(starting_arrows == 200 and not game.data.items[type].melee, "archer starts with equipped arrows")
 			check(game.attack_weapon("right").is_empty() and adventure.AdventurerPreview.offhand_sprite("arrow").is_empty(), "arrows are never wielded as a second weapon")
 			var weapon: Script = load("res://scripts/field_weapon.gd")

@@ -260,6 +260,16 @@
       "y": 0,
       "equip_type": 3
     },
+    "EasternCompositeBow": {
+      "label": "동방의 각궁",
+      "y": 0,
+      "equip_type": 3
+    },
+    "SniperLongbow": {
+      "label": "저격수 장궁",
+      "y": 0,
+      "equip_type": 3
+    },
     "Arrow": {
       "label": "화살",
       "y": 0,
