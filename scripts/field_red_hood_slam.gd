@@ -54,7 +54,7 @@ func _finish() -> void:
 
 func _wave(field: Control, actor: Dictionary, age: float) -> void:
 	var front := fx.wave_front(age)
-	var attacker: Dictionary = Game.data.monsters[actor.kind]
+	var attacker: Dictionary = actor.combat
 	# Sweep the whole distance since the last frame. A missed or dodged wave
 	# cannot hit the same target again while the ground mark fades.
 	for i in range(pending.size() - 1, -1, -1):

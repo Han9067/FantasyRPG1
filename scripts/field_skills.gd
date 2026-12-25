@@ -511,8 +511,8 @@ func tame(enemy: Dictionary, level: int) -> void:
 		fx.message = "%s 길들이기에 실패했습니다." % monster.name
 		return
 	var record := {"kind": enemy.kind, "name": monster.name, "hp": enemy.hp, "level": monster.level, "experience": 0}
-	if enemy.has("humanoid"):
-		record.weapon = enemy.humanoid.weapon
+	if not enemy.weapon.is_empty():
+		record.weapon = enemy.weapon
 	Game.player.get_or_add("companions", []).append(record)
 	Game.mark_unread("companions")
 	field.enemies.erase(enemy)

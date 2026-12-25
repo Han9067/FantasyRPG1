@@ -120,6 +120,12 @@ func _ready() -> void:
 	show_menu()
 
 
+func _process(delta: float) -> void:
+	# Expeditions run their own clock, which pauses while a modal is open.
+	if path == "city":
+		Game.tick_potions(delta)
+
+
 func _sync_catalog() -> void:
 	Game.sync_equipment(sheet.weapons, sheet.armor, sheet.helmets)
 
@@ -1691,6 +1697,8 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 					Toast.post("귀환의 두루마리로 도시에 돌아왔습니다.")
 					return
 				message = "탐험 지역에서 사용할 수 있습니다."
+			elif Game.potion_remaining(item.type) > 0:
+				message = "물약 재사용까지 %.1f초 남았습니다." % (ceilf(Game.potion_remaining(item.type) * 10) / 10)
 			elif Game.use_item(item):
 				if definition.get("learnSkill") == "dash":
 					_refresh_service(popup)

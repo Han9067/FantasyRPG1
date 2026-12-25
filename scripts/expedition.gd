@@ -70,6 +70,7 @@ const HUMANOIDS_WITH_GROUND_SHADOW := [
 ]
 const FieldWeapon := preload("res://scripts/field_weapon.gd")
 const OBJECT_SCALE := FieldWeapon.SCALE
+const WEAPON_PIVOT_Y := -10
 const HEALTH_BAR_GAP := 8.0
 const FieldSkills := preload("res://scripts/field_skills.gd")
 const GAUGE_FRAME := preload("res://resource/UI/field_gauge.png")
@@ -388,13 +389,25 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	return button
 
 
+func _equip_monster(actor: Dictionary, equipped := "") -> void:
+	var kind: String = actor.kind
+	var weapon := ""
+	if kind in ["goblin", "hobgoblin", "orc"] or kind in FieldHumanoid.SKELETONS or kind in FieldHumanoid.BANDITS:
+		actor.humanoid = FieldHumanoid.new(kind, equipped)
+		weapon = actor.humanoid.weapon
+	else:
+		# Monsters without a layered rig can also have a sheet loadout.
+		weapon = Game.choose_monster_weapon(kind, equipped)
+	actor.weapon = weapon
+	actor.combat = Game.monster_stats(kind, weapon)
+
+
 func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionary:
 	var monster: Dictionary = Game.data.monsters[type]
 	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_reaction_until": 0.0, "respawn": 0.0, "boss": boss}
 	_reset_behavior(actor)
-	if type in ["goblin", "hobgoblin", "orc"] or type in FieldHumanoid.SKELETONS or type in FieldHumanoid.BANDITS:
-		actor.humanoid = FieldHumanoid.new(type, weapon)
-	elif type in ["wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
+	_equip_monster(actor, weapon)
+	if type in ["wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
 		actor.animal = FieldAnimal.new(type)
 	# Use the resting body to keep contact stable while the sprite bobs or walks.
 	var body := _enemy_bounds(actor, true)
@@ -525,6 +538,7 @@ func _process(delta: float) -> void:
 	if closed or region.is_empty():
 		return
 	clock += delta
+	Game.tick_potions(delta)
 	_tick_periodic_damage(player_bleed, {}, "출혈")
 	if not closed:
 		_tick_periodic_damage(player_poison, {}, "중독")
@@ -966,9 +980,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			_reset_behavior(enemy)
 			enemy.erase("status")
 			enemy.cooldown = 0.0
-			if enemy.has("humanoid"):
-				enemy.humanoid = FieldHumanoid.new(enemy.kind)
-			elif enemy.has("animal"):
+			_equip_monster(enemy)
+			if enemy.has("animal"):
 				enemy.animal = FieldAnimal.new(enemy.kind)
 		return
 	if enemy.has("egg"):
@@ -1046,7 +1059,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var chasing: bool = enemy.behavior == Behavior.CHASE
 	if obstacles and visible and not _open_segment(enemy.at, position_on_map):
 		visible = false # Detour until even the last step to melee range is clear.
-	var definition: Dictionary = Game.data.monsters[enemy.kind]
+	var definition: Dictionary = enemy.combat
 	var speed := Game.field_walk_speed(definition.attributes.agi)
 	if not chasing:
 		speed *= 0.5
@@ -1112,7 +1125,7 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 		var distance: float = actor.at.distance_to(goal)
 		var in_range := distance <= MonsterAttack.REACH or is_equal_approx(distance, MonsterAttack.REACH)
 		if valid and in_range and _clear_line(actor.at, goal):
-			var definition: Dictionary = Game.data.monsters[actor.kind]
+			var definition: Dictionary = actor.combat
 			if player:
 				strike.center = _player_body_bounds().get_center()
 				if _take_monster_hit(definition) and not closed:
@@ -1187,7 +1200,7 @@ func _nearest(from: Vector2, maximum: float) -> Dictionary:
 
 func _weapon_center(sprite: Dictionary = {}) -> Vector2:
 	var bob := AdventurerPreview.body_bob(int(locomotion_time), walking)
-	return position_on_map.round() + (Vector2(0, bob - 10) + FieldWeapon.grip_offset(sprite)) * OBJECT_SCALE
+	return position_on_map.round() + (Vector2(0, bob + WEAPON_PIVOT_Y) + FieldWeapon.grip_offset(sprite)) * OBJECT_SCALE
 
 
 func _track_aim(target: Vector2) -> void:
@@ -1388,7 +1401,7 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false) -> int:
 	if enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return 0
-	var definition: Dictionary = Game.data.monsters[enemy.kind]
+	var definition: Dictionary = enemy.combat
 	var defense := float(definition.get("magicDefense" if magic else "defense", 0))
 	var dealt := maxi(1, floori(_damage(damage, defense) * multiplier))
 	_deal_damage(enemy, dealt, false, companion)
@@ -1422,7 +1435,7 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false, companion
 				if egg.has("egg") and egg.hp > 0 and is_same(egg.egg.owner, enemy):
 					egg.hp = 0
 					egg.hit_until = 0.0
-		var equipped: String = enemy.humanoid.weapon if enemy.has("humanoid") else ""
+		var equipped: String = enemy.weapon
 		var drops: Array[String]
 		var previous_xp := int(Game.player.experience)
 		if testing:
@@ -1448,7 +1461,7 @@ func _fire_bandit_arrow(enemy: Dictionary) -> void:
 	var center := archer.center(enemy.at)
 	var origin := center + archer.aim * FieldWeapon.BOW_ORBIT_RADIUS
 	# Include the distance to the bow when a target is already within arm's reach.
-	shots.append({"at":origin, "origin":origin, "launch":center, "direction":archer.aim, "enemy_kind":enemy.kind, "left":600.0})
+	shots.append({"at":origin, "origin":origin, "launch":center, "direction":archer.aim, "enemy_kind":enemy.kind, "attacker":enemy.combat, "left":600.0})
 
 
 func _tick_venom() -> void:
@@ -1474,7 +1487,7 @@ func _tick_shots(delta: float) -> void:
 				shots.remove_at(index)
 				if clock >= skills.dodge_until:
 					action_fx.impact(entry, shot.direction, shot.origin.distance_to(entry), clock)
-					_take_monster_hit(Game.data.monsters[shot.enemy_kind])
+					_take_monster_hit(shot.attacker)
 					if closed:
 						return
 			elif shot.left <= 0 or not _clear_line(previous, shot.at):
@@ -1572,7 +1585,7 @@ func _tick_periodic_damage(state: Dictionary, ally: Dictionary, status: String) 
 
 
 func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, magic := false) -> void:
-	var monster: Dictionary = Game.data.monsters[ally.kind]
+	var monster: Dictionary = ally.combat
 	var defense: float = monster.magicDefense if magic else monster.defense
 	var damage := maxi(1, roundi(_damage(attacker.magicAttack if magic else attacker.damage, defense) * fraction))
 	_hurt_companion(ally, damage)
@@ -1590,8 +1603,8 @@ func _hurt_companion(ally: Dictionary, damage: int) -> void:
 
 func add_field_companion(record: Dictionary, at: Vector2, index := -1) -> Dictionary:
 	var ally := _spawn(record.kind, at, record.get("weapon", ""))
-	if ally.has("humanoid"):
-		record.weapon = ally.humanoid.weapon
+	if not ally.weapon.is_empty():
+		record.weapon = ally.weapon
 	ally.roster_index = index
 	ally.hp = companion_hp.get(index, record.hp)
 	ally.companion = true
@@ -1631,7 +1644,7 @@ func _tick_companions(delta: float) -> void:
 			if ally.has("humanoid"):
 				bounds = _enemy_bounds(target)
 			elif ally.at.distance_to(goal) < MonsterAttack.REACH and ally.cooldown <= 0:
-				var monster: Dictionary = Game.data.monsters[ally.kind]
+				var monster: Dictionary = ally.combat
 				ally.cooldown = monster.attackInterval
 				ally.strike = MonsterAttack.new(ally, goal, _enemy_bounds(target).get_center(), clock, target)
 				if ally.has("animal"):
@@ -1659,7 +1672,7 @@ func _tick_companions(delta: float) -> void:
 			ally.animal.advance(ally.at - before, delta)
 		elif ally.has("humanoid") and ally.humanoid.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldHumanoid.ATTACK_DISTANCE, delta):
 			action_fx.melee_hit(ally.humanoid.contact, ally.humanoid.aim, clock, false)
-			_hit(target, Game.data.monsters[ally.kind].damage, false, 1.0, true)
+			_hit(target, ally.combat.damage, false, 1.0, true)
 
 
 func _update_cooldown_slots() -> void:
@@ -2060,7 +2073,8 @@ func _hit_tint(until: float, base := Color.WHITE) -> Color:
 func _draw_adventurer() -> void:
 	var lift := WhiteMane.lift_offset(player_lift, clock)
 	var tint := _hit_tint(player_hit_until)
-	_draw_field_weapons(false, tint, lift)
+	var dual := not Game.attack_weapon("right").is_empty() and not Game.attack_weapon("left").is_empty()
+	_draw_field_weapons(false, tint, lift, dual)
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
 	var lean := Vector2.ZERO
 	if attack_duration > 0:
@@ -2074,7 +2088,7 @@ func _draw_adventurer() -> void:
 			lean = FieldWeapon.Thrust.lean(phase)
 	AdventurerPreview.draw_body(world_view, Game.player.appearance, int(locomotion_time), walking, tint, lean)
 	world_view.draw_set_transform(Vector2.ZERO)
-	_draw_field_weapons(true, tint, lift)
+	_draw_field_weapons(true, tint, lift, dual)
 
 
 func _jab_pull() -> float:
@@ -2092,7 +2106,24 @@ func _jab_palm() -> Vector2:
 	return rest.lerp(_jab_origin() + attack_direction * JAB_REACH, _jab_extension()).round()
 
 
-func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2) -> void:
+func _dual_wield_pose(pose: Transform2D, sprite: Dictionary, offhand: bool, active: bool, extension: float) -> Transform2D:
+	# The portrait grip includes the main hand's extra pixel and each weapon's height.
+	var grip := AdventurerPreview.preview_weapon_center(sprite, offhand) + AdventurerPreview.palm_offset(sprite) - AdventurerPreview.FEET
+	grip.x *= 1 if offhand else -1
+	if walking and int(locomotion_time) in [1, 2]:
+		grip.y += 1
+	# The field pivot is ten pixels above the feet and already follows the body bob.
+	# The offset must vanish during contact so the artwork and swept blade agree.
+	var rest := Vector2(FieldWeapon.rest_grip_x(offhand, true), WEAPON_PIVOT_Y)
+	pose.origin += (grip - rest) * Vector2(facing, 1) * OBJECT_SCALE * (1.0 - extension)
+	if offhand:
+		var twist := Vector2.DOWN.angle_to(pose.y) * extension
+		pose.x = Vector2.RIGHT.rotated(twist) * (facing if active else -facing) * OBJECT_SCALE
+		pose.y = Vector2.DOWN.rotated(twist) * OBJECT_SCALE
+	return pose
+
+
+func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: bool) -> void:
 	for slot: String in ["left", "right"]:
 		var active := attack_duration > 0.0 and attack_slot == slot
 		var type: String = Game.item_at_slot(slot).get("type", "")
@@ -2120,9 +2151,14 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2) -> void:
 		var thrust: bool = sprite.get("family") == "two_spear"
 		var aim := attack_direction if active and not ranged else aim_direction
 		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow", 0.0, thrust, swing if active else null)
+		var ready_in_front := false
+		if dual:
+			var extension := swing.extension(phase) if active and swing else 0.0
+			pose = _dual_wield_pose(pose, sprite, offhand, active, extension)
+			ready_in_front = offhand and extension < 0.35
 		if ranged:
 			pose.origin -= aim * action_fx.recoil(clock)
-		var in_front := ranged or thrust or (active and -pose.y.y > 0.0)
+		var in_front := ready_in_front or ranged or thrust or (active and -pose.y.y > 0.0)
 		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":
 			if foreground == in_front:
@@ -2134,7 +2170,7 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2) -> void:
 				rect.position += AdventurerPreview.weapon_art_offset(sprite)
 				world_view.draw_texture_rect(image, rect, false, tint)
 				var palm := AdventurerPreview.field_palm(image, sprite)
-				AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, sprite, palm, offhand, tint)
+				AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, sprite, palm, offhand and not (dual and active), tint)
 				if two_handed:
 					AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, sprite, palm + AdventurerPreview.support_offset(sprite), false, tint)
 				world_view.draw_set_transform(Vector2.ZERO)
@@ -2281,7 +2317,7 @@ func _draw_enemy(enemy: Dictionary) -> void:
 func _draw_enemy_indicators(enemy: Dictionary) -> void:
 	if enemy.hp <= 0:
 		return
-	var definition: Dictionary = Game.data.monsters[enemy.kind]
+	var definition: Dictionary = enemy.combat
 	var reveal: float = enemy.get("tame_reveal_at", -INF)
 	var width := 60.0
 	var top := _enemy_health_bar_anchor(enemy)

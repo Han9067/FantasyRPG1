@@ -178,6 +178,12 @@ static func blade_length(art: Texture2D, sprite: Dictionary) -> float:
 	return maxf(1.0, -(visible_rect(art).position.y + image_origin(art, sprite).y))
 
 
+static func rest_grip_x(offhand: bool, armed: bool) -> float:
+	if offhand:
+		return -7.0
+	return 8.0 + (PRIMARY_GRIP_OUTSET if armed else 0.0)
+
+
 # Work in right-facing space so upper and lower aims mirror consistently on either side.
 static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offhand: bool, bow: bool, armed := true, extra_reach := 0.0, thrust := false, swing: Swing = null) -> Transform2D:
 	# The bow artwork faces left. Keep its center and both palms on one rigid transform.
@@ -197,9 +203,9 @@ static func pose(center: Vector2, aim: Vector2, facing: int, phase: float, offha
 	var reach := ray * (11.0 + extra_reach)
 	if swing:
 		reach = swing.grip(ray, Vector2(absf(aim.x), aim.y).orthogonal())
-	var grip := Vector2(-7 if offhand else 8, 0).lerp(reach, extension)
 	if armed and not offhand:
-		grip.x += PRIMARY_GRIP_OUTSET
+		reach.x += PRIMARY_GRIP_OUTSET
+	var grip := Vector2(rest_grip_x(offhand, armed), 0).lerp(reach, extension)
 	var mirror := Vector2(facing, 1)
 	return Transform2D(-ray.orthogonal() * mirror * SCALE, -ray * mirror * SCALE, center + grip * mirror * SCALE)
 

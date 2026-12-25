@@ -57,7 +57,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	return true
 
 
-func _hit(field: Control, axis: Vector2, center: Vector2, when: float, melee: bool) -> void:
+func _hit(field: Control, attacker: Dictionary, axis: Vector2, center: Vector2, when: float, melee: bool) -> void:
 	var fraction := clampf((when - previous) / maxf(0.000001, field.clock - previous), 0, 1)
 	for i in range(targets.size() - 1, -1, -1):
 		var victim := targets[i]
@@ -85,7 +85,6 @@ func _hit(field: Control, axis: Vector2, center: Vector2, when: float, melee: bo
 		targets.remove_at(i)
 		if player and when < field.skills.dodge_until:
 			continue
-		var attacker: Dictionary = Game.data.monsters.bandit_leader
 		field.action_fx.melee_hit(feet + Vector2.UP * 21, axis, field.clock, false)
 		if player:
 			field._take_monster_hit(attacker, DAMAGE)
@@ -104,7 +103,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 	if not released and age >= RELEASE:
 		released = true
 		waves.assign([direction.rotated(-SPREAD), direction, direction.rotated(SPREAD)])
-		_hit(field, direction, origin, started + RELEASE, true)
+		_hit(field, actor.combat, direction, origin, started + RELEASE, true)
 		if field.closed:
 			return
 	if released:
@@ -120,7 +119,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 				if field._clamp_position(tip) != tip or not field._clear_line(origin, tip):
 					waves.remove_at(i)
 					continue
-				_hit(field, axis, center, started + RELEASE + travel / SPEED, false)
+				_hit(field, actor.combat, axis, center, started + RELEASE + travel / SPEED, false)
 				if field.closed:
 					return
 		if to >= REACH:

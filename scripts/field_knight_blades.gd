@@ -120,7 +120,7 @@ func _cast(field: Control, actor: Dictionary) -> void:
 	body.motion = 0.0
 
 
-func _travel(field: Control, shot: Dictionary) -> bool:
+func _travel(field: Control, attacker: Dictionary, shot: Dictionary) -> bool:
 	var axis: Vector2 = shot.ray
 	var age: float = field.clock - shot.time
 	var end := OFFSET + minf(age, LIFETIME) * SPEED
@@ -150,7 +150,6 @@ func _travel(field: Control, shot: Dictionary) -> bool:
 				continue
 			if player and when < field.skills.dodge_until:
 				return true
-			var attacker: Dictionary = Game.data.monsters.skeleton_knight
 			var damage := 0.6 if radial else 0.75
 			field.action_fx.melee_hit(feet + Vector2.UP * 21, axis, field.clock, false)
 			if player:
@@ -166,7 +165,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 	if casting:
 		_cast(field, actor)
 	for i in range(shots.size() - 1, -1, -1):
-		if _travel(field, shots[i]):
+		if _travel(field, actor.combat, shots[i]):
 			shots.remove_at(i)
 		if field.closed:
 			return

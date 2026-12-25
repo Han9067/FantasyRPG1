@@ -66,7 +66,7 @@ func _strike(field: Control, actor: Dictionary, ally: Dictionary) -> void:
 		return
 	if not field._clear_line(origins[hits], point):
 		return
-	var attacker: Dictionary = Game.data.monsters[actor.kind]
+	var attacker: Dictionary = actor.combat
 	var multiplier := 1.8 if hits == 3 else 0.9
 	if player:
 		field._take_monster_hit(attacker, multiplier)

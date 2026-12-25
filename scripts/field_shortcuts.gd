@@ -19,6 +19,7 @@ const SLOT := Vector2(56, 76)
 var buttons: Dictionary[String, TextureButton] = {}
 var amounts := {}
 var flashes := {}
+var potion_tenths := {}
 var muted := {}
 var remaining := 0.0
 var low_sp := false
@@ -77,7 +78,7 @@ func refresh_potions() -> void:
 
 func use_potion(key: String) -> void:
 	var id: String = Game.player.potionSlots.get(key, "")
-	if id.is_empty() or Game.player.hp <= 0:
+	if id.is_empty() or Game.player.hp <= 0 or Game.potion_remaining(id) > 0:
 		return
 	var definition: Dictionary = Game.data.items[id]
 	var resource: String = definition.heal
@@ -140,6 +141,12 @@ func _draw() -> void:
 
 
 func _process(delta: float) -> void:
+	for key: String in Game.POTION_KEYS:
+		var id: String = Game.player.potionSlots.get(key, "")
+		var tenths := 0 if id.is_empty() else ceili(Game.potion_remaining(id) * 10)
+		if tenths != potion_tenths.get(key, 0):
+			potion_tenths[key] = tenths
+			buttons[key].queue_redraw()
 	if skill_flash > 0:
 		skill_flash = maxf(0, skill_flash - delta)
 		if skill_flash == 0:
@@ -206,6 +213,10 @@ func _draw_slot(key: String) -> void:
 		var side := 40 if dash else 48
 		b.draw_texture_rect(art, Rect2(28 - side / 2, 27 - side / 2, side, side), false)
 	if not dash and amount > 0:
+		var seconds := Game.potion_remaining(id)
+		if seconds > 0:
+			b.draw_rect(Rect2(4, 4, 48, ceilf(48 * seconds / Game.POTION_COOLDOWN)), Color("#150f1cc0"))
+			_text(b, "%.1f" % (ceilf(seconds * 10) / 10), 0, 29, 56, 21, Color.WHITE, 4)
 		var count := str(amount)
 		var pixels := 16 if count.length() <= 4 else 12
 		var right := 51 - ceili(FONT.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x)

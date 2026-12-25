@@ -62,7 +62,7 @@ func _finish() -> void:
 func _wave(field: Control, actor: Dictionary, age: float) -> void:
 	# Match the easing in the sprite sheet. Consume a target even when it dodges.
 	var radius := RADIUS * (1.0 - pow(1.0 - clampf((age + 0.01) / (WAVE_TIME + 0.01), 0, 1), 1.9))
-	var attacker: Dictionary = Game.data.monsters[actor.kind]
+	var attacker: Dictionary = actor.combat
 	for i in range(targets.size() - 1, -1, -1):
 		var ally := targets[i]
 		var player := ally.is_empty()

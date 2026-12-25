@@ -58,7 +58,7 @@ func _strike(field: Control, actor: Dictionary, ally: Dictionary) -> void:
 	var feet: Vector2 = field.position_on_map if player else ally.at
 	if origin.distance_squared_to(feet) > RADIUS * RADIUS or not field._clear_line(origin, feet):
 		return
-	var attacker: Dictionary = Game.data.monsters[actor.kind]
+	var attacker: Dictionary = actor.combat
 	if player:
 		field._take_monster_hit(attacker, DAMAGE)
 		if field.closed:

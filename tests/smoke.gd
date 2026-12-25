@@ -2304,9 +2304,27 @@ func check_forest_paths(field: Control) -> void:
 		var spawn: Vector2i = field._route_cell(grid, enemy.home)
 		check(spawn.x >= 0 and not grid.get_id_path(spawn, entry).is_empty(), "connected spawn " + label)
 	if field.floor_index == 1:
+		var center: Vector2 = field.world_size / 2
+		var saved: Vector2 = field.position_on_map
+		var blocked := false
+		var full := false
 		for direction in 16:
-			var center: Vector2 = field.world_size / 2
-			check(field._open_segment(center, center + Vector2.RIGHT.rotated(direction * TAU / 16) * 428), "clear boss charge " + label)
+			var ray := Vector2.RIGHT.rotated(direction * TAU / 16)
+			check(field._open_segment(center, center + ray * 428), "clear inner glade " + label)
+			var boar: Dictionary = field._spawn("redmane_boar", center)
+			var rush = boar.animal_skills
+			field.position_on_map = center + ray * 420
+			check(rush.try_skill(field, boar, 420), "charge starts inside clearing")
+			var goal: Vector2 = center + ray * rush.distance
+			check(field._open_segment(center, goal), "WhiteMane cannot charge through a tree")
+			if field._open_segment(center, center + ray * 520):
+				full = true
+				check(rush.distance == 520, "unobstructed charge reaches 520px")
+			else:
+				blocked = true
+				check(rush.distance < 520 and not field._open_segment(goal, goal + ray * 8), "charge stops at trunk")
+		check(full and blocked, "glade includes both open and tree-limited rushes")
+		field.position_on_map = saved
 	var test_tree: Dictionary = field.forest.trees[0]
 	var trunk: Vector2 = test_tree.at
 	var start := trunk - Vector2(48, 0)
@@ -2952,6 +2970,41 @@ func test_spider_hits(field: Control, origin: Vector2) -> void:
 	game.player.hp = saved_hp
 
 
+func check_monster_equipment(field: Control, at: Vector2) -> void:
+	# Expected totals include traits once, the selected weapon, armor and any shield or arrows.
+	for row in [
+		["goblin", "axe", 7, 0, 0], ["goblin", "mace", 8, 0, 0],
+		["hobgoblin", "", 32, 4, 0], ["orc", "", 56, 20, 16],
+		["bandit", "bandit_sword", 11, 12, 2], ["bandit", "bow", 13, 12, 2],
+		["bandit_leader", "", 29, 34, 11],
+		["red_hood_bandit", "bandit_curved_sword", 17, 54, 23],
+		["red_hood_bandit", "bandit_axe", 20, 54, 23],
+		["red_hood_bandit", "militia_bow", 23, 46, 23],
+		["red_hood_bandit_leader", "", 53, 70, 38],
+		["skeleton", "", 17, 34, 9], ["skeleton_elite", "", 34, 34, 11],
+		["skeleton_knight", "", 81, 60, 27], ["death_knight", "", 112, 40, 40],
+		["gnoll", "iron_mace", 61, 30, 14], ["gnoll", "doubleheaded_axe", 50, 30, 14],
+		["lizardman", "", 33, 20, 18],
+	]:
+		var actor: Dictionary = field._spawn(row[0], at, row[1])
+		var stats: Dictionary = actor.combat
+		check(stats.damage == row[2] and stats.defense == row[3] and stats.magicDefense == row[4], "equipped stats " + row[0] + " " + row[1])
+	var soldier: Dictionary = field._spawn("skeleton", at)
+	var physical: int = field._hit(soldier, 40, false)
+	var magic: int = field._hit(soldier, 40, true)
+	check(physical in range(19, 24) and magic in range(29, 36), "physical and magical hits use equipped defenses")
+	var archer: Dictionary = field._spawn("red_hood_bandit", at, "militia_bow")
+	field._fire_bandit_arrow(archer)
+	field._equip_monster(archer, "bandit_axe")
+	check(field.shots.back().attacker.damage == 23 and archer.combat.damage == 20 and archer.combat.defense == 54, "shot keeps original bow damage after reroll")
+	field.shots.clear()
+	check(game.data.monsters.red_hood_bandit.damage == 6 and game.data.monsters.red_hood_bandit.defense == 28, "base stats unchanged across variants")
+	var ally: Dictionary = field.add_field_companion({"kind":"skeleton", "hp":200}, at)
+	field._hit_companion(ally, {"damage":40}, 1.0)
+	check(ally.hp in range(177, 182) and ally.combat.damage == 17, "companion keeps its equipment")
+	field.field_companions.clear()
+
+
 func test_monster_attacks() -> void:
 	test_orc_forest()
 	var old_hp: int = game.player.hp
@@ -2965,6 +3018,7 @@ func test_monster_attacks() -> void:
 	field.floor_data.trees = []
 	var origin := Vector2(1200, 900)
 	field.position_on_map = origin
+	check_monster_equipment(field, origin)
 	for kind in ["slime", "slime_king", "wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider"]:
 		var start: float = field.clock + 2
 		field.clock = start
@@ -3340,9 +3394,9 @@ func test_knight_smash() -> void:
 	var center: Vector2 = knight.technique.origin
 	check(field._locked_in_skill(knight) and center == start + Vector2(78, 3), "smash locks the right-facing blade impact")
 	field.position_on_map = center - Vector2(86, 0)
-	field.add_field_companion({"kind":"wolf", "hp":100}, center + Vector2(0, 192))
+	field.add_field_companion({"kind":"wolf", "hp":300}, center + Vector2(0, 192))
 	var wolf: Dictionary = field.field_companions.back()
-	field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(48, 0))
+	field.add_field_companion({"kind":"wolf", "hp":300}, start + Vector2(48, 0))
 	var near: Dictionary = field.field_companions.back()
 	field.clock = 2.69
 	field._tick_enemy(knight, 1.49)
@@ -3350,11 +3404,11 @@ func test_knight_smash() -> void:
 	field.clock = 2.78
 	field._tick_enemy(knight, 0.09)
 	var hp: int = game.player.hp
-	check(hp < 500 and wolf.hp == 100, "inner shockwave arrives before outer rim")
+	check(hp < 500 and wolf.hp == 300, "inner shockwave arrives before outer rim")
 	field.clock = 3.02
 	field._tick_enemy(knight, 0.24)
 	var wolf_hp: int = wolf.hp
-	check(wolf_hp < 100 and game.player.hp == hp, "outer rim hits companion and does not hit player twice")
+	check(0 < wolf_hp and wolf_hp < 220 and game.player.hp == hp, "outer rim hits companion and does not hit player twice")
 	field.clock = 3.4
 	field._tick_enemy(knight, 0.38)
 	check(field.position_on_map.is_equal_approx(center - Vector2(128, 0))
@@ -3513,6 +3567,7 @@ func test_red_hood_flurry() -> void:
 	check(not skill.active() and skill.try_skill(field, boss, 120) and skill.impact > 0, "slam available during flurry cooldown")
 	field.field_companions.clear()
 	for action in ["healthy", "distant", "side", "dodge", "stun"]:
+		game.player.hp = 500 # Each scenario must survive all three equipped swings.
 		boss = field._spawn("red_hood_bandit_leader", start, "", true)
 		boss.hp = 151 if action == "healthy" else 150
 		skill = boss.technique
@@ -3562,24 +3617,24 @@ func test_red_hood_slam() -> void:
 	check(skill.active() and field._locked_in_skill(boss) and not boss.dash.active(), "slam takes priority once ready")
 	check(is_equal_approx(skill.impact, 2.2) and is_equal_approx(skill.ready_at, 11.2), "1s warning and 10s cooldown")
 	field.position_on_map = start + Vector2(264, 0)
-	var close: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(48, -48))
-	var far: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(384, 48))
-	var wide: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(160, 49))
-	var back: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(-5, 0))
-	var outside: Dictionary = field.add_field_companion({"kind":"wolf", "hp":100}, start + Vector2(385, 0))
+	var close: Dictionary = field.add_field_companion({"kind":"wolf", "hp":300}, start + Vector2(48, -48))
+	var far: Dictionary = field.add_field_companion({"kind":"wolf", "hp":300}, start + Vector2(384, 48))
+	var wide: Dictionary = field.add_field_companion({"kind":"wolf", "hp":300}, start + Vector2(160, 49))
+	var back: Dictionary = field.add_field_companion({"kind":"wolf", "hp":300}, start + Vector2(-5, 0))
+	var outside: Dictionary = field.add_field_companion({"kind":"wolf", "hp":300}, start + Vector2(385, 0))
 	field.clock = 2.19
 	field._tick_enemy(boss, .99)
-	check(close.hp == 100 and boss.at == start and boss.humanoid.duration == 0, "windup holds the attacker and deals no damage")
+	check(close.hp == 300 and boss.at == start and boss.humanoid.duration == 0, "windup holds the attacker and deals no damage")
 	field.clock = 2.21
 	field._tick_enemy(boss, .02)
-	check(close.hp < 100 and close.get("stun_until", 0) == field.clock + 1 and game.player.hp == 500, "impact and stun begin at the axe")
+	check(0 < close.hp and close.hp < 220 and close.get("stun_until", 0) == field.clock + 1 and game.player.hp == 500, "impact and stun begin at the axe")
 	field.clock = 2.45
 	field._tick_enemy(boss, .24)
 	var hp: int = game.player.hp
-	check(hp < 500 and field.player_stun_until == field.clock + 1 and far.hp == 100, "crack reaches player before far edge")
+	check(hp < 500 and field.player_stun_until == field.clock + 1 and far.hp == 300, "crack reaches player before far edge")
 	field.clock = 3.4
 	field._tick_enemy(boss, .95)
-	check(far.hp < 100 and wide.hp == 100 and back.hp == 100 and outside.hp == 100, "384 by 96 swept lane respects boundaries")
+	check(far.hp < 300 and wide.hp == 300 and back.hp == 300 and outside.hp == 300, "384 by 96 swept lane respects boundaries")
 	check(hp == game.player.hp and not skill.active() and not skill.try_skill(field, boss, 90), "a fading crack cannot deal a second hit")
 	field.field_companions.clear()
 	for action in ["sidestep", "dash", "stun", "hit"]:
@@ -3795,7 +3850,7 @@ func test_white_mane_skills() -> void:
 	field._tick_enemy(boss, 0)
 	field.clock = 0.26
 	field._tick_enemy(boss, 0.26)
-	check(skills.phase == skills.Phase.CHARGE and is_equal_approx(skills.distance, 428), "WhiteMane locks a charge on detection")
+	check(skills.phase == skills.Phase.CHARGE and is_equal_approx(skills.distance, 520), "WhiteMane locks a charge on detection")
 	var start: float = field.clock
 	field.clock += 1.1
 	field._tick_enemy(boss, 1.1)
@@ -3804,15 +3859,22 @@ func test_white_mane_skills() -> void:
 	field.clock = start + 1.3
 	field._tick_enemy(boss, 0.2)
 	check(boss.animal.moving and boss.at.is_equal_approx(origin + ray * 82.4), "WhiteMane runs in the original direction")
-	field.clock = start + 2.5
-	field._tick_enemy(boss, 1.2)
-	check(skills.active() and game.player.hp == 500 and boss.at.is_equal_approx(origin + ray * 428), "missed rush pauses on open ground")
+	field.clock = start + 2.6
+	field._tick_enemy(boss, 1.3)
+	check(skills.active() and game.player.hp == 500 and boss.at.is_equal_approx(origin + ray * 520), "missed rush pauses on open ground")
 	field.clock += 0.1
 	field._tick_enemy(boss, 0.1)
 	check(not skills.active(), "WhiteMane resumes after 0.8s")
 	boss.at = origin
 	field.position_on_map = origin + Vector2(300, 0)
 	check(not skills.try_skill(field, boss, 300), "WhiteMane charge respects cooldown")
+	field.clock = skills.charge_ready
+	field.position_on_map = origin + Vector2(521, 0)
+	check(not skills.try_skill(field, boss, 521), "outside extended charge range")
+	field.position_on_map.x -= 1
+	check(skills.try_skill(field, boss, 520) and skills.distance == 520, "charge triggers at 520px")
+	skills.cancel()
+	field.position_on_map = origin + Vector2(300, 0)
 	for dodge in [true, false]:
 		boss.at = origin
 		field.clock = skills.charge_ready
@@ -4617,9 +4679,45 @@ func test_field_attack() -> void:
 	check(field.attack_slot == "left", "dual wield starts with the main weapon")
 	field._tick_basic_attack(float(weapon.attackInterval))
 	check(field.attack_slot == "right" and field.attack_duration > 0, "one click follows with the second weapon")
+	field._tick_basic_attack(field.attack_delay)
+	check(field.attack_duration == 0 and field.pending_offhand.is_empty(), "dual attack returns to rest after two swings")
+	test_dual_poses(field)
 	weapon.attackInterval = interval
 	game.player = snapshot
 	adventure.show_city()
+
+
+func test_dual_poses(field: Control) -> void:
+	var motion: Script = field.FieldWeapon
+	var swing = motion.basic_swing(game.weapon_sprites.axe, 0.42)
+	for side in [-1, 1]:
+		field.facing = side
+		var aim := Vector2(side, 0.5).normalized()
+		for moving in [false, true]:
+			field.walking = moving
+			for step in 4:
+				field.locomotion_time = step
+				var bob: int = ([0, 2, 1, -1] if moving else [0, 1, 2, 1])[step]
+				for type: String in ["sword", "axe", "mace"]:
+					var sprite: Dictionary = game.weapon_sprites[type]
+					var center: Vector2 = field._weapon_center(sprite)
+					for second in [false, true]:
+						var normal: Transform2D = motion.pose(center, aim, side, -1, second, false)
+						var ready: Transform2D = field._dual_wield_pose(normal, sprite, second, false, 0.0)
+						var offset := Vector2((-10 if second else 11) * side, bob - (7 if type == "sword" else 9))
+						check(ready.origin == field.position_on_map.round() + offset * motion.SCALE, "weapon-specific dual grips")
+						if second:
+							check(ready.y == Vector2.DOWN * motion.SCALE and ready.x.x * side < 0, "offhand upright and mirrored at rest")
+						else:
+							check(ready.y == normal.y, "primary follows aim")
+		for angle in range(0, 360, 15):
+			var ray := Vector2.from_angle(deg_to_rad(angle))
+			if ray.x * side < 0:
+				continue
+			for phase: float in [swing.start, (swing.start + swing.end) / 2.0, swing.end]:
+				var cut: Transform2D = motion.pose(Vector2.ZERO, ray, side, phase, true, false, true, 0.0, false, swing)
+				var attack: Transform2D = field._dual_wield_pose(cut, game.weapon_sprites.axe, true, true, swing.extension(phase))
+				check(attack.is_equal_approx(cut), "offhand faces the main swing and matches hit detection during contact")
 
 
 func test_field_speeds(field: Control) -> void:
@@ -5375,14 +5473,31 @@ func test_field_shortcuts() -> void:
 	game.player.hp = game.stats().hp
 	shortcut.physical_keycode = KEY_E
 	field._unhandled_key_input(shortcut)
-	check(game.quantity("health") == 1 and "최대치" in toast.caption.text, "full HP protects potion on E")
+	check(game.quantity("health") == 1 and game.potion_remaining("health") == 0 and "최대치" in toast.caption.text, "full HP protects potion on E")
 	game.player.hp = 1
 	field._unhandled_key_input(shortcut)
 	check(game.quantity("health") == 0 and game.player.hp > 1 and buttons.E.disabled and not game.player.potionSlots.has("E"), "last health potion empties E")
 	shortcut.physical_keycode = KEY_Q
 	field._unhandled_key_input(shortcut)
 	check(game.player.mp > 1 and bar.amounts.Q == 1, "Q uses assigned mana potion")
+	check(game.potion_remaining("health_lesser") == 3 and game.potion_remaining("magic") == 3, "independent HP and MP cooldowns persist after depletion")
+	game.player.hp = 1
 	game.player.mp = 1
+	check(game.assign_potion("E", "magic_greater"), "change grade and slot during cooldown")
+	bar.refresh_potions()
+	bar.use_potion("E")
+	field._unhandled_key_input(shortcut)
+	await click_window(buttons.Q.get_global_rect().get_center())
+	check(game.player.mp == 1 and game.quantity("magic") == 1 and game.quantity("magic_greater") == 1, "keys, clicks and changing grade share cooldown")
+	check(bar.potion_tenths.Q == 30 and bar.potion_tenths.E == 30, "both slots display the same cooldown")
+	var lesser: Dictionary = game.player.items.filter(func(it): return it.type == "health_lesser")[0]
+	check(not game.use_item(lesser) and game.player.hp == 1 and game.quantity("health_lesser") == 1, "inventory cannot bypass potion cooldown")
+	game.tick_potions(2.99)
+	check(not game.use_item(lesser) and game.save_slot(3) == OK and game.load_slot(3) and is_equal_approx(game.potion_remaining("health"), 0.01), "failed attempts and save/load preserve time left")
+	game.tick_potions(0.01)
+	check(game.potion_remaining("magic") == 0 and game.potion_remaining("health") == 0, "cooldown ends after exactly three seconds")
+	game.player.potionSlots.erase("E")
+	bar.refresh_potions()
 	await click_window(buttons.Q.get_global_rect().get_center())
 	check(game.player.mp > 1 and buttons.Q.disabled and game.player.potionSlots.is_empty() and game.quantity("magic_greater") == 1, "last potion click never changes grade")
 	game.player.potionSlots = {"hp":{"type":"health_lesser","auto":false}, "mp":{"type":"","auto":true}}

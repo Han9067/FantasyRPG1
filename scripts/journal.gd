@@ -174,6 +174,15 @@ func _bestiary(kills: Dictionary) -> void:
 			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
+func _combat_range(variants: Array[Dictionary], key: String) -> String:
+	var low := int(variants[0][key])
+	var high := low
+	for stats in variants:
+		low = mini(low, stats[key])
+		high = maxi(high, stats[key])
+	return str(low) if low == high else "%d~%d" % [low, high]
+
+
 func _monster_detail(kind: String) -> void:
 	if Guild.ledger().get("kills", {}).get(kind, 0) <= 0:
 		return
@@ -210,10 +219,15 @@ func _monster_detail(kind: String) -> void:
 	_row(combat, "HP", monster.max)
 	_row(combat, "SP", a.end * 4)
 	_row(combat, "MP", a.for * 4)
-	_row(combat, "공격력", monster.damage)
-	_row(combat, "방어력", monster.defense)
-	_row(combat, "마법 공격력", monster.magicAttack)
-	_row(combat, "마법 방어력", monster.magicDefense)
+	var variants: Array[Dictionary] = []
+	for weapon: String in Game.monster_weapons(kind):
+		variants.append(Game.monster_stats(kind, weapon))
+	if variants.is_empty():
+		variants.append(Game.monster_stats(kind, ""))
+	_row(combat, "공격력", _combat_range(variants, "damage"))
+	_row(combat, "방어력", _combat_range(variants, "defense"))
+	_row(combat, "마법 공격력", _combat_range(variants, "magicAttack"))
+	_row(combat, "마법 방어력", _combat_range(variants, "magicDefense"))
 	_row(secondary, "치명타 피해", "%d%%" % floori(a.agi / 4.0))
 	_row(secondary, "치명타 확률", "%d%%" % floori(a.luk / 4.0))
 	_row(secondary, "이동속도", "%s px/s" % Game.field_walk_speed(a.agi))

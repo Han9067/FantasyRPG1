@@ -12,6 +12,7 @@ const NORMAL := "normal"
 const IRONMAN := "ironman"
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
+const POTION_COOLDOWN := 3.0
 const POTION_KEYS := ["Q", "E"]
 const CaravanTrade := preload("res://scripts/caravan_trade.gd")
 const SUPPLY_STOCK_TARGET := 150
@@ -208,6 +209,53 @@ func sync_equipment(weapons: Dictionary, armors: Dictionary, helmets: Dictionary
 	sync_monster_drops({})
 
 
+func monster_weapons(kind: String) -> Array:
+	var monster: Dictionary = data.monsters[kind]
+	if monster.has("defaultWeapon"):
+		return [monster.defaultWeapon]
+	# The goblin rig currently uses only its two melee weapons.
+	if kind == "goblin":
+		return ["axe", "mace"]
+	return monster.get("weaponPool", [])
+
+
+func choose_monster_weapon(kind: String, equipped: String) -> String:
+	var options := monster_weapons(kind)
+	if options.is_empty():
+		return ""
+	if equipped in options:
+		return equipped
+	return options[0] if options.size() == 1 else options.pick_random()
+
+
+func monster_offhand(kind: String, weapon: String) -> String:
+	var monster: Dictionary = data.monsters[kind]
+	if data.items.get(weapon, {}).get("kind") == "bow":
+		return ""
+	return monster.get("offhand", monster.get("defaultShield", ""))
+
+
+# Each spawn keeps its own totals. Never add bonuses to the shared species data.
+func monster_stats(kind: String, weapon: String) -> Dictionary:
+	var base: Dictionary = data.monsters[kind]
+	var offhand := monster_offhand(kind, weapon)
+	if data.items.get(weapon, {}).get("kind") == "bow":
+		offhand = "arrow"
+	if weapon.is_empty() and offhand.is_empty() and not base.has("armor") and not base.has("helmet"):
+		return base
+	var result := base.duplicate()
+	var armor: String = armor_types.get(base.get("armor", ""), "")
+	var helmet: Variant = helmet_ids.find_key(base.get("helmet", ""))
+	for id: Variant in [weapon, offhand, armor, helmet]:
+		if not id:
+			continue
+		var item: Dictionary = data.items[id]
+		result.damage += int(item.get("attack", 0))
+		for key in ["defense", "magicAttack", "magicDefense"]:
+			result[key] += int(item.get(key, 0))
+	return result
+
+
 func _sync_worn_armor() -> void:
 	if player.has("appearance"):
 		var sprite: Variant = armor_types.find_key(item_at_slot("body").get("type", ""))
@@ -333,6 +381,22 @@ func quantity(type: String) -> int:
 
 func is_potion(type: String) -> bool:
 	return data.items.get(type, {}).get("itemClass") == "물약"
+
+
+# Store by recovered resource so switching grades or rebinding Q/E cannot reset it.
+func potion_remaining(type: String) -> float:
+	if not is_potion(type):
+		return 0.0
+	return player.get("potionCooldowns", {}).get(data.items[type].heal, 0.0)
+
+
+func tick_potions(delta: float) -> void:
+	if not player.has("potionCooldowns"):
+		return
+	var timers: Dictionary = player.potionCooldowns
+	for resource: String in timers:
+		var left := float(timers[resource]) - delta
+		timers[resource] = 0.0 if left <= 0.000001 else left
 
 
 func assign_potion(key: String, type: String) -> bool:
@@ -509,8 +573,10 @@ func use_item(item: Dictionary) -> bool:
 	if not resource in ["hp", "sp", "mp", "actionPoints"] or item.has("slot"):
 		return false
 	var maximum: int = stats()[resource]
-	if player[resource] >= maximum:
+	if player[resource] >= maximum or potion_remaining(item.type) > 0:
 		return false
+	if is_potion(item.type):
+		player.get_or_add("potionCooldowns", {})[resource] = POTION_COOLDOWN
 	player[resource] = mini(maximum, int(player[resource]) + int(definition.get("amount", 0)))
 	_consume_one(item)
 	return true

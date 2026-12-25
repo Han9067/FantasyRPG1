@@ -87,12 +87,12 @@ func _position(field: Control, victim: Dictionary, time: float) -> Vector2:
 	return victim.at.lerp(current, t)
 
 
-func _damage(field: Control, victim: Dictionary, fraction: float, at: float) -> void:
+func _damage(field: Control, attacker: Dictionary, victim: Dictionary, fraction: float, at: float) -> void:
 	if victim.ally.is_empty():
 		if at >= field.skills.dodge_until:
-			field._take_monster_hit(Game.data.monsters.hobgoblin, fraction)
+			field._take_monster_hit(attacker, fraction)
 	elif victim.ally.hp > 0:
-		field._hit_companion(victim.ally, Game.data.monsters.hobgoblin, fraction)
+		field._hit_companion(victim.ally, attacker, fraction)
 
 
 func _hold(age: float) -> float:
@@ -112,7 +112,7 @@ func _advance_flurry(field: Control, actor: Dictionary, age: float) -> void:
 		for victim in targets:
 			var feet := _position(field, victim, when)
 			if feet.distance_squared_to(target) <= RADIUS * RADIUS and field._clear_line(target, feet):
-				_damage(field, victim, 0.4, when)
+				_damage(field, actor.combat, victim, 0.4, when)
 				if field.closed:
 					return
 	if age >= ARRIVAL + FLURRY + RECOVERY:
@@ -120,7 +120,7 @@ func _advance_flurry(field: Control, actor: Dictionary, age: float) -> void:
 		targets.clear()
 
 
-func _advance_wave(field: Control, age: float) -> void:
+func _advance_wave(field: Control, attacker: Dictionary, age: float) -> void:
 	var next := minf(MOON_RANGE, age * MOON_SPEED)
 	var normal := direction.orthogonal()
 	# Sweep the curved blade in local coordinates, not the empty rectangle behind it.
@@ -145,7 +145,7 @@ func _advance_wave(field: Control, age: float) -> void:
 			var along := local.dot(direction)
 			if along <= front + 14 and along >= front - 34 and field._clear_line(center, feet):
 				victim.hit = true
-				_damage(field, victim, 1.5, when)
+				_damage(field, attacker, victim, 1.5, when)
 				if field.closed:
 					return
 	distance = next
@@ -166,7 +166,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 		if field.clock >= launch + MOON_RECOVERY:
 			phase = Phase.READY
 	if wave:
-		_advance_wave(field, field.clock - launch)
+		_advance_wave(field, actor.combat, field.clock - launch)
 	for victim in targets:
 		victim.at = victim.ally.get("at", field.position_on_map)
 	previous_time = field.clock

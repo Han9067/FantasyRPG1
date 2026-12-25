@@ -44,7 +44,6 @@ const ORC_FRAMES: Array[Texture2D] = [
 ]
 const ATTACK_DISTANCE := 28.0 * Weapon.SCALE
 const STOP_DISTANCE := 24.0 * Weapon.SCALE
-const WEAPONS := ["axe", "mace"]
 const DEFAULT_SPRITES := {
 	"orc_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/OrcGreatsword", "y":13, "equip_type":1},
 	"skeleton_knight_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/SkeletonKnightGreatsword", "y":12, "equip_type":1},
@@ -78,30 +77,21 @@ var swing: Weapon.Swing
 
 
 func _init(kind: String, equipped := "") -> void:
+	var definition: Dictionary = Game.data.monsters[kind]
+	weapon = Game.choose_monster_weapon(kind, equipped)
+	ranged = Game.data.items[weapon].kind == "bow"
+	offhand = Game.monster_offhand(kind, weapon)
 	if kind in BANDITS:
-		var definition: Dictionary = Game.data.monsters[kind]
-		var leader := definition.has("defaultWeapon")
-		if leader:
-			weapon = definition.defaultWeapon
-		else:
-			weapon = equipped if equipped in definition.weaponPool else definition.weaponPool.pick_random()
-		ranged = Game.data.items[weapon].kind == "bow"
-		if not ranged:
-			offhand = definition.get("offhand", "")
 		hand = BANDIT_HAND
-		look = {"gender":0, "skin":1, "eye":1, "hair":0,
-			"armor":definition.get("armor", "ChainMail" if leader else "BanditLeatherArmor")}
+		look = {"gender":0, "skin":1, "eye":1, "hair":0, "armor":definition.armor}
 		if definition.has("helmetPath"):
 			look.helmetPath = definition.helmetPath
 		else:
-			look.helmet = "BanditLeaderSpangenhelm" if leader else "GambesonCoif"
+			look.helmet = definition.helmet
 	elif kind in SKELETONS:
-		var definition: Dictionary = Game.data.monsters[kind]
-		weapon = definition.defaultWeapon
-		offhand = definition.get("offhand", "")
 		hand = SKELETON_HAND
 		sword_hand = SKELETON_SWORD_HAND
-		look = {"armor":definition.get("armor", "ChainMail"), "head":SKELETON_ROOT + "Head"}
+		look = {"armor":definition.armor, "head":SKELETON_ROOT + "Head"}
 		if definition.has("helmet"):
 			look.helmet = definition.helmet
 	elif kind == "orc":
@@ -109,14 +99,10 @@ func _init(kind: String, equipped := "") -> void:
 		frames = ORC_FRAMES
 		hand = preload(ORC_ROOT + "Hand1.png")
 		sword_hand = preload(ORC_ROOT + "Hand2.png")
-		weapon = Game.data.monsters[kind].defaultWeapon
 	elif kind == "hobgoblin":
 		frames = HOBGOBLIN_FRAMES
 		hand = HOBGOBLIN_HAND
 		sword_hand = HOBGOBLIN_SWORD_HAND
-		weapon = Game.data.monsters[kind].defaultWeapon
-	else:
-		weapon = equipped if equipped in WEAPONS else WEAPONS.pick_random()
 	if not look.is_empty():
 		frames = _layered_frames(kind, look)
 
