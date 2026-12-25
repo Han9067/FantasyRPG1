@@ -1668,7 +1668,7 @@ func test_swords_axes_and_bows(sheet: Node) -> void:
 			and ("sniper_longbow" in stock) == (city not in [9, 11]), "bow sales in city " + str(city))
 	game.player.city = 4
 	game.player.gold = 26000
-	for row in [["EasternCompositeBow", 14, 24, 42, 10, 1.6, 220], ["SniperLongbow", 16, 28, 56, 14, 2.0, 180]]:
+	for row in [["EasternCompositeBow", 14, 24, 44, 9, 1.6, 220], ["SniperLongbow", 16, 28, 56, 14, 2.0, 180]]:
 		var id: String = row[0]
 		var type: String = game.weapon_types[id]
 		var info: Dictionary = game.data.items[type]

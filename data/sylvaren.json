@@ -26329,7 +26329,7 @@
       "price": 13000,
       "craftValue": 0,
       "requirement": "근력 14, 민첩 24",
-      "effect": "공격력 +42, SP소모 +10",
+      "effect": "공격력 +44, SP소모 +9",
       "attackInterval": 1.6,
       "saleLocation": "대장간",
       "preferredLocation": "대장간",
@@ -26343,8 +26343,8 @@
       "slots": [
         "left"
       ],
-      "attack": 42,
-      "spCost": 10
+      "attack": 44,
+      "spCost": 9
     },
     "sniper_longbow": {
       "name": "저격수 장궁",
