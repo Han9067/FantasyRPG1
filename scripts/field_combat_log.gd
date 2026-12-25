@@ -55,11 +55,11 @@ func _ready() -> void:
 	bar.value_changed.connect(func(_value): queue_redraw())
 
 
-func attack(target: String, amount: int, companion := false) -> void:
+func attack(target: String, amount: int, companion := false, critical := false) -> void:
 	if companion:
 		_append(Event.ATTACK, "동료 공격, %s에게 " % target, str(amount), " 피해")
 	else:
-		_append(Event.ATTACK, target + "에게 ", str(amount), " 피해를 입혔습니다.")
+		_append(Event.ATTACK, target + "에게 ", str(amount), " 피해 (치명타)" if critical else " 피해")
 
 
 func hit(source: String, amount: int, status := "") -> void:
@@ -84,8 +84,11 @@ func _append(kind: Event, prefix: String, number: String, suffix: String) -> voi
 		first = maxi(0, first - 1)
 	# One event always occupies one line, including longer boss names.
 	var px := 21
-	if kind != Event.KILL and _width(prefix + number + suffix, px) > 338:
-		suffix = " 피해 줌" if kind == Event.ATTACK else " 피해 받음"
+	if _width(prefix + number + suffix, px) > 338:
+		if kind == Event.HIT:
+			suffix = " 피해 받음"
+		elif kind == Event.ATTACK:
+			prefix = prefix.trim_suffix("에게 ") + " "
 	while px > 14 and _width(prefix + number + suffix, px) > 338:
 		px -= 1
 	rows.append({"kind": kind, "parts": [prefix, number, suffix], "px": px})

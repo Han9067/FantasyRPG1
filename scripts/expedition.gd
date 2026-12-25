@@ -1196,8 +1196,12 @@ func _hurt_player(taken: int, source: String, status := "") -> void:
 		_rescue(RescueCause.DEFEAT)
 
 
+func _damage_roll(attack: float, defense: float) -> float:
+	return attack * attack / maxf(1.0, attack + defense) * randf_range(0.9, 1.1)
+
+
 func _damage(attack: float, defense: float) -> int:
-	return maxi(1, floori(attack * attack / maxf(1.0, attack + defense) * randf_range(0.9, 1.1)))
+	return maxi(1, floori(_damage_roll(attack, defense)))
 
 
 func _nearest(from: Vector2, maximum: float) -> Dictionary:
@@ -1426,24 +1430,58 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 
 
 func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false) -> int:
+	return _direct_hit(enemy, damage, magic, multiplier, companion).get("damage", 0)
+
+
+func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false) -> Dictionary:
 	if enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
-		return 0
-	var definition: Dictionary = enemy.combat
-	var defense := float(definition.get("magicDefense" if magic else "defense", 0))
-	var dealt := maxi(1, floori(_damage(damage, defense) * multiplier))
-	_deal_damage(enemy, dealt, false, companion)
-	return dealt
+		return {}
+	var defense := float(enemy.combat.get("magicDefense" if magic else "defense", 0))
+	var base := _damage_roll(damage, defense) * multiplier
+	var critical := false
+	var rate := 100.0
+	if not companion:
+		var luck := Game.luck_stats()
+		critical = randf() * 100.0 < luck.criticalChance
+		if critical:
+			rate = luck.criticalRate
+	# Round once, after defense, variance and any direct-hit multipliers.
+	var dealt := maxi(1, floori(base * rate / 100.0))
+	_deal_damage(enemy, dealt, false, companion, critical)
+	return {"damage": dealt, "base": maxi(1, floori(base)), "critical": critical}
 
 
-func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false, companion := false) -> void:
+func _damage_number(enemy: Dictionary, dealt: int, critical: bool, ground_fire: bool) -> void:
+	var at: Vector2 = enemy.at
+	# The draw pass adds 62 px of lift. Leave room for tall sprites and the king's crown.
+	at.y = minf(at.y, _enemy_bounds(enemy).position.y + 52)
+	if enemy.kind == "slime_king":
+		at.y = minf(at.y, enemy.at.y - 30)
+	if ground_fire:
+		at.y -= 24
+	# Move only this target's older labels, accounting for how far they have floated.
+	var top := at.y
+	for index in range(effects.size() - 1, -1, -1):
+		var previous := effects[index]
+		if previous.until <= clock or not is_same(previous.get("actor"), enemy):
+			continue
+		var rise: float = (clock + 0.6 - previous.until) * 28
+		previous.at.y = minf(previous.at.y, top - 36 + rise)
+		top = previous.at.y - rise
+	effects.append({"at": at, "actor": enemy, "until": clock + 0.6, "critical": critical,
+		"label": str(dealt) + ("!" if critical else ""), "px": 30 if critical else 24,
+		"color": Color("#ff3030") if critical else Color.WHITE, "outline": Color.BLACK})
+
+
+func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false, companion := false, critical := false) -> void:
 	if dealt <= 0 or enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return
 	var target: String = "거미알" if enemy.has("egg") else Game.data.monsters[enemy.kind].name
-	combat_log.attack(target, dealt, companion)
+	combat_log.attack(target, dealt, companion, critical)
 	enemy.hp -= dealt
 	enemy.hit_until = clock + HIT_FLASH_DURATION
 	last_combat = clock
-	effects.append({"at": enemy.at, "until": clock + 0.6, "label": str(dealt), "color": Color("#ffe1a2"), "ground_fire": ground_fire})
+	_damage_number(enemy, dealt, critical, ground_fire)
 	if enemy.hp <= 0:
 		enemy.erase("strike")
 		if enemy.has("animal_skills"):
@@ -2071,23 +2109,17 @@ func _draw_world() -> void:
 		var effect := effects[index]
 		if effect.until < clock:
 			effects.remove_at(index)
-		elif effect.get("ground_fire", false):
-			var pos: Vector2 = effect.at - Vector2(22, 113 + (0.6 - (effect.until - clock)) * 40)
-			var text: String = "-" + effect.label
-			world_view.draw_string_outline(FONT, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, 6, Color("#492213"))
-			world_view.draw_string(FONT, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 44, 26, Color("#ffc049"))
 		else:
 			if effect.get("bleeding", false):
 				RedWolfSkills.draw_drops(world_view, effect.at + Vector2.DOWN * 36, clock + 0.6 - effect.until)
 			world_view.draw_set_transform(effect.at, 0, Vector2.ONE / CAMERA_ZOOM)
 			var rise: float = 62 + (0.6 - (effect.until - clock)) * 28
-			if effect.has("outline"):
-				var width := FONT.get_string_size(effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-				var pos := Vector2(-roundf(width * 0.5), -rise)
-				world_view.draw_string_outline(FONT, pos, effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 5, effect.outline)
-				world_view.draw_string(FONT, pos, effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, effect.color)
-			else:
-				world_view.draw_string(FONT, Vector2(-4, -rise), effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, effect.color)
+			var px: int = effect.get("px", 22)
+			var width := FONT.get_string_size(effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+			var pos := Vector2(-roundf(width * 0.5), -roundf(rise))
+			var stroke := 6 if effect.get("critical", false) else 5
+			world_view.draw_string_outline(FONT, pos, effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, stroke, effect.outline)
+			world_view.draw_string(FONT, pos, effect.label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, effect.color)
 			world_view.draw_set_transform(Vector2.ZERO)
 
 

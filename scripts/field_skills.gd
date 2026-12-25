@@ -445,9 +445,9 @@ func finish_arrow(shot: Dictionary, contact: Vector2) -> void:
 
 func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practice: Dictionary = {}) -> void:
 	var charged: bool = skill.get("school") == "전기 마법" and enemy.get("status", {}).get("type") == "감전"
-	var critical_multiplier := 1.0 + floorf(Game.player.attributes.agi / 4.0) / 100.0 if charged else 1.0
-	var dealt: int = field._hit(enemy, damage, skill.category == "마법", critical_multiplier)
-	if dealt == 0:
+	var shock_multiplier := 1.0 + floorf(Game.player.attributes.agi / 4.0) / 100.0 if charged else 1.0
+	var impact: Dictionary = field._direct_hit(enemy, damage, skill.category == "마법", shock_multiplier)
+	if impact.is_empty():
 		return
 	if not practice.is_empty() and not practice.earned:
 		Game.practice(skill.requiredWeapon, 1)
@@ -458,14 +458,10 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practic
 		popup.at.y = minf(popup.at.y - 10, field._enemy_overhead_anchor(enemy).y + 30)
 		if skill.id == "lightning_bolt":
 			popup.at.x += 44
-		popup.color = Color("#fff6aa")
-		popup.outline = Color("#392448")
 	if skill.get("id") == "iceball":
 		# Clear the shatter animation.
 		var number: Dictionary = field.effects.back()
 		number.at.y -= 60
-		number.color = Color("#c3faff")
-		number.outline = Color("#263552")
 	if cut >= 0:
 		# Leave room for both numbers and let the tint clear before the return cut.
 		field.effects.back().at += Vector2(-16 if cut == 0 else 16, 0)
@@ -476,7 +472,8 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practic
 	var status: String = "기절" if charged else str(skill.get("statusEffect", ""))
 	if not STATUS_SECONDS.has(status) or (not charged and randf() >= float(skill.get("statusChance", 0))):
 		return
-	apply_status(enemy, status, dealt)
+	# Burning uses the non-critical portion of the hit.
+	apply_status(enemy, status, impact.base)
 
 
 func apply_status(enemy: Dictionary, status: String, dealt: int, duration := 0.0) -> void:

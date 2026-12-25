@@ -377,14 +377,41 @@ func defense_passive(item: Dictionary) -> String:
 	return ""
 
 
+func _accessory_bonuses() -> Dictionary:
+	var bonuses := {"str": 0.0, "agi": 0.0, "int": 0.0, "attack": 0.0, "defense": 0.0,
+		"magicAttack": 0.0, "magicDefense": 0.0, "movementSpeed": 0.0, "runCost": 0.0,
+		"end": 0.0, "spRegen": 0.0, "luk": 0.0, "criticalChance": 0.0,
+		"criticalRate": 0.0, "discovery": 0.0}
+	for item: Dictionary in player.get("items", []):
+		if not item.has("slot") or not item.has("options"):
+			continue
+		var definition: Dictionary = data.items[item.type]
+		if definition.get("equipmentClass") in ["목걸이", "반지"]:
+			for option: Dictionary in item.get("options", []):
+				bonuses[option.id] = bonuses.get(option.id, 0.0) + float(option.value)
+	return bonuses
+
+
+# The sheet's drop rates are the baseline at 5 LUK (10 discovery).
+func luck_stats(bonuses: Dictionary = _accessory_bonuses()) -> Dictionary:
+	var attributes: Dictionary = player.get("attributes", {})
+	var luck := float(attributes.get("luk", 5)) + float(bonuses.luk)
+	var agility := float(attributes.get("agi", 5)) + float(bonuses.agi)
+	var discovery := maxf(0, luck * 2 + bonuses.discovery)
+	return {
+		"criticalChance": clampf(5 + (luck - 5) * 0.5 + bonuses.criticalChance, 0, 30),
+		"criticalRate": clampf(150 + floorf(agility / 4) + bonuses.criticalRate, 100, 250),
+		"discovery": discovery,
+		"dropBonus": minf(50, (discovery - 10) * 0.5),
+	}
+
+
 func stats() -> Dictionary:
 	var a: Dictionary = player.attributes
 	var left := attack_weapon("left")
 	var right := attack_weapon("right")
 	var dual := not left.is_empty() and not right.is_empty()
-	var bonuses := {"str": 0.0, "agi": 0.0, "int": 0.0, "attack": 0.0, "defense": 0.0,
-		"magicAttack": 0.0, "magicDefense": 0.0, "movementSpeed": 0.0, "runCost": 0.0,
-		"end": 0.0, "spRegen": 0.0}
+	var bonuses := _accessory_bonuses()
 	var result := {
 		"hp": int(a.vit) * 4, "sp": int(a.end) * 4, "mp": int(a["for"]) * 4,
 		"actionPoints": 100 + floori(float(a.vit) / 10),
@@ -394,10 +421,6 @@ func stats() -> Dictionary:
 		if not item.has("slot"):
 			continue
 		var definition: Dictionary = data.items[item.type]
-		if definition.get("equipmentClass") in ["목걸이", "반지"]:
-			for option: Dictionary in item.get("options", []):
-				if bonuses.has(option.id):
-					bonuses[option.id] += float(option.value)
 		# Split only attacking hands. Ammo and other equipment still grant their usual bonuses.
 		if (item.slot != "left" or left.is_empty()) and (item.slot != "right" or right.is_empty()):
 			result.attack += int(definition.get("attack", 0))
@@ -409,6 +432,8 @@ func stats() -> Dictionary:
 			result[pair[0]] += int(definition.get(pair[1], 0))
 	var strength: float = a.str + bonuses.str
 	var agility: float = a.agi + bonuses.agi
+	result.accessoryBonuses = bonuses
+	result.merge(luck_stats(bonuses))
 	result.defense += bonuses.defense
 	result.magicDefense += bonuses.magicDefense
 	result.magicAttack += bonuses.magicAttack + maxf(0, a["int"] + bonuses["int"] - 5) / 4.0
@@ -1225,15 +1250,22 @@ func defeat(type: String, mission := "", spawn := -1, equipped := "") -> Array[S
 	return roll_monster_drops(type, equipped)
 
 
+func drop_percent(base: float, bonus: float) -> float:
+	if base >= 100:
+		return 100.0
+	return clampf(base * (100.0 + bonus) / 100.0, 0, 95)
+
+
 func roll_monster_drops(type: String, equipped := "") -> Array[String]:
 	var result: Array[String] = []
+	var bonus: float = luck_stats().dropBonus
 	for rule: Dictionary in data.drops.get(type, []):
 		var item: String = rule.type
 		if item == EQUIPPED_DROP:
 			if not weapon_sprites.has(equipped):
 				continue
 			item = equipped
-		if rule.percent >= 100 or randf() * 100 < rule.percent:
+		if rule.percent >= 100 or randf() * 100 < drop_percent(rule.percent, bonus):
 			result.append(item)
 	return result
 

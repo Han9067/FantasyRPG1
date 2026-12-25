@@ -245,6 +245,7 @@ func run() -> void:
 	test_field_attack()
 	test_combat_growth()
 	test_combat_passives()
+	test_luck()
 	test_active_skills()
 	await test_taming_effect()
 	await test_skill_wheel()
@@ -3019,8 +3020,8 @@ func check_monster_equipment(field: Control, at: Vector2) -> void:
 		var stats: Dictionary = actor.combat
 		check(stats.damage == row[2] and stats.defense == row[3] and stats.magicDefense == row[4], "equipped stats " + row[0] + " " + row[1])
 	var soldier: Dictionary = field._spawn("skeleton", at)
-	var physical: int = field._hit(soldier, 40, false)
-	var magic: int = field._hit(soldier, 40, true)
+	var physical: int = field._direct_hit(soldier, 40, false).base
+	var magic: int = field._direct_hit(soldier, 40, true).base
 	check(physical in range(19, 24) and magic in range(29, 36), "physical and magical hits use equipped defenses")
 	var archer: Dictionary = field._spawn("red_hood_bandit", at, "militia_bow")
 	field._fire_bandit_arrow(archer)
@@ -5666,6 +5667,79 @@ func test_combat_growth() -> void:
 	field.free()
 
 
+func test_luck() -> void:
+	var field: Control = adventure.Expedition.new()
+	field.region = adventure.Expedition.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	var p: Dictionary = game.player
+	p.items.clear()
+	p.attributes.luk = 5
+	p.attributes.agi = 5
+	var stats: Dictionary = game.stats()
+	check(stats.criticalChance == 5 and stats.criticalRate == 151 and stats.discovery == 10 and stats.dropBonus == 0, "default luck and agility")
+	p.attributes.luk = 20
+	p.attributes.agi = 20
+	stats = game.stats()
+	check(stats.criticalChance == 12.5 and stats.criticalRate == 155 and stats.discovery == 40 and stats.dropBonus == 15, "luck growth")
+	check(is_equal_approx(game.drop_percent(6, stats.dropBonus), 6.9), "discovery scales the base rate proportionally")
+	var ring := {"type": "copper_ring", "options": [{"id": "luk", "value": 5}, {"id": "agi", "value": 4},
+		{"id": "criticalChance", "value": 3}, {"id": "criticalRate", "value": 10}, {"id": "discovery", "value": 6}]}
+	p.items.append(ring)
+	check(game.luck_stats().criticalChance == 12.5, "unequipped bonuses ignored")
+	ring.slot = "ring1"
+	stats = game.stats()
+	check(stats.criticalChance == 18 and stats.criticalRate == 166 and stats.discovery == 56 and stats.dropBonus == 23, "equipped luck and critical options")
+	p.attributes.luk = 55
+	p.attributes.agi = 400
+	stats = game.stats()
+	check(stats.criticalChance == 30 and stats.criticalRate == 250 and stats.dropBonus == 50, "caps include gear")
+	check(game.drop_percent(70, 50) == 95 and game.drop_percent(100, 50) == 100, "random drops capped, guaranteed drops preserved")
+	var target: Dictionary = field._spawn("slime", field.position_on_map + Vector2(60, 0))
+	target.hp = 100000
+	var skill: Dictionary = game.data.active.fireball.duplicate(true)
+	skill.statusEffect = "화상"
+	skill.statusChance = 1.0
+	var criticals := 0
+	for i in 64:
+		# Replay the rolls to check the exact order of variance, crit and rounding.
+		seed(7300 + i)
+		var base: float = field._damage_roll(41, target.combat.get("magicDefense", 0))
+		var critical := randf() < 0.3
+		var amount := floori(base * (2.5 if critical else 1.0))
+		var before: float = target.hp
+		seed(7300 + i)
+		field.skills.hit(target, skill, 41)
+		var fx: Dictionary = field.effects.back()
+		var row: Dictionary = field.combat_log.rows.back()
+		check(target.hp == before - amount and fx.critical == critical and fx.outline == Color.BLACK, "crit after defense before rounding")
+		check(target.status.damage == floori(base * 0.1), "critical bonus excluded from burn")
+		if critical:
+			criticals += 1
+			check(fx.label == str(amount) + "!" and fx.color == Color("#ff3030") and fx.px == 30 and row.parts[2] == " 피해 (치명타)", "B critical and log")
+		else:
+			check(fx.label == str(amount) and fx.color == Color.WHITE and fx.px == 24 and row.parts[2] == " 피해", "B normal and log")
+		field.effects.clear()
+	check(criticals > 0 and criticals < 64, "both outcomes exercised")
+	field._deal_damage(target, 5, true)
+	field._deal_damage(target, 3)
+	check(field.effects[0].label == "5" and field.effects[1].label == "3" and field.effects[0].at.y < field.effects[1].at.y, "periodic damage stays fixed and labels separate")
+	for i in 20:
+		field._hit(target, 40, false, 1.0, true)
+		check(not field.effects.back().critical, "companion never borrows player critical chance")
+	var original: Array = game.data.drops.goblin
+	game.data.drops.goblin = [{"type": game.EQUIPPED_DROP, "percent": 20}, {"type": "slime_gel", "percent": 20}, {"type": "slime_gel", "percent": 100}]
+	for i in 64:
+		seed(8400 + i)
+		var weapon := randf() < 0.30
+		var extra := randf() < 0.30
+		seed(8400 + i)
+		var rewards: Array = game.roll_monster_drops("goblin", "axe")
+		check(rewards.has("axe") == weapon and rewards.count("slime_gel") == 1 + int(extra), "independent boosted loot rolls")
+	game.data.drops.goblin = original
+	field.free()
+
+
 func test_combat_passives() -> void:
 	var field: Control = adventure.Expedition.new()
 	field.region = adventure.Expedition.BOSS_TEST
@@ -6191,6 +6265,11 @@ func test_character_info() -> void:
 		await process_frame
 		var popup: PopupPanel = adventure.personal_popup
 		var info = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "정보")[0].get_parent().get_parent()
+		var luck: Dictionary = game.luck_stats()
+		var metrics: Array = info.page.find_children("*", "Label", true, false)
+		check(metrics.any(func(l): return l.text == str(luck.criticalChance).trim_suffix(".0") + "%" and "최대 30%" in l.tooltip_text), "chance matches combat")
+		check(metrics.any(func(l): return l.text == str(luck.criticalRate).trim_suffix(".0") + "%" and "최대 250%" in l.tooltip_text), "total critical damage")
+		check(metrics.any(func(l): return l.text == str(luck.discovery).trim_suffix(".0") and "드랍 확률 증가율" in l.tooltip_text), "discovery shows drop bonus")
 		var initial_size := popup.size
 		check(initial_size == Vector2i(1250, 794) and popup.content_scale_factor == 1.0, "native character popup dimensions")
 		check(info.tabs.global_position == Vector2(21, 96) and info.tabs.size.y == 59, "character tab insets and height")

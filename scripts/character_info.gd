@@ -155,23 +155,15 @@ func _overview(body: VBoxContainer) -> void:
 	pairs.add_theme_constant_override("v_separation", 20)
 	detail.add_child(pairs)
 	var stats := Game.stats()
-	var gear_bonuses := {}
-	for item: Dictionary in p.items:
-		if item.has("slot"):
-			var definition: Dictionary = Game.data.items[item.type]
-			if definition.get("equipmentClass") in ["목걸이", "반지"]:
-				for option: Dictionary in item.get("options", []):
-					gear_bonuses[option.id] = gear_bonuses.get(option.id, 0) + option.value
-	var luck: float = p.attributes.luk + gear_bonuses.get("luk", 0)
-	var reference := "v318 기준 수치, 현재 탐험에서는 적용되지 않습니다."
+	var drop_hint := "몬스터 처치 시 기본 드랍 확률에 비례해 적용됩니다.\n현재 드랍 확률 증가율 %s%%" % str(stats.dropBonus).trim_suffix(".0")
 	_metric(pairs, "HP", "%d / %d" % [ceili(p.hp), stats.hp])
-	_metric(pairs, "치명타 피해", "+%d%%" % floori(p.attributes.agi / 4.0))
+	_metric(pairs, "치명타 피해", "%s%%" % str(stats.criticalRate).trim_suffix(".0"), "치명타가 발생했을 때의 총 피해 배율입니다. 최대 250%")
 	_metric(pairs, "SP", "%d / %d" % [int(p.sp), stats.sp], "탈진 해제, %s SP" % str(stats.spExhaustionThreshold).trim_suffix(".0"))
-	_metric(pairs, "치명타 확률", "%s%%" % (floori(luck / 4.0) + gear_bonuses.get("criticalChance", 0)), reference)
+	_metric(pairs, "치명타 확률", "%s%%" % str(stats.criticalChance).trim_suffix(".0"), "직접 타격마다 판정합니다. 최대 30%")
 	_metric(pairs, "MP", "%d / %d" % [ceili(p.mp), stats.mp])
 	_metric(pairs, "이동속도", "%s px/s" % str(stats.walkSpeed).trim_suffix(".0"))
 	_metric(pairs, "공격력", Game.attack_text(stats))
-	_metric(pairs, "발견력", luck * 2 + gear_bonuses.get("discovery", 0), reference)
+	_metric(pairs, "발견력", stats.discovery, drop_hint)
 	_metric(pairs, "방어력", stats.defense)
 	_metric(pairs, "HP 재생", "1/초")
 	_metric(pairs, "마법 공격력", stats.magicAttack)
@@ -192,7 +184,7 @@ func _overview(body: VBoxContainer) -> void:
 	for entry: Array in Game.data.attributes:
 		var key: String = entry[0]
 		var row := _lined_row(attributes)
-		var extra: float = gear_bonuses.get(key, 0)
+		var extra: float = stats.accessoryBonuses.get(key, 0)
 		var value := str(p.attributes[key])
 		if extra != 0:
 			value += " (%s%s)" % ["+" if extra > 0 else "", str(extra)]
