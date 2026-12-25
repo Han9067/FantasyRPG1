@@ -132,19 +132,20 @@ func cast(id: String, point: Vector2) -> bool:
 	var stats := Game.stats()
 	var damage := 0.0
 	var weapon_slot := ""
+	var school: String = MAGIC_PRACTICE.get(skill.school, "")
 	if skill.category == "무기":
 		weapon_slot = equipped_slot(skill.requiredWeapon)
 		var power := Game.attack_power(stats, weapon_slot)
 		damage = maxf(1, power * (skill.multiplier + level * skill.additionalDamage))
 	elif skill.category == "마법":
-		damage = magic_power(skill, stats.magicAttack, level)
+		damage = magic_power(skill, stats.magicAttack, level, Game.passive_percent(school))
 	Game.player[skill.resource] -= cost
 	if skill.resource == "sp" and Game.player.sp <= 0:
 		Game.player.spRecovering = true
 	field.cooldowns[id] = float(skill.cooldown)
 	Toast.post(skill.name)
-	if MAGIC_PRACTICE.has(skill.school):
-		Game.practice(MAGIC_PRACTICE[skill.school], 1)
+	if school != "":
+		Game.practice(school, 1)
 	progress.xp += 1
 	var threshold := xp_needed(level)
 	if progress.xp >= threshold:
@@ -183,17 +184,19 @@ func cast(id: String, point: Vector2) -> bool:
 			var duration: float = skill.get("effectDuration", 350) / 1000.0
 			field.play_weapon_skill(weapon_slot, skill.requiredWeapon, point, duration)
 			var targets := melee_targets(point, skill.radius)
+			# Share credit between every target and both impacts of a single cast.
+			var practice := {"earned": false}
 			if id == "double_slash":
 				effect(id, point, duration)
 				# Both cuts use the same targets, even if they move between impacts.
 				for cut in 2:
-					scheduled.append({"id": id, "targets": targets, "damage": damage,
+					scheduled.append({"id": id, "targets": targets, "damage": damage, "practice": practice,
 						"cut": cut, "due": field.clock + 0.07 + cut * 0.10})
 			else:
 				# Roll each target's status independently at the weapon's contact frame.
 				var swing = field.swing
 				var impact: float = duration * (swing.start + swing.end) / 2.0 if swing else 0.08
-				scheduled.append({"id": id, "targets": targets, "damage": damage, "due": field.clock + impact})
+				scheduled.append({"id": id, "targets": targets, "damage": damage, "practice": practice, "due": field.clock + impact})
 		"chain_lightning":
 			var struck: Array[Dictionary] = []
 			var enemy := selected
@@ -216,11 +219,12 @@ func cast(id: String, point: Vector2) -> bool:
 		_:
 			match skill.castType:
 				"meleeArea":
+					var practice := {"earned": false}
 					var shape := melee_shape(point)
 					effect(id, shape.origin, skill.effectDuration / 1000.0).angle = shape.get_rotation()
 					for enemy: Dictionary in field.enemies:
 						if enemy.hp > 0 and overlaps(shape, Vector2(skill.width, skill.height), field._enemy_bounds(enemy)) and field._clear_line(origin, enemy.at):
-							hit(enemy, skill, damage)
+							hit(enemy, skill, damage, -1, practice)
 				"projectile":
 					emit(skill, point, damage)
 					for i in range(1, int(skill.get("burstCount", 1))):
@@ -363,7 +367,7 @@ func advance(delta: float) -> void:
 		if event.has("targets"):
 			for target: Dictionary in event.targets:
 				if target.hp > 0 and target in field.enemies:
-					hit(target, skill, event.damage, event.get("cut", -1))
+					hit(target, skill, event.damage, event.get("cut", -1), event.practice)
 		elif event.has("point"):
 			area_hit(skill, event.point, event.damage)
 		else:
@@ -439,12 +443,15 @@ func finish_arrow(shot: Dictionary, contact: Vector2) -> void:
 	tail.ray = shot.ray
 
 
-func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1) -> void:
+func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practice: Dictionary = {}) -> void:
 	var charged: bool = skill.get("school") == "전기 마법" and enemy.get("status", {}).get("type") == "감전"
 	var critical_multiplier := 1.0 + floorf(Game.player.attributes.agi / 4.0) / 100.0 if charged else 1.0
 	var dealt: int = field._hit(enemy, damage, skill.category == "마법", critical_multiplier)
 	if dealt == 0:
 		return
+	if not practice.is_empty() and not practice.earned:
+		Game.practice(skill.requiredWeapon, 1)
+		practice.earned = true
 	if skill.get("id") in ["electric_shock", "chain_lightning", "lightning_bolt"]:
 		var popup: Dictionary = field.effects.back()
 		# Damage labels rise 62px from their origin. Keep them above the monster and its weapon.
@@ -781,9 +788,9 @@ func draw_aim(skill: Dictionary) -> void:
 			field.world_view.draw_rect(bounds, Color("#ff7560"), false, 2)
 
 
-static func magic_power(skill: Dictionary, magic_attack: float, level: int) -> float:
+static func magic_power(skill: Dictionary, magic_attack: float, level: int, passive_percent := 0) -> float:
 	# Preserve fractional power through projectiles and area effects until _damage().
-	return magic_attack * skill.multiplier * (1.0 + level / (40.0 + level))
+	return magic_attack * skill.multiplier * (1.0 + level / (40.0 + level) + passive_percent / 100.0)
 
 
 static func resource_cost(skill: Dictionary, level: int) -> int:

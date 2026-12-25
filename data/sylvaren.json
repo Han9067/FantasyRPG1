@@ -32282,81 +32282,99 @@
       "name": "검술",
       "englishName": "Sword",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 검의 이해도가 높아져서 검을 착용했을때 공격력이 향상된다.",
-      "experienceMethod": "검 타입 무기를 들고 적을 공격할때마다 1번 피해에 경험치 1씩 상승.",
-      "levelEffect": "검 타입 무기 공격력 +2% 증가"
+      "description": "검 기본 공격력을 높입니다.",
+      "experienceMethod": "일반 공격이나 무기 스킬로 피해를 주면 공격당 경험치 1 획득",
+      "levelEffect": "검 기본 공격력",
+      "bonusPercent": 2,
+      "xpBase": 30
     },
     {
       "id": "axe",
       "name": "도끼술",
       "englishName": "Axe",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 도끼의 이해도가 높아져서 도끼를 착용했을때 공격력이 향상된다.",
-      "experienceMethod": "도끼 타입 무기를 들고 적을 공격할때마다 1번 피해에 경험치 1씩 상승.",
-      "levelEffect": "도끼 타입 무기 공격력 +2% 증가"
+      "description": "도끼 기본 공격력을 높입니다.",
+      "experienceMethod": "일반 공격이나 무기 스킬로 피해를 주면 공격당 경험치 1 획득",
+      "levelEffect": "도끼 기본 공격력",
+      "bonusPercent": 2,
+      "xpBase": 30
     },
     {
       "id": "mace",
       "name": "둔기술",
       "englishName": "Blunt",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 둔기의 이해도가 높아져서 둔기를 착용했을때 공격력이 향상된다.",
-      "experienceMethod": "둔기 타입 무기를 들고 적을 공격할때마다 1번 피해에 경험치 1씩 상승.",
-      "levelEffect": "둔기 타입 무기 공격력 +2% 증가"
+      "description": "둔기 기본 공격력을 높입니다.",
+      "experienceMethod": "일반 공격이나 무기 스킬로 피해를 주면 공격당 경험치 1 획득",
+      "levelEffect": "둔기 기본 공격력",
+      "bonusPercent": 2,
+      "xpBase": 30
     },
     {
       "id": "polearm",
       "name": "폴암",
       "englishName": "Polearm",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 폴암의 이해도가 높아져서 폴암을 착용했을때 공격력이 향상된다.",
-      "experienceMethod": "폴암 타입 무기를 들고 적을 공격할때마다 1번 공격에 1번 이상 피해를 주면 경험치 1씩 상승.",
-      "levelEffect": "폴암 타입 무기 공격력 +2% 증가"
+      "description": "폴암 기본 공격력을 높입니다.",
+      "experienceMethod": "일반 공격이나 무기 스킬로 피해를 주면 공격당 경험치 1 획득",
+      "levelEffect": "폴암 기본 공격력",
+      "bonusPercent": 2,
+      "xpBase": 30
     },
     {
       "id": "spear",
       "name": "창술",
       "englishName": "Spear",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 창의 이해도가 높아져서 창을 착용했을때 공격력이 향상된다.",
-      "experienceMethod": "창 타입 무기를 들고 적을 공격할때마다 1번 피해에 경험치 1씩 상승.",
-      "levelEffect": "창 타입 무기 공격력 +2% 증가"
+      "description": "창 기본 공격력을 높입니다.",
+      "experienceMethod": "일반 공격이나 무기 스킬로 피해를 주면 공격당 경험치 1 획득",
+      "levelEffect": "창 기본 공격력",
+      "bonusPercent": 2,
+      "xpBase": 30
     },
     {
       "id": "bow",
       "name": "궁술",
       "englishName": "Bow",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 활의 이해도가 높아져서 활을 착용했을때 공격력이 향상된다.",
-      "experienceMethod": "활 타입 무기를 들고 적을 공격할때마다 1번 피해에 경험치 1씩 상승.",
-      "levelEffect": "활 타입 무기 공격력 +2% 증가"
+      "description": "활 기본 공격력을 높입니다.",
+      "experienceMethod": "일반 공격이나 무기 스킬로 피해를 주면 공격당 경험치 1 획득",
+      "levelEffect": "활 기본 공격력",
+      "bonusPercent": 2,
+      "xpBase": 30
     },
     {
       "id": "shield",
       "name": "방패술",
       "englishName": "Shield",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 방패의 이해도가 높아져서 방패를 착용했을때 방어력이 향상된다.",
-      "experienceMethod": "방패 착용 후 피격시 1번 피해 입을때마다 경험치 1씩 상승.",
-      "levelEffect": "방패 타입 방어력 +4% 증가"
+      "description": "방패 물리 방어력을 높입니다.",
+      "experienceMethod": "착용 중 물리 직접 피해를 받으면 경험치 1 획득 (0.5초 간격)",
+      "levelEffect": "방패 물리 방어력",
+      "bonusPercent": 3,
+      "xpBase": 10
     },
     {
       "id": "light_armor",
       "name": "경갑옷",
       "englishName": "LightArmor",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 경갑옷을 입었을때 패널티가 감소되며 좋은 효과가 상승한다.",
-      "experienceMethod": "경갑옷을 입은 상태에서 1번 피해 입을때마다 경험치 1씩 상승.",
-      "levelEffect": "경갑옷 타입 방어력 +4% 증가"
+      "description": "경갑옷 물리 방어력을 높입니다.",
+      "experienceMethod": "착용 중 직접 피해를 받으면 경험치 1 획득 (0.5초 간격)",
+      "levelEffect": "경갑옷 물리 방어력",
+      "bonusPercent": 3,
+      "xpBase": 10
     },
     {
       "id": "heavy_armor",
       "name": "중갑옷",
       "englishName": "HeavyArmor",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 중갑옷을 입었을때 패널티가 감소되며 좋은 효과가 상승한다.",
-      "experienceMethod": "중갑옷을 입은 상태에서 1번 피해 입을때마다 경험치 1씩 상승.",
-      "levelEffect": "중갑옷 타입 방어력 +5% 증가"
+      "description": "중갑옷 물리 방어력을 높입니다.",
+      "experienceMethod": "착용 중 직접 피해를 받으면 경험치 1 획득 (0.5초 간격)",
+      "levelEffect": "중갑옷 물리 방어력",
+      "bonusPercent": 4,
+      "xpBase": 10
     },
     {
       "id": "reading",
@@ -32408,36 +32426,44 @@
       "name": "일반 마법",
       "englishName": "NormalMagic",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 일반 마법 스킬의 데미지가 향상.",
-      "experienceMethod": "일반 마법을 1번 사용마다 경험치 1씩 상승.",
-      "levelEffect": "일반 마법의 공격력 +2% 증가"
+      "description": "일반 마법 직접 타격 배율을 높입니다.",
+      "experienceMethod": "해당 계열의 마법 시전에 성공하면 경험치 1 획득",
+      "levelEffect": "일반 마법 직접 타격 배율",
+      "bonusPercent": 2,
+      "xpBase": 20
     },
     {
       "id": "fire_magic",
       "name": "화염 마법",
       "englishName": "FireMagic",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 일반 화염 스킬의 데미지가 향상.",
-      "experienceMethod": "화염 마법을 1번 사용마다 경험치 1씩 상승.",
-      "levelEffect": "화염 마법의 공격력 +2% 증가"
+      "description": "화염 마법 직접 타격 배율을 높입니다.",
+      "experienceMethod": "해당 계열의 마법 시전에 성공하면 경험치 1 획득",
+      "levelEffect": "화염 마법 직접 타격 배율",
+      "bonusPercent": 2,
+      "xpBase": 20
     },
     {
       "id": "ice_magic",
       "name": "얼음 마법",
       "englishName": "IceMagic",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 일반 얼음 스킬의 데미지가 향상.",
-      "experienceMethod": "얼음 마법을 1번 사용마다 경험치 1씩 상승.",
-      "levelEffect": "얼음 마법의 공격력 +2% 증가"
+      "description": "얼음 마법 직접 타격 배율을 높입니다.",
+      "experienceMethod": "해당 계열의 마법 시전에 성공하면 경험치 1 획득",
+      "levelEffect": "얼음 마법 직접 타격 배율",
+      "bonusPercent": 2,
+      "xpBase": 20
     },
     {
       "id": "electric_magic",
       "name": "전기 마법",
       "englishName": "ElectricMagic",
       "type": "패시브",
-      "description": "해당 스킬이 향상 될수록 일반 전기 스킬의 데미지가 향상.",
-      "experienceMethod": "전기 마법을 1번 사용마다 경험치 1씩 상승.",
-      "levelEffect": "전기 마법의 공격력 +2% 증가"
+      "description": "전기 마법 직접 타격 배율을 높입니다.",
+      "experienceMethod": "해당 계열의 마법 시전에 성공하면 경험치 1 획득",
+      "levelEffect": "전기 마법 직접 타격 배율",
+      "bonusPercent": 2,
+      "xpBase": 20
     }
   ],
   "active": {
@@ -32973,7 +32999,7 @@
     "sword": {
       "companions": [],
       "schema": 3,
-      "skillSchema": 2,
+      "skillSchema": 3,
       "experience": 0,
       "elapsedDays": 0,
       "adventurerRank": "G",
@@ -33149,7 +33175,7 @@
     "axe": {
       "companions": [],
       "schema": 3,
-      "skillSchema": 2,
+      "skillSchema": 3,
       "experience": 0,
       "elapsedDays": 0,
       "adventurerRank": "G",
@@ -33325,7 +33351,7 @@
     "mace": {
       "companions": [],
       "schema": 3,
-      "skillSchema": 2,
+      "skillSchema": 3,
       "experience": 0,
       "elapsedDays": 0,
       "adventurerRank": "G",
@@ -33501,7 +33527,7 @@
     "spear": {
       "companions": [],
       "schema": 3,
-      "skillSchema": 2,
+      "skillSchema": 3,
       "experience": 0,
       "elapsedDays": 0,
       "adventurerRank": "G",
@@ -33677,7 +33703,7 @@
     "staff": {
       "companions": [],
       "schema": 3,
-      "skillSchema": 2,
+      "skillSchema": 3,
       "experience": 0,
       "elapsedDays": 0,
       "adventurerRank": "G",
@@ -33860,7 +33886,7 @@
     "bow": {
       "companions": [],
       "schema": 3,
-      "skillSchema": 2,
+      "skillSchema": 3,
       "experience": 0,
       "elapsedDays": 0,
       "adventurerRank": "G",

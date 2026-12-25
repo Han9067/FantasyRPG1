@@ -280,7 +280,7 @@ func _fit_skill_name(label: Label) -> void:
 func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progress: Dictionary, active: bool, compact: bool) -> void:
 	var level := int(progress.get("level", 0))
 	var xp := int(progress.get("xp", 0))
-	var goal := FieldSkills.xp_needed(level) if active else Game.passive_xp_needed(level)
+	var goal := FieldSkills.xp_needed(level) if active else Game.passive_xp_needed(skill.id, level)
 	var card := Button.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = SKILL_CARD_SIZE
@@ -298,8 +298,10 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 		else:
 			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			card.pressed.connect(_pick_slot.bind(str(skill.id)))
-	elif skill.id == "polearm":
-		tip = "일반 공격 한 번으로 한 명 이상에게 피해를 주면 경험치 1 획득\n레벨당 공격력 2% 증가는 적용 예정입니다."
+	elif Game.combat_passives.has(skill.id):
+		var unit := "%p" if category == "마법" else "%"
+		tip = "%s +%d%s (레벨당 %d%s)\n%s" % [skill.levelEffect, Game.passive_percent(skill.id),
+			unit, skill.bonusPercent, unit, skill.experienceMethod]
 	else:
 		var effect: String = skill.levelEffect
 		var numbers := RegEx.create_from_string("[0-9]+(?:\\.[0-9]+)?")
@@ -335,12 +337,12 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	var kind: Label = ui._label(line, category, 22, ui.MUTED)
 	kind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kind.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var value: Label = ui._label(line, "%d / %d" % [xp, goal], 22, ui.MUTED)
+	var value: Label = ui._label(line, "최대" if goal == 0 else "%d / %d" % [xp, goal], 22, ui.MUTED)
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
-	bar.max_value = goal
-	bar.value = xp
+	bar.max_value = maxi(1, goal)
+	bar.value = 1 if goal == 0 else xp
 	bar.custom_minimum_size.y = 9
 	bar.add_theme_stylebox_override("background", xp_track)
 	bar.add_theme_stylebox_override("fill", xp_fill)

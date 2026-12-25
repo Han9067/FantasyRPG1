@@ -142,6 +142,7 @@ var attack_direction := Vector2.LEFT
 var cut_center := Vector2.ZERO
 var hit_enemies: Array[Dictionary] = []
 var practiced_swing := false
+var next_defense_practice: Dictionary = {}
 var attack_slot := "left"
 var pending_offhand: Dictionary
 var clock := 0.0
@@ -1173,6 +1174,15 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := 
 	var stats := Game.stats()
 	var taken := _damage(definition.magicAttack if magic else definition.damage, stats.magicDefense if magic else stats.defense)
 	taken = maxi(1, roundi(taken * damage_fraction))
+	# Only direct hits train equipment. Repeated ticks of bleed and poison bypass this.
+	for slot: String in ["body", "right"]:
+		if magic and slot == "right":
+			continue
+		var item: Dictionary = Game.data.items.get(Game.item_at_slot(slot).get("type", ""), {})
+		var id := Game.defense_passive(item)
+		if id != "" and clock >= next_defense_practice.get(id, 0.0):
+			Game.practice(id, 1)
+			next_defense_practice[id] = clock + 0.5
 	_hurt_player(taken, definition.name)
 	return true
 
@@ -1377,12 +1387,9 @@ func _sweep_melee(previous: float, phase: float) -> void:
 				var dealt := _hit(enemy, attack_damage, false)
 				if dealt > 0 and enemy.hp > 0 and attack_stun_chance > 0 and randf() < attack_stun_chance:
 					skills.apply_status(enemy, "기절", dealt)
-				if attack_kind == "polearm":
-					if dealt > 0 and not practiced_swing:
-						Game.practice(attack_kind, 1)
-						practiced_swing = true
-				else:
+				if dealt > 0 and not practiced_swing:
 					Game.practice(attack_kind, 1)
+					practiced_swing = true
 
 
 func _enemy_texture(enemy: Dictionary, resting := false) -> Texture2D:
@@ -1530,8 +1537,8 @@ func _tick_shots(delta: float) -> void:
 				contact = entry
 		if not target.is_empty():
 			action_fx.impact(contact, shot.direction, shot.origin.distance_to(contact), clock)
-			_hit(target, shot.damage, false)
-			Game.practice("bow", 1)
+			if _hit(target, shot.damage, false) > 0:
+				Game.practice("bow", 1)
 		if not target.is_empty() or shot.left <= 0 or not _clear_line(previous, shot.at):
 			shots.remove_at(index)
 

@@ -14,6 +14,7 @@ const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const POTION_COOLDOWN := 3.0
 const DUAL_INTERVAL_FACTOR := 0.8
+const COMBAT_PASSIVE_CAP := 20
 # STR share in tenths. AGI supplies the remaining tenths.
 const STRENGTH_SHARE := {
 	"one_sword": 7, "two_sword": 8, "one_axe": 8, "two_axe": 8,
@@ -43,6 +44,7 @@ var armor_types: Dictionary = {}
 var helmet_ids: Dictionary = {}
 var weapon_sprites: Dictionary = {}
 
+var combat_passives: Dictionary = {}
 var data: Dictionary
 var player: Dictionary = {}
 var log_entries: Array[String] = []
@@ -53,6 +55,9 @@ var regular_supplies: Dictionary = {}
 
 func _ready() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/sylvaren.json"))
+	for skill: Dictionary in data.skills:
+		if skill.has("xpBase"):
+			combat_passives[skill.id] = skill
 	for monster: Dictionary in data.monsters.values():
 		var bonus: Dictionary = monster.get("traitBonus", {})
 		monster.magicAttack = floori(monster.attributes.int / 4.0) + int(bonus.get("magicAttack", 0))
@@ -347,7 +352,9 @@ func dual_wielding() -> bool:
 
 func _weapon_power(item: Dictionary, strength: float, agility: float) -> float:
 	var share: int = STRENGTH_SHARE.get(weapon_sprites[item.type].family, 5)
-	return float(data.items[item.type].get("attack", 0)) + (strength * share + agility * (10 - share)) / 40.0
+	var weapon: Dictionary = data.items[item.type]
+	var base := float(weapon.get("attack", 0)) * (100 + passive_percent(weapon.get("kind", ""))) / 100.0
+	return base + (strength * share + agility * (10 - share)) / 40.0
 
 
 func attack_power(totals: Dictionary, slot: String) -> float:
@@ -361,6 +368,15 @@ func attack_text(totals: Dictionary) -> String:
 	return text
 
 
+func defense_passive(item: Dictionary) -> String:
+	if item.get("shield", false):
+		return "shield"
+	match item.get("equipmentClass"):
+		"경갑옷": return "light_armor"
+		"중갑옷": return "heavy_armor"
+	return ""
+
+
 func stats() -> Dictionary:
 	var a: Dictionary = player.attributes
 	var left := attack_weapon("left")
@@ -372,7 +388,7 @@ func stats() -> Dictionary:
 	var result := {
 		"hp": int(a.vit) * 4, "sp": int(a.end) * 4, "mp": int(a["for"]) * 4,
 		"actionPoints": 100 + floori(float(a.vit) / 10),
-		"attack": 0.0, "defense": 0, "magicAttack": 0.0, "magicDefense": 0,
+		"attack": 0.0, "defense": 0.0, "magicAttack": 0.0, "magicDefense": 0,
 	}
 	for item: Dictionary in player.items:
 		if not item.has("slot"):
@@ -385,7 +401,9 @@ func stats() -> Dictionary:
 		# Split only attacking hands. Ammo and other equipment still grant their usual bonuses.
 		if (item.slot != "left" or left.is_empty()) and (item.slot != "right" or right.is_empty()):
 			result.attack += int(definition.get("attack", 0))
-		for key: String in ["defense", "magicAttack", "magicDefense"]:
+		var percent := passive_percent(defense_passive(definition))
+		result.defense += float(definition.get("defense", 0)) * (100 + percent) / 100.0
+		for key: String in ["magicAttack", "magicDefense"]:
 			result[key] += int(definition.get(key, 0))
 		for pair: Array in [["hp", "hpFlat"], ["sp", "spFlat"], ["mp", "mpFlat"]]:
 			result[pair[0]] += int(definition.get(pair[1], 0))
@@ -1331,11 +1349,24 @@ func load_slot(slot: int) -> bool:
 	var journal: Variant = file.get_value(section, "journal", [])
 	if not journal is Array:
 		return false
+	var old_curve := int(saved.get("skillSchema", 0)) < 3
 	saved.merge(data.templates.sword.duplicate(true))
 	# Old saves only tracked axes. Keep earned XP and initialize missing skills separately.
 	if not saved.skills is Dictionary:
 		return false
 	saved.skills.merge(data.templates.sword.skills.duplicate(true))
+	for id: String in combat_passives:
+		if not saved.skills[id] is Dictionary or not saved.skills[id].has_all(["level", "xp"]):
+			return false
+		var progress: Dictionary = saved.skills[id]
+		if old_curve:
+			# Old costs were 100, 100, 200, 300, ... Recover all spent XP once.
+			var level := int(progress.level)
+			if level > 0:
+				progress.xp += 100 + 50 * level * (level - 1)
+			progress.level = 0
+		_resolve_practice(id, progress)
+	saved.skillSchema = 3
 	_migrate_weapon_skills(saved)
 	# The former elite cave spawn is now the blade spider.
 	for ally: Dictionary in saved.get("companions", []):
@@ -1375,17 +1406,35 @@ func load_slot(slot: int) -> bool:
 	return true
 
 
+func passive_percent(id: String) -> int:
+	if not combat_passives.has(id):
+		return 0
+	var level := int(player.skills.get(id, {}).get("level", 0))
+	return clampi(level, 0, COMBAT_PASSIVE_CAP) * int(combat_passives[id].bonusPercent)
+
+
+func passive_xp_needed(id: String, level: int) -> int:
+	if not combat_passives.has(id):
+		return maxi(100, level * 100)
+	if level >= COMBAT_PASSIVE_CAP:
+		return 0
+	return int(combat_passives[id].xpBase) * (level + 1)
+
+
 func practice(id: String, amount: int) -> void:
-	if not player.skills.has(id):
+	if not player.skills.has(id) or amount <= 0:
 		return
-	var skill: Dictionary = player.skills[id]
-	skill.xp += amount
-	var threshold := passive_xp_needed(skill.level)
-	while int(skill.xp) >= threshold:
-		skill.xp -= threshold
-		skill.level += 1
-		threshold = passive_xp_needed(skill.level)
+	var progress: Dictionary = player.skills[id]
+	progress.xp += amount
+	_resolve_practice(id, progress)
 
 
-func passive_xp_needed(skill_level: int) -> int:
-	return maxi(100, skill_level * 100)
+func _resolve_practice(id: String, progress: Dictionary) -> void:
+	var goal := passive_xp_needed(id, progress.level)
+	while goal > 0 and progress.xp >= goal:
+		progress.xp -= goal
+		progress.level += 1
+		goal = passive_xp_needed(id, progress.level)
+	if goal == 0:
+		progress.level = COMBAT_PASSIVE_CAP
+		progress.xp = 0

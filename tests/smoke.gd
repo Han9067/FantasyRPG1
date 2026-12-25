@@ -244,6 +244,7 @@ func run() -> void:
 	await test_unarmed()
 	test_field_attack()
 	test_combat_growth()
+	test_combat_passives()
 	test_active_skills()
 	await test_taming_effect()
 	await test_skill_wheel()
@@ -5590,6 +5591,8 @@ func test_combat_growth() -> void:
 	root.add_child(field)
 	field.set_process(false)
 	var p: Dictionary = game.player
+	# Isolate base equipment from practice gained in preceding field tests.
+	p.skills = game.data.templates.sword.skills.duplicate(true)
 	p.items.clear()
 	var hand := {"type": "sword", "slot": "left", "quantity": 1}
 	p.items.append(hand)
@@ -5663,6 +5666,72 @@ func test_combat_growth() -> void:
 	field.free()
 
 
+func test_combat_passives() -> void:
+	var field: Control = adventure.Expedition.new()
+	field.region = adventure.Expedition.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	var p: Dictionary = game.player
+	p.skills = game.data.templates.sword.skills.duplicate(true)
+	check(game.combat_passives.size() == 13, "only combat passives use the new curve")
+	for id: String in game.combat_passives:
+		var armor := id in ["shield", "light_armor", "heavy_armor"]
+		var base := 10 if armor else (20 if id.ends_with("_magic") else 30)
+		var rate := (4 if id == "heavy_armor" else 3) if armor else 2
+		var progress: Dictionary = p.skills[id]
+		for level in 20:
+			var cost := base * (level + 1)
+			check(game.passive_xp_needed(id, level) == cost, "XP curve " + id)
+			game.practice(id, cost - 1)
+			check(progress.level == level and progress.xp == cost - 1, "below threshold " + id)
+			game.practice(id, 1)
+			check(game.passive_percent(id) == rate * (level + 1) and progress.xp == 0, "passive growth " + id)
+		game.practice(id, 500)
+		check(progress.level == 20 and progress.xp == 0 and game.passive_xp_needed(id, 20) == 0, "passive cap " + id)
+	game.practice("reading", 110)
+	check(p.skills.reading.level == 1 and p.skills.reading.xp == 10, "life practice unchanged")
+	p.attributes.str = 8
+	p.attributes.agi = 8
+	p.items = [{"type": "sword", "slot": "left"}, {"type": "mace", "slot": "right"}]
+	p.skills.mace.level = 5
+	check(game.attack_text(game.stats()) == "9 / 8.6", "only each hand's weapon gains its bonus")
+	p.items[0].type = "bow"
+	p.items[1].type = "arrow"
+	p.items[1].quantity = 5
+	check(is_equal_approx(game.stats().attack, 13.8), "arrow and attributes excluded from bow bonus")
+	p.items = [{"type": "plate_armor", "slot": "body"}, {"type": "kite_shield", "slot": "right"}]
+	check(is_equal_approx(game.stats().defense, 63.2) and game.stats().magicDefense == 5, "shield and heavy armor bonuses")
+	p.items[0].type = "blue_mage_tunic"
+	check(is_equal_approx(game.stats().defense, 44.8) and game.stats().magicDefense == 18, "only physical defense scales")
+	p.skills = game.data.templates.sword.skills.duplicate(true)
+	p.hp = 1000
+	var attacker := {"name": "테스트", "damage": 30, "magicAttack": 30}
+	field._take_monster_hit(attacker)
+	field.clock += 0.49
+	field._take_monster_hit(attacker)
+	check(p.skills.shield.xp == 1 and p.skills.light_armor.xp == 1, "independent defensive practice with cooldown")
+	field.clock += 0.01
+	field._take_monster_hit(attacker, 1, true)
+	check(p.skills.shield.xp == 1 and p.skills.light_armor.xp == 2, "magic cannot train shields")
+	field.clock += 1
+	field.skills.dodge_until = field.clock + 1
+	field._take_monster_hit(attacker)
+	field._hurt_player(1, attacker.name, "출혈")
+	check(p.skills.shield.xp == 1 and p.skills.light_armor.xp == 2, "no dodge or DOT practice")
+	p.items = [{"type": "staff", "slot": "left"}]
+	p.attributes["int"] = 5
+	p.mp = 100
+	p.activeSkills = ["magic_arrow", "fireball"]
+	p.activeProgress = {"magic_arrow": {"level": 10, "xp": 0}}
+	p.skills.normal_magic.level = 10
+	field.cooldowns.clear()
+	var point: Vector2 = field.position_on_map + Vector2.RIGHT * 90
+	check(field.skills.cast("magic_arrow", point) and is_equal_approx(field.skills.missiles.back().damage, 9.8), "add school and active growth")
+	check(not field.skills.cast("magic_arrow", point) and p.skills.normal_magic.xp == 1, "no XP for rejected cast")
+	check(field.skills.cast("fireball", point) and is_equal_approx(field.skills.missiles.back().damage, 7.0) and p.skills.fire_magic.xp == 1, "separate magic schools")
+	field.free()
+
+
 func test_active_skills() -> void:
 	test_fire_books()
 	var snapshot: Dictionary = game.player.duplicate(true)
@@ -5672,6 +5741,9 @@ func test_active_skills() -> void:
 	game._migrate_weapon_skills(older_mace)
 	check(older_mace.activeSkills.is_empty() and older_mace.quickSlots == ["skill:meditation", null], "loading a mace never grants Smash")
 	var legacy: Dictionary = snapshot.duplicate(true)
+	legacy.skillSchema = 2
+	legacy.skills.sword = {"level": 1, "xp": 5}
+	legacy.skills.reading = {"level": 3, "xp": 12}
 	legacy.activeSkills = ["head_splitter"]
 	legacy.activeProgress = {"head_splitter": {"level": 4, "xp": 3}}
 	legacy.skillCooldowns = {"head_splitter": 1.3}
@@ -5682,6 +5754,9 @@ func test_active_skills() -> void:
 	slots.set_value("slot_3", "version", 1)
 	slots.set_value("slot_3", "player", legacy)
 	check(slots.save(game.save_path) == OK and game.load_slot(3), "load old axe book before checking item definitions")
+	check(game.player.skillSchema == 3 and game.player.skills.sword.level == 2 and game.player.skills.sword.xp == 15, "convert 105 old sword XP")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.skills.sword.xp == 15 and game.player.skills.sword.level == 2
+		and game.player.skills.reading.level == 3 and game.player.skills.reading.xp == 12, "migration runs once and preserves life skills")
 	check(game.player.quickSlots[7] == null, "remove legacy numbered dash binding")
 	check(game.player.items.back().type == "book_chop" and game.player.items.back().count == 2, "old book stack becomes Chop")
 	check(game.player.activeSkills.has("chop") and game.player.quickSlots[0] == "skill:chop" and game.player.activeProgress.chop.level == 4 and game.player.skillCooldowns.chop == 1.3, "preserve learned axe skill")
@@ -5690,6 +5765,7 @@ func test_active_skills() -> void:
 	var field: Control = adventure.field
 	var skills = field.skills
 	game.player.activeSkills = game.data.active.keys()
+	game.player.skills.sword = {"level": 0, "xp": 0}
 	game.player.quickSlots[2] = "skill:double_slash"
 	game.player.sp = 1000
 	game.player.mp = 1000
@@ -5736,6 +5812,7 @@ func test_active_skills() -> void:
 	field.clock += 0.02
 	skills.advance(0.02)
 	check(enemy.hp < first_hp and second.hp < other_hp and outside.hp == 10000, "second cut preserves targets despite movement")
+	check(game.player.skills.sword.xp == 1, "one sword XP across both cuts and multiple enemies")
 	check(field.effects[0].at.x < field.effects[2].at.x, "both damage numbers have space")
 	var frost := Color("#8bcfff")
 	check(field._hit_tint(enemy.hit_until, frost).is_equal_approx(field.HIT_FLASH_COLOR), "damage flash overrides status tint")
@@ -5755,6 +5832,7 @@ func test_active_skills() -> void:
 	field.enemies.append(rear)
 	var rear_hp: float = rear.hp
 	check(skills.cast("wide_slash", point) and enemy.hp < before and rear.hp == rear_hp, "wide slash front rectangle")
+	check(game.player.skills.sword.xp == 2, "wide slash grants one sword XP")
 	var equipped: Dictionary = game.item_at_slot("left")
 	second.at = point + Vector2(0, 40)
 	field.enemies.append(second)
@@ -5853,6 +5931,7 @@ func test_active_skills() -> void:
 	check(game.texture(game.data.active.double_slash.sheet).get_width() == 80 * 21, "crossed cuts animation strip")
 	game.player.mp = 2000
 	game.player.sp = 2000
+	game.player.skills.normal_magic = {"level": 0, "xp": 0}
 	for id: String in ["magic_arrow", "fireball", "iceball", "mana_scatter", "mana_barrage", "magic_blade"]:
 		skills.missiles.clear()
 		var front2 := enemy.duplicate(true)
@@ -5899,6 +5978,8 @@ func test_active_skills() -> void:
 			check(skills.missiles.size() == 3, "third shot fires after interval")
 		skills.advance(0.30)
 		check(enemy.hp < before, "projectile hits " + id)
+		if id == "mana_barrage":
+			check(game.player.skills.normal_magic.xp == 3, "one school XP each for magic arrow, scatter and barrage")
 		if id == "iceball":
 			var ice: Dictionary = game.data.active.iceball
 			var burst: Dictionary = skills.visuals.back()
@@ -6166,7 +6247,14 @@ func test_character_info() -> void:
 		var before: int = game.player.attributes.vit
 		info._raise_attribute("vit")
 		check(game.player.attributes.vit == before + 1 and game.player.experience == 0, "exact level cost upgrades one attribute")
+		var previous: Dictionary = game.player.skills.shield
+		game.player.skills.shield = {"level": 20, "xp": 0}
 		info.show_tab(1)
+		info._filter("전투")
+		var shield_card: Button = info.page.find_children("*", "Button", true, false).filter(func(b): return "방패 물리 방어력 +60%" in b.tooltip_text)[0]
+		check(shield_card.find_children("*", "Label", true, false).any(func(l): return l.text == "최대")
+			and shield_card.find_children("*", "ProgressBar", true, false)[0].ratio == 1, "full mastery card at level 20")
+		game.player.skills.shield = previous
 		info._filter("생활")
 		var cards: Array = info.page.find_children("*", "Button", true, false).filter(func(b): return b.tooltip_text.begins_with("현재 효과"))
 		check(cards.size() == 5, "five life passives with tooltips")
