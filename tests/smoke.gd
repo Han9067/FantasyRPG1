@@ -2101,18 +2101,22 @@ func test_food_and_materials() -> void:
 
 func test_polearms(sheet: Node) -> void:
 	var saved: Dictionary = game.player.duplicate(true)
-	var csv := "ID,종류,착용 조건,효과\nPoleaxe,도끼창,\"근력 34, 민첩 18\",\"공격력 +42, SP소모 +12\""
+	var csv := "ID,종류,착용 조건,효과\nPoleaxe,폴암,\"근력 34, 민첩 18\",\"공격력 +42, SP소모 +12\""
 	var trade: Dictionary = sheet._parse_table(csv).items.Poleaxe.trade
+	check(trade.weaponClass == "폴암" and trade.kind == "polearm", "live polearm type")
+	check(sheet._parse_table(csv.replace("폴암", "도끼창")).items.Poleaxe.trade.kind == "polearm", "legacy sheet label")
 	check(trade.attack == 42 and trade.spCost == 12 and trade.requirement == "근력 34, 민첩 18", "polearm sheet bonuses")
 	game.player.gold = 60000
 	game.player.city = 1
 	game.player.cityReputation["1"] = 501
-	for row in [["Voulge", "E", 28, 12, 34, 8, 180, 7000], ["Bardiche", "D", 32, 16, 40, 11, 220, 15000],
+	for row in [["Bill", "F", 18, 8, 19, 6, 140, 1400], ["Fauchard", "E", 26, 12, 32, 7, 170, 6200],
+			["Voulge", "E", 28, 12, 34, 8, 180, 7000], ["Bardiche", "D", 32, 16, 40, 11, 220, 15000],
 			["Poleaxe", "D", 34, 18, 42, 12, 240, 16000]]:
 		var id: String = row[0]
 		var type: String = game.weapon_types[id]
 		var info: Dictionary = game.data.items[type]
 		var sprite: Dictionary = sheet.weapons[id]
+		check(info.weaponClass == "폴암" and info.kind == "polearm", "packaged polearm type " + id)
 		check(sprite.family == "two_polearm" and sprite.equip_type == 2 and sprite.y == 6 and info.hands == 2, "polearm grip " + id)
 		check(info.grade == row[1] and info.attack == row[4] and info.spCost == row[5] and info.maxDurability == row[6]
 			and info.price == row[7] and is_equal_approx(info.attackInterval, 1.2), "polearm stats " + id)
@@ -2124,6 +2128,13 @@ func test_polearms(sheet: Node) -> void:
 		check(not game.equip(item), "polearm strength requirement " + id)
 		game.player.attributes.str = row[2]
 		check(game.equip(item) and game.player.appearance.weapon == sprite, "polearm equip " + id)
+	game.player.skills.erase("polearm")
+	game.player.skills.axe = {"level": 3, "xp": 7}
+	check(game.save_slot(2) == OK and game.load_slot(2), "pre-polearm save loads")
+	check(game.item_at_slot("left").type == "poleaxe" and game.player.skills.axe.level == 3 and game.player.skills.axe.xp == 7
+		and game.player.skills.polearm.level == 0 and game.player.skills.polearm.xp == 0, "old gear and axe practice kept separate")
+	game.practice("polearm", 3)
+	check(game.save_slot(2) == OK and game.load_slot(2) and game.player.skills.polearm.xp == 3, "polearm XP survives reload")
 	game.player = saved
 
 
@@ -2288,6 +2299,21 @@ func test_new_weapons(sheet: Node) -> void:
 			check(field.action_fx.sparks.size() == 1, "single contact on a long frame " + id)
 			field.action_fx.advance(field.clock + 0.1)
 			check(field.action_fx.sparks.is_empty(), "contact expires " + id)
+		if identity.weapon.family == "two_polearm":
+			check(field.attack_kind == "polearm" and field.skills.equipped_slot("axe").is_empty(), "no axe skill with " + id)
+			check(game.player.skills.polearm.xp == 1 and game.player.skills.axe.xp == 0, "polearm practice " + id)
+			side.at = foe.at + Vector2(1, 0)
+			side.hp = 10000
+			field.enemies.append(side)
+			game.player.sp = 100
+			field._tick_basic_attack(1.3)
+			field._basic_attack(true)
+			field._tick_basic_attack(1.3)
+			check(side.hp < 10000 and field.hit_enemies.size() == 2 and game.player.skills.polearm.xp == 2, "one XP for multiple contacts " + id)
+			field.enemies.clear()
+			field._basic_attack(true)
+			field._tick_basic_attack(1.3)
+			check(game.player.skills.polearm.xp == 2, "no polearm practice on miss " + id)
 		if thrust:
 			check(side.hp == game.data.monsters.slime.max, "thrust misses target to the side")
 	game.player = saved

@@ -141,6 +141,7 @@ var aim_direction := Vector2.LEFT
 var attack_direction := Vector2.LEFT
 var cut_center := Vector2.ZERO
 var hit_enemies: Array[Dictionary] = []
+var practiced_swing := false
 var attack_slot := "left"
 var pending_offhand: Dictionary
 var clock := 0.0
@@ -1267,6 +1268,7 @@ func _begin_weapon_motion(slot: String, aim_at: Vector2, kind: String, duration:
 	_track_aim(aim_at)
 	attack_direction = aim_direction
 	hit_enemies.clear()
+	practiced_swing = false
 	last_attack = clock
 	last_combat = clock
 	skill_swing = visual_only
@@ -1375,7 +1377,12 @@ func _sweep_melee(previous: float, phase: float) -> void:
 				var dealt := _hit(enemy, attack_damage, false)
 				if dealt > 0 and enemy.hp > 0 and attack_stun_chance > 0 and randf() < attack_stun_chance:
 					skills.apply_status(enemy, "기절", dealt)
-				Game.practice(attack_kind, 1)
+				if attack_kind == "polearm":
+					if dealt > 0 and not practiced_swing:
+						Game.practice(attack_kind, 1)
+						practiced_swing = true
+				else:
+					Game.practice(attack_kind, 1)
 
 
 func _enemy_texture(enemy: Dictionary, resting := false) -> Texture2D:

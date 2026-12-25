@@ -1332,6 +1332,10 @@ func load_slot(slot: int) -> bool:
 	if not journal is Array:
 		return false
 	saved.merge(data.templates.sword.duplicate(true))
+	# Old saves only tracked axes. Keep earned XP and initialize missing skills separately.
+	if not saved.skills is Dictionary:
+		return false
+	saved.skills.merge(data.templates.sword.skills.duplicate(true))
 	_migrate_weapon_skills(saved)
 	# The former elite cave spawn is now the blade spider.
 	for ally: Dictionary in saved.get("companions", []):

@@ -25644,7 +25644,7 @@
     "bill": {
       "name": "빌",
       "englishName": "Bill",
-      "weaponClass": "도끼창",
+      "weaponClass": "폴암",
       "grade": "F",
       "price": 1400,
       "craftValue": 0,
@@ -25658,7 +25658,7 @@
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 140,
-      "kind": "axe",
+      "kind": "polearm",
       "hands": 2,
       "slots": [
         "left"
@@ -25669,7 +25669,7 @@
     "glaive": {
       "name": "글레이브",
       "englishName": "Glaive",
-      "weaponClass": "도끼창",
+      "weaponClass": "폴암",
       "grade": "C",
       "price": 40000,
       "craftValue": 0,
@@ -25683,7 +25683,7 @@
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 260,
-      "kind": "axe",
+      "kind": "polearm",
       "hands": 2,
       "slots": [
         "left"
@@ -26426,7 +26426,7 @@
     "fauchard": {
       "name": "포차드",
       "englishName": "Fauchard",
-      "weaponClass": "도끼창",
+      "weaponClass": "폴암",
       "grade": "E",
       "price": 6200,
       "craftValue": 0,
@@ -26440,7 +26440,7 @@
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 170,
-      "kind": "axe",
+      "kind": "polearm",
       "hands": 2,
       "slots": [
         "left"
@@ -26451,7 +26451,7 @@
     "voulge": {
       "name": "불즈",
       "englishName": "Voulge",
-      "weaponClass": "도끼창",
+      "weaponClass": "폴암",
       "grade": "E",
       "price": 7000,
       "craftValue": 0,
@@ -26465,7 +26465,7 @@
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 180,
-      "kind": "axe",
+      "kind": "polearm",
       "hands": 2,
       "slots": [
         "left"
@@ -26476,7 +26476,7 @@
     "bardiche": {
       "name": "바디쉬",
       "englishName": "Bardiche",
-      "weaponClass": "도끼창",
+      "weaponClass": "폴암",
       "grade": "D",
       "price": 15000,
       "craftValue": 0,
@@ -26490,7 +26490,7 @@
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 220,
-      "kind": "axe",
+      "kind": "polearm",
       "hands": 2,
       "slots": [
         "left"
@@ -26501,7 +26501,7 @@
     "poleaxe": {
       "name": "폴액스",
       "englishName": "Poleaxe",
-      "weaponClass": "도끼창",
+      "weaponClass": "폴암",
       "grade": "D",
       "price": 16000,
       "craftValue": 0,
@@ -26515,7 +26515,7 @@
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 240,
-      "kind": "axe",
+      "kind": "polearm",
       "hands": 2,
       "slots": [
         "left"
@@ -26526,7 +26526,7 @@
     "ellian_s_glaive": {
       "name": "엘리안의 글레이브",
       "englishName": "Ellian's Glaive",
-      "weaponClass": "도끼창",
+      "weaponClass": "폴암",
       "grade": "C",
       "price": 64000,
       "craftValue": 0,
@@ -26540,7 +26540,7 @@
       "category": "equipment",
       "weaponSheet": true,
       "maxDurability": 260,
-      "kind": "axe",
+      "kind": "polearm",
       "hands": 2,
       "slots": [
         "left"
@@ -32305,6 +32305,15 @@
       "levelEffect": "둔기 타입 무기 공격력 +2% 증가"
     },
     {
+      "id": "polearm",
+      "name": "폴암",
+      "englishName": "Polearm",
+      "type": "패시브",
+      "description": "해당 스킬이 향상 될수록 폴암의 이해도가 높아져서 폴암을 착용했을때 공격력이 향상된다.",
+      "experienceMethod": "폴암 타입 무기를 들고 적을 공격할때마다 1번 공격에 1번 이상 피해를 주면 경험치 1씩 상승.",
+      "levelEffect": "폴암 타입 무기 공격력 +2% 증가"
+    },
+    {
       "id": "spear",
       "name": "창술",
       "englishName": "Spear",
@@ -33014,6 +33023,10 @@
           "level": 0,
           "xp": 0
         },
+        "polearm": {
+          "level": 0,
+          "xp": 0
+        },
         "spear": {
           "level": 0,
           "xp": 0
@@ -33183,6 +33196,10 @@
           "xp": 0
         },
         "mace": {
+          "level": 0,
+          "xp": 0
+        },
+        "polearm": {
           "level": 0,
           "xp": 0
         },
@@ -33358,6 +33375,10 @@
           "level": 0,
           "xp": 0
         },
+        "polearm": {
+          "level": 0,
+          "xp": 0
+        },
         "spear": {
           "level": 0,
           "xp": 0
@@ -33527,6 +33548,10 @@
           "xp": 0
         },
         "mace": {
+          "level": 0,
+          "xp": 0
+        },
+        "polearm": {
           "level": 0,
           "xp": 0
         },
@@ -33709,6 +33734,10 @@
           "level": 0,
           "xp": 0
         },
+        "polearm": {
+          "level": 0,
+          "xp": 0
+        },
         "spear": {
           "level": 0,
           "xp": 0
@@ -33878,6 +33907,10 @@
           "xp": 0
         },
         "mace": {
+          "level": 0,
+          "xp": 0
+        },
+        "polearm": {
           "level": 0,
           "xp": 0
         },

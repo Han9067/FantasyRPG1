@@ -298,6 +298,8 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 		else:
 			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			card.pressed.connect(_pick_slot.bind(str(skill.id)))
+	elif skill.id == "polearm":
+		tip = "일반 공격 한 번으로 한 명 이상에게 피해를 주면 경험치 1 획득\n레벨당 공격력 2% 증가는 적용 예정입니다."
 	else:
 		var effect: String = skill.levelEffect
 		var numbers := RegEx.create_from_string("[0-9]+(?:\\.[0-9]+)?")

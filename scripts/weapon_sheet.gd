@@ -3,7 +3,7 @@ extends Node
 signal updated
 
 const CSV_URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/gviz/tq?tqx=out:csv&headers=1&sheet="
-const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "양손도끼", "도끼창", "활", "지팡이"]
+const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "양손도끼", "폴암", "활", "지팡이"]
 const ROOT := "res://resource/Sprites/"
 var _packaged_weapons: Dictionary
 var weapons: Dictionary = {}
@@ -209,6 +209,8 @@ func _parse_table(table: String) -> Dictionary:
 		var item := {"label": Game.comma_separated(row[label_col].strip_edges()) if label_col >= 0 and label_col < row.size() else ""}
 		if kind_col >= 0 and kind_col < row.size():
 			item.kind = row[kind_col].strip_edges()
+			if item.kind == "도끼창":
+				item.kind = "폴암"
 			if Game.INVENTORY_GEAR.has(item.kind) or item.kind in ATTACK_WEAPONS or item.kind in ["방패", "중갑옷", "경갑옷", "투구", "화살"]:
 				for key: String in gear_columns:
 					var col: int = gear_columns[key]
@@ -237,6 +239,9 @@ func _parse_table(table: String) -> Dictionary:
 		var kind: String = item.get("kind", "")
 		if (kind in ATTACK_WEAPONS or kind in ["방패", "화살"]) and item.has("requirement"):
 			trade.requirement = item.requirement
+		if kind == "폴암":
+			trade.weaponClass = kind
+			trade.kind = "polearm"
 		if kind in ATTACK_WEAPONS:
 			_read_attack_effect(trade, item.get("effect", ""), kind == "지팡이")
 		elif kind in ["방패", "화살"]:
