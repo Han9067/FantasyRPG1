@@ -155,6 +155,11 @@
       "y": 6,
       "equip_type": 2
     },
+    "MilitaryFork": {
+      "label": "군용 쇠스랑",
+      "y": 6,
+      "equip_type": 2
+    },
     "WingedSpear": {
       "label": "날개창",
       "y": 6,
@@ -167,6 +172,26 @@
     },
     "Langdebeve": {
       "label": "랑데베베",
+      "y": 6,
+      "equip_type": 2
+    },
+    "Spetum": {
+      "label": "스페텀",
+      "y": 6,
+      "equip_type": 2
+    },
+    "Ranseur": {
+      "label": "란세어",
+      "y": 6,
+      "equip_type": 2
+    },
+    "Swordstaff": {
+      "label": "소드스태프",
+      "y": 6,
+      "equip_type": 2
+    },
+    "Partisan": {
+      "label": "파르티잔",
       "y": 6,
       "equip_type": 2
     },

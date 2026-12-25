@@ -87,7 +87,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 52 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
+	check(sheet.weapons.size() == 57 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 14, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
@@ -1603,7 +1603,7 @@ func test_held_weapons(sheet: Node) -> void:
 		changed.y += 2
 		check(Weapon.held_rect(art, changed).position == rect.position + Vector2.UP * 2, "live grip update " + id)
 		check(Weapon.held_rect(art, sprite) == rect, "no accumulated mirror or offset " + id)
-	check(mirrored == 43, "all packaged melee weapons")
+	check(mirrored == 48, "all packaged melee weapons")
 	for family in ["one_shield", "crossbow"]:
 		var art: Texture2D = game.texture("resource/Sprites/Weapons/one_shield/RoundShield.png")
 		var sprite := {"family": family, "y": 3}
@@ -2102,6 +2102,49 @@ func test_food_and_materials() -> void:
 	game.player = saved
 
 
+func test_spears(sheet: Node) -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var csv := "ID,종류,착용 조건,효과\nPartisan,창,\"근력 46, 민첩 24\",\"공격력 +72, SP소모 +14\""
+	var trade: Dictionary = sheet._parse_table(csv).items.Partisan.trade
+	check(trade.weaponClass == "창" and trade.kind == "spear" and trade.attack == 72
+		and trade.spCost == 14 and trade.requirement == "근력 46, 민첩 24", "live spear stats")
+	game.player.gold = 150000
+	for row in [["ShortSpear", "G", 0, 0, 7, 3, 60, 460], ["MilitaryFork", "F", 14, 10, 16, 4, 100, 1200],
+			["WingedSpear", "F", 16, 12, 18, 6, 120, 1650], ["BoarSpear", "E", 22, 16, 26, 7, 160, 4750],
+			["Langdebeve", "E", 24, 16, 30, 8, 180, 5200], ["Spetum", "D", 28, 16, 38, 10, 220, 15500],
+			["Ranseur", "D", 30, 18, 40, 10, 240, 17000], ["Swordstaff", "C", 42, 24, 64, 14, 280, 38000],
+			["Partisan", "C", 46, 24, 72, 14, 300, 42000]]:
+		var id: String = row[0]
+		var type: String = game.weapon_types[id]
+		var info: Dictionary = game.data.items[type]
+		var sprite: Dictionary = sheet.weapons[id]
+		check(info.weaponClass == "창" and info.kind == "spear" and info.hands == 2
+			and sprite.family == "two_spear" and sprite.equip_type == 2 and sprite.y == 6, "spear grip " + id)
+		check(info.grade == row[1] and info.attack == row[4] and info.spCost == row[5]
+			and info.maxDurability == row[6] and info.price == row[7] and is_equal_approx(info.attackInterval, 0.76), "spear stats " + id)
+		for city in range(1, 15):
+			var allowed := city in [3, 6, 13] if id == "BoarSpear" else city not in [9, 11]
+			check(game._city_sells(info, city) == allowed, "spear sale city %d %s" % [city, id])
+		game.player.city = 3
+		var threshold: int = {"G":0, "F":0, "E":201, "D":501, "C":1001}[row[1]]
+		if threshold > 0:
+			game.player.cityReputation["3"] = threshold - 1
+			check(type not in game.stock("smith"), "spear locked before reputation threshold " + id)
+		game.player.cityReputation["3"] = threshold
+		check(game.buy("smith", type), "spear purchase " + id)
+		var item: Dictionary = game.player.items.back()
+		if row[2] > 0:
+			game.player.attributes.str = row[2] - 1
+			game.player.attributes.agi = row[3]
+			check(not game.equip(item), "spear strength requirement " + id)
+			game.player.attributes.str = row[2]
+			game.player.attributes.agi -= 1
+			check(not game.equip(item), "spear agility requirement " + id)
+			game.player.attributes.agi = row[3]
+		check(game.equip(item) and game.player.appearance.weapon == sprite, "spear equip " + id)
+	game.player = saved
+
+
 func test_polearms(sheet: Node) -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var csv := "ID,종류,착용 조건,효과\nPoleaxe,폴암,\"근력 34, 민첩 18\",\"공격력 +42, SP소모 +12\""
@@ -2178,6 +2221,7 @@ func test_new_weapons(sheet: Node) -> void:
 	test_shields(sheet)
 	test_swords_axes_and_bows(sheet)
 	test_decorated_staves(sheet)
+	test_spears(sheet)
 	test_polearms(sheet)
 	check(sheet.armor.ChainMail == "사슬 갑옷" and sheet.armor.PlateArmor == "판금 갑옷", "armor sheet spacing")
 	check(sheet.weapons.Kriegsmesser.y == 11, "Kriegsmesser grip")
@@ -2194,8 +2238,9 @@ func test_new_weapons(sheet: Node) -> void:
 			"LangesMesser", "Falchion", "BanditLongsword", "FootmanLongsword",
 			"Claymore", "Flamberge", "Kriegsmesser", "OrcGreatsword", "SkeletonKnightGreatsword",
 			"SpikedClub", "IronClub", "Mace",
-			"LargeWoodenMallet", "LargeClub", "ShortSpear", "WingedSpear",
-			"BoarSpear", "Langdebeve", "Bill", "Fauchard", "Voulge", "Bardiche", "Poleaxe", "TrainingStaff",
+			"LargeWoodenMallet", "LargeClub", "ShortSpear", "MilitaryFork", "WingedSpear",
+			"BoarSpear", "Langdebeve", "Spetum", "Ranseur", "Swordstaff", "Partisan",
+			"Bill", "Fauchard", "Voulge", "Bardiche", "Poleaxe", "TrainingStaff",
 			"IronDecoratedStaff", "BronzeDecoratedStaff", "SilverDecoratedStaff", "BeardAxe", "BanditAxe", "FootmanAxe",
 			"LoggingAxe", "MilitiaLongaxe", "FootmanLongaxe", "BanditLongaxe",
 			"Shortbow", "MilitiaBow", "HuntingBow", "Longbow"]:
@@ -2210,7 +2255,7 @@ func test_new_weapons(sheet: Node) -> void:
 			check(identity.weapon.equip_type == 2 and identity.weapon.y == 5 and game.data.items[type].hands == 2
 				and is_equal_approx(game.data.items[type].attackInterval, 0.95), "longaxe grips and timing " + id)
 		var is_bow: bool = identity.weapon.family == "two_bow"
-		var thrust := id in ["ShortSpear", "WingedSpear", "BoarSpear", "Langdebeve"]
+		var thrust: bool = game.data.items[type].kind == "spear"
 		var grip_shift := Vector2(0, -2) if thrust or identity.weapon.family == "two_polearm" else Vector2.ZERO
 		check(field._weapon_center(identity.weapon) == field._weapon_center() + grip_shift, "field weapon grip height " + id)
 		var start: Vector2 = field.position_on_map
@@ -3015,7 +3060,7 @@ func check_monster_equipment(field: Control, at: Vector2) -> void:
 		["skeleton", "", 17, 34, 9], ["skeleton_elite", "", 34, 34, 11],
 		["skeleton_knight", "", 81, 60, 27], ["death_knight", "", 112, 40, 40],
 		["gnoll", "iron_mace", 61, 30, 14], ["gnoll", "doubleheaded_axe", 50, 30, 14],
-		["lizardman", "", 33, 20, 18],
+		["lizardman", "", 35, 20, 18],
 	]:
 		var actor: Dictionary = field._spawn(row[0], at, row[1])
 		var stats: Dictionary = actor.combat

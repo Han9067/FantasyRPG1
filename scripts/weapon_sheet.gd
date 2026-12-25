@@ -3,7 +3,7 @@ extends Node
 signal updated
 
 const CSV_URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/gviz/tq?tqx=out:csv&headers=1&sheet="
-const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "양손도끼", "폴암", "활", "지팡이"]
+const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "양손도끼", "창", "폴암", "활", "지팡이"]
 const ROOT := "res://resource/Sprites/"
 var _packaged_weapons: Dictionary
 var weapons: Dictionary = {}
@@ -239,9 +239,9 @@ func _parse_table(table: String) -> Dictionary:
 		var kind: String = item.get("kind", "")
 		if (kind in ATTACK_WEAPONS or kind in ["방패", "화살"]) and item.has("requirement"):
 			trade.requirement = item.requirement
-		if kind == "폴암":
+		if kind in ["창", "폴암"]:
 			trade.weaponClass = kind
-			trade.kind = "polearm"
+			trade.kind = "spear" if kind == "창" else "polearm"
 		if kind in ATTACK_WEAPONS:
 			_read_attack_effect(trade, item.get("effect", ""), kind == "지팡이")
 		elif kind in ["방패", "화살"]:
