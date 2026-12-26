@@ -128,7 +128,14 @@ for (const template of Object.values(templates)) {
   template.activeProgress = staff ? { magic_arrow: { level: 0, xp: 0 } } : {};
   template.skillCooldowns = {};
   template.quickSlots = Array(10).fill(null);
-  if (staff) template.quickSlots[0] = "skill:magic_arrow";
+  if (staff) {
+    template.quickSlots[0] = "skill:magic_arrow";
+    template.items = template.items.filter(item => item.type !== "magic");
+    for (let i = 0; i < 5; i++) {
+      const x = i + 2; // The two starting health potions occupy the first entries.
+      template.items.push({ id: `start-potion-${x}`, type: "magic", x, y: 0 });
+    }
+  }
 }
 
 const terrainFiles = [

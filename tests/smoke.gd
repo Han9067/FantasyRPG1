@@ -378,12 +378,25 @@ func test_starting_slots(buttons: Array) -> void:
 		check(game.item_at_slot("body").type == "shirt" and game.item_at_slot("left").type == game.weapon_types[id], "starting loadout " + id)
 		check(game.player.potionSlots.is_empty(), "empty Q and E for " + id)
 		check(game.arrow_count() == (200 if id == "Shortbow" else 0), "starter ammo " + id)
-		var learned := ["magic_arrow"] if id == "TrainingStaff" else []
+		var staff_start := id == "TrainingStaff"
+		check(game.quantity("health") == (2 if staff_start else 4) and game.quantity("magic") == (5 if staff_start else 0), "starter potions " + id)
+		var learned := ["magic_arrow"] if staff_start else []
 		var quick := [null, null, null, null, null, null, null, null, null, null]
-		if id == "TrainingStaff":
+		if staff_start:
 			quick[0] = "skill:magic_arrow"
+			var mana_stack: Array = game.player.items.filter(func(item): return item.type == "magic")
+			check(mana_stack.size() == 1 and mana_stack[0].quantity == 5, "one starting mana stack")
+			game.player.mp = 0
+			check(game.use_item(mana_stack[0]) and game.player.mp == 20, "starting mana potion restores 20 MP")
+			check(game.consume_type("magic") and game.consume_type("magic"), "leave two potions like older saves")
 		check(game.player.activeSkills == learned and game.player.activeProgress.keys() == learned and game.player.quickSlots == quick, "initial skills " + id)
 		check(game.save_slot(2) == OK and game.load_slot(2) and game.player.difficulty == game.NORMAL and game.player.activeSkills == learned and game.player.quickSlots == quick, "reload preserves starter balance " + id)
+		check(game.quantity("magic") == (2 if staff_start else 0), "loading never grants extra potions " + id)
+		if staff_start:
+			var iron_identity: Dictionary = adventure.identity.duplicate(true)
+			iron_identity.difficulty = game.IRONMAN
+			game.start(iron_identity, 1)
+			check(game.quantity("magic") == 5 and game.player.potionSlots.is_empty(), "ironman staff starts with five unbound mana potions")
 	check(adventure._starting_weapon("Claymore").label == "훈련용 검", "legacy preset weapon fallback")
 	adventure.show_world()
 	var back: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.text == "이전으로 돌아가기")[0]

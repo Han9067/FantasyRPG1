@@ -33999,6 +33999,24 @@
           "type": "magic",
           "x": 3,
           "y": 0
+        },
+        {
+          "id": "start-potion-4",
+          "type": "magic",
+          "x": 4,
+          "y": 0
+        },
+        {
+          "id": "start-potion-5",
+          "type": "magic",
+          "x": 5,
+          "y": 0
+        },
+        {
+          "id": "start-potion-6",
+          "type": "magic",
+          "x": 6,
+          "y": 0
         }
       ],
       "hp": 20,
