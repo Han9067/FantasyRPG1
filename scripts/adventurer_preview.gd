@@ -4,6 +4,7 @@ const FieldWeapon := preload("res://scripts/field_weapon.gd")
 const SHADOW_ABOVE_FEET := 3.0
 const SHADOW := preload("res://resource/Sprites/Characters/shadow.png")
 const ROOT := "resource/Sprites/"
+const HAIR_STYLE_COUNT := 9
 const COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "light gold"]
 const BODY := Vector2(64, 48)
 const FEET := BODY + Vector2(16, 32)

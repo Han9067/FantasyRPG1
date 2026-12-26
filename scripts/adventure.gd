@@ -514,7 +514,6 @@ func show_creator(preset_message := "") -> void:
 		var gender := _button(genders, ["남", "여"][index], func():
 			if identity.gender != index:
 				identity.gender = index
-				identity.hair = mini(identity.hair, 7 if index == 0 else 8)
 				show_creator()
 		)
 		gender.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -533,7 +532,7 @@ func show_creator(preset_message := "") -> void:
 
 	var appearance := _panel(detail)
 	# Keep the existing hair IDs and put the bald option (ID 0) after the numbered styles.
-	var hair_ids := range(1, 8 if identity.gender == 0 else 9)
+	var hair_ids := range(1, AdventurerPreview.HAIR_STYLE_COUNT + 1)
 	hair_ids.append(0)
 	_appearance_arrows(appearance, preview, "피부", "skin", range(1, 8))
 	_appearance_arrows(appearance, preview, "눈", "eye", range(1, 9))

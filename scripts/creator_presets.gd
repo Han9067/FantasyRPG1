@@ -1,5 +1,6 @@
 extends RefCounted
 
+const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const SLOT_COUNT := 3
 const PATH := "user://creator-preset-%d.cfg"
 
@@ -24,7 +25,9 @@ static func valid(preset: Variant) -> bool:
 		return false
 	if not _in_range(preset.get("skin"), 1, 7) or not _in_range(preset.get("eye"), 1, 8):
 		return false
-	if not _in_range(preset.get("hair"), 0, 7 if preset.gender == 0 else 8) or not _in_range(preset.get("color"), 0, 5):
+	if not _in_range(preset.get("hair"), 0, AdventurerPreview.HAIR_STYLE_COUNT):
+		return false
+	if not _in_range(preset.get("color"), 0, AdventurerPreview.COLORS.size() - 1):
 		return false
 	for key in ["armor", "weapon"]:
 		if not preset.get(key) is String or preset[key].is_empty():

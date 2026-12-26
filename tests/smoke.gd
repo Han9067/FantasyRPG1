@@ -54,6 +54,10 @@ func run() -> void:
 	buttons = adventure.screen.find_children("*", "Button", true, false)
 	var age_slider: HSlider = adventure.find_children("*", "HSlider", true, false)[0]
 	age_slider.value = 31
+	var hair_next: Button = buttons.filter(func(b): return b.tooltip_text == "머리 다음")[0]
+	for style in range(2, 10):
+		hair_next.pressed.emit()
+		check(adventure.identity.hair == style, "male hair selector reaches %d" % style)
 	for button: Button in buttons:
 		if button.text == "여":
 			button.pressed.emit()
@@ -63,6 +67,11 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	buttons = adventure.find_children("*", "Button", true, false)
+	check(adventure.identity.hair == 9, "switching gender preserves the ninth hairstyle")
+	hair_next = buttons.filter(func(b): return b.tooltip_text == "머리 다음")[0]
+	hair_next.pressed.emit()
+	check(adventure.identity.hair == 0, "no hair follows female style nine")
+	hair_next.pressed.emit()
 	var stat_buttons := buttons.filter(func(b: Button): return b.accessibility_name.ends_with(" 증가"))
 	check(stat_buttons.size() == 8, "eight attribute steppers")
 	for i in stat_buttons.size():
@@ -174,10 +183,24 @@ func run() -> void:
 		var folder := id + "/"
 		for frame in range(1, 9):
 			check(game.texture("resource/Sprites/Armor/%s%d.png" % [folder, frame]) != null, "armour frame " + folder + str(frame))
-	for prefix in ["m", "f"]:
-		for color: String in preview.COLORS:
-			for style in range(1, 8 if prefix == "m" else 9):
-				check(game.texture("resource/Sprites/Characters/hair/%s/%s%d.png" % [color, prefix, style]) != null, "hair variant")
+	for gender in 2:
+		var look: Dictionary = adventure.identity.duplicate(true)
+		look.name = "머리 확인"
+		look.gender = gender
+		var prefix := "m" if gender == 0 else "f"
+		for color_id in preview.COLORS.size():
+			look.color = color_id
+			for style in range(1, 10):
+				look.hair = style
+				var layer := "Characters/hair/%s/%s%d" % [preview.COLORS[color_id], prefix, style]
+				var texture: Texture2D = game.texture("resource/Sprites/" + layer + ".png")
+				check(texture != null and texture.get_size() == Vector2(32, 32), "hair texture " + layer)
+				check(preview._body_layers(look, 1).back() == layer and preview._body_layers(look, 5).back() == layer, "idle and moving hair " + layer)
+				check(not adventure.CreatorPresets.capture(look).is_empty(), "preset accepts " + layer)
+		look.hair = 10
+		check(adventure.CreatorPresets.capture(look).is_empty(), "reject missing hairstyle")
+		look.hair = 0
+		check(not adventure.CreatorPresets.capture(look).is_empty() and preview._body_layers(look, 1).size() == 3, "legacy no-hair preset")
 	var idle_frame: int = preview.frame
 	preview._process(1.0 / 6.0)
 	check(not preview.walking and preview.frame == (idle_frame + 1) % 4, "creator cycles idle frames")
@@ -587,7 +610,7 @@ func test_creator_layout(buttons: Array) -> void:
 	var titles := ["피부", "눈", "머리", "머리 색상"]
 	var keys := ["skin", "eye", "hair", "color"]
 	var last_ids := [7, 8, 0, 5]
-	var last_numbers := ["7", "8", "9", "6"] # The female character has eight styles plus no hair.
+	var last_numbers := ["7", "8", "10", "6"] # Nine hairstyles followed by no hair.
 	for i in titles.size():
 		var next := selectors[i] as Button
 		var row := next.get_parent()
