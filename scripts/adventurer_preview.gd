@@ -5,7 +5,9 @@ const SHADOW_ABOVE_FEET := 3.0
 const SHADOW := preload("res://resource/Sprites/Characters/shadow.png")
 const ROOT := "resource/Sprites/"
 const HAIR_STYLE_COUNTS := [17, 9] # Male and female, excluding no hair (ID 0).
-const COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "light gold"]
+# Saves and creator presets store these indices. Append new colors at the end.
+const COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "light gold",
+	"red", "blue", "purple", "silver"]
 const BODY := Vector2(64, 48)
 const FEET := BODY + Vector2(16, 32)
 var appearance: Dictionary

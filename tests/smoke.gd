@@ -188,6 +188,8 @@ func run() -> void:
 		var folder := id + "/"
 		for frame in range(1, 9):
 			check(game.texture("resource/Sprites/Armor/%s%d.png" % [folder, frame]) != null, "armour frame " + folder + str(frame))
+	check(preview.COLORS == ["black", "dark brown", "light brown", "dark gold", "gold", "light gold",
+		"red", "blue", "purple", "silver"], "hair palette preserves saved color IDs")
 	for gender in 2:
 		var look: Dictionary = adventure.identity.duplicate(true)
 		look.name = "머리 확인"
@@ -615,8 +617,8 @@ func test_creator_layout(buttons: Array) -> void:
 		check(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= label.size.x, "selector text fits")
 	var titles := ["피부", "눈", "머리", "머리 색상"]
 	var keys := ["skin", "eye", "hair", "color"]
-	var last_ids := [7, 8, 0, 5]
-	var last_numbers := ["7", "8", "10", "6"] # Nine hairstyles followed by no hair.
+	var last_ids := [7, 8, 0, 9]
+	var last_numbers := ["7", "8", "10", "10"] # Nine hairstyles followed by no hair.
 	for i in titles.size():
 		var next := selectors[i] as Button
 		var row := next.get_parent()
