@@ -27,6 +27,7 @@ const STRENGTH_SHARE := {
 	"two_staff": 5, "two_bow": 2, "crossbow": 2,
 }
 const POTION_KEYS := ["Q", "E"]
+const JourneyStore := preload("res://scripts/journey_store.gd")
 const CaravanTrade := preload("res://scripts/caravan_trade.gd")
 const SUPPLY_STOCK_TARGET := 150
 const IMPORT_STOCK_MAX := 40
@@ -1443,21 +1444,16 @@ func record(message: String) -> void:
 		log_entries.pop_back()
 
 
-func slots() -> ConfigFile:
-	var file := ConfigFile.new()
-	file.load(save_path)
-	return file
+func slot_info(slot: int) -> Dictionary:
+	if slot not in [1, 2, 3]:
+		return {"state":"empty", "player":{}}
+	return JourneyStore.new(save_path, _prepare_journey).read(slot)
 
 
 func save_slot(slot: int) -> Error:
 	if slot not in [1, 2, 3] or player.is_empty():
 		return ERR_INVALID_PARAMETER
-	var file := slots()
-	var section := "slot_%d" % slot
-	file.set_value(section, "version", 1)
-	file.set_value(section, "player", player)
-	file.set_value(section, "journal", log_entries)
-	return file.save(save_path)
+	return JourneyStore.new(save_path, _prepare_journey).write(slot, player, log_entries)
 
 
 func _migrate_weapon_skills(saved: Dictionary) -> void:
@@ -1482,20 +1478,32 @@ func _migrate_weapon_skills(saved: Dictionary) -> void:
 			quick[i] = "skill:chop"
 
 
-func load_slot(slot: int) -> bool:
-	if slot not in [1, 2, 3]:
+# Validate and upgrade a detached copy. Opening a slot list or rejecting a
+# damaged save must never alter the current player, guild or activity log.
+func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
+	if not saved.has_all(["name", "city", "gold", "items", "attributes"]):
 		return false
-	var file := slots()
-	var section := "slot_%d" % slot
-	if file.get_value(section, "version", 0) != 1:
+	if not saved.name is String or not _number(saved.city) or not _number(saved.gold):
 		return false
-	var saved: Variant = file.get_value(section, "player", null)
-	if not saved is Dictionary or not saved.has_all(["name", "city", "gold", "items", "attributes"]):
+	if journal.any(func(line): return not line is String):
+		return false
+	for key in ["skills", "activeProgress", "skillCooldowns", "unread", "cityReputation",
+			"guild", "quest", "marketStock", "marketImports", "caravanLast", "potionCooldowns"]:
+		if saved.has(key) and not saved[key] is Dictionary:
+			return false
+	for key in ["activeSkills", "quickSlots", "companions", "caravans"]:
+		if saved.has(key) and not saved[key] is Array:
+			return false
+	for key in ["age", "hp", "mp", "sp", "actionPoints", "experience", "elapsedDays",
+			"satiety", "explorationSeconds", "explorationPoints", "skillSchema"]:
+		if saved.has(key) and not _number(saved[key]):
+			return false
+	if not _valid_world_data(saved):
 		return false
 	if city(int(saved.city)).is_empty() or not saved.attributes is Dictionary or not saved.items is Array:
 		return false
 	for attribute: Array in data.attributes:
-		if not saved.attributes.has(attribute[0]):
+		if not _number(saved.attributes.get(attribute[0])):
 			return false
 	var used := {}
 	var displaced: Array[Dictionary] = []
@@ -1507,7 +1515,11 @@ func load_slot(slot: int) -> bool:
 		if not item is Dictionary or not data.items.has(item.get("type", "")):
 			return false
 		if item.has("slot"):
+			if not item.slot is String:
+				return false
 			continue
+		if not _number(item.get("x", -1)) or not _number(item.get("y", -1)):
+			return false
 		var at := Vector2i(int(item.get("x", -1)), int(item.get("y", -1)))
 		if Rect2i(0, 0, BAG_SIDE, BAG_SIDE).has_point(at) and not used.has(at):
 			used[at] = true
@@ -1524,9 +1536,6 @@ func load_slot(slot: int) -> bool:
 			item.y = at.y
 	if not displaced.is_empty():
 		return false
-	var journal: Variant = file.get_value(section, "journal", [])
-	if not journal is Array:
-		return false
 	var old_curve := int(saved.get("skillSchema", 0)) < 3
 	saved.merge(data.templates.sword.duplicate(true))
 	# Old saves only tracked axes. Keep earned XP and initialize missing skills separately.
@@ -1537,6 +1546,8 @@ func load_slot(slot: int) -> bool:
 		if not saved.skills[id] is Dictionary or not saved.skills[id].has_all(["level", "xp"]):
 			return false
 		var progress: Dictionary = saved.skills[id]
+		if not _number(progress.level) or not _number(progress.xp):
+			return false
 		if old_curve:
 			# Old costs were 100, 100, 200, 300, ... Recover all spent XP once.
 			var level := int(progress.level)
@@ -1547,7 +1558,9 @@ func load_slot(slot: int) -> bool:
 	saved.skillSchema = 3
 	_migrate_weapon_skills(saved)
 	# The former elite cave spawn is now the blade spider.
-	for ally: Dictionary in saved.get("companions", []):
+	for ally: Variant in saved.companions:
+		if not ally is Dictionary or (ally.has("hp") and not _number(ally.hp)):
+			return false
 		if ally.get("kind") == "elite_spider":
 			var blade: Dictionary = data.monsters.blade_spider
 			ally.kind = "blade_spider"
@@ -1557,16 +1570,72 @@ func load_slot(slot: int) -> bool:
 		if data.monsters.has(ally.get("kind")) and ally.has("hp"):
 			ally.hp = minf(ally.hp, data.monsters[ally.kind].max)
 	saved.get("unread", {}).erase("inventory")  # Legacy 0.0.104 pickup notice.
-	var legacy_appearance: bool = not saved.has("appearance")
+	if saved.has("appearance"):
+		if not saved.appearance is Dictionary:
+			return false
+		saved.appearance.merge(_default_appearance(saved))
+		for key in ["gender", "skin", "hair", "eye"]:
+			if not _number(saved.appearance[key]):
+				return false
+		if not saved.appearance.weapon is Dictionary or not saved.appearance.color is int:
+			return false
+		if saved.appearance.color < 0 or saved.appearance.color >= HAIR_COLORS.size():
+			return false
+	# Early journeys kept only 'visited'. Include both the old starting town
+	# and the current city even when neither was explicitly recorded.
+	var visits: Array = []
+	for history: Variant in [saved.get("visits", []), saved.get("visited", []),
+			[saved.get("start_city", 0), saved.city]]:
+		if history is Array:
+			for id: Variant in history:
+				if _number(id) and not city(int(id)).is_empty() and not visits.has(int(id)):
+					visits.append(int(id))
+	saved.visits = visits
+	saved.get_or_add("start_city", visits[0])
+	return true
+
+
+func _number(value: Variant) -> bool:
+	return value is int or (value is float and is_finite(value))
+
+
+func _default_appearance(saved: Dictionary) -> Dictionary:
+	return {"gender":saved.get("gender", 0), "skin":1, "hair":1, "eye":1,
+		"color":0, "armor":"Shirt", "weapon":{}}
+
+
+func _valid_world_data(saved: Dictionary) -> bool:
+	for market: Variant in saved.get("marketStock", {}).values():
+		if not market is Dictionary or market.values().any(func(n): return not _number(n)):
+			return false
+	for listings: Variant in saved.get("marketImports", {}).values():
+		if not listings is Array or listings.any(func(id): return not id is String):
+			return false
+	var guild: Dictionary = saved.get("guild", {})
+	for key in ["active", "boards", "kills"]:
+		if guild.has(key) and not guild[key] is Dictionary:
+			return false
+	for q: Variant in guild.get("active", {}).values():
+		if not q is Dictionary or not q.has_all(["id", "origin", "type", "deadline", "progress"]):
+			return false
+		if not _number(q.deadline) or not _number(q.progress):
+			return false
+	for board: Variant in guild.get("boards", {}).values():
+		if not board is Dictionary or not board.get("offers", []) is Array:
+			return false
+	return true
+
+
+func load_slot(slot: int) -> bool:
+	var record := slot_info(slot)
+	if record.player.is_empty():
+		return false
+	var saved: Dictionary = record.player
+	var journal: Array = record.journal
+	var legacy_appearance := not saved.has("appearance")
 	if legacy_appearance:
-		saved.appearance = {"gender": saved.get("gender", 0), "skin": 1, "hair": 1, "eye": 1,
-				"color": 0, "armor": "Shirt", "weapon": {}}
-	if not saved.appearance is Dictionary or not saved.appearance.has_all(["gender", "skin", "hair", "eye", "color", "armor", "weapon"]):
-		return false
-	if not saved.appearance.weapon is Dictionary or not saved.appearance.color is int:
-		return false
-	if saved.appearance.color < 0 or saved.appearance.color >= HAIR_COLORS.size():
-		return false
+		saved.appearance = _default_appearance(saved)
+	saved.appearance.attributes = saved.attributes
 	player = saved
 	player.satiety = clampi(int(saved.get("satiety", MAX_SATIETY)), 0, MAX_SATIETY)
 	player.explorationPoints = clampi(int(saved.get("explorationPoints", 0)), 0, ACTIONS_PER_DAY - 1)
@@ -1586,6 +1655,11 @@ func load_slot(slot: int) -> bool:
 		_sync_worn_armor()
 		player.appearance.weapon = weapon_sprites.get(item_at_slot("left").get("type", ""), {})
 	log_entries.assign(journal.map(comma_separated))
+	if record.state == "legacy":
+		# The source is never edited. Even with read-only storage this session
+		# can proceed from the legacy record and a later load can retry.
+		if save_slot(slot) != OK:
+			push_warning("이전 저장본을 불러왔으나 슬롯별 파일을 만들지 못했습니다.")
 	Guild.restore_kills(log_entries)
 	Guild.on_new_day()
 	record("저장된 여정을 불러왔습니다.")

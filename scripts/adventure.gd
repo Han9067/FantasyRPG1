@@ -431,12 +431,13 @@ func show_menu() -> void:
 	title.position.y -= 100
 	var choices := _row(screen)
 	choices.add_theme_constant_override("separation", 18)
-	for caption: String in ["새게임", "불러오기", "종료하기"]:
-		var active := caption == "새게임"
-		var button := _button(choices, caption, new_character if active else Callable(), active)
+	var actions := {"새게임": new_character, "불러오기": show_load, "종료하기": Callable()}
+	for caption: String in actions:
+		var action: Callable = actions[caption]
+		var button := _button(choices, caption, action, action.is_valid())
 		button.custom_minimum_size = Vector2(180, 100)
 		button.add_theme_font_size_override("font_size", 34)
-		button.disabled = not active
+		button.disabled = not action.is_valid()
 	choices.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	choices.offset_top = title.offset_bottom + 24
 	choices.offset_bottom = choices.offset_top + 100
@@ -773,6 +774,10 @@ func _close_modal_on_escape(event: InputEvent, viewport: Viewport) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if path == "slots" and not fading and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		show_menu()
+		return
 	_close_modal_on_escape(event, get_viewport())
 
 
@@ -2228,7 +2233,7 @@ func _world_menu() -> void:
 	var body := _panel(popup)
 	_title_panel(body, "메뉴")
 	var save := _button(body, "저장하기", _show_save.bind(popup))
-	_button(body, "불러오기", Callable()).disabled = true
+	_button(body, "불러오기", _show_save.bind(popup, true))
 	_button(body, "설정", Callable()).disabled = true
 	_button(body, "메인 화면으로", _confirm.bind(popup, "저장하지 않은 여정은 사라집니다. 메인 화면으로 돌아갈까요?", show_menu))
 	_button(body, "게임 종료", Callable()).disabled = true
@@ -2245,14 +2250,14 @@ func _restore_modal_focus() -> void:
 			top.grab_focus()
 
 
-func _show_save(menu: PopupPanel) -> void:
+func _show_save(menu: PopupPanel, loading := false) -> void:
 	var popup := _modal("", menu)
 	var body := _panel(popup)
 	var header := _row(body)
-	_title_panel(header, "저장하기")
+	_title_panel(header, "불러오기" if loading else "저장하기")
 	_spacer(header)
 	_button(header, "닫기", popup.hide)
-	_slot_cards(body, popup)
+	_slot_cards(body, popup, loading)
 	popup.popup_hide.connect(popup.queue_free)
 	popup.min_size.x = 500
 	popup.popup_centered(Vector2i(popup.min_size.x, menu.size.y))
@@ -2260,43 +2265,72 @@ func _show_save(menu: PopupPanel) -> void:
 
 func show_load() -> void:
 	_clear("slots")
+	sheet.refresh()
 	var shell := _frame(110, 60)
 	var nav := _nav(shell, "이어하기", Game.TITLE)
-	_button(nav, "뒤로", show_creator)
+	_button(nav, "뒤로", show_menu)
 	_slot_cards(shell)
 
 
-func _slot_cards(parent: Control, save_popup: PopupPanel = null) -> void:
-	var file := Game.slots()
+func _slot_summary(info: Dictionary) -> String:
+	if info.get("read_only", false):
+		return "더 최신 버전의 저장본"
+	if info.state == "damaged":
+		return "손상된 저장본"
+	if info.player.is_empty():
+		return "빈 슬롯"
+	var value: Dictionary = info.player
+	var text := "%s, %s" % [value.name, Game.city(int(value.city)).name]
+	if info.state == "backup":
+		text += " (백업 복구본)"
+	elif info.state == "legacy":
+		text += " (이전 저장본 복구)" if info.get("recovered", false) else " (이전 저장본)"
+	return text
+
+
+func _slot_cards(parent: Control, popup: PopupPanel = null, loading := true) -> void:
 	for slot in range(1, 4):
-		var card := _panel(parent, 12 if save_popup else 17)
-		var saved: Variant = file.get_value("slot_%d" % slot, "player", {})
-		var value: Dictionary = saved if saved is Dictionary else {}
-		var details: Control = _row(card) if save_popup else card
+		var info := Game.slot_info(slot)
+		var card := _panel(parent, 12 if popup else 17)
+		var details: Control = _row(card) if popup else card
 		_label(details, "슬롯 %d" % slot, 26, OCHRE)
-		var summary := _label(details, "빈 슬롯" if value.is_empty() else "%s, %s" % [value.get("name", "모험가"), Game.city(int(value.get("city", 0))).get("name", "알 수 없는 도시")], 21, MUTED)
-		if save_popup:
+		var summary := _label(details, _slot_summary(info), 21, MUTED)
+		if popup:
+			# Keep the 500 px dialog width even for a 12-character name plus recovery notice.
+			summary.custom_maximum_size.x = 224
 			summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			summary.tooltip_text = summary.text
-			_button(details, "저장", func():
-				if value.is_empty():
-					_save(slot)
-				else:
-					_confirm(save_popup, "슬롯 %d의 기존 여정을 덮어쓸까요?" % slot, _save.bind(slot))
-			, true)
-		else:
-			var load_button := _button(details, "불러오기", func():
-				if Game.load_slot(slot):
-					_transition(_resume_world)
-				else:
-					Toast.post("이 슬롯의 저장 데이터를 읽을 수 없습니다.")
-			, true)
-			load_button.disabled = value.is_empty()
+		var action := _load_journey.bind(slot) if loading else _save.bind(slot)
+		if loading and popup:
+			action = _confirm.bind(popup, "저장하지 않은 진행 상황은 사라집니다.\n슬롯 %d의 여정을 불러올까요?" % slot, action)
+		elif not loading and info.state != "empty":
+			var message := "슬롯 %d의 기존 여정을 덮어쓸까요?" % slot
+			if info.state == "damaged":
+				message = "슬롯 %d의 저장본이 손상되었습니다.\n이 슬롯에 새로 저장할까요?" % slot
+			action = _confirm.bind(popup, message, action)
+		var button := _button(details, "불러오기" if loading else "저장", action, true)
+		button.disabled = info.get("read_only", false) or (loading and info.player.is_empty())
+
+
+func _load_journey(slot: int) -> void:
+	if fading:
+		return
+	if not Game.load_slot(slot):
+		Toast.post("이 슬롯의 저장 데이터를 읽을 수 없습니다.")
+		return
+	# A different journey has its own log and journal. Do not retain the old scroll offset.
+	activity_log = null
+	activity_position = {}
+	journal_tab = 0
+	_transition(_resume_world)
 
 
 func _save(slot: int) -> void:
-	Toast.post("슬롯 %d에 여정을 저장했습니다." % slot if Game.save_slot(slot) == OK else "저장하지 못했습니다.")
+	if Game.save_slot(slot) != OK:
+		Toast.post("저장하지 못했습니다. 다른 슬롯이나 저장 공간을 확인해 주세요.")
+		return
+	Toast.post("슬롯 %d에 여정을 저장했습니다." % slot)
 	selected_city = int(Game.player.city)
 	show_city()
 

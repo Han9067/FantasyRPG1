@@ -32,16 +32,28 @@ func run() -> void:
 	for button: Button in menu_buttons:
 		check(button.get_theme_font_size("font_size") == 34, "main menu font size")
 		check(button.size == Vector2(180, 100), "menu button dimensions " + button.text)
-		check(button.disabled == (button.text != "새게임"), "only new game responds")
+		check(button.disabled == (button.text == "종료하기"), "new game and load are reachable")
 	test_monster_data()
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
-	for index in [1, 0]:
-		click.position = menu_buttons[index].get_global_rect().get_center()
+	for caption in ["불러오기", "새게임"]:
+		var button: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.text == caption)[0]
+		click.position = button.get_global_rect().get_center()
 		click.pressed = true
 		root.push_input(click, true)
 		click.pressed = false
 		root.push_input(click, true)
+		if caption == "불러오기":
+			await process_frame
+			var empty: Array = adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.text == "불러오기")
+			check(adventure.path == "slots" and empty.size() == 3 and empty.all(func(b): return b.disabled), "three empty slots from the title screen")
+			var escape := InputEventKey.new()
+			escape.keycode = KEY_ESCAPE
+			escape.pressed = true
+			adventure._input(escape)
+			await process_frame
+			await process_frame
+			check(adventure.path == "menu", "escape from load returns to the title screen")
 	await process_frame
 	check(adventure.path == "creator", "menu opens the creator")
 	check(adventure.identity.weapon.label == "훈련용 검", "new adventurer holds the training sword")
@@ -98,6 +110,8 @@ func run() -> void:
 		check(guide.get_global_rect().end.x < stepper.get_parent().get_parent().global_position.x, "guide stays left of controls")
 		if guide.active == "str":
 			check(guide.values[1] == ["소지 한도", "100.0kg", "101.0kg"], "STR preview in tenths")
+		if guide.active == "agi":
+			check(guide.values.map(func(row): return row[0]) == ["물리 공격력", "치명타 피해", "이동속도"], "AGI previews only its three shared combat effects")
 	guide.hover(Vector2.ZERO)
 	check(not guide.visible and adventure.identity == before_guide, "preview does not allocate points")
 	guide.hover(stat_buttons[0].get_global_rect().get_center())
@@ -368,14 +382,14 @@ func run() -> void:
 	var saved_gold := int(game.player.gold)
 	var saved_name := str(game.player.name)
 	game.player.gold += 300
-	adventure.new_character()
-	adventure.show_load()
+	adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.text == "불러오기")[0].pressed.emit()
 	var load_button: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b: Button): return b.text == "불러오기")[0]
 	load_button.pressed.emit()
 	check(adventure.fading and adventure.path == "slots", "slot load fades out first")
 	while adventure.fading:
 		await process_frame
 	check(adventure.path == "city" and game.player.gold == saved_gold and game.player.name == saved_name, "loading restores the journey")
+	test_slot_recovery()
 	game.player = {"experience": 0, "items": [], "gold": 17}
 	for kind: String in game.data.monsters:
 		var before := int(game.player.experience)
@@ -383,9 +397,74 @@ func run() -> void:
 		check(game.player.experience > before and rewards.all(func(id): return game.data.items.has(id)), "valid rewards " + kind)
 	check(game.player.items.is_empty() and game.player.gold == 17, "kill preserves inventory and gold")
 	check(not game.load_slot(0), "invalid slot cannot replace the active game")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
+	clear_test_saves()
 	print("Godot smoke test failures: ", failures)
 	quit(1 if failures else 0)
+
+
+func clear_test_saves() -> void:
+	var store = game.JourneyStore.new(game.save_path, game._prepare_journey)
+	for id in [1, 2, 3]:
+		for backup in [true, false]:
+			for ext in ["", ".damaged", ".tmp"]:
+				var path: String = store.path_for(id, backup) + ext
+				if FileAccess.file_exists(path):
+					DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(store.directory.path_join("backup"))
+	DirAccess.remove_absolute(store.directory)
+	if FileAccess.file_exists(game.save_path):
+		DirAccess.remove_absolute(game.save_path)
+
+
+func test_slot_recovery() -> void:
+	var original_path: String = game.save_path
+	game.save_path += ".recovery"
+	var store = game.JourneyStore.new(game.save_path, game._prepare_journey)
+	var old := ConfigFile.new()
+	var copy: Dictionary = game.player.duplicate(true)
+	copy.erase("visits")
+	copy.visited = [1, 5]
+	copy.city = 1
+	copy.start_city = 1
+	for id in [1, 2, 3]:
+		var section := "slot_%d" % id
+		old.set_value(section, "version", 1)
+		old.set_value(section, "player", copy if id != 2 else {"name":"incomplete"})
+		old.set_value(section, "journal", ["옛 기록"])
+	check(old.save(game.save_path) == OK, "create isolated legacy slots")
+	var before := FileAccess.get_file_as_string(game.save_path)
+	var live: Dictionary = game.player
+	check(game.slot_info(2).state == "damaged" and not game.load_slot(2) and is_same(live, game.player), "bad legacy slot leaves journey intact")
+	check(game.slot_info(3).state == "legacy" and game.load_slot(3), "read another slot from the same legacy file")
+	check(game.slot_info(3).state == "primary" and game.log_entries[1] == "옛 기록", "migrate on first successful load")
+	check(game.player.visits == [1, 5] and game.travel(2) and game.player.visits.has(2), "legacy visits survive next trip")
+	check(is_same(game.player.appearance.attributes, game.player.attributes), "attribute updates remain linked after loading")
+	var path: String = store.path_for(3)
+	var guild: Node = root.get_node("Guild")
+	game.player.adventurerRank = "D"
+	var offers: Array = guild.board()
+	for q: Dictionary in [offers.back(), offers.front()]:
+		check(guild.accept(q), "accept two quests in chosen order")
+	var order: Array = guild.active().keys()
+	game.player.gold = 111
+	check(game.save_slot(3) == OK, "save first generation")
+	game.player.gold = 222
+	check(game.save_slot(3) == OK, "rotate previous generation")
+	var broken := ConfigFile.new()
+	broken.set_value("slot_3", "version", 2)
+	broken.set_value("slot_3", "payload", "truncated")
+	check(broken.save(path) == OK, "simulate invalid slot checksum")
+	check(game.slot_info(3).state == "backup" and game.load_slot(3) and game.player.gold == 111, "use last valid backup")
+	game.player.gold = 333
+	check(guild.active().keys() == order, "quest order survives backup recovery")
+	check(game.save_slot(3) == OK and FileAccess.file_exists(path + ".damaged"), "preserve damaged primary on next save")
+	check(broken.save(path) == OK and game.load_slot(3) and game.player.gold == 111, "recovery never rotates a broken primary into backup")
+	check(game.save_slot(1) == OK and game.slot_info(3).state == "backup", "slots remain independent")
+	check(FileAccess.get_file_as_string(game.save_path) == before, "legacy source remains byte-identical")
+	broken.set_value("slot_3", "version", 99)
+	check(broken.save(path) == OK and game.slot_info(3).read_only and game.save_slot(3) != OK, "protect a future save format")
+	clear_test_saves()
+	game.save_path = original_path
 
 
 func test_monster_data() -> void:
@@ -652,8 +731,8 @@ func test_hair_saves() -> void:
 		check(game.load_slot(1) and game.player.appearance.color == color, "restore journey with " + colors[color])
 	for invalid in [-1, colors.size(), "bad"]:
 		game.player.appearance.color = invalid
-		check(game.save_slot(1) == OK and not game.load_slot(1), "reject invalid hair color ID")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
+		check(game.save_slot(1) != OK and game.slot_info(1).player.appearance.color == colors.size() - 1, "reject invalid hair color before overwriting a good journey")
+	clear_test_saves()
 	game.save_path = path
 	game.player = original
 	game.log_entries.assign(logs)
@@ -1399,7 +1478,7 @@ func test_world_menu() -> void:
 	var menu: PopupPanel = current_screen.find_children("*", "PopupPanel", true, false)[0]
 	var actions := menu.find_children("*", "Button", true, false)
 	check(actions.map(func(b): return b.text) == ["저장하기", "불러오기", "설정", "메인 화면으로", "게임 종료"], "world menu actions in order")
-	check(actions[1].disabled and actions[2].disabled and actions[4].disabled, "unavailable world actions are disabled")
+	check(not actions[1].disabled and actions[2].disabled and actions[4].disabled, "world load is enabled")
 	actions[0].pressed.emit()
 	await process_frame
 	await process_frame
@@ -1429,7 +1508,33 @@ func test_world_menu() -> void:
 	slots[0].pressed.emit()
 	await process_frame
 	await process_frame
-	check(adventure.path == "city" and game.slots().get_value("slot_1", "player", {}).get("city") == game.player.city, "empty slot saves the current city")
+	check(adventure.path == "city" and game.slot_info(1).player.city == game.player.city, "empty slot saves the current city")
+	var gold := int(game.player.gold)
+	game.player.gold += 55
+	adventure._world_menu()
+	menu = adventure._top_modal()
+	menu.find_children("*", "Button", true, false)[1].pressed.emit()
+	await process_frame
+	var load_popup: PopupPanel = adventure._top_modal()
+	slots = load_popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "불러오기")
+	check(slots.size() == 3 and not slots[0].disabled, "map offers saved slots")
+	for confirm in [false, true]:
+		slots[0].pressed.emit()
+		await process_frame
+		var dialog: ConfirmationDialog = load_popup.find_children("*", "ConfirmationDialog", true, false)[0]
+		check(game.player.gold == gold + 55 and dialog.visible, "confirm before discarding unsaved changes")
+		dialog.hide()
+		if confirm:
+			dialog.confirmed.emit()
+		else:
+			dialog.canceled.emit()
+		await process_frame
+		await process_frame
+		if not confirm:
+			check(game.player.gold == gold + 55 and load_popup.visible, "cancel load preserves the current journey")
+	while adventure.fading:
+		await process_frame
+	check(game.player.gold == gold and adventure.path == "city", "world menu restores the selected journey")
 
 
 func test_city_travel(starting_sidebar_width: float) -> void:
@@ -6293,6 +6398,15 @@ func test_element_damage() -> void:
 	field.set_process(false)
 	var p: Dictionary = game.player
 	p.items.clear()
+	p.attributes["int"] = 5
+	for entry: Array in game.data.attributes:
+		var key: String = entry[0]
+		p.attributes[key] += 40
+		var raised: Dictionary = game.stats()
+		p.attributes[key] -= 40
+		check(raised.magicAttack == (10 if key == "int" else 0), "only INT raises shared magic power " + key)
+		for element: String in game.MAGIC_ELEMENTS.values():
+			check(game.resistance(raised, element) == 0, "attributes leave resistance unchanged " + key + "/" + element)
 	p.attributes.luk = 55
 	p.attributes.agi = 400
 	var target: Dictionary = field._spawn("queen_spider", field.position_on_map + Vector2.RIGHT * 80)
@@ -6324,6 +6438,13 @@ func test_element_damage() -> void:
 				check(target.hp == before - amount, "apply only matching resistance before crit " + id)
 				if skill.get("statusEffect") == "화상":
 					check(target.status.damage == floori(base * 0.1), "burn inherits resistance only once")
+				if school == "electric":
+					check(target.status.type == "감전" and target.status.until == field.clock + 6, "initial electric hit shocks " + id)
+					# Reuse the damage roll and crit so only the target's status differs.
+					seed(3120 + i)
+					field.skills.hit(target, skill, 80)
+					check(target.hp == before - 2 * amount, "shock grants no extra AGI damage " + id)
+					check(target.status.type == "기절" and target.status.until == field.clock + 2, "second electric hit converts shock to stun " + id)
 				field.effects.clear()
 	seed(88)
 	var physical: int = field._damage(80, target.combat.defense)
@@ -6575,13 +6696,17 @@ func test_active_skills() -> void:
 	legacy.quickSlots[0] = "skill:head_splitter"
 	legacy.quickSlots[7] = "skill:dash"
 	legacy.items.append({"type": "book_head_splitter", "x": 7, "y": 7, "count": 2})
-	var slots: ConfigFile = game.slots()
+	var original_path: String = game.save_path
+	game.save_path += ".legacy"
+	var slots := ConfigFile.new()
 	slots.set_value("slot_3", "version", 1)
 	slots.set_value("slot_3", "player", legacy)
 	check(slots.save(game.save_path) == OK and game.load_slot(3), "load old axe book before checking item definitions")
 	check(game.player.skillSchema == 3 and game.player.skills.sword.level == 2 and game.player.skills.sword.xp == 15, "convert 105 old sword XP")
 	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.skills.sword.xp == 15 and game.player.skills.sword.level == 2
 		and game.player.skills.reading.level == 3 and game.player.skills.reading.xp == 12, "migration runs once and preserves life skills")
+	clear_test_saves()
+	game.save_path = original_path
 	check(game.player.quickSlots[7] == null, "remove legacy numbered dash binding")
 	check(game.player.items.back().type == "book_chop" and game.player.items.back().count == 2, "old book stack becomes Chop")
 	check(game.player.activeSkills.has("chop") and game.player.quickSlots[0] == "skill:chop" and game.player.activeProgress.chop.level == 4 and game.player.skillCooldowns.chop == 1.3, "preserve learned axe skill")

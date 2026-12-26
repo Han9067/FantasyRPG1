@@ -12,8 +12,8 @@ const EFFECTS := {
 		[["최대 SP", "sp"], ["초당 SP 회복", "spRecoveryPerSecond"]]],
 	"str": ["물리 공격력과 소지 한도 증가", "근력 6부터 1점마다 1.0kg 증가",
 		[["물리 공격력", "attack"], ["소지 한도", "capacityKg"]]],
-	"agi": ["민첩 10마다 이동속도 증가", "감전된 적에게 전기 피해 추가",
-		[["물리 공격력", "attack"], ["치명타 피해", "criticalRate"], ["감전 보너스", "shock"], ["이동속도", "walkSpeed"]]],
+	"agi": ["민첩 10마다 이동속도 증가", "민첩 4마다 치명타 피해 1%p 증가",
+		[["물리 공격력", "attack"], ["치명타 피해", "criticalRate"], ["이동속도", "walkSpeed"]]],
 	"for": ["1점마다 최대 MP 4 증가", "", [["최대 MP", "mp"]]],
 	"int": ["마법 공격력 증가", "지성 5 이후 4점마다 1 증가",
 		[["마법 공격력", "magicAttack"]]],
@@ -95,7 +95,6 @@ func _value(metric: String, attrs: Dictionary, result: Dictionary) -> String:
 	match metric:
 		"capacityKg": return "%.1fkg" % result.capacityKg
 		"criticalRate", "criticalChance": return "%d%%" % floori(result[metric])
-		"shock": return "%d%%" % floori(attrs.agi / 4.0)
 		"walkSpeed": return "%d px/s" % floori(result.walkSpeed)
 		"cha": return "%d%%p" % attrs.cha
 	return str(floori(result[metric]))
