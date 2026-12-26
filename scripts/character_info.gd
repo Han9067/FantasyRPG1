@@ -117,7 +117,7 @@ func _magic_resistance(parent: VBoxContainer, stats: Dictionary) -> void:
 		var row := _lined_row(rows)
 		ui._label(row, element, 26, ui.MUTED)
 		var value := Game.resistance(stats, Game.MAGIC_ELEMENTS[element])
-		var number: Label = ui._label(row, str(value).trim_suffix(".0") + "%", 28, ui.INK)
+		var number: Label = ui._label(row, "%d%%" % floori(value), 28, ui.INK)
 		number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
@@ -155,21 +155,21 @@ func _overview(body: VBoxContainer) -> void:
 	pairs.add_theme_constant_override("v_separation", 20)
 	detail.add_child(pairs)
 	var stats := Game.stats()
-	var drop_hint := "몬스터 처치 시 기본 드랍 확률에 비례해 적용됩니다.\n현재 드랍 확률 증가율 %s%%" % str(stats.dropBonus).trim_suffix(".0")
-	_metric(pairs, "HP", "%d / %d" % [ceili(p.hp), stats.hp])
-	_metric(pairs, "치명타 피해", "%s%%" % str(stats.criticalRate).trim_suffix(".0"), "치명타가 발생했을 때의 총 피해 배율입니다. 최대 250%")
-	_metric(pairs, "SP", "%d / %d" % [int(p.sp), stats.sp], "탈진 해제, %s SP" % str(stats.spExhaustionThreshold).trim_suffix(".0"))
-	_metric(pairs, "치명타 확률", "%s%%" % str(stats.criticalChance).trim_suffix(".0"), "직접 타격마다 판정합니다. 최대 30%")
-	_metric(pairs, "MP", "%d / %d" % [ceili(p.mp), stats.mp])
-	_metric(pairs, "이동속도", "%s px/s" % str(stats.walkSpeed).trim_suffix(".0"))
+	var drop_hint := "몬스터 처치 시 기본 드랍 확률에 비례해 적용됩니다.\n현재 드랍 확률 증가율 %d%%" % floori(stats.dropBonus)
+	_metric(pairs, "HP", "%d / %d" % [floori(p.hp), stats.hp])
+	_metric(pairs, "치명타 피해", "%d%%" % floori(stats.criticalRate), "치명타가 발생했을 때의 총 피해 배율입니다. 최대 250%")
+	_metric(pairs, "SP", "%d / %d" % [floori(p.sp), stats.sp], "탈진 해제, %d SP" % floori(stats.spExhaustionThreshold))
+	_metric(pairs, "치명타 확률", "%d%%" % floori(stats.criticalChance), "직접 타격마다 판정합니다. 최대 30%")
+	_metric(pairs, "MP", "%d / %d" % [floori(p.mp), stats.mp])
+	_metric(pairs, "이동속도", "%d px/s" % floori(stats.walkSpeed))
 	_metric(pairs, "공격력", Game.attack_text(stats))
-	_metric(pairs, "발견력", stats.discovery, drop_hint)
-	_metric(pairs, "방어력", stats.defense)
+	_metric(pairs, "발견력", floori(stats.discovery), drop_hint)
+	_metric(pairs, "방어력", floori(stats.defense))
 	_metric(pairs, "HP 재생", "1/초")
-	_metric(pairs, "마법 공격력", stats.magicAttack)
+	_metric(pairs, "마법 공격력", floori(stats.magicAttack))
 	_metric(pairs, "MP 재생", "1/초")
-	_metric(pairs, "마법 방어력", stats.magicDefense)
-	_metric(pairs, "SP 재생", "%s SP/초" % str(snappedf(stats.spRecoveryPerSecond, 0.01)).trim_suffix(".0"))
+	_metric(pairs, "마법 방어력", floori(stats.magicDefense))
+	_metric(pairs, "SP 재생", "%d SP/초" % floori(stats.spRecoveryPerSecond))
 	var center: VBoxContainer = ui._column(columns)
 	center.add_theme_constant_override("separation", 12)
 	var growth: VBoxContainer = ui._panel(center, 15)
@@ -184,7 +184,7 @@ func _overview(body: VBoxContainer) -> void:
 	for entry: Array in Game.data.attributes:
 		var key: String = entry[0]
 		var row := _lined_row(attributes)
-		var extra: float = stats.accessoryBonuses.get(key, 0)
+		var extra := floori(stats.accessoryBonuses.get(key, 0))
 		var value := str(p.attributes[key])
 		if extra != 0:
 			value += " (%s%s)" % ["+" if extra > 0 else "", str(extra)]

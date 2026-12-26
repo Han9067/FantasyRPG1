@@ -230,7 +230,7 @@ func _monster_detail(kind: String) -> void:
 	_row(combat, "마법 방어력", _combat_range(variants, "magicDefense"))
 	_row(secondary, "치명타 피해", "%d%%" % floori(a.agi / 4.0))
 	_row(secondary, "치명타 확률", "%d%%" % floori(a.luk / 4.0))
-	_row(secondary, "이동속도", "%s px/s" % Game.field_walk_speed(a.agi))
+	_row(secondary, "이동속도", "%d px/s" % floori(Game.field_walk_speed(a.agi)))
 	_row(secondary, "발견력", a.luk * 2)
 	_row(secondary, "HP 재생", "%d%%" % mini(20, 2 + floori(a.vit / 10.0)))
 	_row(secondary, "MP 재생", "%d%%" % mini(20, 2 + floori(a.for / 10.0)))
@@ -238,7 +238,7 @@ func _monster_detail(kind: String) -> void:
 	var resistance := PackedStringArray()
 	for label: String in Game.MAGIC_ELEMENTS:
 		var value := Game.resistance(monster, Game.MAGIC_ELEMENTS[label])
-		resistance.append("%s %s%%" % [label, str(value).trim_suffix(".0")])
+		resistance.append("%s %d%%" % [label, floori(value)])
 	_row(details, "마법 저항", ", ".join(resistance))
 	var attributes := _card(columns, "능력치")
 	attributes.get_parent().size_flags_stretch_ratio = 0.5

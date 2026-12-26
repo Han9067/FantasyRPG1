@@ -228,6 +228,7 @@ func run() -> void:
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "shirt", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
+	test_carry_capacity()
 	await test_personal_notices()
 	await test_outfit_preview()
 	await test_inventory_hover()
@@ -568,6 +569,23 @@ func test_creator_layout(buttons: Array) -> void:
 		check(number.text == "1" and adventure.identity[keys[i]] == original, "restore first " + titles[i])
 
 
+func test_carry_capacity() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	game.player.attributes.str = 5
+	var weight: float = game.carried_weight_kg()
+	check(game.stats().capacityKg == 100.0, "starting STR includes the base allowance")
+	game.player.experience = game.level_cost()
+	check(game.advance_attribute("str") and game.stats().capacityKg == 101.0, "each STR point adds one kilogram")
+	game.player.attributes.str = 20
+	check(game.stats().capacityKg == 115.0 and game.carried_weight_kg() == weight, "STR changes capacity only")
+	var ring := {"type":"copper_ring", "options":[{"id":"str", "value":3}]}
+	game.player.items.append(ring)
+	check(game.stats().capacityKg == 115.0, "bagged strength bonus is inactive")
+	ring.slot = "ring1"
+	check(game.stats().capacityKg == 118.0, "equipped strength raises capacity")
+	game.player = saved
+
+
 func test_inventory_hover() -> void:
 	adventure._service_popup("inventory")
 	await process_frame
@@ -615,6 +633,8 @@ func test_inventory_hover() -> void:
 	card.describe({"type":"footman_sword","options":[{"id":"movementSpeed","value":-2},{"id":"criticalChance","value":5}]}, "", false)
 	check(["필요 근력","12"] in card.rows and ["이동속도","-2"] in card.rows and ["치명타 확률","5%"] in card.rows, "requirements and signed options")
 	check(card._stat("마법 방어력 + 100") == ["마법 방어력", "100"] and card._stat("공격력-5") == ["공격력","-5"], "compact and spaced sheet stats")
+	check(card._stat("SP 재생 8.8 SP/초") == ["SP 재생","8 SP/초"] and card._stat("공격력 -1.2") == ["공격력", "-2"], "floor signed tooltip stats and retain units")
+	check(card._stat("MP 회복 2.9") == ["MP 회복","2"] and card._stat("HP 재생 3.5%") == ["HP 재생","3%"], "floor item recovery values")
 	card.describe({"type":"book_dash"}, "", false)
 	check(card.rows == [["질주 스킬 획득",""]], "text-only effect remains visible")
 	card.describe({"type":"iron_ore"}, "", false)
@@ -1729,7 +1749,7 @@ func check_trade_layout(popup: PopupPanel, shop: String) -> void:
 		check(rumors[0].pressed.get_connections().is_empty() and rumors[0].global_position.y >= grids[0].get_global_rect().end.y, "rumors is an inactive action below market stock")
 	check(grids[0].global_position.y == grids[1].global_position.y, "aligned stock and bag " + shop)
 	var footer: HBoxContainer = grids[1].get_parent().get_child(1)
-	check(footer.global_position.y >= grids[1].get_global_rect().end.y and footer.get_child(0).text == "무게 : %.1f/100.0kg" % game.carried_weight_kg(), "weight below slots " + shop)
+	check(footer.global_position.y >= grids[1].get_global_rect().end.y and footer.get_child(0).text == "무게 : %.1f/%.1fkg" % [game.carried_weight_kg(), game.stats().capacityKg], "weight below slots " + shop)
 	check(footer.get_child(2).text == "소지금 : %d" % game.player.gold and footer.get_child(3).texture == preload("res://resource/UI/silver_coin.png"), "balance with silver coin " + shop)
 	for grid in grids:
 		check(grid.get_index() == 0, "slots begin at top " + shop)
@@ -4834,7 +4854,9 @@ func test_dual_attack(field: Control) -> void:
 	game.player.items.append(second)
 	check(game.attack_text(game.stats()) == "7 / 8", "dual attack includes strength once per hand")
 	game.player.attributes.str = 12
-	check(game.attack_text(game.stats()) == "7.7 / 8.9", "sword and club have distinct STR weights")
+	var dual_stats: Dictionary = game.stats()
+	check(is_equal_approx(dual_stats.attack, 7.7) and is_equal_approx(dual_stats.offhandAttack, 8.9), "sword and club retain distinct fractional STR weights")
+	check(game.attack_text(dual_stats) == "7 / 8", "each hand is floored only for display")
 	game.player.attributes.str = 8
 	field._basic_attack()
 	check(field.attack_damage == 7 and field.attack_stun_chance == 0 and game.player.sp == 26, "sword cannot borrow mace damage or stun")
@@ -5942,7 +5964,7 @@ func test_combat_passives() -> void:
 	p.attributes.agi = 8
 	p.items = [{"type": "sword", "slot": "left"}, {"type": "mace", "slot": "right"}]
 	p.skills.mace.level = 5
-	check(game.attack_text(game.stats()) == "9 / 8.6", "only each hand's weapon gains its bonus")
+	check(game.attack_text(game.stats()) == "9 / 8" and is_equal_approx(game.stats().offhandAttack, 8.6), "each weapon keeps its fractional mastery bonus")
 	p.items[0].type = "bow"
 	p.items[1].type = "arrow"
 	p.items[1].quantity = 5
@@ -6432,6 +6454,9 @@ func test_character_info() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	game.player.activeSkills.assign(game.data.active.keys())
 	game.player.activeProgress["mana_barrage"] = {"level": 99, "xp": 6789}
+	game.player.attributes.end = 9
+	game.player.attributes["int"] = 8
+	game.player.items.append({"type":"copper_ring", "slot":"ring1", "options":[{"id":"defense","value":1.9}, {"id":"magicDefense","value":2.8}]})
 	for in_field in [false, true]:
 		if in_field:
 			adventure._enter_field(game.data.regions[0])
@@ -6441,9 +6466,17 @@ func test_character_info() -> void:
 		var info = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "정보")[0].get_parent().get_parent()
 		var luck: Dictionary = game.luck_stats()
 		var metrics: Array = info.page.find_children("*", "Label", true, false)
-		check(metrics.any(func(l): return l.text == str(luck.criticalChance).trim_suffix(".0") + "%" and "최대 30%" in l.tooltip_text), "chance matches combat")
-		check(metrics.any(func(l): return l.text == str(luck.criticalRate).trim_suffix(".0") + "%" and "최대 250%" in l.tooltip_text), "total critical damage")
-		check(metrics.any(func(l): return l.text == str(luck.discovery).trim_suffix(".0") and "드랍 확률 증가율" in l.tooltip_text), "discovery shows drop bonus")
+		var totals: Dictionary = game.stats()
+		var shown := {"공격력":game.attack_text(totals), "방어력":str(floori(totals.defense)),
+			"마법 공격력":str(floori(totals.magicAttack)), "마법 방어력":str(floori(totals.magicDefense)),
+			"HP 재생":"1/초", "SP 재생":"8 SP/초", "MP 재생":"1/초"}
+		for metric: String in shown:
+			var caption: Label = metrics.filter(func(l): return l.text == metric)[0]
+			check(caption.get_parent().get_child(1).text == shown[metric], "floored character metric " + metric)
+		check(is_equal_approx(totals.spRecoveryPerSecond, 8.8), "overview preserves SP recovery precision")
+		check(metrics.any(func(l): return l.text == str(floori(luck.criticalChance)) + "%" and "최대 30%" in l.tooltip_text), "chance matches combat")
+		check(metrics.any(func(l): return l.text == str(floori(luck.criticalRate)) + "%" and "최대 250%" in l.tooltip_text), "total critical damage")
+		check(metrics.any(func(l): return l.text == str(floori(luck.discovery)) and "드랍 확률 증가율" in l.tooltip_text), "discovery shows drop bonus")
 		var initial_size := popup.size
 		check(initial_size == Vector2i(1250, 794) and popup.content_scale_factor == 1.0, "native character popup dimensions")
 		check(info.tabs.global_position == Vector2(21, 96) and info.tabs.size.y == 59, "character tab insets and height")
@@ -6495,7 +6528,7 @@ func test_character_info() -> void:
 		info.show_tab(0)
 		check(info.tabs.get_child_count() == 4 and info.current_tab == 0, "character overview opens first")
 		game.player.experience = game.level_cost()
-		var regen_label := "%s SP/초" % str(snappedf(game.stats().spRecoveryPerSecond, 0.01)).trim_suffix(".0")
+		var regen_label := "%d SP/초" % floori(game.stats().spRecoveryPerSecond)
 		check(info.page.find_children("*", "Label", true, false).any(func(l): return l.text == regen_label), "overview shows actual SP points per second")
 		var before: int = game.player.attributes.vit
 		info._raise_attribute("vit")

@@ -372,9 +372,9 @@ func attack_power(totals: Dictionary, slot: String) -> float:
 
 
 func attack_text(totals: Dictionary) -> String:
-	var text := str(totals.attack).trim_suffix(".0")
+	var text := str(floori(totals.attack))
 	if totals.has("offhandAttack"):
-		text += " / " + str(totals.offhandAttack).trim_suffix(".0")
+		text += " / " + str(floori(totals.offhandAttack))
 	return text
 
 
@@ -444,6 +444,8 @@ func stats() -> Dictionary:
 		for pair: Array in [["hp", "hpFlat"], ["sp", "spFlat"], ["mp", "mpFlat"]]:
 			result[pair[0]] += int(definition.get(pair[1], 0))
 	var strength: float = a.str + bonuses.str
+	# The starting 5 STR already accounts for the base allowance.
+	result.capacityKg = BASE_CAPACITY_KG + maxf(0.0, strength - 5.0)
 	var agility: float = a.agi + bonuses.agi
 	for element: String in MAGIC_ELEMENTS.values():
 		result.magicResistance[element] = result.magicResistance.get(element, 0.0) + bonuses.get(element + "Resistance", 0.0)

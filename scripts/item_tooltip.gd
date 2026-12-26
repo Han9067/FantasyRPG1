@@ -62,7 +62,7 @@ const FALLBACKS := {
 }
 
 # Sheet entries can have a compact sign, whitespace after a sign or a unit suffix.
-static var stat_pattern := RegEx.create_from_string(r"^(.+?)\s*([+-]?)\s*(\d+(?:\.\d+)?(?:%| SP/초)?)$")
+static var stat_pattern := RegEx.create_from_string(r"^(.+?)\s*([+-]?)\s*(\d+(?:\.\d+)?)(%| SP/초)?$")
 var title: String
 var kind: String
 var grade: String
@@ -143,8 +143,10 @@ func _stat(raw: String) -> Array:
 	var parsed := stat_pattern.search(entry)
 	if not parsed:
 		return [entry, ""] # Non-numeric effects such as learning a skill.
-	var sign := "-" if parsed.get_string(2) == "-" else ""
-	return [parsed.get_string(1).strip_edges(), sign + parsed.get_string(3)]
+	var amount := parsed.get_string(3).to_float()
+	if parsed.get_string(2) == "-":
+		amount = -amount
+	return [parsed.get_string(1).strip_edges(), str(floori(amount)) + parsed.get_string(4)]
 
 
 func _quote(info: Dictionary, item: Dictionary, merchant: String, stock: bool) -> void:
