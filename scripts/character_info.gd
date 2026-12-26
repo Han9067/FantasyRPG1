@@ -165,15 +165,15 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(pairs, "공격력", Game.attack_text(stats))
 	_metric(pairs, "발견력", floori(stats.discovery), drop_hint)
 	_metric(pairs, "방어력", floori(stats.defense))
-	_metric(pairs, "HP 재생", "1/초")
+	_metric(pairs, "HP 재생", "%d/초" % stats.naturalRegen)
 	_metric(pairs, "마법 공격력", floori(stats.magicAttack))
-	_metric(pairs, "MP 재생", "%d / %d MP/초" % [stats.mpRegen, stats.mpRegen + 1],
-		"초당 MP 회복량 (전투 중 / 비전투)\n마지막 전투 후 4초가 지나면 자연 회복이 추가됩니다.")
+	_metric(pairs, "MP 재생", "%d / %d MP/초" % [stats.mpRegen, stats.mpRegen + stats.naturalRegen],
+		"초당 MP 회복량 (전투 중 / 비전투)\n포만감이 있으면 마지막 전투 4초 후 자연 회복이 추가됩니다.")
 	_metric(pairs, "마법 방어력", floori(stats.magicDefense))
 	_metric(pairs, "SP 재생", "%d SP/초" % floori(stats.spRecoveryPerSecond))
 	_metric(pairs, "장비 MP", stats.mpFlat, "착용 장비로 증가한 최대 MP입니다.")
 	_metric(pairs, "달리기 소모", "%d SP/초" % stats.runSpCost,
-		"달리기 SP 소모 보정 %s%%\n기본 12 SP/초에 장비 보정을 합산한 뒤 반올림합니다." % str(stats.runSpPercent))
+		"장비 보정 %s%%, 포만감 보정 +%d%%\n기본 12 SP/초에 두 보정을 차례로 곱한 뒤 반올림합니다." % [str(stats.runSpPercent), Game.satiety_status().run])
 	var center: VBoxContainer = ui._column(columns)
 	center.add_theme_constant_override("separation", 12)
 	var growth: VBoxContainer = ui._panel(center, 15)

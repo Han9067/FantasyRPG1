@@ -23,7 +23,7 @@ const STAT_VALUE := Color("#c59a64")
 const IVORY := Color("#fff3d8")
 const POPUP_TITLE_SIZE := 28
 const WORLD_HEADER_HEIGHT := 50
-const CITY_PANEL_SIZE := Vector2(290, 870)
+const CITY_PANEL_SIZE := Vector2(290, 829)
 const PLACE_ICON_SPACE := 80
 const PLACE_ICON_SCALE := 1.5
 const PLACE_ICONS := {
@@ -102,6 +102,9 @@ var personal_popup: PopupPanel
 var personal_notices: Dictionary[String, TextureRect] = {}
 var registration_font: FontVariation
 var world_gold: Label
+var world_action: ProgressBar
+var world_food: ProgressBar
+var world_food_hud: Control
 var activity_log: ActivityLog
 var activity_position := {}
 var journal_tab := 0
@@ -988,27 +991,47 @@ func _world_resources(parent: Control) -> void:
 	rows.add_theme_constant_override("h_separation", 12)
 	rows.add_theme_constant_override("v_separation", 9)
 	parent.add_child(rows)
-	_label(rows, "행동력", 25)
+	world_action = _world_meter(rows, "행동력")
+	world_action.add_theme_stylebox_override("fill", _skin("meter", 3, 0, Color("#d3a05b")))
+	world_food = _world_meter(rows, "포만감")
+	world_food.add_theme_stylebox_override("fill", _skin("meter", 3, 0))
+	world_food_hud = preload("res://scripts/satiety_hud.gd").new()
+	screen.add_child(world_food_hud)
+	world_food_hud.setup(world_food, false, false)
+	_label(rows, "소지금", 25)
+	var balance := _row(rows)
+	balance.add_theme_constant_override("separation", 6)
+	world_gold = _label(balance, "%d" % Game.player.gold, 24)
+	_texture_rect(balance, preload("res://resource/UI/silver_coin.png"), Vector2(28, 28))
+	_refresh_world_resources()
+
+
+func _world_meter(rows: GridContainer, caption: String) -> ProgressBar:
+	_label(rows, caption, 25)
 	var gauge := ProgressBar.new()
 	gauge.show_percentage = false
-	gauge.max_value = Game.stats().actionPoints
-	gauge.value = Game.player.actionPoints
 	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gauge.custom_minimum_size.y = 32
 	rows.add_child(gauge)
-	var number := _label(gauge, "%d/%d" % [gauge.value, gauge.max_value], 24, Color.WHITE)
+	var number := _label(gauge, "", 24, Color.WHITE)
 	number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	number.add_theme_color_override("font_outline_color", DARK_BROWN)
 	number.add_theme_constant_override("outline_size", 7)
 	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return gauge
 
-	_label(rows, "소지금", 25)
-	var balance := _row(rows)
-	balance.add_theme_constant_override("separation", 6)
-	world_gold = _label(balance, "%d" % Game.player.gold, 24)
-	_texture_rect(balance, preload("res://resource/UI/silver_coin.png"), Vector2(28, 28))
+
+func _refresh_world_resources() -> void:
+	world_gold.text = "%d" % Game.player.gold
+	world_action.max_value = Game.stats().actionPoints
+	world_action.value = Game.player.actionPoints
+	world_food.max_value = Game.MAX_SATIETY
+	world_food.value = Game.player.satiety
+	for gauge: ProgressBar in [world_action, world_food]:
+		gauge.get_child(0).text = "%d/%d" % [gauge.value, gauge.max_value]
+	world_food_hud.refresh()
 
 
 func _city_select(id: int, in_game: bool) -> void:
@@ -1392,7 +1415,7 @@ func _refresh_service(popup: PopupPanel) -> void:
 		return
 	# Trades and quest rewards refresh the popup while the world remains open.
 	if is_instance_valid(world_gold):
-		world_gold.text = "%d" % Game.player.gold
+		_refresh_world_resources()
 	var old := popup.get_node("Contents") as Control
 	var content_rect := old.get_rect()
 	popup.remove_child(old)
@@ -1721,7 +1744,7 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 				message = "%s 사용" % item_name
 			elif definition.has("learnSkill"):
 				message = "이미 배운 기술입니다."
-			elif definition.has("heal"):
+			elif definition.has("heal") or definition.has("satiety"):
 				message = "회복할 수치가 이미 가득 찼습니다."
 			else:
 				message = "지금은 사용할 수 없습니다."

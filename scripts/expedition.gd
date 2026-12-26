@@ -146,7 +146,7 @@ var next_defense_practice: Dictionary = {}
 var attack_slot := "left"
 var pending_offhand: Dictionary
 var clock := 0.0
-var action_clock := 0.0
+var food_hud := preload("res://scripts/satiety_hud.gd").new()
 var last_attack := -10.0
 var running := false
 var player_hit_until := 0.0
@@ -252,7 +252,7 @@ func _hud() -> void:
 			summon.custom_minimum_size = Vector2(124, 46)
 	else:
 		title_label = _hud_label(self, 28)
-		title_label.position = Vector2(16, 10)
+		title_label.position = Vector2(294, 22)
 	exits = _button(self, "도시 귀환", _return_to_city)
 	var exit_size := exits.get_combined_minimum_size() + Vector2(12, 12)
 	exits.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -289,7 +289,13 @@ func _hud() -> void:
 	shortcuts.setup(quick_buttons, SLOT_COUNT * (SLOT_SIZE + SLOT_GAP) - SLOT_GAP)
 	shortcuts.dash_requested.connect(_dash)
 	refresh_slots()
-	_add_meter(column, "actionPoints", "행동력", Color("#ab7d3f"))
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", SLOT_GAP)
+	column.add_child(pair)
+	_add_meter(pair, "actionPoints", "행동력", Color("#ab7d3f"))
+	_add_meter(pair, "satiety", "포만감", Color("#63955a"))
+	add_child(food_hud)
+	food_hud.setup(resources.satiety[0], not testing, true)
 	_update_hud()
 
 
@@ -547,10 +553,7 @@ func _process(delta: float) -> void:
 	if closed:
 		return
 	action_fx.advance(clock)
-	action_clock += delta
-	if action_clock >= 24:
-		action_clock -= 24
-		Game.player.actionPoints = maxi(0, int(Game.player.actionPoints) - 1)
+	if not testing and Game.tick_exploration(delta) > 0:
 		if Game.player.actionPoints in [30, 20, 10]:
 			Toast.post("행동력이 %d 남았습니다." % Game.player.actionPoints)
 		if int(Game.player.actionPoints) <= 0:
@@ -629,7 +632,7 @@ func _process(delta: float) -> void:
 
 func _recover_resources() -> void:
 	var maximum := Game.stats()
-	var natural := 1 if clock - last_combat > 4.0 else 0
+	var natural := int(maximum.naturalRegen) if clock - last_combat > 4.0 else 0
 	if natural > 0:
 		Game.player.hp = mini(maximum.hp, int(Game.player.hp) + natural)
 	Game.player.mp = mini(maximum.mp, int(Game.player.mp) + maximum.mpRegen + natural)
@@ -1818,6 +1821,8 @@ func _update_hud() -> void:
 	_update_cooldown_slots()
 	_update_dash_slot()
 	var maximum := Game.stats()
+	maximum.satiety = Game.MAX_SATIETY
+	food_hud.refresh()
 	for key: String in resources:
 		var entry: Array = resources[key]
 		entry[0].max_value = maximum[key]

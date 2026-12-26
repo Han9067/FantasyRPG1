@@ -255,6 +255,7 @@ func run() -> void:
 	await test_scrim_clicks()
 	await test_world_menu()
 	await test_city_travel(starting_sidebar_width)
+	test_exploration_time()
 	await test_activity_log()
 	test_helmets()
 	test_inventory_gear()
@@ -1089,6 +1090,9 @@ func test_boss_arena() -> void:
 	arena.set_process(false)
 	check(arena.testing and arena.world_size == Vector2(1800, 1800) and arena.enemies.is_empty(), "empty v318 boss test field")
 	check(arena.position_on_map == Vector2(112, 900) and not arena.exits.visible, "test starts beside west exit")
+	var previous_time := float(game.player.explorationSeconds)
+	arena._process(0.1)
+	check(game.player.explorationSeconds == previous_time, "boss practice does not age the journey")
 	var summons: Array = arena.title_label.get_parent().find_children("*", "Button", true, false)
 	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목", "흰색 갈기", "해골 기사", "붉은 두건 도적단 두목", "거대 여왕 거미"], "all supported bosses are offered")
 	arena._summon_test_boss("wolf")
@@ -1386,20 +1390,26 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	var coin: TextureRect = balance.get_parent().get_child(1)
 	var resources: GridContainer = balance.get_parent().get_parent()
 	var gauge: ProgressBar = resources.get_child(1)
-	for title: Label in [resources.get_child(0), resources.get_child(2)]:
+	var food: ProgressBar = resources.get_child(3)
+	check(food.value == game.player.satiety and food.max_value == 100 and food.size == gauge.size, "world satiety meter")
+	food.mouse_entered.emit()
+	check(adventure.world_food_hud.popup.visible and is_equal_approx(adventure.world_food_hud.popup.self_modulate.a, 0.7), "whole satiety tooltip at 70 percent")
+	food.mouse_exited.emit()
+	check(not adventure.world_food_hud.popup.visible, "tooltip closes on exit")
+	for title: Label in [resources.get_child(0), resources.get_child(2), resources.get_child(4)]:
 		check(title.get_theme_font_size("font_size") == 25 and title.get_theme_font("font").variation_embolden == 0, "regular world resource label " + title.text)
 	check(gauge.size.y == 32 and gauge.get_child(0).get_theme_font_size("font_size") == 24, "larger action gauge and value")
 	check(gauge.get_child(0).get_theme_constant("outline_size") > 4, "stronger contrast for action points")
 	check(balance.text == "%d" % game.player.gold and balance.global_position.x == gauge.global_position.x and balance.global_position.y > gauge.get_global_rect().end.y, "gold aligned below action points")
 	check(coin.texture == preload("res://resource/UI/silver_coin.png") and coin.global_position.x == balance.get_global_rect().end.x + 6, "silver coin follows amount")
-	check(sidebar.get_child(0).size.y == 157 and sidebar.get_child(1).get_global_rect().end.y == map_panel.get_global_rect().end.y, "city panel fills the remaining height")
+	check(sidebar.get_child(0).size.y == 198 and sidebar.get_child(1).get_global_rect().end.y == map_panel.get_global_rect().end.y, "city panel fills the remaining height")
 	var calendar: Label = adventure.screen.find_children("*", "Label", true, false).filter(func(l): return l.text == game.date_label())[0]
 	var header := calendar.get_parent() as PanelContainer
 	var city_row: HBoxContainer = sidebar.get_child(1)
 	var town: Control = city_row.get_child(0)
-	check(town.size == Vector2(290, 870) and town.global_position.x == sidebar.global_position.x, "fixed half-width city panel")
+	check(town.size == Vector2(290, 829) and town.global_position.x == sidebar.global_position.x, "fixed half-width city panel")
 	var extra: PanelContainer = city_row.get_child(1)
-	check(extra.global_position == town.global_position + Vector2(town.size.x + 9, 0) and extra.size == Vector2(371, 870), "activity panel aligns beside the city services")
+	check(extra.global_position == town.global_position + Vector2(town.size.x + 9, 0) and extra.size == Vector2(371, 829), "activity panel aligns beside the city services")
 	check(extra.get_global_rect().end.x == adventure.screen.size.x - 28 and extra.is_ancestor_of(adventure.activity_log), "activity panel reaches the world frame margin")
 	var right_edge := extra.get_global_rect().end.x
 	check(sidebar.get_child(0).get_global_rect().end.x == right_edge and gauge.get_global_rect().end.x == right_edge - 17, "character panel and action gauge fill the new width")
@@ -1460,6 +1470,48 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	game.log_entries.assign(logs)
 	adventure.selected_city = origin
 	adventure.show_city()
+
+
+func test_exploration_time() -> void:
+	var saved: Dictionary = game.player
+	var journal: Array = game.log_entries.duplicate()
+	game.start(adventure.identity.duplicate(true), 1)
+	var ap := int(game.player.actionPoints)
+	var base: Dictionary = game.stats()
+	check(game.player.satiety == 100 and game.satiety_status().name == "정상", "start fed")
+	check(game.tick_exploration(11.5) == 0 and game.player.satiety == 100, "first meal tick waits twelve seconds")
+	check(game.tick_exploration(0.5) == 0 and game.player.satiety == 99, "satiety drains twice as fast as action points")
+	check(game.tick_exploration(467) == 19 and game.player.satiety == 61 and game.player.elapsedDays == 0, "no early day at 479 seconds")
+	check(game.save_slot(3) == OK and game.load_slot(3), "reload mid-day")
+	check(game.player.explorationSeconds == 23 and game.player.explorationPoints == 19 and game.player.satiety == 61, "field counters preserved")
+	game.add_item("bread")
+	var bread: Dictionary = game.player.items.filter(func(i): return i.type == "bread")[0]
+	check(game.use_item(bread) and game.player.satiety == 91 and game.player.actionPoints == ap - 18, "bread restores both resources")
+	game.player.elapsedDays = 30
+	_pause_dispatch()
+	game.player.marketStock["1"].apple = 0
+	check(game.tick_exploration(1) == 1 and game.player.explorationPoints == 0 and game.player.satiety == 90, "eating preserves the day counter")
+	check(game.date_label() == "526년 4월 1일" and game.market_count("apple") == 60, "field day runs month transition once")
+	check(game.player.activities.size() == 1, "no local market notifications while away")
+	for row in [[31,"정상",12,1.0], [30,"허기",14,0.85], [1,"허기",14,0.85], [0,"배고픔",16,0.5]]:
+		game.player.satiety = row[0]
+		var actual: Dictionary = game.stats()
+		check(game.satiety_status().name == row[1] and actual.runSpCost == row[2], "hunger boundary %d" % row[0])
+		check(is_equal_approx(actual.spRecoveryPerSecond, base.spRecoveryPerSecond * row[3]) and actual.attack == base.attack, "hunger affects SP but not damage")
+	game.player.gold = 39
+	check(not game.rest(1) and game.player.satiety == 0, "failed rest does not feed")
+	game.player.gold = 40
+	check(game.rest(1) and game.player.satiety == 100 and game.player.actionPoints == ap, "one inn day fills satiety")
+	game.add_item("apple")
+	var apple: Dictionary = game.player.items.filter(func(i): return i.type == "apple")[0]
+	check(not game.use_item(apple) and game.quantity("apple") == 1, "full resources do not waste food")
+	game.player.satiety = 96
+	check(game.use_item(apple) and game.player.satiety == 100 and game.quantity("apple") == 0, "can eat at full AP without overflowing")
+	for key in ["satiety", "explorationSeconds", "explorationPoints"]:
+		game.player.erase(key)
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.satiety == 100 and game.player.explorationSeconds == 0 and game.player.explorationPoints == 0, "upgrade existing journey")
+	game.player = saved
+	game.log_entries.assign(journal)
 
 
 func test_activity_log() -> void:
@@ -5184,6 +5236,17 @@ func test_field_speeds(field: Control) -> void:
 	field.last_combat -= 5.0
 	field._recover_resources()
 	check(game.player.mp == 3, "natural MP plus equipment after combat")
+	var fed := int(game.player.satiety)
+	var prior_hp := int(game.player.hp)
+	game.player.satiety = 0
+	game.player.hp = 1
+	field._recover_resources()
+	check(game.player.hp == 1 and game.player.mp == 3 and game.stats().mpRegen == 0, "starvation stops natural and equipment recovery")
+	game.player.satiety = 1
+	field._recover_resources()
+	check(game.player.hp == 2 and game.player.mp == 5, "one satiety reactivates normal HP and MP recovery")
+	game.player.satiety = fed
+	game.player.hp = prior_hp
 	game.player.mp = game.stats().mp - 1
 	field._recover_resources()
 	check(game.player.mp == game.stats().mp, "regen respects max MP")
@@ -6661,7 +6724,7 @@ func test_rescue() -> void:
 		if cause in ["defeat", "ironman", "dungeon"]:
 			field._take_monster_hit({"damage": 999, "name": "늑대"})
 		elif cause == "exhaustion":
-			field.action_clock = 24
+			game.player.explorationSeconds = 23.995
 			field._process(0.01)
 		else:
 			field.position_on_map = field._city_exit_area().get_center()

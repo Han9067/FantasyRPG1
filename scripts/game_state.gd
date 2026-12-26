@@ -31,6 +31,12 @@ const MONTHLY_SURPLUS_CONSUMPTION := 0.20
 const INN_MAX_DAYS := 30
 const INN_DAILY_COST := 40
 const INN_DAILY_RECOVERY := 20
+const ACTION_SECONDS := 24.0
+const ACTIONS_PER_DAY := 20
+const MAX_SATIETY := 100
+const FED := {"name": "정상", "run": 0, "spLoss": 0, "natural": 1}
+const HUNGRY := {"name": "허기", "run": 20, "spLoss": 15, "natural": 1}
+const STARVING := {"name": "배고픔", "run": 30, "spLoss": 50, "natural": 0}
 const ACTIVITY_LIMIT := 100
 const MAGIC_ELEMENTS := {"일반": "normal", "화염": "fire", "얼음": "ice", "전기": "electric"}
 # Map remaining v318 codes to current sheet codes.
@@ -301,6 +307,9 @@ func start(identity: Dictionary, city_id: int) -> void:
 	var kind: String = data.items.get(weapon_type, {}).get("kind", "sword")
 	var template: Dictionary = data.templates.get(kind, data.templates.sword)
 	player = template.duplicate(true)
+	player.satiety = MAX_SATIETY
+	player.explorationSeconds = 0.0
+	player.explorationPoints = 0
 	player.difficulty = IRONMAN if identity.get("difficulty") == IRONMAN else NORMAL
 	player.potionSlots = {}
 	_init_markets()
@@ -438,6 +447,11 @@ func creator_stats(attributes: Dictionary, weapon: Dictionary) -> Dictionary:
 	return _stats_for(attributes, items, left, {}, true)
 
 
+func satiety_status() -> Dictionary:
+	var value := int(player.get("satiety", MAX_SATIETY))
+	return STARVING if value <= 0 else (HUNGRY if value <= 30 else FED)
+
+
 func _stats_for(a: Dictionary, items: Array, left: Dictionary, right: Dictionary, starting: bool) -> Dictionary:
 	var dual := not left.is_empty() and not right.is_empty()
 	var bonuses := _accessory_bonuses(items)
@@ -485,11 +499,14 @@ func _stats_for(a: Dictionary, items: Array, left: Dictionary, right: Dictionary
 		result.attack += _weapon_power(right if left.is_empty() else left, strength, agility, starting)
 	result.walkSpeed = field_walk_speed(agility, bonuses.movementSpeed)
 	# Round the final per-second rate once. The field integrates it over elapsed time.
-	result.runSpCost = maxi(0, roundi(12.0 * (100.0 + result.runSpPercent) / 100.0))
+	var condition := FED if starting else satiety_status()
+	result.runSpCost = maxi(0, roundi(12.0 * (100.0 + result.runSpPercent) * (100 + condition.run) / 10000.0))
+	result.naturalRegen = condition.natural
 	result.mp += result.mpFlat
-	result.mpRegen = clampi(result.mpRegen, 0, 3)
+	result.mpRegen = clampi(result.mpRegen, 0, 3) if condition.natural else 0
 	result.sp += int(bonuses.end * 4)
 	result.spRecoveryPerSecond = maxf(0, 7 + 0.2 * (a.end + bonuses.end) + bonuses.spRegen)
+	result.spRecoveryPerSecond *= (100 - condition.spLoss) / 100.0
 	result.spExhaustionThreshold = minf(result.sp * 0.5, 12)
 	return result
 
@@ -714,6 +731,16 @@ func use_item(item: Dictionary) -> bool:
 		_consume_one(item)
 		practice("reading", 1)
 		record("%s 기술을 배웠습니다." % data.active[learned].name)
+		return true
+	if definition.has("satiety") and not item.has("slot"):
+		var max_ap := int(stats().actionPoints)
+		var ap := mini(max_ap, int(player.actionPoints) + int(definition.get("amount", 0)))
+		var food := mini(MAX_SATIETY, int(player.satiety) + int(definition.satiety))
+		if ap == player.actionPoints and food == player.satiety:
+			return false
+		player.actionPoints = ap
+		player.satiety = food
+		_consume_one(item)
 		return true
 	var resource: String = definition.get("heal", "")
 	if resource in ["action", "ap"]:
@@ -1186,6 +1213,7 @@ func rest(days: int) -> bool:
 	player.gold -= days * INN_DAILY_COST
 	var before := int(player.actionPoints)
 	_advance_days(days)
+	player.satiety = MAX_SATIETY
 	player.actionPoints = mini(stats().actionPoints, int(player.actionPoints) + days * INN_DAILY_RECOVERY)
 	record("여관에서 %d일 쉬었습니다." % days)
 	add_activity("inn", "여관에서 %d일 휴식" % days, "행동력 %d 회복" % (player.actionPoints - before), -days * INN_DAILY_COST)
@@ -1197,12 +1225,31 @@ func _calendar_date(offset := 0) -> Dictionary:
 	return Time.get_date_dict_from_unix_time(epoch + (int(player.elapsedDays) + offset) * 86400)
 
 
-func _advance_days(days: int, travelling := false) -> void:
+# Only active field time advances these counters. Meals never undo elapsed time.
+func tick_exploration(delta: float) -> int:
+	var before := float(player.explorationSeconds)
+	var elapsed := minf(before + delta, int(player.actionPoints) * ACTION_SECONDS)
+	var half := ACTION_SECONDS / 2.0
+	var hunger_ticks := floori(elapsed / half) - floori(before / half)
+	if hunger_ticks > 0:
+		player.satiety = maxi(0, int(player.satiety) - hunger_ticks)
+	var spent := floori(elapsed / ACTION_SECONDS)
+	player.explorationSeconds = elapsed - spent * ACTION_SECONDS
+	if spent > 0:
+		player.actionPoints -= spent
+		player.explorationPoints += spent
+		while player.explorationPoints >= ACTIONS_PER_DAY:
+			player.explorationPoints -= ACTIONS_PER_DAY
+			_advance_days(1, false, true)
+	return spent
+
+
+func _advance_days(days: int, travelling := false, exploring := false) -> void:
 	var trade := CaravanTrade.new(self)
 	for day in days:
 		player.elapsedDays += 1
 		# On the road only the day of arrival is spent in the destination city.
-		var observer := int(player.city) if not travelling or day == days - 1 else 0
+		var observer := int(player.city) if not exploring and (not travelling or day == days - 1) else 0
 		if _calendar_date().day == 1:
 			_update_monthly_markets(observer)
 		trade.advance(observer)
@@ -1515,6 +1562,9 @@ func load_slot(slot: int) -> bool:
 	if not saved.appearance.weapon is Dictionary or int(saved.appearance.color) not in range(6):
 		return false
 	player = saved
+	player.satiety = clampi(int(saved.get("satiety", MAX_SATIETY)), 0, MAX_SATIETY)
+	player.explorationPoints = clampi(int(saved.get("explorationPoints", 0)), 0, ACTIONS_PER_DAY - 1)
+	player.explorationSeconds = fposmod(maxf(0.0, float(saved.get("explorationSeconds", 0.0))), ACTION_SECONDS)
 	# Existing journeys used the ironman bag-loss rule.
 	player.difficulty = IRONMAN if saved.get("difficulty", IRONMAN) == IRONMAN else NORMAL
 	_restore_potion_slots()
