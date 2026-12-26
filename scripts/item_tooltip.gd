@@ -66,6 +66,7 @@ static var stat_pattern := RegEx.create_from_string(r"^(.+?)\s*([+-]?)\s*(\d+(?:
 var title: String
 var kind: String
 var grade: String
+var unit_weight: String
 var rows: Array[Array] = []
 var durability: int
 var maximum: int
@@ -89,6 +90,7 @@ func describe(item: Dictionary, merchant: String, stock: bool) -> void:
 	title = info.name
 	kind = info.get("weaponClass", info.get("equipmentClass", info.get("itemClass", "기타")))
 	grade = info.get("grade", "G")
+	unit_weight = "%.1fkg" % float(info.weight) if info.has("weight") else ""
 	_build_rows(info, item)
 	maximum = int(info.get("maxDurability", 0)) if info.get("category") == "equipment" else 0
 	durability = clampi(int(item.get("durability", maximum)), 0, maximum)
@@ -261,10 +263,11 @@ func _draw_frame(h: int) -> void:
 	_corner(11, h - 13, 1, -1)
 	_corner(WIDTH - 13, h - 13, -1, -1)
 	_label(title, 190, 32, 30, Color("#fff8e9"), HORIZONTAL_ALIGNMENT_CENTER)
-	var group_x := roundi(190.0 - (_width(kind, 21) + 39) * 0.5)
+	var detail := kind if unit_weight.is_empty() else "%s  |  %s" % [kind, unit_weight]
+	var group_x := roundi(190.0 - (_width(detail, 21) + 39) * 0.5)
 	_panel(group_x, 58, 28, 26, Color("#f4cf85"), 3)
 	_label(grade, group_x + 14, 71, 20, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_label(kind, group_x + 39, 71, 21, Color("#f6deaf"))
+	_label(detail, group_x + 39, 71, 21, Color("#f6deaf"))
 
 
 func _draw() -> void:

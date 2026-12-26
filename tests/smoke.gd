@@ -127,6 +127,8 @@ func run() -> void:
 	test_caravans()
 	test_food_and_materials()
 	test_new_weapons(sheet)
+	var weights: Dictionary = sheet._parse_table("ID,무게\nTrainingSword,0.8\nShirt,0.4\nArrow,").items
+	check(is_equal_approx(weights.TrainingSword.trade.weight, 0.8) and is_equal_approx(weights.Shirt.trade.weight, 0.4) and not weights.Arrow.trade.has("weight"), "decimal sheet weights and blank fallback")
 	sheet.read_table("ID,이름(한글),종류,가격,효과,판매 장소,판매 도시\nTrainingSword,훈련용 검,한손검,200,공격력 +5,대장간,-11\nArrow,화살,화살,10,공격력 +2,대장간,0")
 	check(sheet.weapons.Arrow.trade.attack == 2 and game.weapon_types.Arrow == "arrow", "live arrow effect and stable ammo ID")
 	sheet.read_table("ID,Y,착용 타입,공격속도(초 단위)\nLoggingAxe,-2,0,0.81")
@@ -380,6 +382,10 @@ func test_starting_slots(buttons: Array) -> void:
 		check(game.arrow_count() == (200 if id == "Shortbow" else 0), "starter ammo " + id)
 		var staff_start := id == "TrainingStaff"
 		check(game.quantity("health") == (2 if staff_start else 4) and game.quantity("magic") == (5 if staff_start else 0), "starter potions " + id)
+		if staff_start:
+			check(is_equal_approx(game.carried_weight_kg(), 2.8), "staff, shirt and seven potions")
+		if id == "Shortbow":
+			check(is_equal_approx(game.carried_weight_kg(), 21.9), "bow, 200 equipped arrows, shirt and potions")
 		var learned := ["magic_arrow"] if staff_start else []
 		var quick := [null, null, null, null, null, null, null, null, null, null]
 		if staff_start:
@@ -388,6 +394,7 @@ func test_starting_slots(buttons: Array) -> void:
 			check(mana_stack.size() == 1 and mana_stack[0].quantity == 5, "one starting mana stack")
 			game.player.mp = 0
 			check(game.use_item(mana_stack[0]) and game.player.mp == 20, "starting mana potion restores 20 MP")
+			check(is_equal_approx(game.carried_weight_kg(), 2.6), "drinking removes one potion weight")
 			check(game.consume_type("magic") and game.consume_type("magic"), "leave two potions like older saves")
 		check(game.player.activeSkills == learned and game.player.activeProgress.keys() == learned and game.player.quickSlots == quick, "initial skills " + id)
 		check(game.save_slot(2) == OK and game.load_slot(2) and game.player.difficulty == game.NORMAL and game.player.activeSkills == learned and game.player.quickSlots == quick, "reload preserves starter balance " + id)
@@ -592,6 +599,7 @@ func test_inventory_hover() -> void:
 		var info: Dictionary = game.data.items[type]
 		var kind: String = info.get("weaponClass", info.get("equipmentClass", info.get("itemClass", "")))
 		card.describe({"type":type}, "", false)
+		check(info.get("weight", 0.0) > 0 and card.unit_weight == "%.1fkg" % float(info.weight), "unit weight on tooltip " + type)
 		check(card.kind == kind and not kind.is_empty() and card.grade == info.get("grade", "G"), "item classification " + type)
 		check(card.size.x == 380 and card.size.y <= popup.size.y - 16, "tooltip fits inventory " + type)
 		check((card.maximum > 0) == (info.category == "equipment" and info.get("maxDurability", 0) > 0), "equipment-only durability " + type)
@@ -1721,7 +1729,7 @@ func check_trade_layout(popup: PopupPanel, shop: String) -> void:
 		check(rumors[0].pressed.get_connections().is_empty() and rumors[0].global_position.y >= grids[0].get_global_rect().end.y, "rumors is an inactive action below market stock")
 	check(grids[0].global_position.y == grids[1].global_position.y, "aligned stock and bag " + shop)
 	var footer: HBoxContainer = grids[1].get_parent().get_child(1)
-	check(footer.global_position.y >= grids[1].get_global_rect().end.y and footer.get_child(0).text == "무게 : 0/100kg", "weight below slots " + shop)
+	check(footer.global_position.y >= grids[1].get_global_rect().end.y and footer.get_child(0).text == "무게 : %.1f/100.0kg" % game.carried_weight_kg(), "weight below slots " + shop)
 	check(footer.get_child(2).text == "소지금 : %d" % game.player.gold and footer.get_child(3).texture == preload("res://resource/UI/silver_coin.png"), "balance with silver coin " + shop)
 	for grid in grids:
 		check(grid.get_index() == 0, "slots begin at top " + shop)
@@ -4609,6 +4617,8 @@ func test_field_loot() -> void:
 		field.clock += 0.6
 		field._refresh_loot()
 		field._pickup()
+	check(game.data.items.armored_spider_carapace.inventoryId == "GiantArmoredSpiderCarapace" and is_equal_approx(game.data.items.armored_spider_carapace.weight, 1.0), "armored spider carapace ID and weight")
+	check(game.data.items.blade_spider_leg.inventoryId == "GiantBladeSpiderLeg" and is_equal_approx(game.data.items.blade_spider_leg.weight, 0.7), "blade spider leg ID and weight")
 	check(game.data.items.armored_spider_carapace.price == 1250 and game.data.items.blade_spider_leg.price == 1280, "spider sheet prices")
 	for id in ["spider_chitin", "armored_spider_carapace", "blade_spider_leg", "spider_web", "queen_spider_chitin", "queen_spider_web"]:
 		var icon: Texture2D = game.texture(game.data.items[id].image)

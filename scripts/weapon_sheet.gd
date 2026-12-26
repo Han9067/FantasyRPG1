@@ -178,7 +178,7 @@ func _parse_table(table: String) -> Dictionary:
 	var interval_col := -1
 	var trade_columns := {}
 	var gear_columns := {}
-	var trade_fields := {"가격": "price", "등급": "grade", "판매 장소": "saleLocation", "판매 도시": "saleCity", "선호 장소": "preferredLocation", "내구도": "maxDurability"}
+	var trade_fields := {"가격": "price", "무게": "weight", "등급": "grade", "판매 장소": "saleLocation", "판매 도시": "saleCity", "선호 장소": "preferredLocation", "내구도": "maxDurability"}
 	var items := {}
 	while input.get_position() < input.get_length():
 		var row := input.get_csv_line(delimiter)
@@ -227,7 +227,10 @@ func _parse_table(table: String) -> Dictionary:
 				var value := row[col].strip_edges()
 				if value.is_empty():
 					continue
-				if key in ["price", "maxDurability"]:
+				if key == "weight":
+					if value.is_valid_float() and is_finite(value.to_float()) and value.to_float() >= 0:
+						trade[key] = snappedf(value.to_float(), 0.1)
+				elif key in ["price", "maxDurability"]:
 					if value.is_valid_int():
 						trade[key] = int(value)
 				else:

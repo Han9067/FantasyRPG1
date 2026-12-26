@@ -12,6 +12,7 @@ const NORMAL := "normal"
 const IRONMAN := "ironman"
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
+const BASE_CAPACITY_KG := 100.0
 const POTION_COOLDOWN := 3.0
 const DUAL_INTERVAL_FACTOR := 0.8
 const COMBAT_PASSIVE_CAP := 20
@@ -982,6 +983,16 @@ func price_at_stock(type: String, count: int, buying: bool, offset: int) -> int:
 	var midpoint := maxf(0.0, count + (-1 if buying else 1) * (offset + 0.5))
 	var value := float(data.items[type].price) * (0.40 + 70.5 / (30.0 + midpoint))
 	return maxi(1, floori(value))
+
+
+# Include worn gear and equipped ammunition. Accumulate in tenths of a kg
+# so that splitting stacks cannot change the result. This is display-only.
+func carried_weight_kg() -> float:
+	var tenths := 0
+	for item: Dictionary in player.items:
+		var unit := float(data.items.get(item.type, {}).get("weight", 0.0))
+		tenths += roundi(unit * 10) * int(item.get("quantity", 1))
+	return tenths / 10.0
 
 
 func _bag_capacity(type: String) -> int:

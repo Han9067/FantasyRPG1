@@ -23921,6 +23921,7 @@
   ],
   "items": {
     "glass": {
+      "weight": 0.1,
       "name": "유리 파편",
       "price": 12,
       "itemClass": "전리품",
@@ -23944,7 +23945,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.8
     },
     "grapes": {
       "name": "포도",
@@ -23962,7 +23963,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.3
     },
     "apple": {
       "name": "사과",
@@ -23980,7 +23981,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.2
     },
     "bean": {
       "name": "완두콩",
@@ -23998,7 +23999,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.2
     },
     "blueberry": {
       "name": "블루베리",
@@ -24016,7 +24017,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.1
     },
     "carrot": {
       "name": "당근",
@@ -24034,7 +24035,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.2
     },
     "cherry": {
       "name": "체리",
@@ -24052,7 +24053,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.1
     },
     "olives": {
       "name": "올리브",
@@ -24070,7 +24071,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.1
     },
     "onion": {
       "name": "양파",
@@ -24088,7 +24089,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.2
     },
     "potato": {
       "name": "감자",
@@ -24106,7 +24107,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.2
     },
     "raspberry": {
       "name": "라즈베리",
@@ -24124,7 +24125,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.1
     },
     "turnip": {
       "name": "순무",
@@ -24142,7 +24143,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.3
     },
     "lamb": {
       "name": "양고기",
@@ -24160,7 +24161,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.5
     },
     "water": {
       "name": "물",
@@ -24178,7 +24179,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.5
     },
     "milk": {
       "name": "우유",
@@ -24196,7 +24197,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.5
     },
     "wheat": {
       "name": "밀",
@@ -24214,7 +24215,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.5
     },
     "barley": {
       "name": "보리",
@@ -24232,7 +24233,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.5
     },
     "rice": {
       "name": "쌀",
@@ -24250,7 +24251,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.5
     },
     "rye": {
       "name": "호밀",
@@ -24268,7 +24269,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.5
     },
     "butter": {
       "name": "버터",
@@ -24286,7 +24287,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.3
     },
     "cheese": {
       "name": "치즈",
@@ -24304,7 +24305,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.3
     },
     "fish": {
       "name": "생선",
@@ -24322,7 +24323,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.5
     },
     "honey": {
       "name": "꿀",
@@ -24340,7 +24341,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.4
     },
     "olive_oil": {
       "name": "올리브유",
@@ -24358,7 +24359,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0,
+      "weight": 0.5,
       "marketReputation": {
         "8": 1000
       }
@@ -24379,7 +24380,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0,
+      "weight": 0.5,
       "marketReputation": {
         "2": 1000
       }
@@ -24400,7 +24401,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.3
     },
     "apple_cider": {
       "name": "사과주",
@@ -24418,7 +24419,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.6
     },
     "grape_wine": {
       "name": "포도주",
@@ -24436,7 +24437,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.7
     },
     "beer": {
       "name": "맥주",
@@ -24454,7 +24455,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.6
     },
     "bread": {
       "name": "빵",
@@ -24472,7 +24473,7 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0
+      "weight": 0.3
     },
     "saffron": {
       "name": "사프란",
@@ -24490,12 +24491,13 @@
       "itemSheet": true,
       "heal": "actionPoints",
       "amount": 1,
-      "weight": 0,
+      "weight": 0.1,
       "marketReputation": {
         "8": 1000
       }
     },
     "pear": {
+      "weight": 0.2,
       "name": "배",
       "price": 14,
       "itemClass": "과일",
@@ -24504,6 +24506,7 @@
       "lootIcon": "pear"
     },
     "orange": {
+      "weight": 0.2,
       "name": "오렌지",
       "price": 16,
       "itemClass": "과일",
@@ -24527,7 +24530,7 @@
       "heal": "actionPoints",
       "amount": 1,
       "preferredLocation": "시장",
-      "weight": 0
+      "weight": 0.4
     },
     "pork": {
       "name": "돼지고기",
@@ -24545,7 +24548,7 @@
       "heal": "actionPoints",
       "amount": 1,
       "preferredLocation": "시장",
-      "weight": 0
+      "weight": 0.5
     },
     "beef": {
       "name": "소고기",
@@ -24563,9 +24566,10 @@
       "heal": "actionPoints",
       "amount": 2,
       "preferredLocation": "시장",
-      "weight": 0
+      "weight": 0.5
     },
     "smoked_chicken": {
+      "weight": 0.3,
       "name": "훈제 닭고기",
       "price": 45,
       "itemClass": "음식",
@@ -24574,6 +24578,7 @@
       "lootIcon": "smoked_chicken"
     },
     "smoked_pork": {
+      "weight": 0.4,
       "name": "훈제 돼지고기",
       "price": 50,
       "itemClass": "음식",
@@ -24582,6 +24587,7 @@
       "lootIcon": "smoked_pork"
     },
     "smoked_beef": {
+      "weight": 0.4,
       "name": "훈제 소고기",
       "price": 60,
       "itemClass": "음식",
@@ -24603,7 +24609,7 @@
       "description": "철광석",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 1.0
     },
     "coal": {
       "name": "석탄",
@@ -24619,9 +24625,10 @@
       "description": "석탄",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 0.6
     },
     "bone": {
+      "weight": 0.2,
       "name": "부서진 뼈",
       "itemClass": "전리품",
       "category": "loot",
@@ -24629,6 +24636,7 @@
       "description": "해골 병사에게서 얻은 뼛조각."
     },
     "cloth": {
+      "weight": 0.1,
       "name": "옷 조각",
       "itemClass": "전리품",
       "category": "loot",
@@ -24649,9 +24657,10 @@
       "description": "철",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 0.8
     },
     "trinket": {
+      "weight": 0.1,
       "name": "고블린 장식",
       "itemClass": "전리품",
       "category": "loot",
@@ -24659,6 +24668,7 @@
       "description": "고블린이 모으던 작은 장식품."
     },
     "health": {
+      "weight": 0.2,
       "name": "최하급 체력 물약",
       "englishName": "Minor Healing Potion",
       "itemClass": "물약",
@@ -24676,6 +24686,7 @@
       "preferredLocation": "약재상"
     },
     "magic": {
+      "weight": 0.2,
       "name": "최하급 마나 물약",
       "englishName": "Minor Mana Potion",
       "itemClass": "물약",
@@ -24693,6 +24704,7 @@
       "preferredLocation": "약재상"
     },
     "sword": {
+      "weight": 0.8,
       "name": "훈련용 검",
       "englishName": "Training Sword",
       "weaponClass": "한손검",
@@ -24719,6 +24731,7 @@
       "spCost": 2
     },
     "bauernwehr": {
+      "weight": 0.9,
       "name": "바우언베어",
       "englishName": "Bauernwehr",
       "weaponClass": "한손검",
@@ -24745,6 +24758,7 @@
       "spCost": 2
     },
     "bandit_sword": {
+      "weight": 1.1,
       "name": "도적의 검",
       "englishName": "Bandit Sword",
       "weaponClass": "한손검",
@@ -24771,6 +24785,7 @@
       "spCost": 2
     },
     "footman_sword": {
+      "weight": 1.2,
       "name": "보병의 한손검",
       "englishName": "Footman Sword",
       "weaponClass": "한손검",
@@ -24797,6 +24812,7 @@
       "spCost": 3
     },
     "bandit_curved_sword": {
+      "weight": 1.1,
       "name": "도적의 곡검",
       "englishName": "Bandit Curved Sword",
       "weaponClass": "한손검",
@@ -24823,6 +24839,7 @@
       "spCost": 3
     },
     "broadsword": {
+      "weight": 1.4,
       "name": "브로드소드",
       "englishName": "Broadsword",
       "weaponClass": "한손검",
@@ -24849,6 +24866,7 @@
       "spCost": 3
     },
     "langes_messer": {
+      "weight": 1.3,
       "name": "랑게스메서",
       "englishName": "Langes Messer",
       "weaponClass": "한손검",
@@ -24875,6 +24893,7 @@
       "spCost": 4
     },
     "falchion": {
+      "weight": 1.4,
       "name": "펄션",
       "englishName": "Falchion",
       "weaponClass": "한손검",
@@ -24901,6 +24920,7 @@
       "spCost": 4
     },
     "sawblade_sword": {
+      "weight": 1.5,
       "name": "톱날검",
       "englishName": "SawbladeSword",
       "weaponClass": "한손검",
@@ -24927,6 +24947,7 @@
       "spCost": 4
     },
     "hwando": {
+      "weight": 1.1,
       "name": "환도",
       "englishName": "Hwando",
       "weaponClass": "한손검",
@@ -24953,6 +24974,7 @@
       "spCost": 6
     },
     "footman_longsword": {
+      "weight": 1.7,
       "name": "구식 장검",
       "englishName": "Outdated Longsword",
       "weaponClass": "양손검",
@@ -24978,6 +25000,7 @@
       "spCost": 5
     },
     "bandit_longsword": {
+      "weight": 1.8,
       "name": "도적 장검",
       "englishName": "Bandit Longsword",
       "weaponClass": "양손검",
@@ -25003,6 +25026,7 @@
       "spCost": 5
     },
     "footman_longsword_new": {
+      "weight": 1.9,
       "name": "보병 장검",
       "englishName": "Footman Longsword",
       "weaponClass": "양손검",
@@ -25028,6 +25052,7 @@
       "spCost": 6
     },
     "claymore": {
+      "weight": 2.5,
       "name": "클레이모어",
       "englishName": "Claymore",
       "weaponClass": "양손검",
@@ -25053,6 +25078,7 @@
       "spCost": 6
     },
     "flamberge": {
+      "weight": 2.7,
       "name": "플랑베르주",
       "englishName": "Flamberge",
       "weaponClass": "양손검",
@@ -25078,6 +25104,7 @@
       "spCost": 6
     },
     "kriegsmesser": {
+      "weight": 2.2,
       "name": "크리그메서",
       "englishName": "Kriegsmesser",
       "weaponClass": "양손검",
@@ -25103,6 +25130,7 @@
       "spCost": 10
     },
     "bandit_curved_longsword": {
+      "weight": 2.1,
       "name": "도적의 양손곡검",
       "englishName": "Bandit Curved Longsword",
       "weaponClass": "양손검",
@@ -25128,6 +25156,7 @@
       "spCost": 11
     },
     "skeleton_knight_greatsword": {
+      "weight": 4.2,
       "name": "해골기사의 대검",
       "englishName": "Skeleton Knight Greatsword",
       "weaponClass": "양손검",
@@ -25153,6 +25182,7 @@
       "spCost": 16
     },
     "orc_greatsword": {
+      "weight": 4.8,
       "name": "오크의 대검",
       "englishName": "Orc Greatsword",
       "weaponClass": "양손검",
@@ -25178,6 +25208,7 @@
       "spCost": 12
     },
     "axe": {
+      "weight": 1.0,
       "name": "손도끼",
       "englishName": "HandAxe",
       "weaponClass": "한손도끼",
@@ -25204,6 +25235,7 @@
       "spCost": 2
     },
     "bearded_axe": {
+      "weight": 1.3,
       "name": "수염 도끼",
       "englishName": "Beard Axe",
       "weaponClass": "한손도끼",
@@ -25230,6 +25262,7 @@
       "spCost": 3
     },
     "bandit_axe": {
+      "weight": 1.4,
       "name": "도적의 도끼",
       "englishName": "Bandit Axe",
       "weaponClass": "한손도끼",
@@ -25256,6 +25289,7 @@
       "spCost": 3
     },
     "footman_axe": {
+      "weight": 1.5,
       "name": "보병의 도끼",
       "englishName": "Footman Axe",
       "weaponClass": "한손도끼",
@@ -25282,6 +25316,7 @@
       "spCost": 4
     },
     "logging_axe": {
+      "weight": 2.4,
       "name": "벌목 도끼",
       "englishName": "Logging Axe",
       "weaponClass": "양손도끼",
@@ -25307,6 +25342,7 @@
       "spCost": 5
     },
     "militia_longaxe": {
+      "weight": 2.6,
       "name": "민병대 양손도끼",
       "englishName": "Militia Longaxe",
       "weaponClass": "양손도끼",
@@ -25332,6 +25368,7 @@
       "spCost": 6
     },
     "footman_longaxe": {
+      "weight": 2.9,
       "name": "보병의 양손도끼",
       "englishName": "Footman Longaxe",
       "weaponClass": "양손도끼",
@@ -25357,6 +25394,7 @@
       "spCost": 10
     },
     "bandit_longaxe": {
+      "weight": 3.1,
       "name": "도적의 양손도끼",
       "englishName": "Bandit Longaxe",
       "weaponClass": "양손도끼",
@@ -25382,6 +25420,7 @@
       "spCost": 11
     },
     "orc_greataxe": {
+      "weight": 5.5,
       "name": "오크의 대형도끼",
       "englishName": "Orc Greataxe",
       "weaponClass": "양손도끼",
@@ -25407,6 +25446,7 @@
       "spCost": 12
     },
     "mace": {
+      "weight": 0.9,
       "name": "나무 곤봉",
       "englishName": "Wooden Club",
       "weaponClass": "한손둔기",
@@ -25434,6 +25474,7 @@
       "stunChance": 0.1
     },
     "spiked_club": {
+      "weight": 1.3,
       "name": "가시 곤봉",
       "englishName": "Spiked Club",
       "weaponClass": "한손둔기",
@@ -25461,6 +25502,7 @@
       "stunChance": 0.1
     },
     "iron_club": {
+      "weight": 1.8,
       "name": "무쇠 곤봉",
       "englishName": "Iron Club",
       "weaponClass": "한손둔기",
@@ -25488,6 +25530,7 @@
       "stunChance": 0.1
     },
     "iron_mace": {
+      "weight": 1.6,
       "name": "메이스",
       "englishName": "Mace",
       "weaponClass": "한손둔기",
@@ -25515,6 +25558,7 @@
       "stunChance": 0.1
     },
     "large_wooden_mallet": {
+      "weight": 3.2,
       "name": "대형 나무망치",
       "englishName": "Large Wooden Mallet",
       "weaponClass": "양손둔기",
@@ -25541,6 +25585,7 @@
       "stunChance": 0.15
     },
     "large_club": {
+      "weight": 3.5,
       "name": "대형 곤봉",
       "englishName": "Large Club",
       "weaponClass": "양손둔기",
@@ -25567,6 +25612,7 @@
       "stunChance": 0.15
     },
     "spear": {
+      "weight": 1.4,
       "name": "단창",
       "englishName": "Short Spear",
       "weaponClass": "창",
@@ -25592,6 +25638,7 @@
       "spCost": 3
     },
     "military_fork": {
+      "weight": 2.1,
       "name": "군용 쇠스랑",
       "englishName": "Military Fork",
       "weaponClass": "창",
@@ -25617,6 +25664,7 @@
       "spCost": 4
     },
     "winged_spear": {
+      "weight": 2.0,
       "name": "날개창",
       "englishName": "Winged Spear",
       "weaponClass": "창",
@@ -25642,6 +25690,7 @@
       "spCost": 6
     },
     "boar_spear": {
+      "weight": 2.3,
       "name": "멧돼지창",
       "englishName": "Boar Spear",
       "weaponClass": "창",
@@ -25667,6 +25716,7 @@
       "spCost": 7
     },
     "langdebeve": {
+      "weight": 2.4,
       "name": "랑데베베",
       "englishName": "Langdebeve",
       "weaponClass": "창",
@@ -25692,6 +25742,7 @@
       "spCost": 8
     },
     "spetum": {
+      "weight": 2.5,
       "name": "스페텀",
       "englishName": "Spetum",
       "weaponClass": "창",
@@ -25717,6 +25768,7 @@
       "spCost": 10
     },
     "ranseur": {
+      "weight": 2.6,
       "name": "란세어",
       "englishName": "Ranseur",
       "weaponClass": "창",
@@ -25742,6 +25794,7 @@
       "spCost": 10
     },
     "swordstaff": {
+      "weight": 2.2,
       "name": "소드스태프",
       "englishName": "Swordstaff",
       "weaponClass": "창",
@@ -25767,6 +25820,7 @@
       "spCost": 14
     },
     "partisan": {
+      "weight": 2.7,
       "name": "파르티잔",
       "englishName": "Partisan",
       "weaponClass": "창",
@@ -25792,6 +25846,7 @@
       "spCost": 16
     },
     "bill": {
+      "weight": 2.5,
       "name": "빌",
       "englishName": "Bill",
       "weaponClass": "폴암",
@@ -25817,6 +25872,7 @@
       "spCost": 6
     },
     "glaive": {
+      "weight": 2.8,
       "name": "글레이브",
       "englishName": "Glaive",
       "weaponClass": "폴암",
@@ -25842,6 +25898,7 @@
       "spCost": 14
     },
     "staff": {
+      "weight": 1.0,
       "name": "훈련용 지팡이",
       "englishName": "Training Staff",
       "weaponClass": "지팡이",
@@ -25868,6 +25925,7 @@
       "magicAttack": 7
     },
     "bow": {
+      "weight": 0.7,
       "name": "단궁",
       "englishName": "Shortbow",
       "weaponClass": "활",
@@ -25893,6 +25951,7 @@
       "spCost": 4
     },
     "militia_bow": {
+      "weight": 0.9,
       "name": "민병대 활",
       "englishName": "Militia Bow",
       "weaponClass": "활",
@@ -25918,6 +25977,7 @@
       "spCost": 5
     },
     "hunting_bow": {
+      "weight": 1.0,
       "name": "사냥용 활",
       "englishName": "Hunting Bow",
       "weaponClass": "활",
@@ -25943,6 +26003,7 @@
       "spCost": 6
     },
     "arrow": {
+      "weight": 0.1,
       "name": "화살",
       "englishName": "Arrow",
       "weaponClass": "화살",
@@ -25965,6 +26026,7 @@
       ]
     },
     "shield": {
+      "weight": 2.8,
       "name": "원형 방패",
       "englishName": "Round Shield",
       "weaponClass": "방패",
@@ -25988,6 +26050,7 @@
       "defense": 4
     },
     "buckler": {
+      "weight": 1.3,
       "name": "버클러",
       "englishName": "Buckler",
       "weaponClass": "방패",
@@ -26011,6 +26074,7 @@
       "defense": 5
     },
     "heater_shield": {
+      "weight": 3.5,
       "name": "히터 실드",
       "englishName": "HeaterShield",
       "weaponClass": "방패",
@@ -26034,6 +26098,7 @@
       "defense": 12
     },
     "luderia_mana_sword": {
+      "weight": 1.2,
       "name": "루데리아 마력검",
       "englishName": "Luderia ManaSword",
       "weaponClass": "한손검",
@@ -26061,6 +26126,7 @@
       "magicAttack": 12
     },
     "giant_slayer": {
+      "weight": 6.5,
       "name": "거인베기",
       "englishName": "Giant Slayer",
       "weaponClass": "양손검",
@@ -26086,6 +26152,7 @@
       "spCost": 18
     },
     "kyles_greatsword": {
+      "weight": 3.8,
       "name": "카일의 대검",
       "englishName": "Kyle's Greatsword",
       "weaponClass": "양손검",
@@ -26115,6 +26182,7 @@
       "mpFlat": 800
     },
     "death_knight_longsword": {
+      "weight": 3.2,
       "name": "죽음의 기사 양손검",
       "englishName": "Death Knight Longsword",
       "weaponClass": "양손검",
@@ -26140,6 +26208,7 @@
       "spCost": 14
     },
     "holy_sword": {
+      "weight": 1.3,
       "name": "신성검",
       "englishName": "Holy Sword",
       "weaponClass": "한손검",
@@ -26167,6 +26236,7 @@
       "magicAttack": 14
     },
     "iron_decorated_staff": {
+      "weight": 1.6,
       "name": "철 장식 지팡이",
       "englishName": "Iron Decorated Staff",
       "weaponClass": "지팡이",
@@ -26193,6 +26263,7 @@
       "magicAttack": 18
     },
     "bronze_decorated_staff": {
+      "weight": 1.5,
       "name": "청동 장식 지팡이",
       "englishName": "Bronze Decorated Staff",
       "weaponClass": "지팡이",
@@ -26219,6 +26290,7 @@
       "magicAttack": 28
     },
     "silver_decorated_staff": {
+      "weight": 1.4,
       "name": "은 장식 지팡이",
       "englishName": "Silver Decorated Staff",
       "weaponClass": "지팡이",
@@ -26245,6 +26317,7 @@
       "magicAttack": 40
     },
     "jade_staff": {
+      "weight": 1.3,
       "name": "비취 지팡이",
       "englishName": "Jade Staff",
       "weaponClass": "지팡이",
@@ -26271,6 +26344,7 @@
       "magicAttack": 54
     },
     "amethyst_staff": {
+      "weight": 1.3,
       "name": "자수정 지팡이",
       "englishName": "Amethyst Staff",
       "weaponClass": "지팡이",
@@ -26297,6 +26371,7 @@
       "magicAttack": 70
     },
     "longbow": {
+      "weight": 1.2,
       "name": "장궁",
       "englishName": "Longbow",
       "weaponClass": "활",
@@ -26322,6 +26397,7 @@
       "spCost": 8
     },
     "eastern_composite_bow": {
+      "weight": 0.9,
       "name": "동방의 각궁",
       "englishName": "Eastern Composite Bow",
       "weaponClass": "활",
@@ -26347,6 +26423,7 @@
       "spCost": 9
     },
     "sniper_longbow": {
+      "weight": 1.3,
       "name": "저격수 장궁",
       "englishName": "Sniper Longbow",
       "weaponClass": "활",
@@ -26372,6 +26449,7 @@
       "spCost": 14
     },
     "silverstella_s_bow": {
+      "weight": 1.0,
       "name": "실버스텔라의 활",
       "englishName": "Silverstella's Bow",
       "weaponClass": "활",
@@ -26397,6 +26475,7 @@
       "spCost": 11
     },
     "blackwood_longbow": {
+      "weight": 1.4,
       "name": "흑단 장궁",
       "englishName": "Blackwood Longbow",
       "weaponClass": "활",
@@ -26422,6 +26501,7 @@
       "spCost": 14
     },
     "crescent_axe": {
+      "weight": 1.6,
       "name": "초승달도끼",
       "englishName": "Crescent Axe",
       "weaponClass": "한손도끼",
@@ -26448,6 +26528,7 @@
       "spCost": 4
     },
     "doubleheaded_axe": {
+      "weight": 1.9,
       "name": "양날 도끼",
       "englishName": "DoubleHeaded Axe",
       "weaponClass": "한손도끼",
@@ -26474,6 +26555,7 @@
       "spCost": 6
     },
     "silvery_axe": {
+      "weight": 1.4,
       "name": "은빛 도끼",
       "englishName": "Silvery Axe",
       "weaponClass": "한손도끼",
@@ -26500,6 +26582,7 @@
       "spCost": 7
     },
     "large_mace": {
+      "weight": 4.2,
       "name": "대형 메이스",
       "englishName": "Large Mace",
       "weaponClass": "양손둔기",
@@ -26526,6 +26609,7 @@
       "stunChance": 0.15
     },
     "kite_shield": {
+      "weight": 4.5,
       "name": "카이트 실드",
       "englishName": "Kite Shield",
       "weaponClass": "방패",
@@ -26549,6 +26633,7 @@
       "defense": 8
     },
     "fauchard": {
+      "weight": 2.6,
       "name": "포차드",
       "englishName": "Fauchard",
       "weaponClass": "폴암",
@@ -26574,6 +26659,7 @@
       "spCost": 7
     },
     "voulge": {
+      "weight": 2.7,
       "name": "불즈",
       "englishName": "Voulge",
       "weaponClass": "폴암",
@@ -26599,6 +26685,7 @@
       "spCost": 8
     },
     "bardiche": {
+      "weight": 3.4,
       "name": "바디쉬",
       "englishName": "Bardiche",
       "weaponClass": "폴암",
@@ -26624,6 +26711,7 @@
       "spCost": 11
     },
     "poleaxe": {
+      "weight": 3.1,
       "name": "폴액스",
       "englishName": "Poleaxe",
       "weaponClass": "폴암",
@@ -26649,6 +26737,7 @@
       "spCost": 12
     },
     "ellian_s_glaive": {
+      "weight": 2.4,
       "name": "엘리안의 글레이브",
       "englishName": "Ellian's Glaive",
       "weaponClass": "폴암",
@@ -26674,6 +26763,7 @@
       "spCost": 15
     },
     "shirt": {
+      "weight": 0.4,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -26698,6 +26788,7 @@
       "defense": 2
     },
     "peasant_tunic": {
+      "weight": 0.6,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -26722,6 +26813,7 @@
       "defense": 3
     },
     "carpenter_tunic": {
+      "weight": 0.8,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -26746,6 +26838,7 @@
       "defense": 3
     },
     "merchant_tunic": {
+      "weight": 0.7,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -26770,6 +26863,7 @@
       "defense": 3
     },
     "navy_tunic": {
+      "weight": 0.7,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -26794,6 +26888,7 @@
       "defense": 4
     },
     "black_leather_vest": {
+      "weight": 2.0,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -26818,6 +26913,7 @@
       "defense": 5
     },
     "bandit_leather_armor": {
+      "weight": 3.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -26842,6 +26938,7 @@
       "defense": 6
     },
     "gambeson": {
+      "weight": 3.6,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -26867,6 +26964,7 @@
       "magicDefense": 1
     },
     "hunter_gambeson": {
+      "weight": 3.0,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -26892,6 +26990,7 @@
       "magicDefense": 3
     },
     "bandit_gambeson": {
+      "weight": 3.4,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -26917,6 +27016,7 @@
       "magicDefense": 2
     },
     "chain_mail": {
+      "weight": 10.0,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "중갑옷",
@@ -26942,6 +27042,7 @@
       "magicDefense": 3
     },
     "bandit_brigandine": {
+      "weight": 8.5,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "중갑옷",
@@ -26966,6 +27067,7 @@
       "magicDefense": 4
     },
     "brigandine": {
+      "weight": 8.5,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "중갑옷",
@@ -26990,6 +27092,7 @@
       "magicDefense": 5
     },
     "red_brigandine": {
+      "weight": 9.0,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "중갑옷",
@@ -27014,6 +27117,7 @@
       "magicDefense": 8
     },
     "plate_armor": {
+      "weight": 15.0,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "중갑옷",
@@ -27038,6 +27142,7 @@
       "magicDefense": 5
     },
     "hood": {
+      "weight": 0.3,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27061,6 +27166,7 @@
       "defense": 1
     },
     "farmer_hat": {
+      "weight": 0.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27084,6 +27190,7 @@
       "defense": 1
     },
     "gambeson_coif": {
+      "weight": 0.7,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27107,6 +27214,7 @@
       "defense": 2
     },
     "chainmail_coif": {
+      "weight": 2.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27130,6 +27238,7 @@
       "defense": 3
     },
     "spangenhelm": {
+      "weight": 1.8,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27153,6 +27262,7 @@
       "defense": 4
     },
     "kettle_hat": {
+      "weight": 2.3,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27176,6 +27286,7 @@
       "defense": 5
     },
     "bascinet": {
+      "weight": 2.5,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27199,6 +27310,7 @@
       "defense": 8
     },
     "great_helm": {
+      "weight": 3.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27222,6 +27334,7 @@
       "defense": 10
     },
     "visored_bascinet": {
+      "weight": 3.0,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27246,6 +27359,7 @@
       "magicDefense": 12
     },
     "blue_mage_hat": {
+      "weight": 0.4,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27271,6 +27385,7 @@
       "magicDefense": 10
     },
     "leather_shoes": {
+      "weight": 0.5,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "신발",
@@ -27294,6 +27409,7 @@
       "defense": 1
     },
     "leather_boots": {
+      "weight": 0.9,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "신발",
@@ -27317,6 +27433,7 @@
       "defense": 2
     },
     "chain_boots": {
+      "weight": 1.8,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "신발",
@@ -27341,6 +27458,7 @@
       "magicDefense": 2
     },
     "leather_gloves": {
+      "weight": 0.3,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "장갑",
@@ -27364,6 +27482,7 @@
       "defense": 1
     },
     "militia_gloves": {
+      "weight": 0.4,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "장갑",
@@ -27387,6 +27506,7 @@
       "defense": 2
     },
     "hunter_gloves": {
+      "weight": 0.3,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "장갑",
@@ -27410,6 +27530,7 @@
       "defense": 3
     },
     "copper_necklace": {
+      "weight": 0.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "목걸이",
@@ -27432,6 +27553,7 @@
       "preferredLocation": "0"
     },
     "silver_necklace": {
+      "weight": 0.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "목걸이",
@@ -27454,6 +27576,7 @@
       "preferredLocation": "0"
     },
     "copper_ring": {
+      "weight": 0.1,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "반지",
@@ -27477,6 +27600,7 @@
       "preferredLocation": "0"
     },
     "silver_ring": {
+      "weight": 0.1,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "반지",
@@ -27500,6 +27624,7 @@
       "preferredLocation": "0"
     },
     "bandit_leader_spangenhelm": {
+      "weight": 2.0,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "투구",
@@ -27523,6 +27648,7 @@
       "defense": 4
     },
     "outdated_mage_outfit": {
+      "weight": 1.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -27549,6 +27675,7 @@
       "magicAttack": 6
     },
     "death_knight_armor": {
+      "weight": 17.5,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "중갑옷",
@@ -27574,6 +27701,7 @@
       "magicDefense": 12
     },
     "legendary_shirt": {
+      "weight": 0.3,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -27602,6 +27730,7 @@
       "mpFlat": 4000
     },
     "blue_mage_tunic": {
+      "weight": 1.1,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "경갑옷",
@@ -27628,6 +27757,7 @@
       "magicAttack": 4
     },
     "greave": {
+      "weight": 2.5,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "신발",
@@ -27652,6 +27782,7 @@
       "magicDefense": 5
     },
     "death_knight_greave": {
+      "weight": 3.0,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "신발",
@@ -27676,6 +27807,7 @@
       "magicDefense": 8
     },
     "footman_gloves": {
+      "weight": 0.6,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "장갑",
@@ -27700,6 +27832,7 @@
       "magicDefense": 1
     },
     "chainmail_gloves": {
+      "weight": 0.9,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "장갑",
@@ -27724,6 +27857,7 @@
       "magicDefense": 2
     },
     "gauntlet": {
+      "weight": 1.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "장갑",
@@ -27748,6 +27882,7 @@
       "magicDefense": 5
     },
     "blue_mage_gloves": {
+      "weight": 0.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "장갑",
@@ -27773,6 +27908,7 @@
       "magicAttack": 2
     },
     "death_knight_gauntlet": {
+      "weight": 1.5,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "장갑",
@@ -27797,6 +27933,7 @@
       "magicDefense": 8
     },
     "footman_boots": {
+      "weight": 1.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "신발",
@@ -27821,6 +27958,7 @@
       "magicDefense": 1
     },
     "jade_necklace": {
+      "weight": 0.2,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "목걸이",
@@ -27843,6 +27981,7 @@
       "preferredLocation": "0"
     },
     "gold_necklace": {
+      "weight": 0.3,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "목걸이",
@@ -27865,6 +28004,7 @@
       "preferredLocation": "0"
     },
     "jade_ring": {
+      "weight": 0.1,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "반지",
@@ -27888,6 +28028,7 @@
       "preferredLocation": "0"
     },
     "gold_ring": {
+      "weight": 0.1,
       "category": "equipment",
       "equipmentSheet": true,
       "equipmentClass": "반지",
@@ -27911,6 +28052,7 @@
       "preferredLocation": "0"
     },
     "health_lesser": {
+      "weight": 0.2,
       "name": "하급 체력 물약",
       "englishName": "Lesser Healing Potion",
       "itemClass": "물약",
@@ -27928,6 +28070,7 @@
       "amount": 50
     },
     "magic_lesser": {
+      "weight": 0.2,
       "name": "하급 마나 물약",
       "englishName": "Lesser Mana Potion",
       "itemClass": "물약",
@@ -27945,6 +28088,7 @@
       "amount": 50
     },
     "health_greater": {
+      "weight": 0.2,
       "name": "중급 체력 물약",
       "englishName": "Greater Healing Potion",
       "itemClass": "물약",
@@ -27962,6 +28106,7 @@
       "amount": 100
     },
     "magic_greater": {
+      "weight": 0.2,
       "name": "중급 마나 물약",
       "englishName": "Greater Mana Potion",
       "itemClass": "물약",
@@ -27979,6 +28124,7 @@
       "amount": 100
     },
     "health_superior": {
+      "weight": 0.2,
       "name": "상급 체력 물약",
       "englishName": "Superior Healing Potion",
       "itemClass": "물약",
@@ -27996,6 +28142,7 @@
       "amount": 200
     },
     "magic_superior": {
+      "weight": 0.2,
       "name": "상급 마나 물약",
       "englishName": "Superior Mana Potion",
       "itemClass": "물약",
@@ -28013,6 +28160,7 @@
       "amount": 200
     },
     "health_supreme": {
+      "weight": 0.2,
       "name": "최상급 체력 물약",
       "englishName": "Supreme Healing Potion",
       "itemClass": "물약",
@@ -28030,6 +28178,7 @@
       "amount": 400
     },
     "magic_supreme": {
+      "weight": 0.2,
       "name": "최상급 마나 물약",
       "englishName": "Supreme Mana Potion",
       "itemClass": "물약",
@@ -28047,6 +28196,7 @@
       "amount": 400
     },
     "return_scroll": {
+      "weight": 0.1,
       "name": "귀환의 두루마리",
       "englishName": "Scroll of Return",
       "category": "consumable",
@@ -28064,6 +28214,7 @@
       "preferredLocation": "서점"
     },
     "book_magic_arrow": {
+      "weight": 0.5,
       "name": "스킬북 : 마법 화살",
       "englishName": "Skill Book: Magic Arrow",
       "itemClass": "책",
@@ -28081,6 +28232,7 @@
       "learnSkill": "magic_arrow"
     },
     "book_fireball": {
+      "weight": 0.5,
       "name": "스킬북 : 화염구",
       "englishName": "Skill Book: Fireball",
       "itemClass": "책",
@@ -28098,6 +28250,7 @@
       "learnSkill": "fireball"
     },
     "book_flamethrowing": {
+      "weight": 0.5,
       "name": "스킬북 : 화염방사",
       "englishName": "Skill Book: Flamethrowing",
       "itemClass": "책",
@@ -28115,6 +28268,7 @@
       "learnSkill": "flamethrowing"
     },
     "book_firestorm": {
+      "weight": 0.5,
       "name": "스킬북 : 대화염",
       "englishName": "Skill Book: Great Flame",
       "itemClass": "책",
@@ -28132,6 +28286,7 @@
       "learnSkill": "firestorm"
     },
     "book_iceball": {
+      "weight": 0.5,
       "name": "스킬북 : 얼음구",
       "englishName": "Skill Book: Iceball",
       "itemClass": "책",
@@ -28149,6 +28304,7 @@
       "learnSkill": "iceball"
     },
     "book_electric_shock": {
+      "weight": 0.5,
       "name": "스킬북 : 전기 충격",
       "englishName": "Skill Book: Electric Shock",
       "itemClass": "책",
@@ -28181,7 +28337,7 @@
       "heal": "actionPoints",
       "amount": 1,
       "preferredLocation": "시장",
-      "weight": 0
+      "weight": 0.1
     },
     "rabbit_meat": {
       "name": "토끼 고기",
@@ -28199,7 +28355,7 @@
       "heal": "actionPoints",
       "amount": 1,
       "preferredLocation": "시장",
-      "weight": 0
+      "weight": 0.4
     },
     "venison": {
       "name": "사슴 고기",
@@ -28217,7 +28373,7 @@
       "heal": "actionPoints",
       "amount": 2,
       "preferredLocation": "시장",
-      "weight": 0
+      "weight": 0.5
     },
     "roast_pork": {
       "name": "구운 돼지고기",
@@ -28235,7 +28391,7 @@
       "heal": "actionPoints",
       "amount": 6,
       "preferredLocation": "여관",
-      "weight": 0
+      "weight": 0.4
     },
     "roast_beef": {
       "name": "구운 소고기",
@@ -28253,7 +28409,7 @@
       "heal": "actionPoints",
       "amount": 8,
       "preferredLocation": "여관",
-      "weight": 0
+      "weight": 0.4
     },
     "roast_chicken": {
       "name": "구운 닭고기",
@@ -28271,7 +28427,7 @@
       "heal": "actionPoints",
       "amount": 5,
       "preferredLocation": "여관",
-      "weight": 0
+      "weight": 0.3
     },
     "fried_egg": {
       "name": "계란 후라이",
@@ -28289,9 +28445,10 @@
       "heal": "actionPoints",
       "amount": 4,
       "preferredLocation": "여관",
-      "weight": 0
+      "weight": 0.1
     },
     "slime_gel": {
+      "weight": 0.2,
       "name": "슬라임 젤",
       "englishName": "Slime Gel",
       "itemClass": "전리품",
@@ -28307,6 +28464,7 @@
       "preferredLocation": "길드"
     },
     "slime_core": {
+      "weight": 0.1,
       "name": "슬라임 핵",
       "englishName": "Slime Core",
       "itemClass": "전리품",
@@ -28322,6 +28480,7 @@
       "preferredLocation": "길드"
     },
     "goblin_heart": {
+      "weight": 0.3,
       "name": "고블린 심장",
       "englishName": "Goblin Heart",
       "itemClass": "전리품",
@@ -28337,6 +28496,7 @@
       "preferredLocation": "길드"
     },
     "wolf_teeth": {
+      "weight": 0.1,
       "name": "늑대 이빨",
       "englishName": "Wolf Teeth",
       "itemClass": "전리품",
@@ -28352,6 +28512,7 @@
       "preferredLocation": "길드"
     },
     "boar_tusk": {
+      "weight": 0.5,
       "category": "loot",
       "itemSheet": true,
       "name": "멧돼지 상아",
@@ -28367,6 +28528,7 @@
       "description": "멧돼지 상아"
     },
     "spider_chitin": {
+      "weight": 0.6,
       "name": "거대 거미의 외피",
       "englishName": "Giant Spider Chitin",
       "itemClass": "전리품",
@@ -28382,6 +28544,7 @@
       "itemSheet": true
     },
     "armored_spider_carapace": {
+      "weight": 1.0,
       "name": "거대 갑옷 거미의 갑각",
       "englishName": "Giant Armored Spider Carapace",
       "itemClass": "전리품",
@@ -28397,6 +28560,7 @@
       "itemSheet": true
     },
     "blade_spider_leg": {
+      "weight": 0.7,
       "name": "거대 칼날 거미의 다리",
       "englishName": "Giant Blade Spider Leg",
       "itemClass": "전리품",
@@ -28412,6 +28576,7 @@
       "itemSheet": true
     },
     "slime_crown": {
+      "weight": 0.8,
       "name": "슬라임 왕관",
       "englishName": "Slime Crown",
       "itemClass": "전리품",
@@ -28427,6 +28592,7 @@
       "itemSheet": true
     },
     "hobgoblin_heart": {
+      "weight": 0.5,
       "name": "홉고블린 심장",
       "englishName": "Hobgoblin Heart",
       "itemClass": "전리품",
@@ -28442,6 +28608,7 @@
       "itemSheet": true
     },
     "gray_wolf_teeth": {
+      "weight": 0.2,
       "name": "붉은 늑대 이빨",
       "englishName": "Red Wolf Teeth",
       "itemClass": "전리품",
@@ -28457,6 +28624,7 @@
       "itemSheet": true
     },
     "redmane_boar_tusk": {
+      "weight": 0.9,
       "name": "흰색 갈기 상아",
       "englishName": "White Mane Tusk",
       "itemClass": "전리품",
@@ -28472,6 +28640,7 @@
       "itemSheet": true
     },
     "queen_spider_chitin": {
+      "weight": 1.2,
       "name": "거대 여왕 거미의 외피",
       "englishName": "Giant Queen Spider Chitin",
       "itemClass": "전리품",
@@ -28487,6 +28656,7 @@
       "itemSheet": true
     },
     "leather": {
+      "weight": 0.5,
       "name": "가공된 가죽",
       "englishName": "Leather",
       "itemClass": "가공 가죽",
@@ -28502,6 +28672,7 @@
       "itemSheet": true
     },
     "wolf_skin": {
+      "weight": 1.2,
       "category": "loot",
       "itemSheet": true,
       "name": "늑대 가죽",
@@ -28517,6 +28688,7 @@
       "description": "늑대 가죽"
     },
     "boar_skin": {
+      "weight": 1.6,
       "category": "loot",
       "itemSheet": true,
       "name": "멧돼지 가죽",
@@ -28532,6 +28704,7 @@
       "description": "멧돼지 가죽"
     },
     "gray_wolf_skin": {
+      "weight": 1.5,
       "name": "붉은 늑대 가죽",
       "englishName": "Red Wolf Skin",
       "itemClass": "가죽",
@@ -28547,6 +28720,7 @@
       "itemSheet": true
     },
     "redmane_boar_skin": {
+      "weight": 2.2,
       "name": "흰색 갈기 가죽",
       "englishName": "White Mane Skin",
       "itemClass": "가죽",
@@ -28575,7 +28749,7 @@
       "description": "목재",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 1.2
     },
     "steel": {
       "name": "강철",
@@ -28591,7 +28765,7 @@
       "description": "강철",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 0.8
     },
     "cotton": {
       "name": "목화",
@@ -28607,7 +28781,7 @@
       "description": "목화",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 0.2
     },
     "flax": {
       "name": "아마",
@@ -28623,7 +28797,7 @@
       "description": "아마",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 0.3
     },
     "cotton_cloth": {
       "name": "면",
@@ -28639,7 +28813,7 @@
       "description": "면",
       "category": "material",
       "itemSheet": true,
-      "weight": 0,
+      "weight": 0.3,
       "marketReputation": {
         "1": 1000,
         "5": 1000
@@ -28659,7 +28833,7 @@
       "description": "린넨",
       "category": "material",
       "itemSheet": true,
-      "weight": 0,
+      "weight": 0.3,
       "marketReputation": {
         "1": 1000,
         "5": 1000
@@ -28679,7 +28853,7 @@
       "description": "양모",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 0.3
     },
     "silk": {
       "name": "비단",
@@ -28695,13 +28869,14 @@
       "description": "비단",
       "category": "material",
       "itemSheet": true,
-      "weight": 0,
+      "weight": 0.2,
       "marketReputation": {
         "1": 1000,
         "8": 1000
       }
     },
     "spider_web": {
+      "weight": 0.1,
       "name": "거대 거미의 거미줄",
       "englishName": "Giant Spider Web",
       "itemClass": "섬유",
@@ -28717,6 +28892,7 @@
       "itemSheet": true
     },
     "queen_spider_web": {
+      "weight": 0.2,
       "name": "거대 여왕 거미의 거미줄",
       "englishName": "Giant Queen Spider Web",
       "itemClass": "섬유",
@@ -28732,6 +28908,7 @@
       "itemSheet": true
     },
     "book_taming": {
+      "weight": 0.5,
       "name": "스킬북 : 길들이기",
       "englishName": "Skill Book: Taming",
       "itemClass": "책",
@@ -28749,6 +28926,7 @@
       "learnSkill": "taming"
     },
     "book_frost_cloud": {
+      "weight": 0.5,
       "name": "스킬북 : 서리 구름",
       "englishName": "Skill Book: Frost Cloud",
       "itemClass": "책",
@@ -28766,6 +28944,7 @@
       "learnSkill": "frost_cloud"
     },
     "book_chain_lightning": {
+      "weight": 0.5,
       "name": "스킬북 : 연쇄 번개",
       "englishName": "Skill Book: Chain Lightning",
       "itemClass": "책",
@@ -28783,6 +28962,7 @@
       "learnSkill": "chain_lightning"
     },
     "book_lightning_bolt": {
+      "weight": 0.5,
       "name": "스킬북 : 낙뢰",
       "englishName": "Skill Book: Lightning Bolt",
       "itemClass": "책",
@@ -28800,6 +28980,7 @@
       "learnSkill": "lightning_bolt"
     },
     "warg_skin": {
+      "weight": 1.8,
       "category": "loot",
       "itemSheet": true,
       "name": "와르그 가죽",
@@ -28815,6 +28996,7 @@
       "description": "와르그 가죽"
     },
     "giant_warg_skin": {
+      "weight": 2.5,
       "category": "loot",
       "itemSheet": true,
       "name": "거대 와르그 가죽",
@@ -28830,6 +29012,7 @@
       "description": "거대 와르그 가죽"
     },
     "bear_skin": {
+      "weight": 3.0,
       "category": "loot",
       "itemSheet": true,
       "name": "곰 가죽",
@@ -28845,6 +29028,7 @@
       "description": "곰 가죽"
     },
     "corrupted_golem_core": {
+      "weight": 1.5,
       "name": "타락한 골렘의 핵",
       "englishName": "Corrupted Golem Core",
       "itemClass": "전리품",
@@ -28860,6 +29044,7 @@
       "category": "loot"
     },
     "book_return": {
+      "weight": 0.5,
       "name": "스킬북 : 귀환",
       "englishName": "Skill Book: Return",
       "itemClass": "책",
@@ -28877,6 +29062,7 @@
       "learnSkill": "return"
     },
     "book_mana_barrage": {
+      "weight": 0.5,
       "name": "스킬북 : 마력탄 연사",
       "englishName": "Skill Book: Mana Bullet Barrage",
       "itemClass": "책",
@@ -28894,6 +29080,7 @@
       "learnSkill": "mana_barrage"
     },
     "book_mana_scatter": {
+      "weight": 0.5,
       "name": "스킬북 : 마력탄 산탄",
       "englishName": "Skill Book: Mana Bullet Burst",
       "itemClass": "책",
@@ -28911,6 +29098,7 @@
       "learnSkill": "mana_scatter"
     },
     "book_magic_blade": {
+      "weight": 0.5,
       "name": "스킬북 : 마법 칼날",
       "englishName": "Skill Book: Magic Blade",
       "itemClass": "책",
@@ -28928,6 +29116,7 @@
       "learnSkill": "magic_blade"
     },
     "book_magic_cannon": {
+      "weight": 0.5,
       "name": "스킬북 : 마법 포탄",
       "englishName": "Skill Book: Magic Cannon",
       "itemClass": "책",
@@ -28958,7 +29147,7 @@
       "saleCity": "10",
       "itemClass": "광석",
       "description": "구리 광석",
-      "weight": 0
+      "weight": 1.0
     },
     "silver_ore": {
       "category": "material",
@@ -28974,7 +29163,7 @@
       "saleCity": "11",
       "itemClass": "광석",
       "description": "은광석",
-      "weight": 0,
+      "weight": 1.0,
       "marketReputation": {
         "11": 1000
       }
@@ -28993,7 +29182,7 @@
       "saleCity": "11",
       "itemClass": "광석",
       "description": "금광석",
-      "weight": 0,
+      "weight": 1.2,
       "marketReputation": {
         "11": 2000
       }
@@ -29012,7 +29201,7 @@
       "description": "진홍석",
       "category": "material",
       "itemSheet": true,
-      "weight": 0
+      "weight": 0.2
     },
     "jade": {
       "category": "material",
@@ -29028,7 +29217,7 @@
       "saleCity": "12",
       "itemClass": "보석",
       "description": "비취",
-      "weight": 0,
+      "weight": 0.1,
       "marketReputation": {
         "12": 2000
       }
@@ -29047,7 +29236,7 @@
       "saleCity": "13",
       "itemClass": "보석",
       "description": "자수정",
-      "weight": 0,
+      "weight": 0.1,
       "marketReputation": {
         "13": 2000
       }
@@ -29066,7 +29255,7 @@
       "saleCity": "10",
       "itemClass": "귀금속",
       "description": "구리",
-      "weight": 0
+      "weight": 0.8
     },
     "silver": {
       "category": "material",
@@ -29082,7 +29271,7 @@
       "saleCity": "11",
       "itemClass": "귀금속",
       "description": "은",
-      "weight": 0,
+      "weight": 0.9,
       "marketReputation": {
         "11": 1000
       }
@@ -29101,12 +29290,13 @@
       "saleCity": "11",
       "itemClass": "귀금속",
       "description": "금",
-      "weight": 0,
+      "weight": 1.0,
       "marketReputation": {
         "11": 2000
       }
     },
     "book_meditation": {
+      "weight": 0.5,
       "name": "스킬북 : 명상",
       "englishName": "Skill Book: Meditation",
       "itemClass": "책",
@@ -29124,6 +29314,7 @@
       "learnSkill": "meditation"
     },
     "book_dash": {
+      "weight": 0.5,
       "name": "스킬북 : 질주",
       "englishName": "Skill Book: Dash",
       "itemClass": "책",
@@ -29141,6 +29332,7 @@
       "learnSkill": "dash"
     },
     "book_double_slash": {
+      "weight": 0.5,
       "name": "스킬북 : 연속 베기",
       "englishName": "Skill Book: Double Slash",
       "itemClass": "책",
@@ -29158,6 +29350,7 @@
       "learnSkill": "double_slash"
     },
     "book_wide_slash": {
+      "weight": 0.5,
       "name": "스킬북 : 횡베기",
       "englishName": "Skill Book: Wide Slash",
       "itemClass": "책",
@@ -29175,6 +29368,7 @@
       "learnSkill": "wide_slash"
     },
     "book_chop": {
+      "weight": 0.5,
       "name": "스킬북 : 내려찍기",
       "englishName": "Skill Book: Chop",
       "itemClass": "책",
@@ -29205,12 +29399,13 @@
       "saleCity": "10",
       "preferredLocation": "시장",
       "description": "흑철광석",
-      "weight": 0,
+      "weight": 1.2,
       "marketReputation": {
         "10": 1000
       }
     },
     "meteoric_iron_ore": {
+      "weight": 1.1,
       "category": "material",
       "itemSheet": true,
       "name": "운철광석",
@@ -29239,7 +29434,7 @@
       "saleCity": "4",
       "preferredLocation": "시장",
       "description": "사파이어",
-      "weight": 0,
+      "weight": 0.1,
       "marketReputation": {
         "4": 2000
       }
@@ -29258,7 +29453,7 @@
       "saleCity": "5",
       "preferredLocation": "시장",
       "description": "루비",
-      "weight": 0,
+      "weight": 0.1,
       "marketReputation": {
         "5": 2000
       }
@@ -29277,7 +29472,7 @@
       "saleCity": "7",
       "preferredLocation": "시장",
       "description": "에메랄드",
-      "weight": 0,
+      "weight": 0.1,
       "marketReputation": {
         "7": 2000
       }
@@ -29296,7 +29491,7 @@
       "saleCity": "14",
       "preferredLocation": "시장",
       "description": "다이아몬드",
-      "weight": 0,
+      "weight": 0.1,
       "marketReputation": {
         "14": 2000
       }
@@ -29315,7 +29510,7 @@
       "saleCity": "9",
       "preferredLocation": "시장",
       "description": "마력석",
-      "weight": 0,
+      "weight": 0.1,
       "marketReputation": {
         "9": 2000
       }
@@ -29334,12 +29529,13 @@
       "saleCity": "10",
       "preferredLocation": "대장간",
       "description": "흑철",
-      "weight": 0,
+      "weight": 1.0,
       "marketReputation": {
         "10": 1000
       }
     },
     "meteoric_iron": {
+      "weight": 0.9,
       "category": "material",
       "itemSheet": true,
       "name": "운철",
@@ -29355,6 +29551,7 @@
       "description": "운철"
     },
     "troll_blood": {
+      "weight": 0.4,
       "name": "트롤의 피",
       "englishName": "Troll Blood",
       "itemClass": "전리품",
@@ -29370,6 +29567,7 @@
       "itemSheet": true
     },
     "chimera_heart": {
+      "weight": 1.2,
       "name": "키메라의 심장",
       "englishName": "Chimera Heart",
       "itemClass": "전리품",
@@ -29385,6 +29583,7 @@
       "itemSheet": true
     },
     "chimera_tail": {
+      "weight": 1.0,
       "name": "키메라의 꼬리",
       "englishName": "Chimera Tail",
       "itemClass": "전리품",
@@ -29400,6 +29599,7 @@
       "itemSheet": true
     },
     "manticore_heart": {
+      "weight": 0.9,
       "name": "만티코어의 심장",
       "englishName": "Manticore Heart",
       "itemClass": "전리품",
@@ -29415,6 +29615,7 @@
       "itemSheet": true
     },
     "manticore_tail": {
+      "weight": 1.1,
       "name": "만티코어의 꼬리",
       "englishName": "Manticore Tail",
       "itemClass": "전리품",
@@ -29430,6 +29631,7 @@
       "itemSheet": true
     },
     "dire_wolf_skin": {
+      "weight": 2.1,
       "category": "loot",
       "itemSheet": true,
       "name": "다이어 울프 가죽",
@@ -29445,6 +29647,7 @@
       "description": "다이어 울프 가죽"
     },
     "red_bear_skin": {
+      "weight": 3.4,
       "category": "loot",
       "itemSheet": true,
       "name": "붉은 곰 가죽",
@@ -29460,6 +29663,7 @@
       "description": "붉은 곰 가죽"
     },
     "swamp_slime_gel": {
+      "weight": 0.3,
       "name": "늪지 슬라임 젤",
       "englishName": "Swamp Slime Gel",
       "itemClass": "전리품",
@@ -29475,6 +29679,7 @@
       "itemSheet": true
     },
     "swamp_slime_core": {
+      "weight": 0.2,
       "name": "늪지 슬라임 핵",
       "englishName": "Swamp Slime Core",
       "itemClass": "전리품",
@@ -29490,6 +29695,7 @@
       "itemSheet": true
     },
     "giant_crocodile_scale": {
+      "weight": 0.7,
       "name": "거대 악어 비늘",
       "englishName": "Giant Crocodile Scale",
       "itemClass": "전리품",
@@ -29505,6 +29711,7 @@
       "itemSheet": true
     },
     "giant_crocodile_skin": {
+      "weight": 3.2,
       "name": "거대 악어 가죽",
       "englishName": "Giant Crocodile Skin",
       "itemClass": "가죽",
@@ -29520,6 +29727,7 @@
       "itemSheet": true
     },
     "ogre_blood": {
+      "weight": 0.5,
       "name": "오우거의 피",
       "englishName": "Ogre Blood",
       "itemClass": "전리품",
@@ -29535,6 +29743,7 @@
       "itemSheet": true
     },
     "ogre_heart": {
+      "weight": 1.1,
       "name": "오우거의 심장",
       "englishName": "Ogre Heart",
       "itemClass": "전리품",
@@ -29561,7 +29770,7 @@
       "saleCity": "3,5,13",
       "preferredLocation": "시장",
       "description": "통나무",
-      "weight": 0,
+      "weight": 4.0,
       "price": 150,
       "craftValue": 0
     },
@@ -29577,7 +29786,7 @@
       "saleCity": "3",
       "preferredLocation": "시장",
       "description": "고급 통나무",
-      "weight": 0,
+      "weight": 4.5,
       "price": 360,
       "craftValue": 0,
       "marketReputation": {
@@ -29596,7 +29805,7 @@
       "saleCity": "3",
       "preferredLocation": "시장",
       "description": "흑단 통나무",
-      "weight": 0,
+      "weight": 5.0,
       "price": 900,
       "craftValue": 0,
       "marketReputation": {
@@ -29615,7 +29824,7 @@
       "saleCity": "6,12",
       "preferredLocation": "시장",
       "description": "점토",
-      "weight": 0,
+      "weight": 0.8,
       "price": 18,
       "craftValue": 0
     },
@@ -29631,7 +29840,7 @@
       "saleCity": "6",
       "preferredLocation": "시장",
       "description": "벽돌",
-      "weight": 0,
+      "weight": 1.5,
       "price": 65,
       "craftValue": 0,
       "marketReputation": {
@@ -29650,7 +29859,7 @@
       "saleCity": "6",
       "preferredLocation": "시장",
       "description": "도자기",
-      "weight": 0,
+      "weight": 1.2,
       "price": 120,
       "craftValue": 0,
       "marketReputation": {
@@ -29669,7 +29878,7 @@
       "saleCity": "12",
       "preferredLocation": "시장",
       "description": "화강암",
-      "weight": 0,
+      "weight": 2.0,
       "price": 90,
       "craftValue": 0
     },
@@ -29685,7 +29894,7 @@
       "saleCity": "12",
       "preferredLocation": "시장",
       "description": "유황",
-      "weight": 0,
+      "weight": 0.5,
       "price": 240,
       "craftValue": 0,
       "marketReputation": {
@@ -29704,7 +29913,7 @@
       "saleCity": "3",
       "preferredLocation": "시장",
       "description": "고급 목재",
-      "weight": 0,
+      "weight": 1.4,
       "price": 180,
       "craftValue": 40,
       "marketReputation": {
@@ -29723,7 +29932,7 @@
       "saleCity": "3",
       "preferredLocation": "시장",
       "description": "흑단 목재",
-      "weight": 0,
+      "weight": 1.6,
       "price": 450,
       "craftValue": 60,
       "marketReputation": {
@@ -29742,7 +29951,7 @@
       "saleCity": "0",
       "preferredLocation": "시장",
       "description": "오리할콘 광석",
-      "weight": 0,
+      "weight": 0.8,
       "pricePending": true
     },
     "adamant_ore": {
@@ -29757,7 +29966,7 @@
       "saleCity": "0",
       "preferredLocation": "시장",
       "description": "아다만트 광석",
-      "weight": 0,
+      "weight": 1.4,
       "pricePending": true
     },
     "platinum_ore": {
@@ -29772,7 +29981,7 @@
       "saleCity": "없음",
       "preferredLocation": "시장",
       "description": "백금광석",
-      "weight": 0,
+      "weight": 1.2,
       "price": 4800,
       "craftValue": 120
     },
@@ -29788,7 +29997,7 @@
       "saleCity": "없음",
       "preferredLocation": "시장",
       "description": "백금",
-      "weight": 0,
+      "weight": 1.0,
       "price": 24000,
       "craftValue": 240
     }

@@ -1498,7 +1498,7 @@ func _inventory(parent: Control) -> void:
 func _inventory_footer(bag: Control, height := 0) -> void:
 	var footer := _row(bag)
 	footer.custom_minimum_size.y = height
-	_label(footer, "무게 : 0/100kg", 30)
+	_label(footer, "무게 : %.1f/%.1fkg" % [Game.carried_weight_kg(), Game.BASE_CAPACITY_KG], 30)
 	_spacer(footer)
 	_label(footer, "소지금 : %d" % Game.player.gold, 30)
 	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(42, 42)).size_flags_vertical = Control.SIZE_SHRINK_CENTER
