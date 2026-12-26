@@ -2508,6 +2508,19 @@ func test_new_weapons(sheet: Node) -> void:
 			check(game.player.skills.polearm.xp == 2, "no polearm practice on miss " + id)
 		if thrust:
 			check(side.hp == game.data.monsters.slime.max, "thrust misses target to the side")
+		if id in ["Swordstaff", "Poleaxe"]:
+			var queen: Dictionary = field._spawn("queen_spider", start + Vector2.RIGHT * 82, "", true)
+			var egg: Dictionary = field._spawn("giant_spider", start + Vector2.RIGHT * 56)
+			egg.hp = field.Queen.Brood.EGG_HP
+			egg.egg = {"start": field.clock}
+			egg.brood_owner = queen
+			var far: Dictionary = field._spawn("giant_spider", start + Vector2.RIGHT * 220)
+			field.enemies.assign([egg, queen, far])
+			game.player.sp = 100
+			field.attack_delay = 0
+			field._basic_attack(true)
+			field._tick_basic_attack(1.3)
+			check(egg.hp < 25 and queen.hp < 1040 and far.hp == 190 and field.hit_enemies.size() == 2, "one long weapon pass through egg and queen " + id)
 	game.player = saved
 	field.free()
 
@@ -2868,8 +2881,9 @@ func test_queen_mist(field: Control, origin: Vector2) -> void:
 	field.clock = cast.next_attack
 	field._tick_enemy(actor, 0)
 	field._tick_enemy(actor, 0)
-	check(cast.action == cast.Action.MIST and is_equal_approx(cast.impact, field.clock + 1.05), "mist warns after the first fan")
-	check(is_equal_approx(cast.next_mist, field.clock + 10.0), "mist has an independent ten second cooldown")
+	check(cast.action == cast.Action.MIST and is_equal_approx(cast.impact, field.clock + 1.2), "mist warns after the first fan")
+	check(is_equal_approx(cast.next_mist, field.clock + 12.0), "mist cooldown")
+	check(is_equal_approx(cast.next_attack, cast.impact + 0.09 + 1.8), "mist recovery from hit")
 	var ally: Dictionary = field.add_field_companion({"kind": "wolf", "hp": 200}, origin + Vector2.RIGHT * 110)
 	var outside: Dictionary = field.add_field_companion({"kind": "wolf", "hp": 200}, origin + Vector2.DOWN * 149)
 	var hp: int = game.player.hp
@@ -2887,9 +2901,10 @@ func test_queen_mist(field: Control, origin: Vector2) -> void:
 	check(not cast.active() and game.player.hp == hp and field.player_poison.until == expiry, "fading mist has no repeated hits")
 	field.field_companions.clear()
 	field.player_poison.clear()
-	# Isolate the cooldown and dodge checks from the two long-range specials.
+	# Isolate the cooldown and dodge checks from other specials.
 	cast.next_mass = field.clock + 60
 	cast.next_rain = field.clock + 60
+	cast.first_brood = INF
 	field.clock = cast.next_attack
 	field._tick_enemy(actor, 0)
 	check(cast.action == cast.Action.SWIPE, "mist on cooldown yields to swipe")
@@ -2934,7 +2949,8 @@ func test_queen_skills(field: Control, queen: Dictionary) -> void:
 	check(game.player.hp == hp, "queen fan direction locked")
 	field.clock = maxf(cast.next_mass, cast.next_attack)
 	field._tick_enemy(queen, 0)
-	check(cast.action == cast.Action.MASS and cast.next_mass == field.clock + 12, "mass cast priority and cooldown")
+	check(cast.action == cast.Action.MASS and cast.next_mass == field.clock + 14, "mass cast priority and cooldown")
+	check(is_equal_approx(cast.impact, field.clock + 1.3) and is_equal_approx(cast.next_attack, cast.impact + 3.0), "mass timing")
 	field.clock = cast.impact - 0.02
 	field._tick_enemy(queen, 0.1)
 	check(field.venom_shots.is_empty(), "mass windup")
@@ -2952,52 +2968,101 @@ func test_queen_skills(field: Control, queen: Dictionary) -> void:
 	check(game.player.hp < hp, "mass hit even on slow frame")
 	field.venom_shots.clear()
 	field.player_poison.clear()
-	field.clock = maxf(cast.next_rain, cast.next_attack)
-	field._tick_enemy(queen, 0.1)
-	check(cast.action == cast.Action.RAIN and cast.next_rain == field.clock + 16 and cast.rain.size() == 20, "queen rain cooldown and count")
-	for drop in cast.rain:
-		check(drop.at.distance_to(origin) + drop.radius <= 480.01 and field._passable(drop.at), "rain extent and valid floor")
-	field.position_on_map = cast.rain.front().at
+	# The first available slot after the volley goes to brood, even at full HP.
+	check(is_equal_approx(cast.first_brood, cast.first_ready + 6.75), "first brood after seven seconds of combat")
+	field.clock = maxf(cast.first_brood, cast.next_attack)
+	field._tick_enemy(queen, 0)
+	var laid: float = field.clock
+	check(cast.action == cast.Action.BROOD and is_equal_approx(cast.impact, laid + 1.2), "brood cast at full HP")
+	field.clock = cast.impact - 0.01
+	field._tick_enemy(queen, 0)
+	check(queen.flights.is_empty() and cast.rain.is_empty(), "brood windup excludes other skills")
+	field.clock = cast.impact
+	field._tick_enemy(queen, 0)
+	check(queen.flights.size() == 3 and field.enemies.size() == 1, "airborne eggs cannot be hit")
+	check(cast.Brood.available(field, queen) == 1, "in-flight eggs reserve slots")
+	field.clock = cast.next_attack
+	field._tick_enemy(queen, 0)
+	check(field.enemies.size() == 4 and field.enemies[-1].hp == 25, "three eggs land")
+	check(cast.action == cast.Action.RAIN and cast.next_rain == field.clock + 16 and cast.rain.size() == 4, "only first wave targets now")
+	var point: Vector2 = cast.rain.front().at
+	var when: float = cast.rain.front().when
+	check(is_equal_approx(when, field.clock + 1), "rain gives one second warning")
+	field.position_on_map = origin + Vector2.RIGHT * 350
+	field.clock = cast.next_wave
+	field._tick_enemy(queen, 0)
+	check(cast.rain.size() == 8 and cast.rain[0].at == point and cast.rain[0].when == when, "warned targets never move")
+	for i in [4, 5]:
+		check(cast.rain[i].at.distance_to(field.position_on_map) <= 150, "next wave reacquires moved target")
+	field.position_on_map = point
 	hp = game.player.hp
-	field.clock = cast.rain.front().when - 0.01
+	field.clock = when - 0.01
 	field._tick_enemy(queen, 0.01)
 	check(game.player.hp == hp, "rain warning safe")
 	field.clock += 0.02
 	field._tick_enemy(queen, 0.02)
 	check(game.player.hp < hp and not field.player_poison.is_empty(), "rain impact deals poison damage")
+	for wave in 3:
+		field.clock = cast.next_wave
+		field._tick_enemy(queen, 0)
+	check(cast.rain.size() == 20, "five waves of four")
+	for drop in cast.rain:
+		check(drop.at.distance_to(origin) + drop.radius <= 600.01 and field._passable(drop.at), "rain extent and valid floor")
 	cast.cancel()
 	field.player_poison.clear()
+	var egg: Dictionary = field.enemies[-1]
+	field._deal_damage(egg, 99)
+	field.clock = laid + 6
+	for i in range(1, 4):
+		field._tick_enemy(field.enemies[i], 0)
+	check(egg.hp <= 0 and field.enemies[1].hp == 190 and not field.enemies[1].has("egg"), "broken egg stays dead, surviving egg hatches")
+	check(cast.Brood.available(field, queen) == 2, "hatchlings keep their slots")
+	queen.hp = 729
+	check(not cast._brood_ready(queen, laid + 13.99) and cast._brood_ready(queen, laid + 14), "phase one brood cooldown")
+	queen.hp = 728
+	check(not cast._brood_ready(queen, laid + 11.99) and cast._brood_ready(queen, laid + 12), "phase two brood cooldown")
+	field.clock = laid + 12
+	field.position_on_map = origin + Vector2.LEFT * 220
+	field._tick_enemy(queen, 0)
+	field.clock = cast.impact
+	field._tick_enemy(queen, 0)
+	check(queen.flights.size() == 2 and cast.Brood.available(field, queen) == 0, "clutch fits remaining slots")
+	cast.next_mass = INF
+	cast.next_rain = INF
+	queen.hp = 520
+	field.clock = laid + 24
+	for i in 3:
+		field._tick_enemy(queen, 0)
+		check(cast.action == cast.Action.SPIT, "full brood yields to aimed spit")
+		field.clock = cast.impact
+		field._tick_enemy(queen, 0)
+		check(field.venom_shots.size() == (3 if i == 2 else 1), "every third low HP spit fans out")
+		if i == 2:
+			for j in 3:
+				check(is_equal_approx(cast.aim.angle_to(field.venom_shots[j].direction), deg_to_rad(15 * (j - 1))), "spit fan angle")
+		field.venom_shots.clear()
+		field.clock = cast.next_attack
+	# A second queen in the test arena owns separate slots. Cancelling the
+	# windup must never release eggs or queue a second special.
+	var other: Dictionary = field._spawn("queen_spider", origin, "", true)
+	var other_cast = other.animal_skills
+	other_cast.engage(field.clock - 7.0)
+	check(other_cast.Brood.available(field, other) == 4, "brood cap belongs to the individual queen")
+	check(other_cast.try_skill(field, other, 220) and other_cast.action == cast.Action.BROOD, "independent brood windup")
+	other_cast.cancel()
+	other_cast.advance(field, other, 2.0)
+	check(not other.has("flights") and not other_cast.active(), "interrupted brood has no launch")
 	test_queen_mist(field, origin)
-	field.position_on_map = origin + Vector2.LEFT * 620
-	for step in 4:
-		var threshold: int = [832, 624, 416, 208][step]
-		queen.hp = threshold + 1
-		field._tick_enemy(queen, 0.0)
-		check(queen.flights.is_empty(), "no clutch above HP threshold")
-		queen.hp = threshold
-		field._tick_enemy(queen, 0.0)
-		field._tick_enemy(queen, 0.0)
-		check(queen.flights.size() == 3 and field.enemies.size() == 1 + 3 * step, "eggs cannot block attacks in flight")
-		field.clock += 1
-		field._tick_enemy(queen, 0.0)
-		check(field.enemies.size() == 1 + 3 * (step + 1), "one clutch at threshold")
-		var egg: Dictionary = field.enemies[-1]
-		check(egg.has("egg") and field._passable(egg.at), "attackable egg on cave floor")
-		field._deal_damage(egg, 99)
-		field.clock += 3.6
-		field._tick_enemy(egg, 0.1)
-		field._tick_enemy(field.enemies[-2], 0.1)
-		check(egg.hp <= 0 and field.enemies[-2].hp == 190 and not field.enemies[-2].has("egg"), "broken egg stays dead, surviving egg hatches")
 	field._enter_floor(1, true)
 	field._enter_floor(2, false)
 	queen.hp = 1
 	field._tick_enemy(queen, 0)
-	check(field.enemies.size() == 13, "floor reset does not replay broods")
+	check(field.enemies.size() == 6 and queen.flights.is_empty(), "floor reset does not replay broods")
 	var was_testing: bool = field.testing
 	field.testing = true
 	field._deal_damage(queen, 1)
 	field._tick_enemy(queen, 0)
-	check(field.enemies.size() == 13 and field.enemies[-3].hp == 0, "no egg at death and unhatched eggs removed")
+	check(field.enemies.size() == 6 and field.enemies[-1].hp == 0, "no egg at death and unhatched eggs removed")
 	field.testing = was_testing
 	game.player.hp = saved_hp
 

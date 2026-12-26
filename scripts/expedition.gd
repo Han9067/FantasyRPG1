@@ -596,10 +596,20 @@ func _process(delta: float) -> void:
 	_tick_basic_attack(delta)
 	exits.visible = _is_exit()
 	# New clutches join the update on the following frame.
+	var expired_brood := false
 	for index in enemies.size():
-		_tick_enemy(enemies[index], delta)
+		var actor: Dictionary = enemies[index]
+		_tick_enemy(actor, delta)
 		if closed:
 			return
+		if actor.hp <= 0 and actor.has("brood_owner") and actor.hit_until <= clock:
+			expired_brood = true
+	# Repeated casts must not leave an ever-growing list of dead summons.
+	if expired_brood:
+		for i in range(enemies.size() - 1, -1, -1):
+			var actor: Dictionary = enemies[i]
+			if actor.hp <= 0 and actor.has("brood_owner") and actor.hit_until <= clock:
+				enemies.remove_at(i)
 	_tick_shots(delta)
 	if not closed:
 		_tick_venom()
@@ -850,6 +860,7 @@ func _reset_behavior(enemy: Dictionary) -> void:
 	elif enemy.kind == "skeleton_knight":
 		enemy.technique = KnightSmash.new()
 	elif enemy.kind == "queen_spider":
+		enemy.erase("flights")
 		enemy.animal_skills = Queen.new()
 	elif enemy.kind in SpiderSkills.RULES:
 		enemy.animal_skills = SpiderSkills.new(enemy.kind)
@@ -983,7 +994,7 @@ func _pursue_point(enemy: Dictionary, destination: Vector2, step: float) -> void
 func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	skills.tick_status(enemy)
 	if enemy.hp <= 0:
-		if not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
+		if not enemy.has("brood_owner") and not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
 			enemy.hp = Game.data.monsters[enemy.kind].max
 			enemy.at = enemy.home
 			_reset_behavior(enemy)
@@ -1053,6 +1064,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	var distance := position_on_map.distance_to(enemy.at)
 	# Sight gates initial detection and attacks. Pursuit always targets the live player position.
 	var sight_range := 540.0 if enemy.boss else 360.0
+	if special is Queen and enemy.behavior == Behavior.CHASE:
+		sight_range = Queen.RAIN_RADIUS
 	var visible := distance <= sight_range and _clear_line(enemy.at, position_on_map)
 	if enemy.behavior != Behavior.CHASE and visible:
 		var detect := BOSS_DETECTION_DISTANCE if enemy.boss else DETECTION_DISTANCE
@@ -1061,7 +1074,9 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		if distance <= detect or provoked:
 			enemy.behavior = Behavior.CHASE
 			enemy.notice_until = clock + NOTICE_DURATION
-			if special:
+			if special is Queen:
+				special.engage(clock)
+			elif special:
 				special.first_ready = clock + (0.4 if enemy.kind == "gray_wolf" else 0.25)
 			if king:
 				king.next_skill = clock + FieldSlimeKing.FIRST_DELAY
@@ -1514,8 +1529,9 @@ func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false, companion
 			enemy.hit_until = clock + 0.42
 			return
 		if enemy.kind == "queen_spider":
+			enemy.erase("flights")
 			for egg: Dictionary in enemies:
-				if egg.has("egg") and egg.hp > 0 and is_same(egg.egg.owner, enemy):
+				if egg.has("egg") and egg.hp > 0 and is_same(egg.brood_owner, enemy):
 					egg.hp = 0
 					egg.hit_until = 0.0
 		var equipped: String = enemy.weapon

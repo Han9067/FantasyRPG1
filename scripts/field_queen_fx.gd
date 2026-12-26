@@ -44,7 +44,7 @@ static func charge(canvas: Node2D, at: Vector2, u: float) -> void:
 	orb(canvas, at, 3 + u * 9)
 
 
-static func volley(canvas: Node2D, at: Vector2, age: float, fired: int, interval: float) -> void:
+static func volley(canvas: Node2D, at: Vector2, age: float, fired: int, interval: float, windup: float) -> void:
 	var flash := age - (fired - 1) * interval
 	if fired > 0 and flash < 0.25:
 		canvas.draw_circle(at, 35 + flash * 160, Color("ffdfff", 0.85 * (1 - flash / 0.25)), false, 2)
@@ -52,7 +52,7 @@ static func volley(canvas: Node2D, at: Vector2, age: float, fired: int, interval
 		return
 	for i in 12:
 		var angle := deg_to_rad(30 * i + 4 * fired)
-		var u := clampf(1 + (age - fired * interval) / (1.1 if fired == 0 else interval), 0, 1)
+		var u := clampf(1 + (age - fired * interval) / (windup if fired == 0 else interval), 0, 1)
 		dot(canvas, at + Vector2.from_angle(angle) * (95 - 57 * u), 1 + 3 * u, Color("f4bcff", u))
 
 

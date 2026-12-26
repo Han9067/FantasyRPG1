@@ -2,31 +2,40 @@ extends RefCounted
 
 const EGG := preload("res://resource/Sprites/VFX/monster/queen_egg.png")
 const Fx := preload("res://scripts/field_queen_fx.gd")
-const THRESHOLDS := [80, 60, 40, 20]
+const LIMIT := 4
+const CLUTCH := 3
+const STAGGER := 0.21
 const FLIGHT := 0.52
 const HATCH := 4.0
 const EGG_HP := 25
 
 
-# Preserve the consumed thresholds across floor changes. A clutch in flight
-# is visual only, so it cannot intercept arrows or attract companions.
+# A slot stays occupied from launch until the egg or hatchling dies.
+static func available(field: Control, queen: Dictionary) -> int:
+	var free: int = LIMIT - queen.get("flights", []).size()
+	for enemy: Dictionary in field.enemies:
+		if enemy.hp > 0 and is_same(enemy.get("brood_owner"), queen):
+			free -= 1
+	return maxi(0, free)
+
+
+static func launch(field: Control, queen: Dictionary, when: float) -> void:
+	var flights: Array = queen.get_or_add("flights", [])
+	var count := mini(CLUTCH, available(field, queen))
+	var rotation := randf() * TAU
+	for i in count:
+		var point := _site(field, queen.at, rotation + i * TAU / count, flights)
+		flights.append({"at": point, "origin": queen.at, "start": when + i * STAGGER})
+
+
 static func advance(field: Control, queen: Dictionary) -> void:
 	var flights: Array = queen.get_or_add("flights", [])
-	var stage: int = queen.get("broods", 0)
-	while stage < THRESHOLDS.size() and queen.hp > 0 and queen.hp * 100 <= Game.data.monsters.queen_spider.max * THRESHOLDS[stage]:
-		var rotation := randf() * TAU
-		for i in 3:
-			var point := _site(field, queen.at, rotation + i * TAU / 3, flights)
-			var launch := maxf(field.clock, queen.get("lay_after", 0.0))
-			flights.append({"at": point, "origin": queen.at, "start": launch})
-			queen.lay_after = launch + 0.21
-		stage += 1
-		queen.broods = stage
 	while not flights.is_empty() and field.clock >= flights.front().start + FLIGHT:
 		var info: Dictionary = flights.pop_front()
 		var egg: Dictionary = field._spawn("giant_spider", info.at)
 		egg.hp = EGG_HP
-		egg.egg = {"owner": queen, "start": info.start}
+		egg.brood_owner = queen
+		egg.egg = {"start": info.start}
 		field.enemies.append(egg)
 
 
@@ -45,7 +54,7 @@ static func _site(field: Control, origin: Vector2, angle: float, flights: Array)
 
 static func tick_egg(field: Control, enemy: Dictionary) -> void:
 	var info: Dictionary = enemy.egg
-	if info.owner.hp <= 0:
+	if enemy.brood_owner.hp <= 0:
 		enemy.hp = 0
 		return
 	if field.clock < info.start + HATCH:
