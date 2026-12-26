@@ -10,6 +10,8 @@ const CUT_END := 0.62
 const APPROACH_ANGLE := PI / 9.0
 const CUT_ANGLE := 2.52
 const CUT_SAMPLES := 28
+const POLEARM_TIP_START := 0.70
+const POLEARM_TIP_MULTIPLIER := 1.15
 const SLASH_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/VFX/weapon/weaponfx03/10.png"),
 	preload("res://resource/Sprites/VFX/weapon/weaponfx03/11.png"),
@@ -176,6 +178,14 @@ static func blade_length(art: Texture2D, sprite: Dictionary) -> float:
 	if art == null:
 		return 5.0
 	return maxf(1.0, -(visible_rect(art).position.y + image_origin(art, sprite).y))
+
+
+static func polearm_tip_hit(grip: Vector2, tip: Vector2, bounds: Rect2, contact: Vector2) -> bool:
+	# The first contact lies on the blade. If it is inside the shaft section,
+	# the same target also touches the tip section only if it contains the split.
+	var split := grip.lerp(tip, POLEARM_TIP_START)
+	return grip.distance_squared_to(contact) >= grip.distance_squared_to(split) \
+		or split == split.clamp(bounds.position, bounds.end)
 
 
 static func rest_grip_x(offhand: bool, armed: bool) -> float:

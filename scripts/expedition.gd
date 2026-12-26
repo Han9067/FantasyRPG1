@@ -1418,7 +1418,10 @@ func _sweep_melee(previous: float, phase: float) -> void:
 				hit_enemies.append(enemy)
 				if swing or thrust:
 					action_fx.melee_hit(contact, attack_direction, clock, thrust)
-				var dealt := _hit(enemy, attack_damage, false)
+				var multiplier := 1.0
+				if attack_kind == "polearm" and FieldWeapon.polearm_tip_hit(transform.origin, tip, bounds, contact):
+					multiplier = FieldWeapon.POLEARM_TIP_MULTIPLIER
+				var dealt := _hit(enemy, attack_damage, false, multiplier)
 				if dealt > 0 and enemy.hp > 0 and attack_stun_chance > 0 and randf() < attack_stun_chance:
 					skills.apply_status(enemy, "기절", dealt)
 				if dealt > 0 and not practiced_swing:

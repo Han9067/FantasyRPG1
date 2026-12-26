@@ -25854,8 +25854,8 @@
       "price": 1400,
       "craftValue": 0,
       "requirement": "근력 18, 민첩 8",
-      "effect": "공격력 +19, SP소모 +6",
-      "attackInterval": 1.2,
+      "effect": "공격력 +22, SP소모 +5",
+      "attackInterval": 1.05,
       "saleLocation": "대장간",
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
@@ -25868,8 +25868,8 @@
       "slots": [
         "left"
       ],
-      "attack": 19,
-      "spCost": 6
+      "attack": 22,
+      "spCost": 5
     },
     "glaive": {
       "weight": 2.8,
@@ -26641,8 +26641,8 @@
       "price": 6200,
       "craftValue": 0,
       "requirement": "근력 26, 민첩 12",
-      "effect": "공격력 +32, SP소모 +7",
-      "attackInterval": 1.2,
+      "effect": "공격력 +34, SP소모 +7",
+      "attackInterval": 1.05,
       "saleLocation": "대장간",
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
@@ -26655,7 +26655,7 @@
       "slots": [
         "left"
       ],
-      "attack": 32,
+      "attack": 34,
       "spCost": 7
     },
     "voulge": {
@@ -26667,8 +26667,8 @@
       "price": 7000,
       "craftValue": 0,
       "requirement": "근력 28, 민첩 12",
-      "effect": "공격력 +34, SP소모 +8",
-      "attackInterval": 1.2,
+      "effect": "공격력 +37, SP소모 +8",
+      "attackInterval": 1.1,
       "saleLocation": "대장간",
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
@@ -26681,7 +26681,7 @@
       "slots": [
         "left"
       ],
-      "attack": 34,
+      "attack": 37,
       "spCost": 8
     },
     "bardiche": {
@@ -26693,8 +26693,8 @@
       "price": 15000,
       "craftValue": 0,
       "requirement": "근력 32, 민첩 16",
-      "effect": "공격력 +40, SP소모 +11",
-      "attackInterval": 1.2,
+      "effect": "공격력 +45, SP소모 +10",
+      "attackInterval": 1.1,
       "saleLocation": "대장간",
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
@@ -26707,8 +26707,8 @@
       "slots": [
         "left"
       ],
-      "attack": 40,
-      "spCost": 11
+      "attack": 45,
+      "spCost": 10
     },
     "poleaxe": {
       "weight": 3.1,
@@ -26719,8 +26719,8 @@
       "price": 16000,
       "craftValue": 0,
       "requirement": "근력 34, 민첩 18",
-      "effect": "공격력 +42, SP소모 +12",
-      "attackInterval": 1.2,
+      "effect": "공격력 +48, SP소모 +11",
+      "attackInterval": 1.05,
       "saleLocation": "대장간",
       "preferredLocation": "대장간",
       "saleCity": "-9,-11",
@@ -26733,8 +26733,8 @@
       "slots": [
         "left"
       ],
-      "attack": 42,
-      "spCost": 12
+      "attack": 48,
+      "spCost": 11
     },
     "ellian_s_glaive": {
       "weight": 2.4,

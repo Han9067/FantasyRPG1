@@ -2279,19 +2279,48 @@ func test_spears(sheet: Node) -> void:
 	game.player = saved
 
 
+func test_polearm_contacts(field: Control, sheet: Node, identity: Dictionary) -> void:
+	var grip := Vector2(100, 40)
+	for length: int in [40, 80]:
+		var tip := grip + Vector2.LEFT * length
+		var split := grip.lerp(tip, 0.7)
+		for offset in [1, 0, -1, -12]:
+			var bounds := Rect2(split + Vector2(offset, -4), Vector2(8, 8))
+			var contact: Vector2 = field.FieldWeapon.bounds_entry(grip, tip, bounds)
+			check(field.FieldWeapon.polearm_tip_hit(grip, tip, bounds, contact) == (offset <= 0),
+				"polearm shaft, boundary, overlap and tip %s/%s" % [length, offset])
+	# Compare each sweep with the same damage roll and an explicit multiplier.
+	for row in [["Poleaxe", 35, 1.0], ["Poleaxe", 92, 1.15], ["Swordstaff", 92, 1.0]]:
+		identity.weapon = sheet.weapons[row[0]]
+		game.start(identity, 1)
+		var weapon: Dictionary = game.data.items[game.item_at_slot("left").type]
+		var foe: Dictionary = field._spawn("slime", field.position_on_map + Vector2.RIGHT * row[1])
+		foe.hp = 10000
+		field.enemies.assign([foe])
+		field._begin_weapon_motion("left", field._weapon_center(identity.weapon) + Vector2.RIGHT * 200, weapon.kind, weapon.attackInterval)
+		field.attack_damage = 100
+		seed(120)
+		var expected: int = field._hit(foe.duplicate(), field.attack_damage, false, row[2])
+		seed(120)
+		field._sweep_melee(0.0, 1.0)
+		check(field.hit_enemies.size() == 1 and foe.hp == 10000 - expected,
+			"one hit with correct range multiplier %s at %s" % [row[0], row[1]])
+
+
 func test_polearms(sheet: Node) -> void:
 	var saved: Dictionary = game.player.duplicate(true)
-	var csv := "ID,종류,착용 조건,효과\nPoleaxe,폴암,\"근력 34, 민첩 18\",\"공격력 +42, SP소모 +12\""
+	var csv := "ID,종류,착용 조건,효과,공격속도(초 단위)\nPoleaxe,폴암,\"근력 34, 민첩 18\",\"공격력 +48, SP소모 +11\",1.05"
 	var trade: Dictionary = sheet._parse_table(csv).items.Poleaxe.trade
 	check(trade.weaponClass == "폴암" and trade.kind == "polearm", "live polearm type")
 	check(sheet._parse_table(csv.replace("폴암", "도끼창")).items.Poleaxe.trade.kind == "polearm", "legacy sheet label")
-	check(trade.attack == 42 and trade.spCost == 12 and trade.requirement == "근력 34, 민첩 18", "polearm sheet bonuses")
+	check(trade.attack == 48 and trade.spCost == 11 and is_equal_approx(trade.attackInterval, 1.05)
+		and trade.requirement == "근력 34, 민첩 18", "polearm sheet bonuses")
 	game.player.gold = 60000
 	game.player.city = 1
 	game.player.cityReputation["1"] = 501
-	for row in [["Bill", "F", 18, 8, 19, 6, 140, 1400], ["Fauchard", "E", 26, 12, 32, 7, 170, 6200],
-			["Voulge", "E", 28, 12, 34, 8, 180, 7000], ["Bardiche", "D", 32, 16, 40, 11, 220, 15000],
-			["Poleaxe", "D", 34, 18, 42, 12, 240, 16000]]:
+	for row in [["Bill", "F", 18, 8, 22, 5, 140, 1400, 1.05], ["Fauchard", "E", 26, 12, 34, 7, 170, 6200, 1.05],
+			["Voulge", "E", 28, 12, 37, 8, 180, 7000, 1.10], ["Bardiche", "D", 32, 16, 45, 10, 220, 15000, 1.10],
+			["Poleaxe", "D", 34, 18, 48, 11, 240, 16000, 1.05]]:
 		var id: String = row[0]
 		var type: String = game.weapon_types[id]
 		var info: Dictionary = game.data.items[type]
@@ -2299,7 +2328,7 @@ func test_polearms(sheet: Node) -> void:
 		check(info.weaponClass == "폴암" and info.kind == "polearm", "packaged polearm type " + id)
 		check(sprite.family == "two_polearm" and sprite.equip_type == 2 and sprite.y == 6 and info.hands == 2, "polearm grip " + id)
 		check(info.grade == row[1] and info.attack == row[4] and info.spCost == row[5] and info.maxDurability == row[6]
-			and info.price == row[7] and is_equal_approx(info.attackInterval, 1.2), "polearm stats " + id)
+			and info.price == row[7] and is_equal_approx(info.attackInterval, row[8]), "polearm stats " + id)
 		check(not game._city_sells(info, 9) and not game._city_sells(info, 11), "polearm city exclusions " + id)
 		check(game.buy("smith", type), "polearm purchase " + id)
 		var item: Dictionary = game.player.items.back()
@@ -2406,6 +2435,9 @@ func test_new_weapons(sheet: Node) -> void:
 		field.attack_delay = 0
 		field._basic_attack(true)
 		check(field.attack_delay > 0 and field.attack_sprite.path == identity.weapon.path, "starts attack with " + id)
+		if identity.weapon.family == "two_polearm":
+			check(is_equal_approx(starting_sp - game.player.sp, game.data.items[type].spCost)
+				and is_equal_approx(field.attack_delay, game.data.items[type].attackInterval), "polearm SP and cooldown " + id)
 		if thrust or is_bow:
 			check(field.swing == null, "ranged and thrust keep their own gestures " + id)
 		else:
@@ -2521,6 +2553,7 @@ func test_new_weapons(sheet: Node) -> void:
 			field._basic_attack(true)
 			field._tick_basic_attack(1.3)
 			check(egg.hp < 25 and queen.hp < 1040 and far.hp == 190 and field.hit_enemies.size() == 2, "one long weapon pass through egg and queen " + id)
+	test_polearm_contacts(field, sheet, identity)
 	game.player = saved
 	field.free()
 
