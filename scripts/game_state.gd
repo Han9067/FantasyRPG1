@@ -13,6 +13,7 @@ const IRONMAN := "ironman"
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const BASE_CAPACITY_KG := 100.0
+const WEIGHT_LIMIT_MESSAGE := "소지 가능한 무게를 초과했습니다."
 const POTION_COOLDOWN := 3.0
 const DUAL_INTERVAL_FACTOR := 0.8
 const COMBAT_PASSIVE_CAP := 20
@@ -360,10 +361,11 @@ func dual_wielding() -> bool:
 	return not attack_weapon("right").is_empty() and not attack_weapon("left").is_empty()
 
 
-func _weapon_power(item: Dictionary, strength: float, agility: float) -> float:
+func _weapon_power(item: Dictionary, strength: float, agility: float, starting: bool) -> float:
 	var share: int = STRENGTH_SHARE.get(weapon_sprites[item.type].family, 5)
 	var weapon: Dictionary = data.items[item.type]
-	var base := float(weapon.get("attack", 0)) * (100 + passive_percent(weapon.get("kind", ""))) / 100.0
+	var bonus := 0 if starting else passive_percent(weapon.get("kind", ""))
+	var base := float(weapon.get("attack", 0)) * (100 + bonus) / 100.0
 	return base + (strength * share + agility * (10 - share)) / 40.0
 
 
@@ -387,12 +389,12 @@ func defense_passive(item: Dictionary) -> String:
 	return ""
 
 
-func _accessory_bonuses() -> Dictionary:
+func _accessory_bonuses(items: Array = player.get("items", [])) -> Dictionary:
 	var bonuses := {"str": 0.0, "agi": 0.0, "int": 0.0, "attack": 0.0, "defense": 0.0,
 		"magicAttack": 0.0, "magicDefense": 0.0, "movementSpeed": 0.0, "runCost": 0.0,
 		"end": 0.0, "spRegen": 0.0, "luk": 0.0, "criticalChance": 0.0,
 		"criticalRate": 0.0, "discovery": 0.0}
-	for item: Dictionary in player.get("items", []):
+	for item: Dictionary in items:
 		if not item.has("slot") or not item.has("options"):
 			continue
 		var definition: Dictionary = data.items[item.type]
@@ -403,8 +405,7 @@ func _accessory_bonuses() -> Dictionary:
 
 
 # The sheet's drop rates are the baseline at 5 LUK (10 discovery).
-func luck_stats(bonuses: Dictionary = _accessory_bonuses()) -> Dictionary:
-	var attributes: Dictionary = player.get("attributes", {})
+func luck_stats(bonuses: Dictionary = _accessory_bonuses(), attributes: Dictionary = player.get("attributes", {})) -> Dictionary:
 	var luck := float(attributes.get("luk", 5)) + float(bonuses.luk)
 	var agility := float(attributes.get("agi", 5)) + float(bonuses.agi)
 	var discovery := maxf(0, luck * 2 + bonuses.discovery)
@@ -417,18 +418,31 @@ func luck_stats(bonuses: Dictionary = _accessory_bonuses()) -> Dictionary:
 
 
 func stats() -> Dictionary:
-	var a: Dictionary = player.attributes
-	var left := attack_weapon("left")
-	var right := attack_weapon("right")
+	return _stats_for(player.attributes, player.items, attack_weapon("left"), attack_weapon("right"), false)
+
+
+# Preview the starting loadout without changing an existing save or rolling city stock.
+func creator_stats(attributes: Dictionary, weapon: Dictionary) -> Dictionary:
+	var type: String = weapon_types.get(str(weapon.get("path", "")).get_file(), "")
+	var left := {} if type.is_empty() else {"type": type, "slot": "left"}
+	var items := [{"type": "shirt", "slot": "body"}]
+	if not left.is_empty():
+		items.append(left)
+		if data.items[type].get("kind") == "bow":
+			items.append({"type": "arrow", "slot": "right"})
+	return _stats_for(attributes, items, left, {}, true)
+
+
+func _stats_for(a: Dictionary, items: Array, left: Dictionary, right: Dictionary, starting: bool) -> Dictionary:
 	var dual := not left.is_empty() and not right.is_empty()
-	var bonuses := _accessory_bonuses()
+	var bonuses := _accessory_bonuses(items)
 	var result := {
 		"hp": int(a.vit) * 4, "sp": int(a.end) * 4, "mp": int(a["for"]) * 4,
 		"actionPoints": 100 + floori(float(a.vit) / 10),
 		"magicResistance": {},
 		"attack": 0.0, "defense": 0.0, "magicAttack": 0.0, "magicDefense": 0,
 	}
-	for item: Dictionary in player.items:
+	for item: Dictionary in items:
 		if not item.has("slot"):
 			continue
 		var definition: Dictionary = data.items[item.type]
@@ -437,7 +451,7 @@ func stats() -> Dictionary:
 		# Split only attacking hands. Ammo and other equipment still grant their usual bonuses.
 		if (item.slot != "left" or left.is_empty()) and (item.slot != "right" or right.is_empty()):
 			result.attack += int(definition.get("attack", 0))
-		var percent := passive_percent(defense_passive(definition))
+		var percent := 0 if starting else passive_percent(defense_passive(definition))
 		result.defense += float(definition.get("defense", 0)) * (100 + percent) / 100.0
 		for key: String in ["magicAttack", "magicDefense"]:
 			result[key] += int(definition.get(key, 0))
@@ -445,22 +459,22 @@ func stats() -> Dictionary:
 			result[pair[0]] += int(definition.get(pair[1], 0))
 	var strength: float = a.str + bonuses.str
 	# The starting 5 STR already accounts for the base allowance.
-	result.capacityKg = BASE_CAPACITY_KG + maxf(0.0, strength - 5.0)
+	result.capacityKg = capacity_kg(strength)
 	var agility: float = a.agi + bonuses.agi
 	for element: String in MAGIC_ELEMENTS.values():
 		result.magicResistance[element] = result.magicResistance.get(element, 0.0) + bonuses.get(element + "Resistance", 0.0)
 	result.accessoryBonuses = bonuses
-	result.merge(luck_stats(bonuses))
+	result.merge(luck_stats(bonuses, a))
 	result.defense += bonuses.defense
 	result.magicDefense += bonuses.magicDefense
 	result.magicAttack += bonuses.magicAttack + maxf(0, a["int"] + bonuses["int"] - 5) / 4.0
 	result.attack += bonuses.attack
 	if dual:
-		result.offhandAttack = result.attack + _weapon_power(right, strength, agility)
+		result.offhandAttack = result.attack + _weapon_power(right, strength, agility, starting)
 	if left.is_empty() and right.is_empty():
 		result.attack = 1 + floori(strength / 10) + bonuses.attack
 	else:
-		result.attack += _weapon_power(right if left.is_empty() else left, strength, agility)
+		result.attack += _weapon_power(right if left.is_empty() else left, strength, agility, starting)
 	result.walkSpeed = field_walk_speed(agility, bonuses.movementSpeed)
 	result.runSpCost = 12 * maxf(0, 1 - bonuses.runCost / 100)
 	result.sp += int(bonuses.end * 4)
@@ -599,7 +613,7 @@ func mark_read(section: String) -> void:
 
 
 func add_item(type: String) -> bool:
-	if not data.items.has(type):
+	if not data.items.has(type) or weight_capacity(type) < 1:
 		return false
 	if data.items[type].category != "equipment":
 		for existing: Dictionary in player.items:
@@ -614,6 +628,24 @@ func add_item(type: String) -> bool:
 	item.y = at.y
 	player.items.append(item)
 	return true
+
+
+# Apply the limit to the finished inventory. A failed craft cannot spend ingredients.
+func craft_item(product: String, materials: Dictionary) -> String:
+	var before: Array = player.items.duplicate(true)
+	var slots: Dictionary = player.potionSlots.duplicate()
+	for type: String in materials:
+		for unit in range(materials[type]):
+			if not consume_type(type):
+				player.items = before
+				player.potionSlots = slots
+				return "제작 재료가 부족합니다."
+	if add_item(product):
+		return ""
+	var reason := bag_failure(product)
+	player.items = before
+	player.potionSlots = slots
+	return reason
 
 
 func _owns(item: Dictionary) -> bool:
@@ -987,14 +1019,38 @@ func price_at_stock(type: String, count: int, buying: bool, offset: int) -> int:
 	return maxi(1, floori(value))
 
 
-# Include worn gear and equipped ammunition. Accumulate in tenths of a kg
-# so that splitting stacks cannot change the result. This is display-only.
-func carried_weight_kg() -> float:
+func capacity_kg(strength: float) -> float:
+	return BASE_CAPACITY_KG + maxf(0.0, strength - 5.0)
+
+
+# Quantize each unit once. Compare whole tenths so exactly filling a bag is legal.
+func _unit_tenths(type: String) -> int:
+	return roundi(float(data.items.get(type, {}).get("weight", 0.0)) * 10)
+
+
+func _carried_tenths() -> int:
 	var tenths := 0
 	for item: Dictionary in player.items:
-		var unit := float(data.items.get(item.type, {}).get("weight", 0.0))
-		tenths += roundi(unit * 10) * int(item.get("quantity", 1))
-	return tenths / 10.0
+		tenths += _unit_tenths(item.type) * int(item.get("quantity", 1))
+	return tenths
+
+
+func carried_weight_kg() -> float:
+	return _carried_tenths() / 10.0
+
+
+func weight_capacity(type: String) -> int:
+	var limit := capacity_kg(player.attributes.str + _accessory_bonuses().str)
+	var remaining := roundi(limit * 10) - _carried_tenths()
+	var unit := _unit_tenths(type)
+	if remaining < 0:
+		return 0
+	@warning_ignore("integer_division")
+	return remaining / unit if unit > 0 else STACK_LIMIT
+
+
+func bag_failure(type: String) -> String:
+	return WEIGHT_LIMIT_MESSAGE if weight_capacity(type) == 0 else "가방에 빈 공간이 부족합니다."
 
 
 func _bag_capacity(type: String) -> int:
@@ -1015,6 +1071,7 @@ func market_totals(item: Dictionary, buying: bool, limit := STACK_LIMIT) -> Arra
 		if type not in stock("market"):
 			return totals
 		limit = mini(limit, mini(market_count(type), _bag_capacity(type)))
+		limit = mini(limit, weight_capacity(type))
 	else:
 		if item.has("slot") or not _owns(item):
 			return totals

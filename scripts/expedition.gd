@@ -1800,14 +1800,14 @@ func _pickup(selected := "") -> void:
 	if not selected.is_empty() and (not is_same(displayed, pouch) or not pouch.items.has(selected)):
 		return
 	var received := PackedStringArray()
-	var full := false
+	var blocked := ""
 	for type: String in pouch.items.keys():
 		if not selected.is_empty() and selected != type:
 			continue
 		var taken := 0
 		while pouch.items[type] > 0:
 			if not Game.add_item(type):
-				full = true
+				blocked = Game.bag_failure(type)
 				break
 			pouch.items[type] -= 1
 			taken += 1
@@ -1821,8 +1821,8 @@ func _pickup(selected := "") -> void:
 		shortcuts.refresh_potions()
 		Game.record("%s 획득" % ", ".join(received))
 		Toast.post(Game.log_entries.front())
-	if full:
-		Toast.post("가방에 빈 공간이 부족합니다.")
+	if not blocked.is_empty():
+		Toast.post(blocked)
 	_refresh_loot()
 	loot_panel.queue_redraw()
 	world_view.queue_redraw()

@@ -63,7 +63,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	buttons = adventure.find_children("*", "Button", true, false)
-	var stat_buttons := buttons.filter(func(b: Button): return b.tooltip_text.ends_with(" 증가"))
+	var stat_buttons := buttons.filter(func(b: Button): return b.accessibility_name.ends_with(" 증가"))
 	check(stat_buttons.size() == 8, "eight attribute steppers")
 	for i in stat_buttons.size():
 		var inc: Button = stat_buttons[i]
@@ -75,11 +75,25 @@ func run() -> void:
 			var previous: Button = stat_buttons[i - 1]
 			check(inc.global_position.x == previous.global_position.x and inc.global_position.y > previous.get_global_rect().end.y, "one attribute per row")
 	test_creator_layout(buttons)
+	var guide = adventure.screen.get_node("CreatorStatGuide")
+	var before_guide: Dictionary = adventure.identity.duplicate(true)
+	for i in stat_buttons.size():
+		var stepper: Button = stat_buttons[i]
+		guide.hover(stepper.get_global_rect().get_center())
+		check(guide.visible and guide.active == game.data.attributes[i][0] and not guide.values.is_empty(), "hover guide " + guide.active)
+		check(guide.get_global_rect().end.x < stepper.get_parent().get_parent().global_position.x, "guide stays left of controls")
+		if guide.active == "str":
+			check(guide.values[1] == ["소지 한도", "100.0kg", "101.0kg"], "STR preview in tenths")
+	guide.hover(Vector2.ZERO)
+	check(not guide.visible and adventure.identity == before_guide, "preview does not allocate points")
+	guide.hover(stat_buttons[0].get_global_rect().get_center())
 	var first: Button = stat_buttons[0]
 	var remaining: Label = adventure.screen.find_children("*", "Label", true, false).filter(func(l): return l.text.begins_with("남은 능력치 점수"))[0]
 	check(remaining.text == "남은 능력치 점수 10" and remaining.get_global_rect().end.y < first.global_position.y, "remaining points above attributes")
 	for i in range(11):
 		first.pressed.emit()
+	check(guide.values[0] == ["최대 HP", "60", "64"], "preview follows stat clicks")
+	guide.hover(Vector2.ZERO)
 	check(remaining.text == "남은 능력치 점수 0" and adventure.identity.attributes.vit == 15, "stop allocating at zero")
 	for i in range(5):
 		first.get_parent().get_child(0).pressed.emit()
@@ -261,6 +275,9 @@ func run() -> void:
 	var purchased: Dictionary = game.bag_item_at(Vector2i(1, 0))
 	check(purchased.type == "sword" and game.sell("smith", purchased) and not game.sell("smith", purchased), "sell owned weapon once")
 	var health: Dictionary = game.bag_item_at(Vector2i.ZERO)
+	# Exercise stack and slot limits independently of weight.
+	var saved_strength: int = game.player.attributes.str
+	game.player.attributes.str = 3000
 	health.quantity = 9999
 	check(game.add_item("health") and game.bag_item_at(Vector2i(1, 0)).quantity == 1, "stack overflows to next slot")
 	game.player.hp = 1
@@ -281,6 +298,7 @@ func run() -> void:
 	game.add_item("arrow")
 	arrows.quantity = 9998
 	check(game.move_item(game.bag_item_at(Vector2i(1, 0)), Vector2i.ZERO) and arrows.quantity == 9999 and game.player.items.size() == 1, "arrow stacks merge up to the cap")
+	game.player.attributes.str = saved_strength
 	adventure.show_city("inventory")
 	check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "inventory popup opens")
 	for section in ["character", "journal", "companions", "inventory"]:
@@ -377,7 +395,9 @@ func test_starting_slots(buttons: Array) -> void:
 		await click_window(button.get_global_rect().get_center())
 		check(button.button_pressed and slots.filter(func(b): return b.button_pressed).size() == 1, "exclusive highlight " + id)
 		check(preview.appearance.weapon == adventure.sheet.weapons[id] and preview.appearance.armor == "Shirt", "preview outfit " + id)
+		var projected: Dictionary = game.creator_stats(adventure.identity.attributes, adventure.identity.weapon)
 		game.start(adventure.identity, 1)
+		check(projected == game.stats(), "creator and new adventurer use the same stats " + id)
 		check(game.item_at_slot("body").type == "shirt" and game.item_at_slot("left").type == game.weapon_types[id], "starting loadout " + id)
 		check(game.player.potionSlots.is_empty(), "empty Q and E for " + id)
 		check(game.arrow_count() == (200 if id == "Shortbow" else 0), "starter ammo " + id)
@@ -583,6 +603,19 @@ func test_carry_capacity() -> void:
 	check(game.stats().capacityKg == 115.0, "bagged strength bonus is inactive")
 	ring.slot = "ring1"
 	check(game.stats().capacityKg == 118.0, "equipped strength raises capacity")
+	game.player.items = [ring, {"type":"arrow", "quantity":1178, "x":0, "y":0}]
+	game.player.gold = 5000
+	check(game.weight_capacity("arrow") == 1 and game.weight_capacity("health") == 0, "one tenth remains")
+	check(not game.buy("merchant", "health") and game.player.gold == 5000, "failed purchase costs nothing")
+	check(game.add_item("arrow") and game.carried_weight_kg() == 118.0 and not game.add_item("arrow"), "exact limit allowed, next unit rejected")
+	check(game.unequip(ring) and game.stats().capacityKg == 115.0 and not game.add_item("arrow"), "strength loss preserves inventory and stops new pickups")
+	check(game.quantity("arrow") == 1179 and game.discard(game.player.items[1], true) and game.add_item("arrow"), "discard to regain capacity")
+	game.player.attributes.str = 5
+	game.player.items = [{"type":"arrow", "quantity":998, "x":0, "y":0}]
+	check(game.add_item("magic") and game.assign_potion("E", "magic"), "capacity filled with assigned potion")
+	check(game.craft_item("sword", {"magic":1}) == game.WEIGHT_LIMIT_MESSAGE, "craft overweight after material consumption")
+	check(game.quantity("magic") == 1 and game.player.potionSlots.get("E") == "magic", "failed craft restores materials and shortcut")
+	check(game.craft_item("health", {"magic":1}) == "" and game.carried_weight_kg() == 100.0, "craft can reuse material weight")
 	game.player = saved
 
 
@@ -2029,6 +2062,7 @@ func test_market_trades() -> void:
 	var imports: Dictionary = game.player.marketImports.duplicate(true)
 	var imported: String = imports["8"][0]
 	var count: int = game.market_count(imported)
+	game.player.attributes.str = 1000 # Imported stacks can weigh more than a fresh character can carry.
 	check(game.trade_market({"type": imported}, true, count) > 0 and imported not in game.stock("market"), "import can be bought until sold out")
 	check(game.save_slot(3) == OK and game.load_slot(3) and imports == game.player.marketImports, "save preserves all import selections")
 	check(game.rest(30) and game.rest(1) and game.market_count(imported) == 0 and imported not in game.stock("market"), "no monthly refill for sold-out import")
@@ -2048,6 +2082,17 @@ func test_market_trades() -> void:
 	check(game.sale_price("market", bread) == 24 and game.sale_price("inn", bread) == 36, "inn goods retain ordinary resale rates")
 	check(game.sale_price("inn", {"type": "saffron"}) == 40, "market goods use ordinary resale rates outside the market")
 	var offer := {"type":"saffron"}
+	var old_items: Array = game.player.items
+	var old_str: int = game.player.attributes.str
+	game.player.attributes.str = 5
+	game.player.items = [{"type":"arrow", "quantity":995, "x":0, "y":0}]
+	game.player.gold = 10000
+	check(game.market_totals(offer, true).size() == 5, "market slider capped by remaining weight")
+	check(game.trade_market(offer, true, 6) == 0 and game.market_count("saffron") == 150 and game.player.gold == 10000, "overweight order leaves gold and stock unchanged")
+	check(game.trade_market(offer, true, 5) > 0 and game.carried_weight_kg() == 100.0, "order can reach exact capacity")
+	check(game.sell("market", game.player.items.back()) and game.market_count("saffron") == 150, "sales allowed at capacity")
+	game.player.items = old_items
+	game.player.attributes.str = old_str
 	game.player.gold = 797
 	check(game.market_totals(offer, true).size() == 9, "slider capped by money")
 	check(game.trade_market(offer, true, 10) == 0 and game.market_count("saffron") == 150 and game.player.gold == 797, "unaffordable order is atomic")
@@ -2082,6 +2127,7 @@ func test_market_trades() -> void:
 	game.player.gold = 10000
 	game.add_item("saffron")
 	stack = game.player.items.back()
+	game.player.attributes.str = 3000 # Isolate the stack limit.
 	stack.quantity = 9998
 	while game.add_item("sword"):
 		pass
@@ -4613,6 +4659,16 @@ func test_field_loot() -> void:
 	check(game.quantity("bow") == bows + 1 and field.loot_panel.pouch.items == {"slime_gel":2} and not field.attack_held, "left click collects only one row")
 	game.player.items.clear()
 	game.add_item("slime_gel")
+	var prior_strength: int = game.player.attributes.str
+	game.player.attributes.str = 5
+	var unit: int = game._unit_tenths("slime_gel")
+	game.player.items[0].quantity = floori(1000.0 / unit) - 1
+	field._pickup()
+	check(game.weight_capacity("slime_gel") == 0 and field.loot_panel.pouch.items == {"slime_gel":1}, "only loot that fits by weight is taken")
+	field._pickup()
+	check(field.loot_panel.pouch.items == {"slime_gel":1}, "overweight loot remains available")
+	game.player.attributes.str = 10000 # Isolate the stack limit.
+	field.loot_panel.pouch.items.slime_gel = 2
 	game.player.items[0].quantity = 9998
 	for i in 63:
 		game.add_item("bow")
@@ -4623,6 +4679,7 @@ func test_field_loot() -> void:
 	game.player.items.pop_back()
 	field._pickup()
 	check(game.quantity("slime_gel") == 10000 and field.loot.is_empty() and not field.loot_panel.visible, "last stack closes the pouch")
+	game.player.attributes.str = prior_strength
 	game.player.items.clear()
 	game.sync_monster_drops({
 		"GiantSpider": "거대 거미의 외피 100%, 거대 거미의 거미줄 100%",

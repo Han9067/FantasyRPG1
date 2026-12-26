@@ -358,7 +358,6 @@ func _creator_stat_button(parent: Control, icon: Texture2D, caption: String, act
 	button.expand_icon = true
 	button.add_theme_constant_override("icon_max_width", 32)
 	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	button.tooltip_text = caption
 	button.accessibility_name = caption
 	var overlay := Panel.new()
 	var tint := _style(Color(1, 0.83, 0.12, 0.5), Color.TRANSPARENT, 0, 0)
@@ -647,6 +646,10 @@ func _creator_attributes(detail: Control) -> void:
 	var stats := _column(attributes)
 	stats.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	stats.add_theme_constant_override("separation", 16)
+	var guide := preload("res://scripts/creator_stat_guide.gd").new()
+	guide.name = "CreatorStatGuide"
+	screen.add_child(guide)
+	guide.identity = identity
 	var numbers: Dictionary = {}
 	var points_refresh := func():
 		var points := 10
@@ -655,9 +658,11 @@ func _creator_attributes(detail: Control) -> void:
 			if numbers.has(key):
 				numbers[key].text = str(identity.attributes[key])
 		remaining.text = "남은 능력치 점수 %d" % points
+		guide.refresh()
 	for entry: Array in Game.data.attributes:
 		var key: String = entry[0]
 		var line := _row(stats)
+		guide.add_row(key, line)
 		line.add_theme_constant_override("separation", 20)
 		var caption := _label(line, entry[1], 18)
 		caption.custom_minimum_size.x = 46
@@ -1498,7 +1503,14 @@ func _inventory(parent: Control) -> void:
 func _inventory_footer(bag: Control, height := 0) -> void:
 	var footer := _row(bag)
 	footer.custom_minimum_size.y = height
-	_label(footer, "무게 : %.1f/%.1fkg" % [Game.carried_weight_kg(), Game.stats().capacityKg], 30)
+	var weight := Game.carried_weight_kg()
+	var capacity: float = Game.stats().capacityKg
+	var tint := INK
+	if weight >= capacity:
+		tint = Color("#a01e18")
+	elif weight * 10 >= capacity * 8:
+		tint = Color("#99460e")
+	_label(footer, "무게 : %.1f/%.1fkg" % [weight, capacity], 30, tint)
 	_spacer(footer)
 	_label(footer, "소지금 : %d" % Game.player.gold, 30)
 	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(42, 42)).size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1568,7 +1580,7 @@ func _market_order(item: Dictionary, grid: BagGrid, popup: PopupPanel) -> void:
 		if buying and Game.player.gold < Game.market_unit_price(item.type, true):
 			Toast.post("소지금이 부족합니다.")
 		else:
-			Toast.post("가방에 빈 공간이 부족합니다." if buying else "판매할 수 없습니다.")
+			Toast.post(Game.bag_failure(item.type) if buying else "판매할 수 없습니다.")
 		return
 	grid.selected = item
 	grid.queue_redraw()
@@ -1629,6 +1641,8 @@ func _market_order(item: Dictionary, grid: BagGrid, popup: PopupPanel) -> void:
 		menu.hide()
 		if total > 0:
 			Toast.post("%s %d개 %s, %d 실링" % [Game.data.items[item.type].name, count, verb, total])
+		elif buying and count > Game.weight_capacity(item.type):
+			Toast.post(Game.WEIGHT_LIMIT_MESSAGE)
 		else:
 			Toast.post("거래할 수 없습니다. 수량과 소지금을 확인하세요.")
 		_refresh_service(popup)
@@ -1677,7 +1691,7 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 			elif Game.buy(shop, item.type):
 				message = "%s 구매, %d 실링" % [item_name, definition.price]
 			else:
-				message = "가방에 빈 공간이 부족합니다."
+				message = Game.bag_failure(item.type)
 		"sell":
 			var price := Game.sale_price(shop, item)
 			if Game.sell(shop, item):
@@ -2012,18 +2026,14 @@ func _craft(parent: Node) -> void:
 		material_ids[found] = int(material.count)
 		_label(body, "%s  %d / %d" % [material.name, owned, material.count], 20)
 	var craft := _button(body, "제작하기", func():
-		var before: Array = Game.player.items.duplicate(true)
-		for type: String in material_ids:
-			for unit in range(material_ids[type]):
-				Game.consume_type(type)
-		if Game.add_item(recipe.type):
+		var reason := Game.craft_item(recipe.type, material_ids)
+		if reason.is_empty():
 			Game.practice(recipe.skill, 10)
 			Game.record("%s 제작" % Game.data.items[recipe.type].name)
 			Game.add_activity(merchant, "제작 완료", Game.data.items[recipe.type].name)
 			Toast.post("%s 제작" % Game.data.items[recipe.type].name)
 		else:
-			Game.player.items = before
-			Toast.post("가방에 빈 공간이 부족합니다.")
+			Toast.post(reason)
 		show_city("craft")
 	, true)
 	craft.disabled = not qualified
