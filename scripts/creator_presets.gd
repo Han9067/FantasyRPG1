@@ -25,7 +25,7 @@ static func valid(preset: Variant) -> bool:
 		return false
 	if not _in_range(preset.get("skin"), 1, 7) or not _in_range(preset.get("eye"), 1, 8):
 		return false
-	if not _in_range(preset.get("hair"), 0, AdventurerPreview.HAIR_STYLE_COUNT):
+	if not _in_range(preset.get("hair"), 0, AdventurerPreview.HAIR_STYLE_COUNTS[preset.gender]):
 		return false
 	if not _in_range(preset.get("color"), 0, AdventurerPreview.COLORS.size() - 1):
 		return false

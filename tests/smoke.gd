@@ -55,9 +55,14 @@ func run() -> void:
 	var age_slider: HSlider = adventure.find_children("*", "HSlider", true, false)[0]
 	age_slider.value = 31
 	var hair_next: Button = buttons.filter(func(b): return b.tooltip_text == "머리 다음")[0]
-	for style in range(2, 10):
+	for style in range(2, 18):
 		hair_next.pressed.emit()
 		check(adventure.identity.hair == style, "male hair selector reaches %d" % style)
+	hair_next.pressed.emit()
+	check(adventure.identity.hair == 0, "no hair follows male style seventeen")
+	var hair_prev: Button = buttons.filter(func(b): return b.tooltip_text == "머리 이전")[0]
+	hair_prev.pressed.emit()
+	check(adventure.identity.hair == 17, "male no-hair selector steps back to seventeen")
 	for button: Button in buttons:
 		if button.text == "여":
 			button.pressed.emit()
@@ -67,7 +72,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	buttons = adventure.find_children("*", "Button", true, false)
-	check(adventure.identity.hair == 9, "switching gender preserves the ninth hairstyle")
+	check(adventure.identity.hair == 9, "switching from male 17 selects the last available female style")
 	hair_next = buttons.filter(func(b): return b.tooltip_text == "머리 다음")[0]
 	hair_next.pressed.emit()
 	check(adventure.identity.hair == 0, "no hair follows female style nine")
@@ -188,16 +193,17 @@ func run() -> void:
 		look.name = "머리 확인"
 		look.gender = gender
 		var prefix := "m" if gender == 0 else "f"
+		var last_style := 17 if gender == 0 else 9
 		for color_id in preview.COLORS.size():
 			look.color = color_id
-			for style in range(1, 10):
+			for style in range(1, last_style + 1):
 				look.hair = style
 				var layer := "Characters/hair/%s/%s%d" % [preview.COLORS[color_id], prefix, style]
 				var texture: Texture2D = game.texture("resource/Sprites/" + layer + ".png")
 				check(texture != null and texture.get_size() == Vector2(32, 32), "hair texture " + layer)
 				check(preview._body_layers(look, 1).back() == layer and preview._body_layers(look, 5).back() == layer, "idle and moving hair " + layer)
 				check(not adventure.CreatorPresets.capture(look).is_empty(), "preset accepts " + layer)
-		look.hair = 10
+		look.hair = last_style + 1
 		check(adventure.CreatorPresets.capture(look).is_empty(), "reject missing hairstyle")
 		look.hair = 0
 		check(not adventure.CreatorPresets.capture(look).is_empty() and preview._body_layers(look, 1).size() == 3, "legacy no-hair preset")
