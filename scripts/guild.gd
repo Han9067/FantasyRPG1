@@ -2,7 +2,8 @@ extends Node
 
 const Outpost := preload("res://scripts/guild_outpost.gd")
 const THRESHOLDS := [0, 200, 500, 1000, 3000, 8000, 20000, 50000]
-const TROPHIES := {"slime": "slime_gel", "goblin": "goblin_heart", "wolf": "wolf_teeth", "boar": "boar_tusk"}
+const MAX_OFFERS := 12
+const OUTPOST_CITIES := [1, 2, 3, 4, 5, 6, 7, 9, 11]
 
 
 func ledger() -> Dictionary:
@@ -17,12 +18,43 @@ func ledger() -> Dictionary:
 
 func active() -> Dictionary:
 	var state := ledger()
-	for id: String in state.active.keys():
-		var deadline := int(state.active[id].deadline)
-		if deadline >= 0 and int(Game.player.elapsedDays) > deadline:
-			state.active.erase(id)
-			state.failed += 1
+	_expire(state)
 	return state.active
+
+
+func on_new_day() -> void:
+	# Process each missed deadline on its actual date, including during travel.
+	if Game.player.has("guild") and not Game.player.guild.active.is_empty():
+		_expire(Game.player.guild)
+
+
+func _expire(state: Dictionary) -> void:
+	for id: String in state.active.keys():
+		var q: Dictionary = state.active[id]
+		if q.deadline < 0 or Game.player.elapsedDays <= q.deadline or _awaiting_report(q):
+			continue
+		state.active.erase(id)
+		state.failed += 1
+		var detail := "%s, %s" % [Game.city(q.origin).name, title(q)]
+		Game.add_activity("guild", "의뢰 실패, 기한 만료", detail)
+		Game.record("의뢰 기한 만료, " + detail)
+		Game.mark_unread("journal")
+
+
+func _awaiting_report(q: Dictionary) -> bool:
+	# Inventory can be sold or discarded. Only a hand-in completes a delivery.
+	return q.type != "loot" and can_report(q)
+
+
+func deadline_label(q: Dictionary) -> String:
+	if not q.has("deadline"):
+		return "기한 %d일" % q.duration
+	if _awaiting_report(q):
+		return "보고 대기"
+	if q.deadline < 0:
+		return "기한 없음"
+	var days := int(q.deadline) - int(Game.player.elapsedDays)
+	return "오늘 마감" if days == 0 else "%d일 남음" % days
 
 
 func rank_index() -> int:
@@ -39,27 +71,48 @@ func promote() -> bool:
 	return true
 
 
+# Each monthly board is rolled once. Unlocking a rank reveals its cards without
+# rerolling lower ranks, replacing accepted contracts or restoring paid ones.
 func _monthly_offers(city: int, current: Dictionary) -> Array:
 	var state := ledger()
 	var key := str(city)
 	var month := Game.date_label().rsplit(" ", true, 1)[0]
-	var board_data: Dictionary = state.boards.get(key, {})
-	if board_data.get("month") != month:
-		board_data = {"month":month, "offers":_offers(city, month)}
-		state.boards[key] = board_data
-	# Prune saved boards too. Contract IDs change each month even for the same outpost.
-	var offers: Array = board_data.offers
+	var posted: Dictionary = state.boards.get(key, {})
+	if posted.get("month") != month or not posted.has("ranked"):
+		posted = {"month":month, "ranked":true, "offers":_offers(city, month)}
+		state.boards[key] = posted
+	# Contract IDs include the month. Compare actual objectives across months
+	# instead, including contracts still waiting for a report.
+	var taken := {}
 	for q: Dictionary in current.values():
-		if q.type != "camp" or int(q.origin) != city:
+		taken[_objective(q)] = true
+	var available: Array = []
+	var offers: Array = posted.offers
+	for i in range(offers.size() - 1, -1, -1):
+		var q: Dictionary = offers[i]
+		var target := _objective(q)
+		var required := Game.GRADES.find(q.get("rank", "?"))
+		if taken.has(target) or required < 0:
+			offers.remove_at(i)
 			continue
-		for i in range(offers.size() - 1, -1, -1):
-			var offer: Dictionary = offers[i]
-			if offer.type == "camp" and offer.kind == q.kind and offer.fort == q.fort:
-				offers.remove_at(i)
-	return offers
+		taken[target] = true
+		if required <= rank_index():
+			available.push_front(q)
+	return available
+
+
+func _objective(q: Dictionary) -> String:
+	match q.type:
+		"letter": return "letter/%d" % q.target
+		"loot": return "loot/" + str(q.item)
+		"hunt": return "hunt/%d/%s" % [q.origin, q.kind]
+		"camp": return "camp/%d/%s/%s" % [q.origin, q.kind, q.fort]
+	return str(q.id)
 
 
 func board() -> Array:
+	if rank_index() < 0:
+		return []
 	var city := int(Game.player.city)
 	var current := active()
 	var cards: Array = []
@@ -77,10 +130,110 @@ func _camp_leader(kind: String, fort: bool) -> String:
 	return "red_hood_bandit_leader" if kind == "red_hood_bandit" else "bandit_leader"
 
 
-func _offers(city: int, month: String) -> Array:
+func _outposts(city: int, rng: RandomNumberGenerator) -> Array:
+	var cards: Array = []
+	if city not in OUTPOST_CITIES:
+		return cards
+	var special := city == 4
+	for fort in [false, true]:
+		if special and fort:
+			continue
+		var count := 13 if fort else rng.randi_range(8, 10)
+		var reward_factor := 3 if fort or special else 2
+		var stars := 4 if fort else reward_factor
+		var kind := "red_hood_bandit" if special else "bandit"
+		var leader := _camp_leader(kind, fort)
+		var xp := (count - 1) * Game.kill_xp(kind) + Game.kill_xp(kind if leader.is_empty() else leader)
+		cards.append({"type":"camp", "kind":kind, "fort":fort, "count":count, "defeated":[],
+			"rank":Game.GRADES[stars - 1], "stars":stars,
+			"points":10 + count * reward_factor, "gold":count * reward_factor * 20, "xp":floori(xp * 0.1)})
+	return cards
+
+
+# Index guaranteed spawns only. A random boss, a dominant-species bonus or a
+# quest-only outpost must never be the sole source of an ordinary hunt.
+func _local_targets(city: int) -> Dictionary:
+	var targets := {}
+	for region: Dictionary in Game.data.regions:
+		if int(region.city) != city:
+			continue
+		for floor_data: Dictionary in region.floors:
+			for spawn: Dictionary in floor_data.monsters:
+				if spawn.get("boss", false) or spawn.get("dominantOnly", false):
+					continue
+				var kind: String = spawn.kind
+				if not targets.has(kind):
+					var art: String = Game.data.monster_art.get(kind, "")
+					if art.is_empty() or not ResourceLoader.exists("res://" + art):
+						continue
+				var rank: String = Game.data.monsters.get(kind, {}).get("grade", "")
+				var grade := Game.GRADES.find(rank)
+				if rank.length() != 1 or grade < 0:
+					continue
+				var required := maxi(grade, int(region.stars) - 1)
+				if required >= Game.GRADES.length():
+					continue
+				# Prefer the easiest location when the same species occurs twice.
+				if not targets.has(kind) or int(targets[kind].required) > required:
+					targets[kind] = {"required":required, "region_id":region.id, "region_name":region.name,
+						"respawns":region.type == "필드" and not floor_data.no_respawn, "count":0}
+				if targets[kind].region_id == region.id:
+					targets[kind].count += 1
+	return targets
+
+
+func _local_cards(city: int, limit: int, rng: RandomNumberGenerator) -> Array:
+	var targets := _local_targets(city)
+	var cards: Array = []
+	var supplies := {}
+	for kind: String in targets:
+		var target: Dictionary = targets[kind]
+		var stars := int(target.required) + 1
+		var count := rng.randi_range(10, 40)
+		# A dungeon without respawns should be completable in one visit.
+		if not target.respawns:
+			count = mini(count, target.count)
+		cards.append({"type":"hunt", "kind":kind, "region_id":target.region_id, "region_name":target.region_name,
+			"rank":Game.GRADES[stars - 1], "stars":stars, "count":count, "points":10 + count * stars,
+			"gold":count * stars * 20, "xp":floori(Game.kill_xp(kind) * count * 0.1)})
+		# Use active drops, not equipment, trade goods or placeholder sheet rows.
+		for drop: Dictionary in Game.data.drops.get(kind, []):
+			var item: String = drop.type
+			var definition: Dictionary = Game.data.items.get(item, {})
+			if drop.percent <= 0 or definition.get("category") not in ["loot", "material"]:
+				continue
+			if definition.get("saleLocation") == "시장" or not definition.has("inventoryId") or Game.quantity(item) < 1:
+				continue
+			var required := maxi(target.required, Game.GRADES.find(definition.grade))
+			if not supplies.has(item) or supplies[item].required > required:
+				supplies[item] = {"kind":kind, "required":required}
+	# Leave one delivery accessible at the lowest eligible rank. Higher-rank
+	# inventory should not crowd out every delivery for a new adventurer.
+	if cards.size() > limit:
+		cards.sort_custom(func(a, b): return a.stars < b.stars)
+		cards.resize(limit)
+	var items := supplies.keys()
+	var slots := mini(2, limit - cards.size())
+	for i in mini(items.size(), slots):
+		var pool := items
+		if i == 0:
+			var lowest: int = items.map(func(key): return supplies[key].required).min()
+			pool = items.filter(func(key): return supplies[key].required == lowest)
+		var item: String = pool[rng.randi_range(0, pool.size() - 1)]
+		items.erase(item)
+		var kind: String = supplies[item].kind
+		var count := rng.randi_range(1, mini(16, Game.quantity(item)))
+		var stars := int(supplies[item].required) + 1
+		cards.append({"type":"loot", "kind":kind, "item":item, "rank":Game.GRADES[stars - 1],
+			"stars":stars, "count":count, "points":10 + count * stars,
+			"gold":floori(Game.data.items[item].price * count * 1.5), "xp":floori(Game.kill_xp(kind) * count * 0.1)})
+	return cards
+
+
+func _letters(city: int, limit: int, rng: RandomNumberGenerator) -> Array:
 	var targets: Array[Dictionary] = []
 	for place: Dictionary in Game.data.map.cities:
-		var days := Game.travel_days(int(place.id))
+		var days := Game.route_days(city, int(place.id))
 		if days > 0:
 			targets.append({"id":int(place.id), "days":days})
 	targets.sort_custom(func(a,b): return a.days < b.days)
@@ -97,45 +250,29 @@ func _offers(city: int, month: String) -> Array:
 			if dest >= 0 and not hops.has(dest):
 				hops[dest] = int(hops[origin]) + 1
 				queue.append(dest)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([month, city, Game.player.adventurerRank])
-	var kinds: Array[String] = []
-	for kind: String in TROPHIES:
-		var grade := Game.GRADES.find(Game.data.monsters[kind].grade)
-		if grade >= rank_index() and grade <= rank_index() + 1:
-			kinds.append(kind)
 	var cards: Array = []
-	for i in 12:
-		var q := {"id":"%s/%d/%d" % [month, city, i], "origin":city, "progress":0, "stars":1, "xp":0, "duration":60}
-		var camp := i == 11 and city not in [8, 10, 12, 13, 14]
-		var fort := i == 10 and city not in [4, 8, 10, 12, 13, 14]
-		if camp or fort:
-			var special := city == 4
-			var count := 13 if fort else rng.randi_range(8,10)
-			var stars := 3 if fort or special else 2
-			var kind := "red_hood_bandit" if special else "bandit"
-			var leader := _camp_leader(kind, fort)
-			q.merge({"type":"camp", "kind":kind, "fort":fort, "count":count, "stars":stars, "defeated":[],
-				"points":10 + count * stars, "gold":count * stars * 20,
-				"xp":floori(((count-1) * Game.kill_xp(kind) + Game.kill_xp(kind if leader.is_empty() else leader)) * 0.1)}, true)
-		elif (i % 3 == 0 or kinds.is_empty()) and not targets.is_empty():
-			var target: Dictionary = targets[0 if i == 0 else rng.randi_range(0, targets.size()-1)]
-			q.merge({"type":"letter", "target":target.id, "duration":maxi(int(hops.get(target.id, 1)) * 30, int(target.days) * 2),
-				"gold":maxi(60, roundi(60.0 * target.days / targets[0].days)), "points":18}, true)
-		elif not kinds.is_empty():
-			var kind: String = kinds[rng.randi_range(0, kinds.size()-1)]
-			var trophy: String = TROPHIES[kind]
-			var stars := Game.GRADES.find(Game.data.monsters[kind].grade) + 1
-			# Only offer deliveries the player can actually supply.
-			var owned := Game.quantity(trophy)
-			var loot := i % 3 == 2 and owned > 0
-			var count := rng.randi_range(1, mini(16,owned)) if loot else rng.randi_range(10,40)
-			q.merge({"type":"loot" if loot else "hunt", "kind":kind, "item":trophy, "stars":stars, "count":count,
-				"gold":floori(Game.data.items[trophy].price * count * 1.5) if loot else count * stars * 20,
-				"points":10 + count * stars, "xp":floori(Game.kill_xp(kind) * count * 0.1)}, true)
-		else:
-			continue
-		cards.append(q)
+	if targets.is_empty():
+		return cards
+	var nearest: int = targets[0].days
+	for i in mini(limit, targets.size()):
+		var target: Dictionary = targets.pop_at(0 if i == 0 else rng.randi_range(0, targets.size() - 1))
+		cards.append({"type":"letter", "rank":"G", "stars":1, "target":target.id,
+			"duration":maxi(int(hops.get(target.id, 1)) * 30, int(target.days) * 2),
+			"gold":maxi(60, roundi(60.0 * target.days / nearest)), "points":18, "xp":0})
+	return cards
+
+
+func _offers(city: int, month: String) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([month, city])
+	var sites := _outposts(city, rng)
+	var local := _local_cards(city, MAX_OFFERS - sites.size() - 1, rng)
+	var cards := _letters(city, mini(4, MAX_OFFERS - sites.size() - local.size()), rng)
+	cards.append_array(local)
+	cards.append_array(sites)
+	for q: Dictionary in cards:
+		q.merge({"origin":city, "progress":0, "duration":60})
+		q.id = "%s/%d/%s" % [month, city, _objective(q)]
 	return cards
 
 
@@ -146,7 +283,7 @@ func accept(q: Dictionary) -> bool:
 	var offers := _monthly_offers(int(q.origin), current)
 	if not offers.has(q):
 		return false
-	offers.erase(q)
+	ledger().boards[str(int(q.origin))].offers.erase(q)
 	q.deadline = int(Game.player.elapsedDays) + int(q.duration)
 	current[q.id] = q
 	Game.mark_unread("journal")
@@ -194,17 +331,29 @@ func restore_kills(entries: Array[String]) -> void:
 			state.kills[kind] = state.kills.get(kind, 0) + 1
 
 
-func on_kill(kind: String, mission := "", spawn := -1) -> void:
+func on_kill(kind: String, mission := "", spawn := -1, region_id := "") -> void:
 	var kills: Dictionary = ledger().get_or_add("kills", {})
 	kills[kind] = kills.get(kind, 0) + 1
 	if kills[kind] == 1:
 		Game.mark_unread("journal")
+	var legacy: Dictionary = {}
 	for q: Dictionary in active().values():
-		if q.type == "hunt" and q.kind == kind:
-			q.progress = mini(q.count, q.progress + 1)
-		elif q.type == "camp" and q.id == mission and spawn >= 0 and not q.defeated.has(spawn):
+		if q.type == "camp" and q.id == mission and spawn >= 0 and not q.defeated.has(spawn):
 			q.defeated.append(spawn)
 			q.progress = q.defeated.size()
+			return
+		if q.type != "hunt" or q.kind != kind or can_report(q):
+			continue
+		if not q.has("region_id"):
+			# Pre-0.1.26 contracts had no location. Preserve all progress but
+			# award each new kill to at most one outstanding objective.
+			if legacy.is_empty():
+				legacy = q
+		elif q.region_id == region_id and int(q.origin) == int(Game.player.city):
+			q.progress += 1
+			return
+	if not legacy.is_empty():
+		legacy.progress += 1
 
 
 func can_report(q: Dictionary) -> bool:
@@ -214,7 +363,7 @@ func can_report(q: Dictionary) -> bool:
 
 
 func complete(q: Dictionary) -> bool:
-	if not active().has(q.id) or int(Game.player.city) != int(q.origin) or not can_report(q):
+	if active().get(q.id) != q or int(Game.player.city) != int(q.origin) or not can_report(q):
 		return false
 	if q.type == "loot":
 		for i in int(q.count):

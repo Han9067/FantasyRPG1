@@ -29,11 +29,16 @@ func setup(adventure: Control) -> void:
 	frame.set_corner_radius_all(5)
 	frame.corner_detail = 1
 	frame.anti_aliasing = false
-	for quest: Dictionary in Guild.board():
+	var quests := Guild.board()
+	if quests.is_empty():
+		ui._label(self, "이번 달에 받을 수 있는 의뢰가 없습니다.", 24, ui.MUTED)
+	for quest: Dictionary in quests:
 		_card(quest)
 
 
 func _text(card: Panel, text: String, px: int, color: Color, bounds: Rect2, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	while px > 13 and ui.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > bounds.size.x:
+		px -= 1
 	var label: Label = ui._label(card, text, px, color)
 	label.position = bounds.position
 	label.size = bounds.size
@@ -64,13 +69,13 @@ func _card(q: Dictionary) -> void:
 	add_child(card)
 	var kind: Dictionary = TYPES[q.type]
 	_icon(card, kind.flag, Vector2(16, 2), 2)
-	_text(card, kind.label, 18, kind.color, Rect2(86, 10, 165, 24))
-	_text(card, "★".repeat(int(q.stars)), 24, Color("#b17412"), Rect2(247, 9, 95, 26), HORIZONTAL_ALIGNMENT_RIGHT)
-	var title := Guild.title(q)
-	var px := 24
-	while px > 14 and ui.FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 258:
-		px -= 1
-	_text(card, title, px, ui.INK, Rect2(86, 36, 260, 33))
+	var category: String = q.get("region_name", kind.label) if q.type == "hunt" else kind.label
+	var difficulty := "★".repeat(int(q.stars))
+	if q.has("rank"):
+		difficulty = "%s %s" % [q.rank, difficulty]
+	_text(card, category, 18, kind.color, Rect2(86, 10, 150, 24))
+	_text(card, difficulty, 24, Color("#b17412"), Rect2(242, 9, 100, 26), HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(card, Guild.title(q), 24, ui.INK, Rect2(86, 36, 258, 33))
 	_rewards(card, q)
 	_footer(card, q)
 
@@ -97,13 +102,8 @@ func _rewards(card: Panel, q: Dictionary) -> void:
 func _footer(card: Panel, q: Dictionary) -> void:
 	var accepted := q.has("deadline")
 	var ready := accepted and Guild.can_report(q)
-	var limit := "기한 없음"
-	if not accepted:
-		limit = "기한 %d일" % q.duration
-	elif q.deadline >= 0:
-		limit = "%d일 남음" % (int(q.deadline) - int(Game.player.elapsedDays))
 	_icon(card, HOURGLASS, Vector2(17, 167), 1.5)
-	_text(card, limit, 19, ui.MUTED, Rect2(47, 160, 130, 39))
+	_text(card, Guild.deadline_label(q), 19, ui.MUTED, Rect2(47, 160, 130, 39))
 	var caption := "완료 보고" if ready else ("진행 중" if accepted else "수락")
 	var action: Button = ui._button(card, caption, _act.bind(q, accepted), ready)
 	action.add_theme_font_size_override("font_size", 22)

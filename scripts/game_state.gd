@@ -6,6 +6,7 @@ signal activity_changed
 const TITLE := "실바렌 모험기"
 const MALE := [0, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const FEMALE := [1, 2, 3, 13, 14, 15, 16, 17, 18, 19]
+const HAIR_COLORS := preload("res://scripts/adventurer_preview.gd").COLORS
 const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
 const NORMAL := "normal"
@@ -1248,6 +1249,7 @@ func _advance_days(days: int, travelling := false, exploring := false) -> void:
 	var trade := CaravanTrade.new(self)
 	for day in days:
 		player.elapsedDays += 1
+		Guild.on_new_day()
 		# On the road only the day of arrival is spent in the destination city.
 		var observer := int(player.city) if not exploring and (not travelling or day == days - 1) else 0
 		if _calendar_date().day == 1:
@@ -1384,10 +1386,10 @@ func sync_monster_drops(rows: Dictionary) -> void:
 				data.drops.get_or_add(kind, []).append({"type":type, "percent":rate.to_float()})
 
 
-func defeat(type: String, mission := "", spawn := -1, equipped := "") -> Array[String]:
+func defeat(type: String, mission := "", spawn := -1, equipped := "", region_id := "") -> Array[String]:
 	var xp := kill_xp(type)
 	gain_experience(xp)
-	Guild.on_kill(type, mission, spawn)
+	Guild.on_kill(type, mission, spawn, region_id)
 	record("%s 처치, 경험치 +%d" % [data.monsters[type].name, xp])
 	return roll_monster_drops(type, equipped)
 
@@ -1559,7 +1561,9 @@ func load_slot(slot: int) -> bool:
 				"color": 0, "armor": "Shirt", "weapon": {}}
 	if not saved.appearance is Dictionary or not saved.appearance.has_all(["gender", "skin", "hair", "eye", "color", "armor", "weapon"]):
 		return false
-	if not saved.appearance.weapon is Dictionary or int(saved.appearance.color) not in range(6):
+	if not saved.appearance.weapon is Dictionary or not saved.appearance.color is int:
+		return false
+	if saved.appearance.color < 0 or saved.appearance.color >= HAIR_COLORS.size():
 		return false
 	player = saved
 	player.satiety = clampi(int(saved.get("satiety", MAX_SATIETY)), 0, MAX_SATIETY)
@@ -1581,6 +1585,7 @@ func load_slot(slot: int) -> bool:
 		player.appearance.weapon = weapon_sprites.get(item_at_slot("left").get("type", ""), {})
 	log_entries.assign(journal.map(comma_separated))
 	Guild.restore_kills(log_entries)
+	Guild.on_new_day()
 	record("저장된 여정을 불러왔습니다.")
 	return true
 

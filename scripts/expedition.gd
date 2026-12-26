@@ -1560,7 +1560,7 @@ func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, comp
 			drops = Game.roll_monster_drops(enemy.kind, equipped)
 		else:
 			enemy.respawn = clock + 20
-			drops = Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1), equipped)
+			drops = Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1), equipped, region.id)
 		combat_log.kill(target, int(Game.player.experience) - previous_xp)
 		if not drops.is_empty():
 			loot.append(FieldLoot.drop(enemy.at, drops, clock))

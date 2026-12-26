@@ -273,11 +273,13 @@ func run() -> void:
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "shirt", "creator equipment preserved")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
+	test_hair_saves()
 	test_carry_capacity()
 	await test_personal_notices()
 	await test_outfit_preview()
 	await test_inventory_hover()
 	await test_slot_actions_and_guild()
+	test_local_guild_contracts()
 	test_monthly_outpost_contracts()
 	await test_journal()
 	await test_boss_arena()
@@ -636,6 +638,27 @@ func test_creator_layout(buttons: Array) -> void:
 		check(number.text == "1" and adventure.identity[keys[i]] == original, "restore first " + titles[i])
 
 
+func test_hair_saves() -> void:
+	var original: Dictionary = game.player
+	var logs: Array = game.log_entries.duplicate()
+	var path: String = game.save_path
+	game.save_path = path + ".hair"
+	game.player = original.duplicate(true)
+	var colors: Array = adventure.AdventurerPreview.COLORS
+	for color in colors.size():
+		game.player.appearance.color = color
+		check(game.save_slot(1) == OK, "save journey with " + colors[color])
+		game.player.appearance.color = -1
+		check(game.load_slot(1) and game.player.appearance.color == color, "restore journey with " + colors[color])
+	for invalid in [-1, colors.size(), "bad"]:
+		game.player.appearance.color = invalid
+		check(game.save_slot(1) == OK and not game.load_slot(1), "reject invalid hair color ID")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
+	game.save_path = path
+	game.player = original
+	game.log_entries.assign(logs)
+
+
 func test_carry_capacity() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	game.player.attributes.str = 5
@@ -853,6 +876,7 @@ func test_slot_actions_and_guild() -> void:
 	popup = adventure.screen.find_children("*", "PopupPanel", true, false)[0]
 	var guild_size := popup.size
 	var board_size := Vector2i.ZERO
+	var card_count: int = guild.board().size()
 	check(popup.get_meta("section") == "guild", "member opens guild directly")
 	await process_frame
 	check_fixed_popup(popup, Vector2i(576, 426), "길드")
@@ -873,7 +897,7 @@ func test_slot_actions_and_guild() -> void:
 		var board := popup.find_children("*", "PopupPanel", true, false)[0] as PopupPanel
 		var grid := board.find_children("*", "GridContainer", true, false)[0] as GridContainer
 		check_fixed_popup(board, Vector2i(1524, 786), "길드 퀘스트")
-		check(grid.columns == 4 and grid.get_child_count() == 12 and grid.size == Vector2(1470, 668), "all twelve quests fit in four columns")
+		check(grid.columns == 4 and grid.get_child_count() == card_count and grid.size.x == 1470 and grid.size.y <= 668, "ranked quests fit in four columns")
 		for card: Control in grid.get_children():
 			var action := card.find_children("*", "Button", true, false)[0] as Button
 			check(card.size == Vector2(360, 216), "fixed quest card dimensions")
@@ -917,11 +941,13 @@ func test_slot_actions_and_guild() -> void:
 	await process_frame
 	await process_frame
 	check(game.player.gold == prior_gold + letter.gold and guild.ledger().contribution == prior_points + letter.points and not guild.complete(letter), "report once and receive silver and points")
-	check(report_board.size == board_size and report_board.find_children("*", "GridContainer", true, false)[0].get_child_count() == 11, "report removes one card without resizing")
+	check(report_board.size == board_size and report_board.find_children("*", "GridContainer", true, false)[0].get_child_count() == card_count - 1, "report removes one card without resizing")
 	game.player.quest = {"target":"slime", "city":origin, "kills":2}
 	game.defeat("slime")
 	var legacy: Dictionary = guild.active()["legacy"]
 	check(guild.can_report(legacy) and guild.complete(legacy), "legacy three-kill contract keeps progress")
+	guild.ledger().contribution = 200
+	check(guild.promote() and game.player.adventurerRank == "F" and not guild.promote(), "rank promotion follows legacy thresholds")
 	var camp: Dictionary = guild.board().filter(func(q): return q.type == "camp")[0]
 	check(guild.accept(camp), "camp can be accepted")
 	var region: Dictionary = guild.expeditions()[0]
@@ -933,6 +959,9 @@ func test_slot_actions_and_guild() -> void:
 	game.player.elapsedDays = int(camp.deadline) + 1
 	check(not guild.active().has(camp.id) and guild.expeditions().is_empty(), "expired contract closes the camp")
 	game.player.city = 4
+	check(not guild.board().any(func(q): return q.type == "camp"), "no Tiron camp at F")
+	guild.ledger().contribution = 500
+	check(guild.promote(), "Tiron camp unlocks at E")
 	var red: Dictionary = guild.board().filter(func(q): return q.type == "camp")[0]
 	check(guild.accept(red), "Tiron camp accepted")
 	var red_region: Dictionary = guild.expeditions()[0]
@@ -948,8 +977,6 @@ func test_slot_actions_and_guild() -> void:
 	for enemy: Dictionary in remaining:
 		guild.on_kill(enemy.kind, red.id, enemy.spawn)
 	check(guild.can_report(red) and guild.complete(red), "Tiron camp can be reported without another leader")
-	guild.ledger().contribution = 200
-	check(guild.promote() and game.player.adventurerRank == "F" and not guild.promote(), "rank promotion follows legacy thresholds")
 	game.player = saved
 	game.log_entries.assign(logs)
 	adventure.show_city()
@@ -1206,7 +1233,7 @@ func test_exploration_cards() -> void:
 	check_fixed_popup(first, Vector2i(1274, 745), "탐험")
 	var first_grid: GridContainer = first.find_children("*", "GridContainer", true, false)[0]
 	check(first_grid.get_child_count() == 4 and first_grid.get_parent().size.y == 628, "four regions still reserve a second row")
-	game.player.adventurerRank = "G"
+	game.player.adventurerRank = "D"
 	for offer: Dictionary in guild.board():
 		if offer.type == "camp":
 			check(guild.accept(offer), "accept expedition contract")
@@ -2742,6 +2769,113 @@ func test_region_bosses(region: Dictionary, forest: bool) -> void:
 	check(region == original, "expeditions never rewrite shared region data")
 
 
+func test_local_guild_contracts() -> void:
+	var saved: Dictionary = game.player
+	var logs: Array = game.log_entries.duplicate()
+	var guild := root.get_node("Guild")
+	var hunt := func(q): return q.type == "hunt"
+	var camp := func(q): return q.type == "camp"
+	var loot := func(q): return q.type == "loot"
+	var letter := func(q): return q.type == "letter"
+	game.start(adventure.identity.duplicate(true), 1)
+	game.player.adventurerRank = "G"
+	game.add_item("slime_gel")
+	var first: Array = guild.board()
+	var hunts: Array = first.filter(hunt)
+	check(hunts.size() == 2 and hunts.all(func(q): return q.rank == "G" and q.region_id == "grassland"), "G local meadow only")
+	check(first.filter(camp).is_empty(), "no outposts before F")
+	var q: Dictionary = hunts.filter(func(entry): return entry.kind == "goblin")[0]
+	var delivery: Dictionary = first.filter(loot)[0]
+	check(delivery.item == "slime_gel" and delivery.count == 1, "local available trophy")
+	var locked: Dictionary = guild.ledger().boards["1"].offers.filter(camp)[0]
+	check(not guild.accept(locked), "cannot accept locked camp directly")
+	check(guild.accept(q) and guild.accept(delivery), "accept local contracts")
+	game.player.city = 2
+	var others: Array = guild.board()
+	check(others.filter(loot).is_empty(), "a second guild cannot request the same active delivery")
+	var other: Dictionary = others.filter(func(a): return a.type == "hunt" and a.kind == q.kind)[0]
+	check(guild.accept(other), "different regions can have independent hunts")
+	guild.on_kill(q.kind, "", -1, other.region_id)
+	check(other.progress == 1 and q.progress == 0, "one regional kill advances only the right contract")
+	game.player.city = 1
+	var days: int = q.duration
+	game.player.elapsedDays = days
+	check(guild.deadline_label(q) == "오늘 마감" and guild.can_report(delivery), "last day is inclusive")
+	game.defeat("goblin", "", -1, "", "goblin_den")
+	check(q.progress == 0, "same monster in another region does not count")
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions.filter(func(r): return r.id == q.region_id)[0]
+	root.add_child(field)
+	field.set_process(false)
+	var enemy: Dictionary = field.enemies.filter(func(e): return e.kind == "goblin")[0]
+	field._deal_damage(enemy, 100000)
+	check(q.progress == 1, "the combat kill passes the real region through Game.defeat")
+	field.free()
+	for i in range(1, q.count):
+		guild.on_kill(q.kind, "", -1, q.region_id)
+	check(guild.deadline_label(q) == "보고 대기", "last-day hunter may report later")
+	check(other.progress == 1, "second city progress unaffected")
+	guild.on_kill(other.kind, "", -1, other.region_id)
+	check(other.progress == 1, "mismatched city cannot complete a contract")
+	other.deadline += 1
+	var misses := func(e): return e.title == "의뢰 실패, 기한 만료"
+	game.tick_exploration(480)
+	check(guild.ledger().failed == 1 and not guild.ledger().active.has(delivery.id), "holding goods without submitting does not protect delivery")
+	check(game.quantity("slime_gel") == 1 and game.player.activities.filter(misses).size() == 1, "one deadline event on field day transition")
+	check(game.save_slot(3) == OK and game.load_slot(3), "reload after deadline")
+	q = guild.active()[q.id]
+	check(guild.board().filter(func(a): return a.get("kind") == "goblin" and a.type == "hunt").size() == 1, "no replacement hunt while waiting to report")
+	check(guild.complete(q) and not guild.complete(q), "late report exactly once")
+	check(game.player.activities.filter(misses).size() == 1, "expiration never repeats")
+	game.player.gold += game.INN_DAILY_COST * 3
+	check(game.rest(3) and guild.ledger().failed == 2 and game.player.activities.filter(misses).size() == 2, "multi-day rest processes another city's deadline exactly once")
+	guild.ledger().contribution = 1000
+	var lower: Array = guild.board()
+	check(guild.promote() and guild.board().filter(camp).size() == 1, "F unlocks camp during current month")
+	check(lower.all(func(a): return guild.board().has(a)) and not guild.board().has(q), "keep lower offers without restoring completed ones")
+	check(guild.promote() and guild.board().filter(camp).size() == 1, "E still excludes fort")
+	check(guild.promote() and guild.board().filter(camp).size() == 2, "D unlocks fort")
+	var envelope: Dictionary = guild.board().filter(letter)[0]
+	check(guild.accept(envelope), "accept letter")
+	game.player.elapsedDays = envelope.deadline - game.travel_days(envelope.target)
+	check(game.travel(envelope.target) and guild.deliver_letters() == 1, "deliver on final day")
+	check(game.travel(1) and guild.complete(envelope), "return after deadline for letter payment")
+	game.start(adventure.identity.duplicate(true), 1)
+	game.player.adventurerRank = "G"
+	var old := {"type":"hunt", "kind":"slime", "origin":1, "progress":2, "count":4, "deadline":10}
+	var ledger: Dictionary = guild.ledger()
+	for id in ["old1", "old2"]:
+		ledger.active[id] = old.duplicate()
+		ledger.active[id].id = id
+	ledger.boards["1"] = {"month":"526년 3월", "offers":[{"type":"hunt", "kind":"wolf"}]}
+	check(game.save_slot(3) == OK and game.load_slot(3), "restore previous format with duplicate hunts")
+	guild.on_kill("slime", "", -1, "grassland")
+	check(guild.active().old1.progress + guild.active().old2.progress == 5, "one kill advances just one legacy hunt")
+	check(guild.board().filter(hunt).size() == 3 and guild.active().size() == 2, "replace old unaccepted cards, preserve both contracts")
+	for city in range(1, 15):
+		game.start(adventure.identity.duplicate(true), city)
+		game.player.adventurerRank = "S"
+		if city == 2:
+			check(game.add_item("armored_spider_carapace") and game.add_item("blade_spider_leg"), "spider trophy fixture")
+		var cards: Array = guild.board()
+		var seen := {}
+		for card: Dictionary in cards:
+			var id: String = guild._objective(card)
+			check(not seen.has(id), "unique monthly target " + id)
+			seen[id] = true
+		check(cards.size() <= 12, "ranked monthly board size")
+		if city in [8, 12, 13, 14]:
+			check(cards.size() == cards.filter(letter).size(), "no made-up local hunts")
+		if city == 2:
+			check(cards.filter(loot).size() == 2 and cards.filter(loot).all(func(a): return a.rank == "D" and a.item in ["armored_spider_carapace", "blade_spider_leg"]), "local spider drops available at higher ranks")
+		if city == 10:
+			check(cards.any(func(a): return a.get("kind") == "mine_slime" and a.type == "hunt"), "a local static sprite also supports hunting")
+		if city == 3:
+			check(cards.filter(func(a): return a.get("region_id") == "orc_forest" and a.kind == "orc").size() == 1, "Hillenwood orc contract")
+	game.player = saved
+	game.log_entries.assign(logs)
+
+
 func test_monthly_outpost_contracts() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var logs: Array = game.log_entries.duplicate()
@@ -2749,20 +2883,21 @@ func test_monthly_outpost_contracts() -> void:
 	var is_outpost := func(q): return q.type == "camp"
 	for city in [1, 4]:
 		game.start(adventure.identity, city)
-		game.player.adventurerRank = "G"
+		game.player.adventurerRank = "D"
 		var camp: Dictionary = guild.board().filter(func(q): return q.type == "camp" and not q.fort)[0]
 		check(guild.accept(camp), "accept camp before monthly refresh")
 		guild.on_kill(camp.kind, camp.id, 0)
 		game._advance_days(31)
 		var cards: Array = guild.board()
-		check(cards.size() == 12 and cards.has(camp) and camp.progress == 1, "carry over camp progress instead of duplicating the contract")
+		check(cards.filter(func(q): return q.type == "camp" and not q.fort).size() == 1 and cards.has(camp) and camp.progress == 1, "carry over camp progress instead of duplicating the contract")
 
 		# An older save can already contain an unaccepted duplicate for this month.
+		var before_duplicate := cards.size()
 		var board: Dictionary = guild.ledger().boards[str(city)]
 		var duplicate: Dictionary = guild._offers(city, board.month).filter(func(q): return q.type == "camp" and not q.fort)[0]
 		board.offers.append(duplicate)
 		check(game.save_slot(3) == OK and game.load_slot(3), "restore cached outpost board")
-		check(not guild.accept(duplicate) and guild.board().size() == 12, "reject cached duplicate even before opening the board")
+		check(not guild.accept(duplicate) and guild.board().size() == before_duplicate, "reject cached duplicate even before opening the board")
 		if city == 1:
 			var fort: Dictionary = guild.board().filter(func(q): return q.type == "camp" and q.fort)[0]
 			check(guild.accept(fort), "active camp does not block a fort")
@@ -2787,7 +2922,7 @@ func test_guild_outposts() -> void:
 	var guild := root.get_node("Guild")
 	for city in [1, 4]:
 		game.start(adventure.identity, city)
-		game.player.adventurerRank = "G"
+		game.player.adventurerRank = "D"
 		for q: Dictionary in guild.board():
 			if q.type == "camp":
 				if not q.fort:
