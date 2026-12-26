@@ -3,6 +3,11 @@ extends Node
 const Outpost := preload("res://scripts/guild_outpost.gd")
 const THRESHOLDS := [0, 200, 500, 1000, 3000, 8000, 20000, 50000]
 const MAX_OFFERS := 12
+const SMALL_PERCENT := 60
+const AMOUNTS := {
+	"hunt": {"small":Vector2i(5, 10), "large":Vector2i(11, 30)},
+	"loot": {"small":Vector2i(4, 10), "large":Vector2i(11, 20)},
+}
 const OUTPOST_CITIES := [1, 2, 3, 4, 5, 6, 7, 9, 11]
 
 
@@ -78,9 +83,11 @@ func _monthly_offers(city: int, current: Dictionary) -> Array:
 	var key := str(city)
 	var month := Game.date_label().rsplit(" ", true, 1)[0]
 	var posted: Dictionary = state.boards.get(key, {})
-	if posted.get("month") != month or not posted.has("ranked"):
-		posted = {"month":month, "ranked":true, "offers":_offers(city, month)}
+	if posted.get("month") != month:
+		posted = {"month":month, "sized":true, "offers":_offers(city, month)}
 		state.boards[key] = posted
+	elif not posted.get("sized", false):
+		_upgrade_offers(posted, city)
 	# Contract IDs include the month. Compare actual objectives across months
 	# instead, including contracts still waiting for a report.
 	var taken := {}
@@ -175,59 +182,104 @@ func _local_targets(city: int) -> Dictionary:
 					continue
 				# Prefer the easiest location when the same species occurs twice.
 				if not targets.has(kind) or int(targets[kind].required) > required:
-					targets[kind] = {"required":required, "region_id":region.id, "region_name":region.name,
-						"respawns":region.type == "필드" and not floor_data.no_respawn, "count":0}
-				if targets[kind].region_id == region.id:
-					targets[kind].count += 1
+					targets[kind] = {"required":required, "region_id":region.id, "region_name":region.name}
 	return targets
 
 
-func _local_cards(city: int, limit: int, rng: RandomNumberGenerator) -> Array:
+# A single catalog for fresh boards and upgrades. The inventory is checked
+# only at hand-in. A drop available from several species is one objective.
+func _local_pool(city: int) -> Dictionary:
 	var targets := _local_targets(city)
-	var cards: Array = []
+	var hunts := {}
 	var supplies := {}
 	for kind: String in targets:
 		var target: Dictionary = targets[kind]
-		var stars := int(target.required) + 1
-		var count := rng.randi_range(10, 40)
-		# A dungeon without respawns should be completable in one visit.
-		if not target.respawns:
-			count = mini(count, target.count)
-		cards.append({"type":"hunt", "kind":kind, "region_id":target.region_id, "region_name":target.region_name,
-			"rank":Game.GRADES[stars - 1], "stars":stars, "count":count, "points":10 + count * stars,
-			"gold":count * stars * 20, "xp":floori(Game.kill_xp(kind) * count * 0.1)})
-		# Use active drops, not equipment, trade goods or placeholder sheet rows.
+		var required: int = target.required
+		hunts[kind] = {"type":"hunt", "kind":kind, "region_id":target.region_id,
+			"region_name":target.region_name, "rank":Game.GRADES[required], "stars":required + 1}
 		for drop: Dictionary in Game.data.drops.get(kind, []):
 			var item: String = drop.type
 			var definition: Dictionary = Game.data.items.get(item, {})
 			if drop.percent <= 0 or definition.get("category") not in ["loot", "material"]:
 				continue
-			if definition.get("saleLocation") == "시장" or not definition.has("inventoryId") or Game.quantity(item) < 1:
+			if definition.get("saleLocation") == "시장" or not definition.has("inventoryId"):
 				continue
-			var required := maxi(target.required, Game.GRADES.find(definition.grade))
-			if not supplies.has(item) or supplies[item].required > required:
-				supplies[item] = {"kind":kind, "required":required}
-	# Leave one delivery accessible at the lowest eligible rank. Higher-rank
-	# inventory should not crowd out every delivery for a new adventurer.
+			var stars := maxi(required, Game.GRADES.find(definition.grade)) + 1
+			if not supplies.has(item) or supplies[item].stars > stars:
+				supplies[item] = {"type":"loot", "kind":kind, "item":item, "rank":Game.GRADES[stars-1], "stars":stars}
+	return {"hunt":hunts, "loot":supplies}
+
+
+func _roll_work(q: Dictionary, rng: RandomNumberGenerator) -> void:
+	# The size affects the offer only. The card and journal show the actual count.
+	var small := rng.randi_range(1, 100) <= SMALL_PERCENT
+	q.size_class = "small" if small else "large"
+	var limits: Vector2i = AMOUNTS[q.type][q.size_class]
+	var count := rng.randi_range(limits.x, limits.y)
+	var stars := int(q.stars)
+	q.count = count
+	q.points = 10 + count * stars
+	q.xp = floori(Game.kill_xp(q.kind) * count / 10.0)
+	if q.type == "hunt":
+		q.gold = count * stars * 20
+	else:
+		var unit := 0
+		for merchant: String in Game.data.merchants:
+			if merchant == "market":
+				continue
+			unit = maxi(unit, Game.sale_price(merchant, {"type":q.item}))
+		q.gold = count * unit + stars * (80 if small else 160)
+
+
+func _local_cards(city: int, limit: int, rng: RandomNumberGenerator) -> Array:
+	var pool := _local_pool(city)
+	var cards: Array = pool.hunt.values()
 	if cards.size() > limit:
 		cards.sort_custom(func(a, b): return a.stars < b.stars)
 		cards.resize(limit)
+	var supplies: Dictionary = pool.loot
 	var items := supplies.keys()
 	var slots := mini(2, limit - cards.size())
 	for i in mini(items.size(), slots):
-		var pool := items
+		var choices := items
+		# Reserve one delivery for the lowest eligible rank.
 		if i == 0:
-			var lowest: int = items.map(func(key): return supplies[key].required).min()
-			pool = items.filter(func(key): return supplies[key].required == lowest)
-		var item: String = pool[rng.randi_range(0, pool.size() - 1)]
+			var lowest: int = items.map(func(key): return supplies[key].stars).min()
+			choices = items.filter(func(key): return supplies[key].stars == lowest)
+		var item: String = choices[rng.randi_range(0, choices.size() - 1)]
 		items.erase(item)
-		var kind: String = supplies[item].kind
-		var count := rng.randi_range(1, mini(16, Game.quantity(item)))
-		var stars := int(supplies[item].required) + 1
-		cards.append({"type":"loot", "kind":kind, "item":item, "rank":Game.GRADES[stars - 1],
-			"stars":stars, "count":count, "points":10 + count * stars,
-			"gold":floori(Game.data.items[item].price * count * 1.5), "xp":floori(Game.kill_xp(kind) * count * 0.1)})
+		cards.append(supplies[item])
+	for q: Dictionary in cards:
+		_roll_work(q, rng)
 	return cards
+
+
+func _upgrade_offers(posted: Dictionary, city: int) -> void:
+	# Never draw a fresh board mid-month. Preserve IDs, active terms, paid
+	# vacancies and destinations, including boards from before ranked offers.
+	var pool := _local_pool(city)
+	var remaining: Array = []
+	var rng := RandomNumberGenerator.new()
+	for q: Dictionary in posted.get("offers", []):
+		if not q.has_all(["id", "origin", "type"]) or int(q.origin) != city:
+			continue
+		if q.type in AMOUNTS:
+			var key: String = q.item if q.type == "loot" else q.kind
+			if not pool[q.type].has(key):
+				continue
+			q.merge(pool[q.type][key], true)
+			rng.seed = hash([posted.month, city, _objective(q)])
+			_roll_work(q, rng)
+		elif q.type == "letter":
+			q.rank = "G"
+		elif q.type == "camp" and city in OUTPOST_CITIES:
+			q.stars = 4 if q.fort else (3 if q.kind == "red_hood_bandit" else 2)
+			q.rank = Game.GRADES[q.stars - 1]
+		else:
+			continue
+		remaining.append(q)
+	posted.offers = remaining
+	posted.sized = true
 
 
 func _letters(city: int, limit: int, rng: RandomNumberGenerator) -> Array:
@@ -386,7 +438,7 @@ func title(q: Dictionary) -> String:
 	match q.type:
 		"letter": return "%s 길드에 편지 전달" % Game.city(q.target).name
 		"hunt": return "%s %d마리 처치" % [Game.data.monsters[q.kind].name, q.count]
-		"loot": return "%s %d개 전달" % [Game.data.items[q.item].name, q.count]
+		"loot": return "%s %d개 납품" % [Game.data.items[q.item].name, q.count]
 		"camp":
 			if q.fort:
 				return "도적 요새 토벌"

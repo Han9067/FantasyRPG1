@@ -92,8 +92,12 @@ func _quests(active: Dictionary) -> void:
 		var description := title
 		match q.type:
 			"letter": title = "편지 전달"
-			"hunt": title = "몬스터 처치"
-			"loot": title = "전리품 전달"
+			"hunt":
+				title = "몬스터 처치"
+				description = "%s\n%d마리 처치" % [Game.data.monsters[q.kind].name, q.count]
+			"loot":
+				title = "물품 납품"
+				description = "%s\n%d개 납품" % [Game.data.items[q.item].name, q.count]
 			"camp":
 				description = "도적 요새의 도적과 도적 두목 전원 처치" if q.fort else title.trim_suffix(" 토벌") + "의 도적 전원 처치"
 		var body := _card(grid, title)
@@ -103,13 +107,14 @@ func _quests(active: Dictionary) -> void:
 		var stars: Label = ui._label(body, difficulty, 33, ui.OCHRE)
 		stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var summary: Label = ui._label(body, description, 30, ui.INK, true)
+		summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		summary.custom_minimum_size.y = 66
 		summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if q.type == "hunt" and q.has("region_name"):
 			_row(body, "지역", q.region_name, 96, true)
-		var reward := "%d 실링, 공헌도 %d, 평판 %d, 명성 %d" % [q.gold, q.points, q.points, q.points]
+		var reward := "%d 실링\n공헌도 %d\n평판 %d, 명성 %d" % [q.gold, q.points, q.points, q.points]
 		if q.xp > 0:
-			reward += ", 경험치 %d" % q.xp
+			reward += "\n경험치 %d" % q.xp
 		_row(body, "보상", reward, 96, true)
 		_row(body, "기한", Guild.deadline_label(q), 96)
 		var progress := Guild.progress(q)

@@ -105,6 +105,7 @@ var world_gold: Label
 var world_action: ProgressBar
 var world_food: ProgressBar
 var world_food_hud: Control
+var world_guild_notice: TextureRect
 var activity_log: ActivityLog
 var activity_position := {}
 var journal_tab := 0
@@ -260,6 +261,7 @@ func _clear(next: String) -> void:
 	personal_popup = null
 	personal_notices.clear()
 	world_gold = null
+	world_guild_notice = null
 	path = next
 	if is_instance_valid(screen):
 		remove_child(screen)
@@ -966,6 +968,7 @@ func _world(in_game: bool) -> void:
 	town.get_parent().custom_minimum_size = CITY_PANEL_SIZE
 	town.add_theme_constant_override("separation", 0)
 	_city_services(town)
+	_refresh_world_resources()
 	var history := _panel(city_row, 14)
 	history.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	history.add_theme_constant_override("separation", 0)
@@ -1008,7 +1011,6 @@ func _world_resources(parent: Control) -> void:
 	balance.add_theme_constant_override("separation", 6)
 	world_gold = _label(balance, "%d" % Game.player.gold, 24)
 	_texture_rect(balance, preload("res://resource/UI/silver_coin.png"), Vector2(28, 28))
-	_refresh_world_resources()
 
 
 func _world_meter(rows: GridContainer, caption: String) -> ProgressBar:
@@ -1037,6 +1039,8 @@ func _refresh_world_resources() -> void:
 	for gauge: ProgressBar in [world_action, world_food]:
 		gauge.get_child(0).text = "%d/%d" % [gauge.value, gauge.max_value]
 	world_food_hud.refresh()
+	# Selling or discarding a delivery item can revoke readiness in the open city.
+	world_guild_notice.visible = Guild.has_notice()
 
 
 func _city_select(id: int, in_game: bool) -> void:
@@ -1153,8 +1157,8 @@ func _city_services(parent: VBoxContainer) -> void:
 		icon.size = icon.custom_minimum_size
 		var slot := Vector2(PLACE_ICON_SPACE, button.custom_minimum_size.y - row_style.border_width_bottom)
 		icon.position = ((slot - icon.size) / 2).floor()
-		if destination == "guild" and Guild.has_notice():
-			_place_notice(button, PLACE_ICON_SCALE, 18)
+		if destination == "guild":
+			world_guild_notice = _place_notice(button, PLACE_ICON_SCALE, 18)
 
 
 func _outfit_preview(body: VBoxContainer) -> void:
