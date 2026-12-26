@@ -355,6 +355,7 @@ func run() -> void:
 
 func test_monster_data() -> void:
 	var queen: Dictionary = game.data.monsters.queen_spider
+	check(queen.traitBonus.hp == 700 and queen.max == 1040 and game.kill_xp("queen_spider") == 6554, "queen HP and XP")
 	var leader: Dictionary = game.data.monsters.bandit_leader
 	check(leader.traitBonus.hp == 80 and leader.max == 224 and game.kill_xp("bandit_leader") == 1886, "bandit leader HP and XP")
 	check(game.kill_xp("gray_wolf") == 2344, "red wolf XP follows its maximum HP")
@@ -1098,7 +1099,7 @@ func test_boss_arena() -> void:
 	check(arena.enemies.size() == summons.size() + 1 and arena.enemies[0].has("king") and arena.enemies[1].has("technique"), "repeated summons keep earlier bosses and their real skills")
 	check(arena.enemies[2].kind == "gray_wolf" and arena.enemies[2].has("animal"), "red wolf summon uses the wolf animator")
 	var queen: Dictionary = arena.enemies[7]
-	check(queen.kind == "queen_spider" and queen.has("animal") and queen.animal_skills.get_script() == arena.Queen,
+	check(queen.kind == "queen_spider" and queen.hp == 1040 and queen.has("animal") and queen.animal_skills.get_script() == arena.Queen,
 		"queen test summon uses the cave boss animator and skill controller")
 	var red: Dictionary = arena.enemies[6]
 	check(red.kind == "red_hood_bandit_leader" and red.hp == 300 and red.has("dash")
@@ -2969,7 +2970,11 @@ func test_queen_skills(field: Control, queen: Dictionary) -> void:
 	test_queen_mist(field, origin)
 	field.position_on_map = origin + Vector2.LEFT * 620
 	for step in 4:
-		queen.hp = 740 - 148 * (step + 1)
+		var threshold: int = [832, 624, 416, 208][step]
+		queen.hp = threshold + 1
+		field._tick_enemy(queen, 0.0)
+		check(queen.flights.is_empty(), "no clutch above HP threshold")
+		queen.hp = threshold
 		field._tick_enemy(queen, 0.0)
 		field._tick_enemy(queen, 0.0)
 		check(queen.flights.size() == 3 and field.enemies.size() == 1 + 3 * step, "eggs cannot block attacks in flight")
@@ -3026,7 +3031,7 @@ func test_spider_cave() -> void:
 			check(field.enemies.size() == 1 and field.enemies[0].boss and field.enemies[0].kind == "queen_spider", "queen alone on final floor")
 			var queen: Dictionary = field.enemies[0]
 			var stats: Dictionary = game.data.monsters.queen_spider
-			check(queen.hp == 740 and stats.level == 282 and stats.grade == "B" and not stats.tameable, "queen sheet identity and health")
+			check(queen.hp == 1040 and stats.level == 282 and stats.grade == "B" and not stats.tameable, "queen sheet identity and health")
 			check(stats.damage == 77 and stats.magicAttack == 97 and stats.defense == 50 and stats.magicDefense == 40 and stats.attackInterval == 0.8, "queen combat stats")
 			field._tick_enemy(queen, 6.0)
 			check(queen.at == field.world_size / 2 and queen.animal.run_frames.size() == 8, "queen waits at centre")

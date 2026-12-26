@@ -30904,15 +30904,15 @@
       "taming": 1,
       "tameable": false,
       "attackInterval": 0.8,
-      "trait": "거대 여왕 거미 : HP +400, 공격력 +70, 마법 공격력 +80, 방어력 +50, 마법 방어력 +40",
+      "trait": "거대 여왕 거미 : HP +700, 공격력 +70, 마법 공격력 +80, 방어력 +50, 마법 방어력 +40",
       "traitBonus": {
-        "hp": 400,
+        "hp": 700,
         "attack": 70,
         "magicAttack": 80,
         "defense": 50,
         "magicDefense": 40
       },
-      "max": 740,
+      "max": 1040,
       "damage": 77,
       "defense": 50,
       "magicDefense": 40,
