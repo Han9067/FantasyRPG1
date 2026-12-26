@@ -62,11 +62,19 @@ func attack(target: String, amount: int, companion := false, critical := false) 
 		_append(Event.ATTACK, target + "에게 ", str(amount), " 피해 (치명타)" if critical else " 피해")
 
 
-func hit(source: String, amount: int, status := "") -> void:
-	if not status.is_empty():
-		_append(Event.HIT, status + "(" + source + ")로 ", str(amount), " 피해를 받았습니다.")
-	else:
-		_append(Event.HIT, source + "에게 ", str(amount), " 피해를 받았습니다.")
+func hit(source: String, amount: int) -> void:
+	_append(Event.HIT, source + "에게 ", str(amount), " 피해를 받았습니다.")
+
+
+func affliction(status: String, source := "") -> void:
+	var suffix := " 상태가 되었습니다."
+	if not source.is_empty():
+		suffix += " (%s)" % source
+	_append(Event.HIT, "", status, suffix)
+
+
+func inflict(target: String, status: String) -> void:
+	_append(Event.ATTACK, target + "에게 ", status, " 부여")
 
 
 func kill(target: String, xp: int) -> void:
@@ -85,7 +93,7 @@ func _append(kind: Event, prefix: String, number: String, suffix: String) -> voi
 	# One event always occupies one line, including longer boss names.
 	var px := 21
 	if _width(prefix + number + suffix, px) > 338:
-		if kind == Event.HIT:
+		if kind == Event.HIT and suffix == " 피해를 받았습니다.":
 			suffix = " 피해 받음"
 		elif kind == Event.ATTACK:
 			prefix = prefix.trim_suffix("에게 ") + " "

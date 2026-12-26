@@ -82,7 +82,7 @@ func advance(field: Control) -> void:
 				continue
 			var hp: float = enemy.hp
 			var damage := maxi(1, floori(5 * Game.element_multiplier(enemy.combat, "fire")))
-			field._deal_damage(enemy, damage, true)
+			field._deal_damage(enemy, damage, field.DamageKind.GROUND_FIRE)
 			if enemy.hp < hp:
 				enemy.fire_next = field.clock + 0.5
 			break

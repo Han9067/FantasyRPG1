@@ -263,6 +263,7 @@ func run() -> void:
 	test_field_attack()
 	test_combat_growth()
 	test_combat_passives()
+	test_status_cards()
 	test_luck()
 	test_element_damage()
 	test_active_skills()
@@ -2881,18 +2882,24 @@ func test_spider_skills(field: Control) -> void:
 	check(not venom.active() and not venom.try_skill(field, spider, 140), "spit stays on cooldown after recovery")
 	var hp: int = game.player.hp
 	var damage := maxi(1, floori(game.stats().hp * 0.01))
+	var history: Array = field.combat_log.rows
+	check(history.back().parts[1] == "중독" and "거대 거미" in history.back().parts[2], "poison onset shows immediately with source")
+	var initial_count := history.size()
 	field.clock += 0.5
 	field._apply_poison({}, "거대 거미")
+	check(history.size() == initial_count, "poison refresh is quiet")
 	field._apply_bleed({}, "거대 칼날 거미")
 	field.clock += 0.51
 	field._tick_periodic_damage(field.player_poison, {}, "중독")
-	check(game.player.hp == hp - damage and field.combat_log.rows.back().parts[0].begins_with("중독"), "poison refresh keeps first tick, logs damage")
+	check(game.player.hp == hp - damage and history.size() == initial_count + 1 and history.back().parts[1] == "출혈", "poison refresh keeps first tick, log shows only bleed onset")
 	field._tick_periodic_damage(field.player_bleed, {}, "출혈")
 	check(game.player.hp < hp - damage, "bleeding coexists with poison")
 	field.clock += 4.5
 	field._tick_periodic_damage(field.player_poison, {}, "중독")
 	check(field.player_poison.is_empty() and game.player.hp == hp - 5 * damage - field.player_bleed.damage, "five poison ticks then expiry")
-	field.player_bleed.clear()
+	field._tick_periodic_damage(field.player_bleed, {}, "출혈")
+	check(field.player_bleed.is_empty() and game.player.hp == hp - 13 * damage, "eight bleed ticks and five poison ticks")
+	check(history.size() == initial_count + 1, "ticks and expiry add no entries")
 	field._tick_venom()
 	field.clock = venom.ready_at
 	check(venom.try_skill(field, spider, 140), "spit ready at cooldown boundary")
@@ -6180,6 +6187,68 @@ func test_element_damage() -> void:
 	game.player = snapshot
 
 
+func test_status_cards() -> void:
+	var field: Control = adventure.Expedition.new()
+	field.region = adventure.Expedition.BOSS_TEST
+	root.add_child(field)
+	field.set_process(false)
+	var p: Dictionary = game.player
+	p.hp = 1000
+	p.satiety = 31
+	p.sp = game.stats().sp
+	var hud = field.status_cards
+	var history: Array = field.combat_log.rows
+	field._update_hud()
+	check(not hud.visible and is_equal_approx(hud.self_modulate.a, 0.75), "hide empty status stack, use 75 percent opacity")
+	check(hud.position == field.combat_log.position - Vector2(0, 8), "status stack follows combat log")
+	p.satiety = 30
+	field._apply_bleed({}, "붉은 늑대")
+	field._apply_poison({}, "거대 거미")
+	field.stun_party_member({}, 1.0)
+	field._update_hud()
+	check(hud.visible and hud.cards.map(func(c): return c.title) == ["허기", "출혈", "중독", "기절"], "condition and timed cards stack in stable order")
+	check(hud.cards[0].bar == 0 and hud.cards[1].bar == hud.BAR_WIDTH, "only timed effects get bars")
+	field.clock = 0.5
+	field._update_hud()
+	check(hud.cards.back().bar == hud.BAR_WIDTH / 2, "stun countdown follows combat time")
+	field._apply_bleed({}, "거대 칼날 거미")
+	field.stun_party_member({}, 1.5)
+	field._update_hud()
+	check(history.size() == 3 and hud.cards.size() == 4 and hud.cards[1].bar == hud.BAR_WIDTH and hud.cards.back().bar == hud.BAR_WIDTH, "refresh bars without duplicates")
+	p.satiety = 0
+	field.clock = 1.5
+	field._update_hud()
+	check(hud.cards.size() == 3 and hud.cards[0].title == "배고픔" and hud.cards.back().title == "중독", "hunger replaced and stun expired")
+	field.clock = 5.0
+	field._tick_periodic_damage(field.player_bleed, {}, "출혈")
+	field._tick_periodic_damage(field.player_poison, {}, "중독")
+	field._update_hud()
+	check(history.size() == 3 and hud.cards.size() == 1, "ticks leave history unchanged and expired cards disappear")
+	field._apply_poison({}, "거대 거미")
+	check(history.size() == 4, "a new infection after expiry logs again")
+	p.satiety = 100
+	field._enter_floor(0, false)
+	check(not hud.visible, "floor change clears timed effects")
+	p.sp = 0
+	field._update_hud()
+	check(hud.cards.size() == 1 and hud.cards[0].title == "탈진" and hud.cards[0].bar == 0, "exhaustion is untimed")
+	p.sp = game.stats().sp
+	field.skills.dodge_until = field.clock + field.FieldSkills.DODGE_SECONDS
+	field._update_hud()
+	check(hud.cards.size() == 1 and hud.cards[0].buff and hud.cards[0].bar > 0, "dodge uses green timed card")
+	field.clock += 1.0
+	var foe: Dictionary = field._spawn("slime", field.position_on_map)
+	foe.hp = 1
+	field.skills.apply_status(foe, "중독", 0)
+	field.skills.apply_status(foe, "중독", 0)
+	field._update_hud()
+	check(not hud.visible and history.size() == 5 and history.back().parts[1] == "중독", "monster ailments never appear on player cards")
+	field.clock += 1.0
+	field.skills.tick_status(foe)
+	check(foe.hp == 0 and history.size() == 6 and history.back().kind == field.CombatLog.Event.KILL, "lethal status tick still records kill without damage row")
+	field.free()
+
+
 func test_luck() -> void:
 	var field: Control = adventure.Expedition.new()
 	field.region = adventure.Expedition.BOSS_TEST
@@ -6224,7 +6293,10 @@ func test_luck() -> void:
 		seed(7300 + i)
 		field.skills.hit(target, skill, 41)
 		var fx: Dictionary = field.effects.back()
-		var row: Dictionary = field.combat_log.rows.back()
+		var rows: Array = field.combat_log.rows
+		if i == 0:
+			check(rows.back().parts[1] == "화상", "first burn logs its application after the direct hit")
+		var row: Dictionary = rows[-2] if i == 0 else rows.back()
 		check(target.hp == before - amount and fx.critical == critical and fx.outline == Color.BLACK, "crit after defense before rounding")
 		check(target.status.damage == floori(base * 0.1), "critical bonus excluded from burn")
 		if critical:
@@ -6234,7 +6306,7 @@ func test_luck() -> void:
 			check(fx.label == str(amount) and fx.color == Color.WHITE and fx.px == 24 and row.parts[2] == " 피해", "B normal and log")
 		field.effects.clear()
 	check(criticals > 0 and criticals < 64, "both outcomes exercised")
-	field._deal_damage(target, 5, true)
+	field._deal_damage(target, 5, field.DamageKind.GROUND_FIRE)
 	field._deal_damage(target, 3)
 	check(field.effects[0].label == "5" and field.effects[1].label == "3" and field.effects[0].at.y < field.effects[1].at.y, "periodic damage stays fixed and labels separate")
 	for i in 20:
@@ -6303,7 +6375,7 @@ func test_combat_passives() -> void:
 	field.clock += 1
 	field.skills.dodge_until = field.clock + 1
 	field._take_monster_hit(attacker)
-	field._hurt_player(1, attacker.name, "출혈")
+	field._hurt_player(1)
 	check(p.skills.shield.xp == 1 and p.skills.light_armor.xp == 2, "no dodge or DOT practice")
 	p.items = [{"type": "staff", "slot": "left"}]
 	p.attributes["int"] = 5

@@ -3,6 +3,7 @@ extends Control
 signal returned(rescue_message: String)
 
 enum RescueCause { DEFEAT, EXHAUSTION }
+enum DamageKind { DIRECT, GROUND_FIRE, STATUS }
 
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
 const CombatLog := preload("res://scripts/field_combat_log.gd")
@@ -108,6 +109,7 @@ var camera := Vector2.ZERO
 var enemies: Array[Dictionary] = []
 var loot: Array[Dictionary] = []
 var combat_log := CombatLog.new()
+var status_cards := preload("res://scripts/field_status_cards.gd").new()
 var loot_panel := FieldLoot.new()
 var shots: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
@@ -125,6 +127,7 @@ var player_poison: Dictionary = {}
 var venom_shots: Array[SpiderSkills.Venom] = []
 var player_lift: Dictionary = {}
 var player_stun_until := 0.0
+var player_stun_duration := 0.0
 var companion_hp := {}  # Roster index to HP for this expedition, including floor changes.
 var jab_audio := AudioStreamPlayer.new()
 var attack_delay := 0.0
@@ -234,6 +237,8 @@ func _test_spawn_point() -> Vector2:
 
 func _hud() -> void:
 	add_child(combat_log)
+	add_child(status_cards)
+	status_cards.setup(combat_log)
 	if testing:
 		var heading := VBoxContainer.new()
 		heading.position = Vector2(16, 10)
@@ -450,6 +455,8 @@ func _enter_floor(index: int, right: bool) -> void:
 	venom_shots.clear()
 	player_lift.clear()
 	player_stun_until = 0.0
+	player_stun_duration = 0.0
+	status_cards.refresh(self)
 	action_fx.reset()
 	shots.clear()
 	effects.clear()
@@ -651,7 +658,11 @@ func stun_party_member(ally: Dictionary, until: float) -> void:
 		if ally.has("humanoid"):
 			ally.humanoid.stop_attack()
 		return
-	player_stun_until = maxf(player_stun_until, until)
+	if player_stun_until <= clock:
+		combat_log.affliction("기절")
+	if until > player_stun_until:
+		player_stun_until = until
+		player_stun_duration = until - clock
 	attack_duration = 0.0
 	pending_offhand = {}
 	skills.dash_left = 0.0
@@ -1207,12 +1218,12 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := 
 		if id != "" and clock >= next_defense_practice.get(id, 0.0):
 			Game.practice(id, 1)
 			next_defense_practice[id] = clock + 0.5
-	_hurt_player(taken, definition.name)
+	combat_log.hit(definition.name, taken)
+	_hurt_player(taken)
 	return true
 
 
-func _hurt_player(taken: int, source: String, status := "") -> void:
-	combat_log.hit(source, taken, status)
+func _hurt_player(taken: int) -> void:
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
 	world_view.queue_redraw()
@@ -1486,7 +1497,7 @@ func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.
 			rate = luck.criticalRate
 	# Round once, after defense, variance and any direct-hit multipliers.
 	var dealt := maxi(1, floori(base * rate / 100.0))
-	_deal_damage(enemy, dealt, false, companion, critical)
+	_deal_damage(enemy, dealt, DamageKind.DIRECT, companion, critical)
 	return {"damage": dealt, "base": maxi(1, floori(base)), "critical": critical}
 
 
@@ -1512,15 +1523,16 @@ func _damage_number(enemy: Dictionary, dealt: int, critical: bool, ground_fire: 
 		"color": Color("#ff3030") if critical else Color.WHITE, "outline": Color.BLACK})
 
 
-func _deal_damage(enemy: Dictionary, dealt: int, ground_fire := false, companion := false, critical := false) -> void:
+func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, companion := false, critical := false) -> void:
 	if dealt <= 0 or enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return
 	var target: String = "거미알" if enemy.has("egg") else Game.data.monsters[enemy.kind].name
-	combat_log.attack(target, dealt, companion, critical)
+	if kind != DamageKind.STATUS:
+		combat_log.attack(target, dealt, companion, critical)
 	enemy.hp -= dealt
 	enemy.hit_until = clock + HIT_FLASH_DURATION
 	last_combat = clock
-	_damage_number(enemy, dealt, critical, ground_fire)
+	_damage_number(enemy, dealt, critical, kind == DamageKind.GROUND_FIRE)
 	if enemy.hp <= 0:
 		enemy.erase("strike")
 		if enemy.has("animal_skills"):
@@ -1662,7 +1674,8 @@ func _apply_periodic_damage(state: Dictionary, ally: Dictionary, source: String,
 		var maximum: float = Game.stats().hp if ally.is_empty() else Game.data.monsters[ally.kind].max
 		state.damage = maxi(1, floori(maximum * 0.01))
 		state.next = clock + FieldSkills.tick_interval(status)
-	state.source = source
+		if ally.is_empty():
+			combat_log.affliction(status, source)
 	state.until = clock + FieldSkills.STATUS_SECONDS[status]
 	if clock >= state.get("notice_ready", 0.0):
 		state.notice_ready = clock + 0.6
@@ -1685,7 +1698,7 @@ func _tick_periodic_damage(state: Dictionary, ally: Dictionary, status: String) 
 		effects.append({"at": at + Vector2.UP * 23, "until": clock + 0.45, "label": "-%d" % state.damage,
 			"color": Color("ceff74") if status == "중독" else Color("#ff9282"), "outline": Color("#401722")})
 		if ally.is_empty():
-			_hurt_player(state.damage, state.source, status)
+			_hurt_player(state.damage)
 			if closed:
 				return
 		else:
@@ -1823,6 +1836,7 @@ func _update_hud() -> void:
 	var maximum := Game.stats()
 	maximum.satiety = Game.MAX_SATIETY
 	food_hud.refresh()
+	status_cards.refresh(self)
 	for key: String in resources:
 		var entry: Array = resources[key]
 		entry[0].max_value = maximum[key]

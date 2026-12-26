@@ -483,8 +483,12 @@ func apply_status(enemy: Dictionary, status: String, dealt: int, duration := 0.0
 		dot = maxi(1, floori(Game.data.monsters[enemy.kind].max * 0.01))
 	elif status == "화상":
 		dot = maxi(1, floori(dealt * 0.1))
+	var previous: Dictionary = enemy.get("status", {})
+	if dot > 0 and (previous.get("type") != status or previous.until <= field.clock):
+		var target: String = "거미알" if enemy.has("egg") else Game.data.monsters[enemy.kind].name
+		field.combat_log.inflict(target, status)
 	var until: float = field.clock + (duration if duration > 0 else STATUS_SECONDS[status])
-	if (duration > 0 or status == "중독") and enemy.get("status", {}).get("type") == status:
+	if (duration > 0 or status == "중독") and previous.get("type") == status:
 		enemy.status.until = maxf(enemy.status.until, until)
 		return
 	enemy.status = {"type": status, "until": until, "next": field.clock + tick_interval(status), "damage": dot}
@@ -499,7 +503,7 @@ func tick_status(enemy: Dictionary) -> void:
 	if status.is_empty():
 		return
 	while status.damage > 0 and status.next <= minf(field.clock, status.until) and enemy.hp > 0:
-		field._deal_damage(enemy, status.damage)
+		field._deal_damage(enemy, status.damage, field.DamageKind.STATUS)
 		status.next += tick_interval(status.type)
 	if field.clock >= status.until or enemy.hp <= 0:
 		enemy.erase("status")
