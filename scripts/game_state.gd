@@ -131,15 +131,20 @@ func element_multiplier(combat: Dictionary, element: String) -> float:
 
 func sync_inventory_gear(rows: Dictionary) -> void:
 	# Keep stable save IDs and slot assignments. Only refresh gear with packaged icons.
-	var bonus_keys := {"방어력": "defense", "마법방어력": "magicDefense", "마법공격력": "magicAttack"}
-	var bonus_pattern := RegEx.create_from_string("^(방어력|마법방어력|마법공격력)\\+(\\d+)$")
+	var bonus_keys := {
+		"방어력": "defense", "마법방어력": "magicDefense", "마법공격력": "magicAttack",
+		"MP": "mpFlat", "최대MP": "mpFlat", "MP재생": "mpRegen", "달리기SP소모": "runSpPercent",
+	}
+	var bonus_pattern := RegEx.create_from_string(r"^([^+\-\d%]+)([+-]\d+)(%?)$")
 	for item: Dictionary in data.items.values():
 		var kind: String = item.get("equipmentClass", "")
 		var id: String = item.get("inventoryId", "")
 		if kind in ["중갑옷", "경갑옷", "투구"]:
 			id = str(item.englishName).replace(" ", "")
 			var folder := "resource/Sprites/Helmet/" if kind == "투구" else ARMOR_ICONS
-			if not ResourceLoader.exists("res://" + folder + id + ".png"):
+			# Some light armors use the first worn frame as their inventory icon.
+			if not ResourceLoader.exists("res://" + folder + id + ".png") and (
+					kind == "투구" or not ResourceLoader.exists("res://resource/Sprites/Armor/%s/1.png" % id)):
 				continue
 		elif not INVENTORY_GEAR.has(kind) or id.is_empty():
 			continue
@@ -153,17 +158,20 @@ func sync_inventory_gear(rows: Dictionary) -> void:
 			item.requirement = row.requirement
 		if not row.has("effect"):
 			continue
-		var bonuses := {"defense": 0, "magicDefense": 0, "magicAttack": 0}
+		var bonuses := {}
+		for key: String in bonus_keys.values():
+			bonuses[key] = 0
 		var effects := PackedStringArray()
 		for part in str(row.effect).replace("\n", ",").split(",", false):
 			var effect := part.strip_edges()
 			if effect.is_empty() or effect == "없음":
 				continue
 			var parsed := bonus_pattern.search(effect.replace(" ", ""))
-			if parsed == null:
+			var key: String = bonus_keys.get(parsed.get_string(1), "") if parsed else ""
+			# Reject the whole effect if a unit is wrong, retaining the last valid bonuses.
+			if key.is_empty() or (key == "runSpPercent") != (parsed.get_string(3) == "%"):
 				bonuses.clear()
 				break
-			var key: String = bonus_keys[parsed.get_string(1)]
 			bonuses[key] += int(parsed.get_string(2))
 			effects.append(effect)
 		if not bonuses.is_empty():
@@ -439,6 +447,7 @@ func _stats_for(a: Dictionary, items: Array, left: Dictionary, right: Dictionary
 	var result := {
 		"hp": int(a.vit) * 4, "sp": int(a.end) * 4, "mp": int(a["for"]) * 4,
 		"actionPoints": 100 + floori(float(a.vit) / 10),
+		"runSpPercent": -float(bonuses.runCost), "mpRegen": 0, "mpFlat": 0,
 		"magicResistance": {},
 		"attack": 0.0, "defense": 0.0, "magicAttack": 0.0, "magicDefense": 0,
 	}
@@ -453,9 +462,11 @@ func _stats_for(a: Dictionary, items: Array, left: Dictionary, right: Dictionary
 			result.attack += int(definition.get("attack", 0))
 		var percent := 0 if starting else passive_percent(defense_passive(definition))
 		result.defense += float(definition.get("defense", 0)) * (100 + percent) / 100.0
-		for key: String in ["magicAttack", "magicDefense"]:
+		if item.slot == "body":
+			result.runSpPercent += int(definition.get("runSpPercent", 0))
+		for key: String in ["magicAttack", "magicDefense", "mpRegen", "mpFlat"]:
 			result[key] += int(definition.get(key, 0))
-		for pair: Array in [["hp", "hpFlat"], ["sp", "spFlat"], ["mp", "mpFlat"]]:
+		for pair: Array in [["hp", "hpFlat"], ["sp", "spFlat"]]:
 			result[pair[0]] += int(definition.get(pair[1], 0))
 	var strength: float = a.str + bonuses.str
 	# The starting 5 STR already accounts for the base allowance.
@@ -476,7 +487,10 @@ func _stats_for(a: Dictionary, items: Array, left: Dictionary, right: Dictionary
 	else:
 		result.attack += _weapon_power(right if left.is_empty() else left, strength, agility, starting)
 	result.walkSpeed = field_walk_speed(agility, bonuses.movementSpeed)
-	result.runSpCost = 12 * maxf(0, 1 - bonuses.runCost / 100)
+	# Round the final per-second rate once. The field integrates it over elapsed time.
+	result.runSpCost = maxi(0, roundi(12.0 * (100.0 + result.runSpPercent) / 100.0))
+	result.mp += result.mpFlat
+	result.mpRegen = clampi(result.mpRegen, 0, 3)
 	result.sp += int(bonuses.end * 4)
 	result.spRecoveryPerSecond = maxf(0, 7 + 0.2 * (a.end + bonuses.end) + bonuses.spRegen)
 	result.spExhaustionThreshold = minf(result.sp * 0.5, 12)

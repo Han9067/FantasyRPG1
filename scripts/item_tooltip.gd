@@ -118,10 +118,18 @@ func _build_rows(info: Dictionary, item: Dictionary) -> void:
 		var pair := _stat(part)
 		if pair.is_empty():
 			continue
-		if pair[0].replace(" ", "") == "SP소모":
-			cost = pair[1]
-		else:
-			rows.append(pair)
+		match pair[0].replace(" ", ""):
+			"SP소모":
+				cost = pair[1]
+			"MP", "최대MP":
+				rows.append(["최대 MP", pair[1]])
+			"MP재생":
+				rows.append(["MP 재생", pair[1] + "/초"])
+			"달리기SP소모":
+				var reduction: bool = pair[1].begins_with("-")
+				rows.append(["달리기 SP 소모 감소" if reduction else "달리기 SP 소모 증가", pair[1].trim_prefix("-")])
+			_:
+				rows.append(pair)
 	var seconds := float(info.get("attackInterval", 0))
 	if seconds > 0:
 		rows.append(["공격 간격", "%s초" % str(seconds)])

@@ -152,7 +152,7 @@ func _overview(body: VBoxContainer) -> void:
 	var pairs := GridContainer.new()
 	pairs.columns = 2
 	pairs.add_theme_constant_override("h_separation", 27)
-	pairs.add_theme_constant_override("v_separation", 20)
+	pairs.add_theme_constant_override("v_separation", 10)
 	detail.add_child(pairs)
 	var stats := Game.stats()
 	var drop_hint := "몬스터 처치 시 기본 드랍 확률에 비례해 적용됩니다.\n현재 드랍 확률 증가율 %d%%" % floori(stats.dropBonus)
@@ -167,9 +167,13 @@ func _overview(body: VBoxContainer) -> void:
 	_metric(pairs, "방어력", floori(stats.defense))
 	_metric(pairs, "HP 재생", "1/초")
 	_metric(pairs, "마법 공격력", floori(stats.magicAttack))
-	_metric(pairs, "MP 재생", "1/초")
+	_metric(pairs, "MP 재생", "%d / %d MP/초" % [stats.mpRegen, stats.mpRegen + 1],
+		"초당 MP 회복량 (전투 중 / 비전투)\n마지막 전투 후 4초가 지나면 자연 회복이 추가됩니다.")
 	_metric(pairs, "마법 방어력", floori(stats.magicDefense))
 	_metric(pairs, "SP 재생", "%d SP/초" % floori(stats.spRecoveryPerSecond))
+	_metric(pairs, "장비 MP", stats.mpFlat, "착용 장비로 증가한 최대 MP입니다.")
+	_metric(pairs, "달리기 소모", "%d SP/초" % stats.runSpCost,
+		"달리기 SP 소모 보정 %s%%\n기본 12 SP/초에 장비 보정을 합산한 뒤 반올림합니다." % str(stats.runSpPercent))
 	var center: VBoxContainer = ui._column(columns)
 	center.add_theme_constant_override("separation", 12)
 	var growth: VBoxContainer = ui._panel(center, 15)

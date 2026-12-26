@@ -1552,13 +1552,19 @@ func test_mage_gear() -> void:
 		if type == "outdated_mage_outfit":
 			check(game.player.appearance.armor == "OutdatedMageOutfit" and game.stats().magicAttack == base_magic + 6 + 1.75, "old robe and intelligence")
 	check(game.player.gold == 0 and game.player.appearance.armor == "BlueMageTunic" and game.player.appearance.helmet == "BlueMageHat", "blue mage set and prices")
-	check(game.item_at_slot("hands").type == "blue_mage_gloves" and game.stats().magicAttack == base_magic + 10 + 3.75, "blue mage bonuses and intelligence")
+	check(game.item_at_slot("hands").type == "blue_mage_gloves" and game.stats().magicAttack == base_magic + 20 + 3.75, "blue mage bonuses and intelligence")
+	check(game.stats().mp == 120 and game.stats().mpRegen == 1 and game.stats().runSpCost == 12, "mage MP bonuses and neutral running")
 	var original: Dictionary = game.data.items.blue_mage_tunic.duplicate(true)
 	var csv := "ID,종류,효과\nBlueMageTunic,경갑옷,\"방어력 +21,\n마법 방어력 +19,\n마법 공격력 +5\""
 	game.sync_inventory_gear(adventure.sheet._parse_table(csv).items)
 	var tunic: Dictionary = game.data.items.blue_mage_tunic
-	check(tunic.defense == 21 and tunic.magicDefense == 19 and game.stats().magicAttack == base_magic + 11 + 3.75, "live mage effects")
+	check(tunic.defense == 21 and tunic.magicDefense == 19 and game.stats().magicAttack == base_magic + 15 + 3.75, "live mage effects")
+	check(game.stats().mp == 100 and game.stats().mpRegen == 0, "removed mage effects do not linger")
+	game.sync_inventory_gear({"BlueMageTunic": {"kind":"경갑옷", "label":"", "trade":{}, "effect":"MP +20, MP 재생 +5"}})
+	check(game.stats().mp == 120 and game.stats().mpRegen == 3, "equipment MP regeneration cap")
 	game.data.items.blue_mage_tunic = original
+	game.player.mp = 120
+	check(game.unequip(game.item_at_slot("body")) and game.player.mp == 100 and game.stats().mpRegen == 0, "unequipping clamps current MP")
 	game.player = saved
 	game.log_entries.assign(log_copy)
 
@@ -1591,7 +1597,7 @@ func test_inventory_gear() -> void:
 		check(game.add_item(type), "add heavy armor " + id)
 		var piece: Dictionary = game.player.items.back()
 		game.player.attributes.str = 26
-		game.player.attributes.agi = {"ChainMail":7, "RedBrigandine":13}.get(id, 11)
+		game.player.attributes.agi = {"ChainMail":7, "RedBrigandine":13, "PlateArmor":13}.get(id, 11)
 		check(not game.equip(piece), "armor agility requirement " + id)
 		game.player.attributes.agi += 1
 		check(game.equip(piece) and game.player.appearance.armor == id, "wear armor " + id)
@@ -3174,13 +3180,13 @@ func check_monster_equipment(field: Control, at: Vector2) -> void:
 		["goblin", "axe", 7, 0, 0], ["goblin", "mace", 8, 0, 0],
 		["hobgoblin", "", 32, 4, 0], ["orc", "", 56, 20, 16],
 		["bandit", "bandit_sword", 11, 12, 2], ["bandit", "bow", 13, 12, 2],
-		["bandit_leader", "", 29, 34, 11],
-		["red_hood_bandit", "bandit_curved_sword", 17, 54, 23],
-		["red_hood_bandit", "bandit_axe", 20, 54, 23],
-		["red_hood_bandit", "militia_bow", 23, 46, 23],
+		["bandit_leader", "", 29, 38, 12],
+		["red_hood_bandit", "bandit_curved_sword", 17, 58, 24],
+		["red_hood_bandit", "bandit_axe", 20, 58, 24],
+		["red_hood_bandit", "militia_bow", 23, 50, 24],
 		["red_hood_bandit_leader", "", 53, 70, 38],
-		["skeleton", "", 17, 34, 9], ["skeleton_elite", "", 34, 34, 11],
-		["skeleton_knight", "", 81, 60, 27], ["death_knight", "", 112, 40, 40],
+		["skeleton", "", 17, 38, 10], ["skeleton_elite", "", 34, 38, 12],
+		["skeleton_knight", "", 81, 64, 32], ["death_knight", "", 112, 40, 40],
 		["gnoll", "iron_mace", 61, 30, 14], ["gnoll", "doubleheaded_axe", 50, 30, 14],
 		["lizardman", "", 35, 20, 18],
 	]:
@@ -3190,16 +3196,16 @@ func check_monster_equipment(field: Control, at: Vector2) -> void:
 	var soldier: Dictionary = field._spawn("skeleton", at)
 	var physical: int = field._direct_hit(soldier, 40, false).base
 	var magic: int = field._direct_hit(soldier, 40, true).base
-	check(physical in range(19, 24) and magic in range(29, 36), "physical and magical hits use equipped defenses")
+	check(physical in range(18, 23) and magic in range(28, 36), "physical and magical hits use equipped defenses")
 	var archer: Dictionary = field._spawn("red_hood_bandit", at, "militia_bow")
 	field._fire_bandit_arrow(archer)
 	field._equip_monster(archer, "bandit_axe")
-	check(field.shots.back().attacker.damage == 23 and archer.combat.damage == 20 and archer.combat.defense == 54, "shot keeps original bow damage after reroll")
+	check(field.shots.back().attacker.damage == 23 and archer.combat.damage == 20 and archer.combat.defense == 58, "shot keeps original bow damage after reroll")
 	field.shots.clear()
 	check(game.data.monsters.red_hood_bandit.damage == 6 and game.data.monsters.red_hood_bandit.defense == 28, "base stats unchanged across variants")
 	var ally: Dictionary = field.add_field_companion({"kind":"skeleton", "hp":200}, at)
 	field._hit_companion(ally, {"damage":40}, 1.0)
-	check(ally.hp in range(177, 182) and ally.combat.damage == 17, "companion keeps its equipment")
+	check(ally.hp in range(178, 183) and ally.combat.damage == 17, "companion keeps its equipment")
 	field.field_companions.clear()
 
 
@@ -5000,6 +5006,44 @@ func test_field_speeds(field: Control) -> void:
 	ring.slot = "neck"
 	check(game.stats().walkSpeed == 169.5 and game.stats().runSpCost == 9, "equipped agility, speed and sprint-cost options")
 	check(game.field_walk_speed(220, 8) == 312, "agility caps before accessory speed")
+	var armor := {"slot":"body", "type":"plate_armor"}
+	game.player.items = [armor, ring]
+	check(game.stats().runSpCost == 11, "combine +20% and -25% before rounding once")
+	game.player.items = [armor]
+	for row in [["shirt",12], ["black_leather_vest",11], ["bandit_leather_armor",11], ["gambeson",11],
+			["bandit_gambeson",11], ["hunter_gambeson",10], ["chain_mail",13], ["brigandine",13],
+			["red_brigandine",14], ["plate_armor",14], ["blue_mage_tunic",12]]:
+		armor.type = row[0]
+		check(game.stats().runSpCost == row[1] and game.stats().walkSpeed == 150, "rounded run rate " + row[0])
+		for hz in [30, 60]:
+			field.position_on_map = origin
+			game.player.sp = game.stats().sp
+			game.player.spRecovering = false
+			for frame in hz:
+				field._move_adventurer(Vector2(1, 1), true, 1.0 / hz)
+			check(game.player.sp == game.stats().sp - row[1], "actual SP used " + row[0])
+	field.position_on_map = origin
+	var last: float = field.last_combat
+	game.player.mp = 0
+	field.last_combat = field.clock
+	field._recover_resources()
+	check(game.player.mp == 1, "mage regen during combat")
+	field.last_combat -= 5.0
+	field._recover_resources()
+	check(game.player.mp == 3, "natural MP plus equipment after combat")
+	game.player.mp = game.stats().mp - 1
+	field._recover_resources()
+	check(game.player.mp == game.stats().mp, "regen respects max MP")
+	field.last_combat = last
+	var backup: Dictionary = game.data.items.hunter_gambeson.duplicate(true)
+	var gear := {"kind":"경갑옷", "label":"", "trade":{}, "effect":"방어력 +12, 달리기 SP 소모 -13%"}
+	game.sync_inventory_gear({"HunterGambeson":gear})
+	armor.type = "hunter_gambeson"
+	check(game.stats().runSpCost == 10 and game.stats().runSpPercent == -13, "signed sheet rate")
+	gear.effect = "방어력 +1, 달리기 SP 소모 +15"
+	game.sync_inventory_gear({"HunterGambeson":gear})
+	check(game.data.items.hunter_gambeson.defense == 12 and game.stats().runSpPercent == -13, "invalid unit keeps all bonuses")
+	game.data.items.hunter_gambeson = backup
 	game.player = saved
 	var expected := {"slime": 150.0, "goblin": 157.5, "wolf": 165.0, "boar": 157.5}
 	for hz in [30, 60]:
@@ -6027,7 +6071,7 @@ func test_combat_passives() -> void:
 	p.items[1].quantity = 5
 	check(is_equal_approx(game.stats().attack, 13.8), "arrow and attributes excluded from bow bonus")
 	p.items = [{"type": "plate_armor", "slot": "body"}, {"type": "kite_shield", "slot": "right"}]
-	check(is_equal_approx(game.stats().defense, 63.2) and game.stats().magicDefense == 5, "shield and heavy armor bonuses")
+	check(is_equal_approx(game.stats().defense, 70.4) and game.stats().magicDefense == 10, "shield and heavy armor bonuses")
 	p.items[0].type = "blue_mage_tunic"
 	check(is_equal_approx(game.stats().defense, 44.8) and game.stats().magicDefense == 18, "only physical defense scales")
 	p.skills = game.data.templates.sword.skills.duplicate(true)
@@ -6526,7 +6570,7 @@ func test_character_info() -> void:
 		var totals: Dictionary = game.stats()
 		var shown := {"공격력":game.attack_text(totals), "방어력":str(floori(totals.defense)),
 			"마법 공격력":str(floori(totals.magicAttack)), "마법 방어력":str(floori(totals.magicDefense)),
-			"HP 재생":"1/초", "SP 재생":"8 SP/초", "MP 재생":"1/초"}
+			"HP 재생":"1/초", "SP 재생":"8 SP/초", "MP 재생":"0 / 1 MP/초"}
 		for metric: String in shown:
 			var caption: Label = metrics.filter(func(l): return l.text == metric)[0]
 			check(caption.get_parent().get_child(1).text == shown[metric], "floored character metric " + metric)

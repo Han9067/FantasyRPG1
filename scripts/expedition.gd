@@ -611,13 +611,18 @@ func _process(delta: float) -> void:
 	recovery_clock += delta
 	if recovery_clock >= 1.0:
 		recovery_clock -= 1.0
-		var maximum := Game.stats()
-		if clock - last_combat > 4.0:
-			Game.player.hp = mini(maximum.hp, int(Game.player.hp) + 1)
-			Game.player.mp = mini(maximum.mp, int(Game.player.mp) + 1)
+		_recover_resources()
 	_update_hud()
 	_refresh_loot()
 	world_view.queue_redraw()
+
+
+func _recover_resources() -> void:
+	var maximum := Game.stats()
+	var natural := 1 if clock - last_combat > 4.0 else 0
+	if natural > 0:
+		Game.player.hp = mini(maximum.hp, int(Game.player.hp) + natural)
+	Game.player.mp = mini(maximum.mp, int(Game.player.mp) + maximum.mpRegen + natural)
 
 
 func exhausted() -> bool:
@@ -662,7 +667,9 @@ func _move_adventurer(movement: Vector2, sprint: bool, delta: float) -> void:
 		position_on_map = _move(before, movement.normalized() * distance)
 		running = sprint and not position_on_map.is_equal_approx(before)
 		if running:
-			Game.player.sp = maxf(0, float(Game.player.sp) - stats.runSpCost * step_time)
+			var remaining := maxf(0, float(Game.player.sp) - stats.runSpCost * step_time)
+			# Keep sub-frame consumption, clearing float noise at exact SP boundaries.
+			Game.player.sp = roundf(remaining) if absf(remaining - roundf(remaining)) < 1e-9 else remaining
 			Game.player.spRecovering = Game.player.sp <= 0
 	if not running:
 		var recovery_time := clampf(clock - last_attack - 0.7, 0.0, delta)
