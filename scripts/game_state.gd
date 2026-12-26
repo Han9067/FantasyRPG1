@@ -1612,9 +1612,13 @@ func _valid_world_data(saved: Dictionary) -> bool:
 		if not listings is Array or listings.any(func(id): return not id is String):
 			return false
 	var guild: Dictionary = saved.get("guild", {})
-	for key in ["active", "boards", "kills"]:
+	for key in ["active", "boards", "kills", "abandoned"]:
 		if guild.has(key) and not guild[key] is Dictionary:
 			return false
+	if guild.has("tracked") and (not guild.tracked is String or not guild.get("active", {}).has(guild.tracked)):
+		return false
+	if guild.has("abandoned") and (not guild.abandoned.get("month") is String or not guild.abandoned.get("objectives") is Dictionary):
+		return false
 	for q: Variant in guild.get("active", {}).values():
 		if not q is Dictionary or not q.has_all(["id", "origin", "type", "deadline", "progress"]):
 			return false

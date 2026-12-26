@@ -7,6 +7,7 @@ enum DamageKind { DIRECT, GROUND_FIRE, STATUS }
 
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
 const CombatLog := preload("res://scripts/field_combat_log.gd")
+const QuestHUD := preload("res://scripts/field_quest_hud.gd")
 const FieldLoot := preload("res://scripts/field_loot.gd")
 const FieldActionFx := preload("res://scripts/field_action_fx.gd")
 # A direct city shortcut, never part of the normal expedition or journal lists.
@@ -109,6 +110,7 @@ var camera := Vector2.ZERO
 var enemies: Array[Dictionary] = []
 var loot: Array[Dictionary] = []
 var combat_log := CombatLog.new()
+var quest_hud: QuestHUD
 var status_cards := preload("res://scripts/field_status_cards.gd").new()
 var loot_panel := FieldLoot.new()
 var shots: Array[Dictionary] = []
@@ -258,6 +260,8 @@ func _hud() -> void:
 	else:
 		title_label = _hud_label(self, 28)
 		title_label.position = Vector2(294, 22)
+		quest_hud = QuestHUD.new()
+		add_child(quest_hud)
 	exits = _button(self, "도시 귀환", _return_to_city)
 	var exit_size := exits.get_combined_minimum_size() + Vector2(12, 12)
 	exits.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -368,6 +372,8 @@ func _add_slot(parent: Control, index: int) -> void:
 
 
 func refresh_slots() -> void:
+	if quest_hud:
+		quest_hud.refresh()
 	shortcuts.refresh_potions()
 	_update_dash_slot()
 	for index in quick_buttons.size():
@@ -1879,6 +1885,8 @@ func _pickup(selected := "") -> void:
 		loot.erase(pouch)
 	if not received.is_empty():
 		shortcuts.refresh_potions()
+		if quest_hud:
+			quest_hud.refresh()
 		Game.record("%s 획득" % ", ".join(received))
 		Toast.post(Game.log_entries.front())
 	if not blocked.is_empty():

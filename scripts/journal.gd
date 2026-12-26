@@ -3,9 +3,12 @@ extends VBoxContainer
 const TABS := ["퀘스트", "평판", "몬스터 도감", "통계"]
 const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]
 const PAPER := Color("#e3cca6")
+const URGENT := Color("#9b3123")
+const REPORT := Color("#225942")
 var ui: Control
 var tabs: HBoxContainer
 var content: VBoxContainer
+var track_buttons := {}
 
 
 func setup(adventure: Control) -> void:
@@ -24,6 +27,7 @@ func setup(adventure: Control) -> void:
 
 func show_tab(index: int) -> void:
 	ui.journal_tab = index
+	track_buttons.clear()
 	for i in tabs.get_child_count():
 		tabs.get_child(i).set_pressed_no_signal(i == index)
 	for child in content.get_children():
@@ -60,7 +64,7 @@ func _card(parent: Control, title: String) -> VBoxContainer:
 	return body
 
 
-func _row(parent: Control, key: String, value: Variant, width := 135, wrap := false) -> void:
+func _row(parent: Control, key: String, value: Variant, width := 135, wrap := false) -> Label:
 	var line: HBoxContainer = ui._row(parent)
 	line.add_theme_constant_override("separation", 0)
 	var caption: Label = ui._label(line, key, 27)
@@ -78,6 +82,12 @@ func _row(parent: Control, key: String, value: Variant, width := 135, wrap := fa
 		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		cell.size_flags_vertical = Control.SIZE_FILL
+	return detail
+
+
+func _due(q: Dictionary) -> float:
+	# Only timed contracts still at risk of expiration need the player's attention.
+	return INF if q.deadline < 0 or Guild.is_pending(q) else float(q.deadline)
 
 
 func _quests(active: Dictionary) -> void:
@@ -86,8 +96,10 @@ func _quests(active: Dictionary) -> void:
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.custom_minimum_size.y = 120
 		return
+	var quests := active.values()
+	quests.sort_custom(func(a, b): return _due(a) < _due(b))
 	var grid := _grid(3)
-	for q: Dictionary in active.values():
+	for q: Dictionary in quests:
 		var title: String = Guild.title(q)
 		var description := title
 		match q.type:
@@ -116,12 +128,81 @@ func _quests(active: Dictionary) -> void:
 		if q.xp > 0:
 			reward += "\n경험치 %d" % q.xp
 		_row(body, "보상", reward, 96, true)
-		_row(body, "기한", Guild.deadline_label(q), 96)
+		var deadline := _row(body, "기한", Guild.deadline_label(q), 96)
+		if deadline.text == "오늘 마감":
+			deadline.add_theme_color_override("font_color", URGENT)
+			deadline.get_theme_stylebox("normal").bg_color = Color("#ffdfcb")
 		var progress := Guild.progress(q)
 		if q.type != "letter":
 			progress += "개" if q.type == "loot" else "마리"
 		_row(body, "진행", progress, 96)
-		_row(body, "보고", Game.city(q.origin).name + " 길드", 96)
+		var location := _row(body, "보고", Game.city(q.origin).name + " 길드", 96, true)
+		location.add_theme_color_override("font_color", REPORT)
+		location.get_theme_stylebox("normal").bg_color = Color("#deebd1")
+		_quest_actions(body, q)
+	_update_tracking()
+
+
+func _quest_actions(body: VBoxContainer, q: Dictionary) -> void:
+	ui._spacer(body, false)
+	var row: HBoxContainer = ui._row(body)
+	var track: Button = ui._button(row, "추적", _toggle_track.bind(q))
+	track.theme_type_variation = "CreatorChoice"
+	track.toggle_mode = true
+	track_buttons[q.id] = track
+	var abandon: Button = ui._button(row, "포기", _confirm_abandon.bind(q))
+	if ui.path == "field":
+		abandon.disabled = true
+		abandon.tooltip_text = "도시로 돌아간 뒤 의뢰를 포기할 수 있습니다."
+		abandon.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	for button: Button in [track, abandon]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 24)
+		button.custom_minimum_size.y = 46
+
+
+func _update_tracking() -> void:
+	var current: String = Guild.tracked().get("id", "")
+	for id: String in track_buttons:
+		var button: Button = track_buttons[id]
+		button.text = "추적 해제" if id == current else "추적"
+		button.set_pressed_no_signal(id == current)
+
+
+func _toggle_track(q: Dictionary) -> void:
+	Guild.toggle_track(q)
+	_update_tracking()
+
+
+func _confirm_abandon(q: Dictionary) -> void:
+	if ui.path == "field":
+		return
+	var popup: PopupPanel = ui._skill_popup(get_window(), "quest_abandon")
+	var body: VBoxContainer = ui._service_popup_body(popup, "의뢰 포기", true)
+	body.add_theme_constant_override("separation", 18)
+	var title: Label = ui._label(body, Guild.title(q), 28)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var warning := "포기하면 의뢰 진행 상황이 사라지고 보상을 받을 수 없습니다."
+	if Guild.can_report(q):
+		warning = "이미 목표를 달성했습니다. 포기하면 보상을 받을 수 없습니다."
+	warning += "\n이번 달에는 이 의뢰를 다시 받을 수 없습니다."
+	var notice: Label = ui._label(body, warning, 23, URGENT)
+	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var row: HBoxContainer = ui._row(body)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var cancel: Button = ui._button(row, "취소", popup.hide)
+	var confirm: Button = ui._button(row, "포기", func():
+		popup.hide()
+		if ui.path != "field" and Guild.abandon(q):
+			Toast.post("%s 의뢰를 포기했습니다." % Guild.title(q))
+			show_tab(0)
+			ui._refresh_world_resources()
+	)
+	for button: Button in [cancel, confirm]:
+		button.add_theme_font_size_override("font_size", 26)
+		button.custom_minimum_size = Vector2(180, 52)
+	ui._fit_service(popup)
+	cancel.grab_focus()
 
 
 func _reputation() -> void:

@@ -805,7 +805,7 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 			_close_modal_on_escape(event, popup)
 			return
 		var shortcut := _personal_shortcut(event)
-		if shortcut.is_empty() or section.is_empty() or section in ["rescue", "unarmed", "quick_slots", "dash_help"]:
+		if shortcut.is_empty() or section.is_empty() or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon"]:
 			return
 		popup.set_input_as_handled()
 		if shortcut == popup.get_meta("section"):
@@ -1991,10 +1991,11 @@ func _guild(body: VBoxContainer) -> void:
 
 
 func _guild_board(stack: Control, popup: PopupPanel) -> void:
+	var toolbar := _row(stack)
 	var board := QuestBoard.new()
 	_scroll(stack).add_child(board)
 	board.quests_changed.connect(_refresh_service.bind(popup))
-	board.setup(self)
+	board.setup(self, toolbar)
 
 
 func _shop(parent: Control) -> void:

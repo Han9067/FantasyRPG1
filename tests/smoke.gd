@@ -294,6 +294,7 @@ func run() -> void:
 	await test_inventory_hover()
 	await test_slot_actions_and_guild()
 	test_local_guild_contracts()
+	test_guild_contract_limit()
 	test_guild_contract_sizes()
 	await test_delivery_notice()
 	test_monthly_outpost_contracts()
@@ -977,7 +978,7 @@ func test_slot_actions_and_guild() -> void:
 		check(popup.size == guild_size, "guild size after " + caption)
 		var board := popup.find_children("*", "PopupPanel", true, false)[0] as PopupPanel
 		var grid := board.find_children("*", "GridContainer", true, false)[0] as GridContainer
-		check_fixed_popup(board, Vector2i(1524, 786), "길드 퀘스트")
+		check_fixed_popup(board, Vector2i(1548, 864), "길드 퀘스트")
 		check(grid.columns == 4 and grid.get_child_count() == card_count and grid.size.x == 1470 and grid.size.y <= 668, "ranked quests fit in four columns")
 		for card: Control in grid.get_children():
 			var action := card.find_children("*", "Button", true, false)[0] as Button
@@ -995,7 +996,18 @@ func test_slot_actions_and_guild() -> void:
 		check(letter_labels.has("편지 전달") and letter_labels.has("실링") and letter_labels.has("공헌도"), "letter category and reward columns")
 		check(not letter_labels.any(func(t): return "경험치" in t or "미전달" in t), "letter card omits progress and zero XP")
 		if caption == "길드 퀘스트":
+			check(letter_labels.has("편도 %d일" % guild.letter_days(guild.board()[0])), "show travel time before accepting a letter")
 			board_size = board.size
+			for filter_name in ["처치", "전체"]:
+				var filter_button := board.find_children("*", "Button", true, false).filter(func(b): return b.text == filter_name)
+				check(filter_button.size() == 1, "board filter " + filter_name)
+				if filter_button.size() == 1:
+					filter_button[0].pressed.emit()
+					await process_frame
+					await process_frame
+					var filtered := board.find_children("*", "GridContainer", true, false)[0] as GridContainer
+					var expected: Array = guild.board().filter(func(q): return filter_name == "전체" or q.type == "hunt")
+					check(filtered.get_child_count() == expected.size() and board.size == board_size, "filter in place " + filter_name)
 		if caption == "수락":
 			check(board.size == board_size, "board stays fixed after accepting")
 			var pending := grid.get_child(0).find_children("*", "Button", true, false)[0] as Button
@@ -1085,6 +1097,7 @@ func test_journal() -> void:
 	var hunt: Dictionary = guild.board().filter(func(q): return q.type == "hunt")[0]
 	var delivery: Dictionary = guild.board().filter(func(q): return q.type == "loot")[0]
 	check(guild.accept(hunt) and guild.accept(delivery), "show both local work types beside the letter")
+	delivery.deadline = game.player.elapsedDays
 	journal.show_tab(0)
 	await process_frame
 	await process_frame
@@ -1096,6 +1109,14 @@ func test_journal() -> void:
 		check(texts.any(func(t): return t.replace("\n", " ") == guild.title(work)), "journal matches offered objective and count")
 		check(texts.has(guild.progress(work) + ("마리" if work.type == "hunt" else "개")), "journal uses the correct progress unit")
 	check(not texts.any(func(t): return "소규모" in t or "대규모" in t), "internal sizes do not appear in the journal")
+	var urgent_card: Control = journal.content.get_child(0).get_child(0)
+	check(urgent_card.find_children("*", "Label", true, false).any(func(l): return l.text == "오늘 마감"), "today's delivery appears first")
+	journal.track_buttons[delivery.id].pressed.emit()
+	await process_frame
+	check(guild.tracked() == delivery and journal.track_buttons[delivery.id].text == "추적 해제", "journal selects a quest")
+	journal.track_buttons[hunt.id].pressed.emit()
+	await process_frame
+	check(guild.tracked() == hunt and journal.track_buttons[delivery.id].text == "추적", "journal switches tracking")
 	game.player.cityReputation["1"] = 201
 	journal.show_tab(1)
 	await process_frame
@@ -2915,6 +2936,8 @@ func test_local_guild_contracts() -> void:
 	var locked: Dictionary = guild.ledger().boards["1"].offers.filter(camp)[0]
 	check(not guild.accept(locked), "cannot accept locked camp directly")
 	check(guild.accept(q) and guild.accept(delivery), "accept local contracts")
+	check(guild.toggle_track(q) and guild.tracked() == q, "track a hunt")
+	check(guild.toggle_track(delivery) and guild.tracked() == delivery, "switch the single tracked contract")
 	game.player.city = 2
 	var others: Array = guild.board()
 	check(not others.any(func(a): return a.get("item") == delivery.item), "a second guild cannot request the same active delivery")
@@ -2946,6 +2969,7 @@ func test_local_guild_contracts() -> void:
 	for i in range(1, q.count):
 		guild.on_kill(q.kind, "", -1, q.region_id)
 	check(guild.deadline_label(q) == "보고 대기", "last-day hunter may report later")
+	check(guild.is_pending(q) and not guild.is_pending(delivery) and guild.active_count() == 2, "reportable hunt frees a slot but unsubmitted goods do not")
 	check(other.progress == 1, "second city progress unaffected")
 	guild.on_kill(other.kind, "", -1, other.region_id)
 	check(other.progress == 1, "mismatched city cannot complete a contract")
@@ -2953,6 +2977,7 @@ func test_local_guild_contracts() -> void:
 	var misses := func(e): return e.title == "의뢰 실패, 기한 만료"
 	game.tick_exploration(480)
 	check(guild.ledger().failed == 1 and not guild.ledger().active.has(delivery.id), "holding goods without submitting does not protect delivery")
+	check(guild.tracked().is_empty(), "expiration clears tracking")
 	check(game.quantity(delivery.item) == delivery.count and game.player.activities.filter(misses).size() == 1, "one deadline event on field day transition")
 	check(game.save_slot(3) == OK and game.load_slot(3), "reload after deadline")
 	q = guild.active()[q.id]
@@ -2969,9 +2994,12 @@ func test_local_guild_contracts() -> void:
 	check(guild.promote() and guild.board().filter(camp).size() == 2, "D unlocks fort")
 	var envelope: Dictionary = guild.board().filter(letter)[0]
 	check(guild.accept(envelope), "accept letter")
+	check(guild.toggle_track(envelope) and guild.active_count() == 1, "letter counts until delivery")
 	game.player.elapsedDays = envelope.deadline - game.travel_days(envelope.target)
 	check(game.travel(envelope.target) and guild.deliver_letters() == 1, "deliver on final day")
+	check(guild.is_pending(envelope) and guild.active_count() == 0 and guild.active().has(envelope.id), "letter awaits report outside the limit")
 	check(game.travel(1) and guild.complete(envelope), "return after deadline for letter payment")
+	check(guild.tracked().is_empty(), "reporting clears tracking")
 	game.start(adventure.identity.duplicate(true), 1)
 	game.player.adventurerRank = "G"
 	var old := {"type":"hunt", "kind":"slime", "origin":1, "progress":2, "count":4, "deadline":10}
@@ -3006,7 +3034,66 @@ func test_local_guild_contracts() -> void:
 	game.log_entries.assign(logs)
 
 
+func test_guild_contract_limit() -> void:
+	var saved: Dictionary = game.player
+	var logs: Array = game.log_entries.duplicate()
+	var guild := root.get_node("Guild")
+	game.start(adventure.identity.duplicate(true), 1)
+	game.player.adventurerRank = "S"
+	var offers: Array = guild.board()
+	var hunts := offers.filter(func(q): return q.type == "hunt")
+	var letter: Dictionary = offers.filter(func(q): return q.type == "letter")[0]
+	var camp: Dictionary = offers.filter(func(q): return q.type == "camp")[0]
+	check(guild.MAX_ACTIVE == 6 and guild.tracked().is_empty(), "six simultaneous objectives and no initial tracking")
+	check(not guild.toggle_track(letter) and not guild.abandon(letter), "unaccepted offer cannot be tracked or abandoned")
+	for hunt: Dictionary in hunts.slice(0, 6):
+		check(guild.accept(hunt), "fill active contract slots")
+	game.player.city = 2
+	var elsewhere: Dictionary = guild.board().filter(func(q): return q.type == "hunt")[0]
+	check(guild.active_count() == 6 and not guild.accept(elsewhere), "six-contract limit spans issuing cities")
+	game.player.city = 1
+	var first: Dictionary = hunts[0]
+	for i in first.count:
+		guild.on_kill(first.kind, "", -1, first.region_id)
+	check(guild.is_pending(first) and guild.active_count() == 5 and guild.accept(letter), "pending report makes room for another contract")
+
+	# Reproduce a pre-limit save with seven unfinished objectives and old letter terms.
+	first.progress = 0
+	letter.duration = 90
+	letter.deadline = 90
+	letter.gold = 91
+	letter.points = 18
+	check(guild.toggle_track(first) and game.save_slot(3) == OK and game.load_slot(3), "reload above the new limit")
+	check(guild.active_count() == 7 and guild.active()[letter.id] == letter and not guild.accept(camp), "keep old terms and block new work without truncating")
+	first = guild.active()[first.id]
+	check(guild.tracked() == first and guild.toggle_track(first) and guild.tracked().is_empty(), "persist and release the tracked objective")
+	check(guild.toggle_track(first) and guild.abandon(first) and not guild.abandon(first), "abandon exactly once")
+	check(guild.tracked().is_empty() and guild.active_count() == 6 and not guild.accept(camp), "still full after removing the seventh objective")
+	var second: Dictionary = guild.active()[hunts[1].id]
+	check(guild.abandon(second) and guild.accept(camp), "free space below the cap")
+	check(not guild.board().any(func(q): return q.id == first.id or q.id == second.id), "abandonment leaves same-month vacancies")
+	var gold: int = game.player.gold
+	for i in camp.count:
+		guild.on_kill(camp.kind, camp.id, i)
+	check(guild.is_pending(camp) and guild.abandon(camp) and not guild.complete(camp), "discard a pending report without claiming it")
+	check(game.player.gold == gold and guild.ledger().contribution == 0, "abandonment grants no rewards")
+	game.player.elapsedDays += 31
+	# Abandon a carried-over hunt before opening the new month's board.
+	var carried: Dictionary = guild.active()[hunts[2].id]
+	check(guild.abandon(carried) and game.save_slot(3) == OK and game.load_slot(3), "reload with a deferred monthly board")
+	check(not guild.board().any(func(q): return q.type == "hunt" and q.kind == carried.kind), "same objective cannot return under a new ID this month")
+	check(guild.board().any(func(q): return q.type == "hunt" and q.kind == first.kind and q.id != first.id), "abandoned objective may return in a later month")
+	game.player = saved
+	game.log_entries.assign(logs)
+
+
 func check_guild_terms(guild: Node, q: Dictionary) -> void:
+	if q.type == "letter":
+		var days: int = game.route_days(q.origin, q.target)
+		check(days > 0 and guild.letter_days(q) == days, "letter uses actual one-way travel days")
+		check(q.duration == days + maxi(7, ceili(days * 0.5)), "delivery deadline includes a travel buffer")
+		check(q.gold == maxi(60, days * 11) and q.points == 10 + floori(days * 0.6) and q.xp == 0, "distance-based letter rewards")
+		return
 	var small: bool = q.get("size_class") == "small"
 	check(small or q.get("size_class") == "large", "two internal contract sizes")
 	var hunting: bool = q.type == "hunt"
@@ -3038,6 +3125,7 @@ func test_guild_contract_sizes() -> void:
 	var totals := {"hunt":0, "loot":0}
 	var small := {"hunt":0, "loot":0}
 	var rare := {}
+	var arbel_destinations := {}
 	# Sample deterministic monthly boards without acquiring any drops.
 	for city in range(1, 15):
 		game.player.city = city
@@ -3046,6 +3134,10 @@ func test_guild_contract_sizes() -> void:
 			var cards: Array = guild.board()
 			check(cards.filter(func(q): return q.type == "loot").size() <= 2, "monthly delivery cap")
 			for q: Dictionary in cards:
+				if q.type == "letter":
+					check_guild_terms(guild, q)
+					if city == 2:
+						arbel_destinations[q.target] = true
 				if q.type not in totals:
 					continue
 				check_guild_terms(guild, q)
@@ -3059,6 +3151,7 @@ func test_guild_contract_sizes() -> void:
 	for type: String in totals:
 		check(totals[type] > 0 and absf(float(small[type]) / totals[type] - 0.6) < 0.1, "monthly 60/40 sizes for " + type)
 	check(rare.size() == 2, "both D spider drops appear without inventory gating")
+	check(arbel_destinations.size() > 1, "a single letter slot rotates destinations across months")
 
 	game.start(adventure.identity.duplicate(true), 1)
 	game.player.adventurerRank = "S"
@@ -3095,7 +3188,11 @@ func test_guild_contract_sizes() -> void:
 	hunt.xp = floori(game.kill_xp(hunt.kind) * hunt.count / 10.0)
 	var cached: Dictionary = guild.ledger().boards["1"]
 	for q: Dictionary in cached.offers:
-		if q.type in ["hunt", "loot"]:
+		if q.type == "letter":
+			q.duration = 90
+			q.gold = 91
+			q.points = 18
+		elif q.type in ["hunt", "loot"]:
 			q.erase("size_class")
 			q.count = 1
 			q.gold = 1
@@ -3105,7 +3202,7 @@ func test_guild_contract_sizes() -> void:
 	check(guild.active()[hunt.id] == hunt, "preserve accepted count, progress and rewards")
 	check(renewed.size() == posted.size() and posted.all(func(q): return renewed.any(func(r): return q.id == r.id)), "upgrade only remaining offers without restoring paid ones")
 	for q: Dictionary in renewed:
-		if not q.has("deadline") and q.type in ["hunt", "loot"]:
+		if not q.has("deadline") and q.type in ["hunt", "loot", "letter"]:
 			check_guild_terms(guild, q)
 	check(game.save_slot(3) == OK and game.load_slot(3) and guild.board() == renewed, "migrated offers do not reroll on reload")
 	game.player = saved

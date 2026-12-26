@@ -3,6 +3,8 @@ extends Node
 const Outpost := preload("res://scripts/guild_outpost.gd")
 const THRESHOLDS := [0, 200, 500, 1000, 3000, 8000, 20000, 50000]
 const MAX_OFFERS := 12
+const MAX_ACTIVE := 6
+const NO_QUEST := {}
 const SMALL_PERCENT := 60
 const AMOUNTS := {
 	"hunt": {"small":Vector2i(5, 10), "large":Vector2i(11, 30)},
@@ -27,6 +29,56 @@ func active() -> Dictionary:
 	return state.active
 
 
+func active_count() -> int:
+	var count := 0
+	for q: Dictionary in active().values():
+		if not is_pending(q):
+			count += 1
+	return count
+
+
+# Keep only the ID in the save. The HUD reads the live progress, never a copy.
+func tracked() -> Dictionary:
+	if not Game.player.has("guild") or not Game.player.guild.has("tracked"):
+		return NO_QUEST
+	var state: Dictionary = Game.player.guild
+	return state.active.get(state.tracked, NO_QUEST)
+
+
+func toggle_track(q: Dictionary) -> bool:
+	if active().get(q.get("id")) != q:
+		return false
+	var state := ledger()
+	if state.get("tracked") == q.id:
+		state.erase("tracked")
+	else:
+		state.tracked = q.id
+	return true
+
+
+func _remove(state: Dictionary, id: String) -> void:
+	state.active.erase(id)
+	if state.get("tracked") == id:
+		state.erase("tracked")
+
+
+func abandon(q: Dictionary) -> bool:
+	if active().get(q.get("id")) != q:
+		return false
+	var state := ledger()
+	_remove(state, q.id)
+	# A carried-over contract might be abandoned before this month's board
+	# is opened. Suppress its objective even on boards not yet generated.
+	var month := _month()
+	if state.get("abandoned", {}).get("month") != month:
+		state.abandoned = {"month":month, "objectives":{}}
+	state.abandoned.objectives[_objective(q)] = true
+	var detail := "%s, %s" % [Game.city(q.origin).name, title(q)]
+	Game.add_activity("guild", "의뢰 포기", detail)
+	Game.record("의뢰 포기, " + detail)
+	return true
+
+
 func on_new_day() -> void:
 	# Process each missed deadline on its actual date, including during travel.
 	if Game.player.has("guild") and not Game.player.guild.active.is_empty():
@@ -36,9 +88,9 @@ func on_new_day() -> void:
 func _expire(state: Dictionary) -> void:
 	for id: String in state.active.keys():
 		var q: Dictionary = state.active[id]
-		if q.deadline < 0 or Game.player.elapsedDays <= q.deadline or _awaiting_report(q):
+		if q.deadline < 0 or Game.player.elapsedDays <= q.deadline or is_pending(q):
 			continue
-		state.active.erase(id)
+		_remove(state, id)
 		state.failed += 1
 		var detail := "%s, %s" % [Game.city(q.origin).name, title(q)]
 		Game.add_activity("guild", "의뢰 실패, 기한 만료", detail)
@@ -46,15 +98,15 @@ func _expire(state: Dictionary) -> void:
 		Game.mark_unread("journal")
 
 
-func _awaiting_report(q: Dictionary) -> bool:
+func is_pending(q: Dictionary) -> bool:
 	# Inventory can be sold or discarded. Only a hand-in completes a delivery.
-	return q.type != "loot" and can_report(q)
+	return q.has("deadline") and q.type != "loot" and can_report(q)
 
 
 func deadline_label(q: Dictionary) -> String:
 	if not q.has("deadline"):
 		return "기한 %d일" % q.duration
-	if _awaiting_report(q):
+	if is_pending(q):
 		return "보고 대기"
 	if q.deadline < 0:
 		return "기한 없음"
@@ -76,21 +128,33 @@ func promote() -> bool:
 	return true
 
 
+func _month() -> String:
+	return Game.date_label().rsplit(" ", true, 1)[0]
+
+
 # Each monthly board is rolled once. Unlocking a rank reveals its cards without
 # rerolling lower ranks, replacing accepted contracts or restoring paid ones.
 func _monthly_offers(city: int, current: Dictionary) -> Array:
 	var state := ledger()
 	var key := str(city)
-	var month := Game.date_label().rsplit(" ", true, 1)[0]
+	var month := _month()
 	var posted: Dictionary = state.boards.get(key, {})
 	if posted.get("month") != month:
-		posted = {"month":month, "sized":true, "offers":_offers(city, month)}
+		posted = {"month":month, "sized":true, "distance_priced":true, "offers":_offers(city, month)}
 		state.boards[key] = posted
 	elif not posted.get("sized", false):
 		_upgrade_offers(posted, city)
+	if not posted.get("distance_priced", false):
+		# Retain already rolled destinations and leave signed letters untouched.
+		for offer: Dictionary in posted.offers:
+			if offer.type == "letter":
+				_set_letter_terms(offer, letter_days(offer))
+		posted.distance_priced = true
 	# Contract IDs include the month. Compare actual objectives across months
 	# instead, including contracts still waiting for a report.
 	var taken := {}
+	if state.get("abandoned", {}).get("month") == month:
+		taken.merge(state.abandoned.objectives)
 	for q: Dictionary in current.values():
 		taken[_objective(q)] = true
 	var available: Array = []
@@ -282,6 +346,17 @@ func _upgrade_offers(posted: Dictionary, city: int) -> void:
 	posted.sized = true
 
 
+func letter_days(q: Dictionary) -> int:
+	return Game.route_days(int(q.origin), int(q.target))
+
+
+func _set_letter_terms(q: Dictionary, days: int) -> void:
+	q.duration = days + maxi(7, ceili(days / 2.0))
+	q.gold = maxi(60, days * 11)
+	q.points = 10 + floori(days * 0.6)
+	q.xp = 0
+
+
 func _letters(city: int, limit: int, rng: RandomNumberGenerator) -> Array:
 	var targets: Array[Dictionary] = []
 	for place: Dictionary in Game.data.map.cities:
@@ -289,28 +364,21 @@ func _letters(city: int, limit: int, rng: RandomNumberGenerator) -> Array:
 		if days > 0:
 			targets.append({"id":int(place.id), "days":days})
 	targets.sort_custom(func(a,b): return a.days < b.days)
-	var hops := {city:0}
-	var queue := [city]
-	while not queue.is_empty():
-		var origin := int(queue.pop_front())
-		for edge: Dictionary in Game.data.routes:
-			var dest := -1
-			if int(edge.from) == origin:
-				dest = int(edge.to)
-			elif int(edge.to) == origin:
-				dest = int(edge.from)
-			if dest >= 0 and not hops.has(dest):
-				hops[dest] = int(hops[origin]) + 1
-				queue.append(dest)
 	var cards: Array = []
-	if targets.is_empty():
-		return cards
-	var nearest: int = targets[0].days
 	for i in mini(limit, targets.size()):
-		var target: Dictionary = targets.pop_at(0 if i == 0 else rng.randi_range(0, targets.size() - 1))
-		cards.append({"type":"letter", "rank":"G", "stars":1, "target":target.id,
-			"duration":maxi(int(hops.get(target.id, 1)) * 30, int(target.days) * 2),
-			"gold":maxi(60, roundi(60.0 * target.days / nearest)), "points":18, "xp":0})
+		var index := 0
+		if limit == 1:
+			# Give a single-slot town some variety while favoring short trips.
+			var weights := PackedFloat32Array()
+			for target: Dictionary in targets:
+				weights.append(1.0 / target.days)
+			index = rng.rand_weighted(weights)
+		elif i > 0:
+			index = rng.randi_range(0, targets.size() - 1)
+		var dest: Dictionary = targets.pop_at(index)
+		var card := {"type":"letter", "rank":"G", "stars":1, "target":dest.id}
+		_set_letter_terms(card, dest.days)
+		cards.append(card)
 	return cards
 
 
@@ -329,7 +397,9 @@ func _offers(city: int, month: String) -> Array:
 
 
 func accept(q: Dictionary) -> bool:
-	var current := active()
+	if active_count() >= MAX_ACTIVE:
+		return false
+	var current: Dictionary = ledger().active
 	if rank_index() < 0 or int(q.origin) != int(Game.player.city) or current.has(q.id):
 		return false
 	var offers := _monthly_offers(int(q.origin), current)
@@ -421,7 +491,7 @@ func complete(q: Dictionary) -> bool:
 		for i in int(q.count):
 			Game.consume_type(q.item)
 	var state := ledger()
-	state.active.erase(q.id)
+	_remove(state, q.id)
 	state.contribution += q.points
 	state.completed += 1
 	var city := str(int(q.origin))

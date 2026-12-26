@@ -2,8 +2,12 @@ extends GridContainer
 
 signal quests_changed
 
-const WINDOW_SIZE := Vector2i(1524, 786)
+# Room for the fixed filter bar, three full rows and a scrollbar for older saves.
+const WINDOW_SIZE := Vector2i(1548, 864)
 const CARD_SIZE := Vector2(360, 216)
+const FILTERS := {"":"전체", "hunt":"처치", "loot":"납품", "letter":"전달", "camp":"토벌"}
+const LIMIT_HINT := "진행 중인 의뢰를 완료하거나 포기하면 새 의뢰를 받을 수 있습니다."
+const URGENT := Color("#9b3123")
 const COIN := preload("res://resource/UI/silver_coin.png")
 const HOURGLASS := preload("res://resource/UI/Quests/time.png")
 const TYPES := {
@@ -15,9 +19,10 @@ const TYPES := {
 
 var ui: Control
 var frame := StyleBoxFlat.new()
+var full := false
 
 
-func setup(adventure: Control) -> void:
+func setup(adventure: Control, toolbar: HBoxContainer) -> void:
 	ui = adventure
 	columns = 4
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -29,11 +34,46 @@ func setup(adventure: Control) -> void:
 	frame.set_corner_radius_all(5)
 	frame.corner_detail = 1
 	frame.anti_aliasing = false
-	var quests := Guild.board()
-	if quests.is_empty():
-		ui._label(self, "이번 달에 받을 수 있는 의뢰가 없습니다.", 24, ui.MUTED)
-	for quest: Dictionary in quests:
+	var selected: String = get_window().get_meta("quest_filter", "")
+	_toolbar(toolbar, selected)
+	# Partition only the visible cards, preserving the order of the saved board.
+	var reports: Array[Dictionary] = []
+	var remaining: Array[Dictionary] = []
+	for quest: Dictionary in Guild.board():
+		if not selected.is_empty() and selected != quest.type:
+			continue
+		if quest.has("deadline") and Guild.can_report(quest):
+			reports.append(quest)
+		else:
+			remaining.append(quest)
+	if reports.is_empty() and remaining.is_empty():
+		ui._label(self, "표시할 의뢰가 없습니다.", 24, ui.MUTED)
+	for quest: Dictionary in reports + remaining:
 		_card(quest)
+
+
+func _toolbar(row: HBoxContainer, selected: String) -> void:
+	var count := Guild.active_count()
+	full = count >= Guild.MAX_ACTIVE
+	var status: Label = ui._label(row, "진행 중인 의뢰 %d/%d" % [count, Guild.MAX_ACTIVE], 26, URGENT if full else ui.INK)
+	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	status.mouse_filter = Control.MOUSE_FILTER_PASS
+	status.tooltip_text = "보고 대기 중인 의뢰는 수락 한도에 포함되지 않습니다."
+	if full:
+		var hint: Label = ui._label(row, LIMIT_HINT, 20, URGENT)
+		hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ui._spacer(row)
+	for key: String in FILTERS:
+		var button: Button = ui._button(row, FILTERS[key], _filter.bind(key))
+		button.theme_type_variation = "CreatorChoice"
+		button.toggle_mode = true
+		button.set_pressed_no_signal(key == selected)
+		button.custom_minimum_size = Vector2(112, 48)
+
+
+func _filter(key: String) -> void:
+	get_window().set_meta("quest_filter", key)
+	quests_changed.emit()
 
 
 func _text(card: Panel, text: String, px: int, color: Color, bounds: Rect2, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
@@ -103,7 +143,16 @@ func _footer(card: Panel, q: Dictionary) -> void:
 	var accepted := q.has("deadline")
 	var ready := accepted and Guild.can_report(q)
 	_icon(card, HOURGLASS, Vector2(17, 167), 1.5)
-	_text(card, Guild.deadline_label(q), 19, ui.MUTED, Rect2(47, 160, 130, 39))
+	var detail := ""
+	if accepted and q.type != "letter":
+		detail = Guild.progress(q) + ("개" if q.type == "loot" else "마리")
+	elif not accepted and q.type == "letter":
+		detail = "편도 %d일" % Guild.letter_days(q)
+	var bounds := Rect2(47, 160, 130, 39) if detail.is_empty() else Rect2(47, 156, 130, 23)
+	var deadline := Guild.deadline_label(q)
+	_text(card, deadline, 19, URGENT if deadline == "오늘 마감" else ui.MUTED, bounds)
+	if not detail.is_empty():
+		_text(card, detail, 18, ui.INK, Rect2(47, 180, 130, 23))
 	var caption := "완료 보고" if ready else ("진행 중" if accepted else "수락")
 	var action: Button = ui._button(card, caption, _act.bind(q, accepted), ready)
 	action.add_theme_font_size_override("font_size", 22)
@@ -115,6 +164,10 @@ func _footer(card: Panel, q: Dictionary) -> void:
 		action.disabled = true
 		action.add_theme_stylebox_override("disabled", ui._style(Color("#e0ead5"), Color("#4c6d48"), 0, 2))
 		action.add_theme_color_override("font_disabled_color", Color("#345532"))
+	elif full:
+		action.disabled = true
+		action.tooltip_text = LIMIT_HINT
+		action.mouse_default_cursor_shape = Control.CURSOR_ARROW
 
 
 func _act(q: Dictionary, accepted: bool) -> void:
