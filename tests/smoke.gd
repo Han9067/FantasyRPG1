@@ -194,7 +194,7 @@ func run() -> void:
 		func(node): return node.get_script() != null and node.get_script().resource_path == "res://scripts/adventurer_preview.gd"
 	)[0]
 	preview.set_process(false)
-	for id: String in ["BanditLeatherArmor", "Gambeson", "HunterGambeson", "BanditGambeson"]:
+	for id: String in ["BanditLeatherArmor", "HunterGambeson", "BanditGambeson"]:
 		var gear: Dictionary = game.data.items[game.armor_types[id]]
 		check(gear.name == sheet.armor[id] and gear.slots == ["body"], "sheet armor maps to body item " + id)
 		check(game.texture(gear.image) != null and gear.armorIconRegion.has_area(), "armor inventory artwork " + id)
@@ -1825,6 +1825,16 @@ func test_inventory_gear() -> void:
 		var art: Texture2D = game.texture(path)
 		check(item.image == path and art != null and art.get_size() == Vector2(32, 32), path)
 	check(counts == {"신발": 5, "장갑": 7, "목걸이": 4, "반지": 4}, "packaged gear IDs")
+	# Dedicated icons also work for gear without wearable frames, such as the black leather vest.
+	for type in ["shirt", "peasant_tunic", "carpenter_tunic", "merchant_tunic", "black_leather_vest", "gambeson"]:
+		var gear: Dictionary = game.data.items[type]
+		var id := str(gear.englishName).replace(" ", "")
+		check(gear.slots == ["body"], "body item " + id)
+		if id != "BlackLeatherVest":
+			check(game.armor_types[id] == type and gear.name == adventure.sheet.armor[id], "wearable armor " + id)
+		var icon: Texture2D = game.texture(gear.image)
+		check(gear.image == game.ARMOR_ICONS + id + ".png" and not gear.has("armorIconRegion")
+			and icon != null and icon.get_size() == Vector2(32, 32), "dedicated inventory icon " + id)
 	check("footman_boots" in game.stock("smith") and "hunter_gloves" not in game.stock("tailor"), "city 2 gear")
 	game.player.city = 9
 	game.player.cityReputation["9"] = 600
