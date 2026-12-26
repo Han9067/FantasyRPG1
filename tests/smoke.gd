@@ -355,6 +355,9 @@ func run() -> void:
 
 func test_monster_data() -> void:
 	var queen: Dictionary = game.data.monsters.queen_spider
+	var leader: Dictionary = game.data.monsters.bandit_leader
+	check(leader.traitBonus.hp == 80 and leader.max == 224 and game.kill_xp("bandit_leader") == 1886, "bandit leader HP and XP")
+	check(game.kill_xp("gray_wolf") == 2344, "red wolf XP follows its maximum HP")
 	check(queen.bossAppearance and queen.sheetOrder == 19, "queen ends first 20 monster records")
 	for monster: Dictionary in game.data.monsters.values():
 		if monster.get("sheetOrder", 999) > queen.sheetOrder:
@@ -2596,9 +2599,9 @@ func test_region_bosses(region: Dictionary, forest: bool) -> void:
 		check(boss.hp == base.max, "full HP on spawn " + kind)
 		if kind == "gray_wolf":
 			check(base.level == 121 and base.grade == "D" and is_equal_approx(base.attackInterval, 0.8), "red wolf sheet stats")
-			check(boss.hp == 260 and base.traitBonus.hp == 100 and base.damage == 35 and base.defense == 13 and base.magicDefense == 10, "woodland uses full red wolf stats")
+			check(boss.hp == 300 and base.traitBonus.hp == 140 and base.damage == 35 and base.defense == 13 and base.magicDefense == 10, "woodland uses full red wolf stats")
 			field.skills.apply_status(boss, "출혈", 1)
-			check(boss.status.damage == 2, "bleed uses full red wolf HP")
+			check(boss.status.damage == 3, "bleed uses full red wolf HP")
 		boss.hp -= 1
 		field._enter_floor(0, true)
 		check(field.enemies.size() == (18 if forest else 20) and field.position_on_map == Vector2(2255, 900), "return to the first floor")

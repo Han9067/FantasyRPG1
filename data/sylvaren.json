@@ -30425,7 +30425,7 @@
       "name": "붉은 늑대",
       "baseKind": "wolf",
       "scale": 1.5,
-      "max": 260,
+      "max": 300,
       "damage": 35,
       "defense": 13,
       "magicDefense": 10,
@@ -30441,9 +30441,9 @@
       },
       "level": 121,
       "grade": "D",
-      "trait": "붉은 늑대 : HP +100, 공격력 +28, 방어력 +13, 마법 방어력 +10",
+      "trait": "붉은 늑대 : HP +140, 공격력 +28, 방어력 +13, 마법 방어력 +10",
       "traitBonus": {
-        "hp": 100,
+        "hp": 140,
         "attack": 28,
         "defense": 13,
         "magicDefense": 10
@@ -30694,14 +30694,14 @@
       },
       "level": 97,
       "grade": "E",
-      "trait": "도적 두목 : HP +50, 방어력 +12, 마법 방어력 +8",
+      "trait": "도적 두목 : HP +80, 방어력 +12, 마법 방어력 +8",
       "traitBonus": {
-        "hp": 50,
+        "hp": 80,
         "attack": 0,
         "defense": 12,
         "magicDefense": 8
       },
-      "max": 194,
+      "max": 224,
       "damage": 7,
       "defense": 12,
       "magicDefense": 8,
