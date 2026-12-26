@@ -244,9 +244,6 @@ func monster_weapons(kind: String) -> Array:
 	var monster: Dictionary = data.monsters[kind]
 	if monster.has("defaultWeapon"):
 		return [monster.defaultWeapon]
-	# The goblin rig currently uses only its two melee weapons.
-	if kind == "goblin":
-		return ["axe", "mace"]
 	return monster.get("weaponPool", [])
 
 
@@ -1505,7 +1502,9 @@ func load_slot(slot: int) -> bool:
 			ally.kind = "blade_spider"
 			if ally.get("name") == "거대 정예 거미":
 				ally.name = blade.name
-			ally.hp = minf(ally.hp, blade.max)
+		# A sheet rebalance may lower a tamed monster's maximum HP.
+		if data.monsters.has(ally.get("kind")) and ally.has("hp"):
+			ally.hp = minf(ally.hp, data.monsters[ally.kind].max)
 	saved.get("unread", {}).erase("inventory")  # Legacy 0.0.104 pickup notice.
 	var legacy_appearance: bool = not saved.has("appearance")
 	if legacy_appearance:

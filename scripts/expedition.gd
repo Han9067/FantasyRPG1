@@ -1110,7 +1110,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		var reach := FieldHumanoid.BOW_RANGE if enemy.humanoid.ranged else FieldHumanoid.ATTACK_DISTANCE
 		if enemy.humanoid.advance(before, enemy.at, target, enemy.at.distance_to(position_on_map) <= reach + 0.001, delta):
 			if enemy.humanoid.ranged:
-				_fire_bandit_arrow(enemy)
+				_fire_monster_arrow(enemy)
 				return
 			if clock >= skills.dodge_until:
 				action_fx.melee_hit(enemy.humanoid.contact, enemy.humanoid.aim, clock, false)
@@ -1539,12 +1539,19 @@ func _release_arrow() -> void:
 		shots.append({"at": origin, "origin": origin, "direction": aim_direction, "damage": attack_damage, "left": 600.0})
 
 
-func _fire_bandit_arrow(enemy: Dictionary) -> void:
-	var archer: FieldHumanoid = enemy.humanoid
-	var center := archer.center(enemy.at)
+func _fire_monster_arrow(actor: Dictionary) -> void:
+	var archer: FieldHumanoid = actor.humanoid
+	var center := archer.center(actor.at)
 	var origin := center + archer.aim * FieldWeapon.BOW_ORBIT_RADIUS
 	# Include the distance to the bow when a target is already within arm's reach.
-	shots.append({"at":origin, "origin":origin, "launch":center, "direction":archer.aim, "enemy_kind":enemy.kind, "attacker":enemy.combat, "left":600.0})
+	var shot := {"at":origin, "origin":origin, "launch":center, "direction":archer.aim, "left":600.0}
+	if actor.get("companion", false):
+		shot.companion = true
+		shot.damage = actor.combat.damage
+	else:
+		shot.enemy_kind = actor.kind
+		shot.attacker = actor.combat
+	shots.append(shot)
 
 
 func _tick_venom() -> void:
@@ -1593,7 +1600,8 @@ func _tick_shots(delta: float) -> void:
 				contact = entry
 		if not target.is_empty():
 			action_fx.impact(contact, shot.direction, shot.origin.distance_to(contact), clock)
-			if _hit(target, shot.damage, false) > 0:
+			var companion: bool = shot.get("companion", false)
+			if _hit(target, shot.damage, false, 1.0, companion) > 0 and not companion:
 				Game.practice("bow", 1)
 		if not target.is_empty() or shot.left <= 0 or not _clear_line(previous, shot.at):
 			shots.remove_at(index)
@@ -1713,7 +1721,9 @@ func _tick_companions(delta: float) -> void:
 			continue
 		var before: Vector2 = ally.at
 		var bounds := Rect2()
-		var target := _nearest(ally.at, 145)
+		var ranged: bool = ally.has("humanoid") and ally.humanoid.ranged
+		var reach := FieldHumanoid.BOW_RANGE if ranged else FieldHumanoid.ATTACK_DISTANCE
+		var target := _nearest(ally.at, reach if ranged else 145.0)
 		var goal := position_on_map + Vector2(-facing * (64 + index * 48), 0)
 		var in_combat := not target.is_empty() and position_on_map.distance_to(ally.at) < 240 and _clear_line(ally.at, target.at)
 		# Approach briefly, then keep the hearts clear of the player before joining formation.
@@ -1732,6 +1742,8 @@ func _tick_companions(delta: float) -> void:
 					ally.animal.advance(Vector2.ZERO, delta)
 				continue
 		var stop_distance := FieldHumanoid.STOP_DISTANCE if ally.has("humanoid") and bounds.has_area() else 28.0
+		if ranged and in_combat:
+			stop_distance = reach
 		if greeting:
 			stop_distance = 112.0
 		if (outpost or obstacles) and not in_combat and not _open_segment(position_on_map, goal):
@@ -1751,7 +1763,10 @@ func _tick_companions(delta: float) -> void:
 				ally.at = _move(ally.at, (goal - ally.at).limit_length(step))
 		if ally.has("animal"):
 			ally.animal.advance(ally.at - before, delta)
-		elif ally.has("humanoid") and ally.humanoid.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= FieldHumanoid.ATTACK_DISTANCE, delta):
+		elif ally.has("humanoid") and ally.humanoid.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= reach, delta):
+			if ranged:
+				_fire_monster_arrow(ally)
+				continue
 			action_fx.melee_hit(ally.humanoid.contact, ally.humanoid.aim, clock, false)
 			_hit(target, ally.combat.damage, false, 1.0, true)
 

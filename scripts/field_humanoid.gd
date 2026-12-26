@@ -47,7 +47,7 @@ const STOP_DISTANCE := 24.0 * Weapon.SCALE
 const DEFAULT_SPRITES := {
 	"orc_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/OrcGreatsword", "y":13, "equip_type":1},
 	"skeleton_knight_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/SkeletonKnightGreatsword", "y":12, "equip_type":1},
-	"footman_sword": {"family":"one_sword", "path":"Weapons/one_sword/FootmanSword", "y":8, "equip_type":0},
+	"broadsword": {"family":"one_sword", "path":"Weapons/one_sword/Broadsword", "y":8, "equip_type":0},
 	"bandit_sword": {"family":"one_sword", "path":"Weapons/one_sword/BanditSword", "y":8, "equip_type":0},
 	"bandit_longsword": {"family":"two_sword", "path":"Weapons/two_sword/BanditLongsword", "y":10, "equip_type":1},
 	"bow": {"family":"two_bow", "path":"Weapons/two_bow/Shortbow", "y":0, "equip_type":3},

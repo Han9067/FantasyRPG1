@@ -33,7 +33,7 @@ func run() -> void:
 		check(button.get_theme_font_size("font_size") == 34, "main menu font size")
 		check(button.size == Vector2(180, 100), "menu button dimensions " + button.text)
 		check(button.disabled == (button.text != "새게임"), "only new game responds")
-	test_monster_resistances()
+	test_monster_data()
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	for index in [1, 0]:
@@ -353,7 +353,17 @@ func run() -> void:
 	quit(1 if failures else 0)
 
 
-func test_monster_resistances() -> void:
+func test_monster_data() -> void:
+	var queen: Dictionary = game.data.monsters.queen_spider
+	check(queen.bossAppearance and queen.sheetOrder == 19, "queen ends first 20 monster records")
+	for monster: Dictionary in game.data.monsters.values():
+		if monster.get("sheetOrder", 999) > queen.sheetOrder:
+			continue
+		var bonus: Dictionary = monster.traitBonus
+		var stats: Dictionary = monster.attributes
+		check(monster.max == stats.vit * 4 + bonus.hp, "sheet HP " + monster.monsterCode)
+		check(monster.damage == floori(stats.str / 4.0) + bonus.attack, "sheet attack " + monster.monsterCode)
+		check(monster.defense == bonus.defense and monster.magicDefense == bonus.magicDefense, "sheet defenses " + monster.monsterCode)
 	var packaged: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/monster_resistances.json"))
 	for monster: Dictionary in game.data.monsters.values():
 		var code: String = game.MONSTER_CODES.get(monster.monsterCode, monster.monsterCode)
@@ -973,11 +983,13 @@ func test_journal() -> void:
 	check(guild.ledger().kills == {"slime": 1, "boar": 1}, "recover confirmed kills from previous saves")
 	game.defeat("slime")
 	guild.ledger().kills.elite_spider = 3
-	game.player.get_or_add("companions", []).append({"kind":"elite_spider", "name":"거대 정예 거미", "hp":348})
+	game.player.get_or_add("companions", []).append({"kind":"goblin", "name":"고블린", "hp":74, "weapon":"mace"})
+	game.player.companions.append({"kind":"elite_spider", "name":"거대 정예 거미", "hp":348})
 	check(game.save_slot(2) == OK and game.load_slot(2) and guild.ledger().kills.slime == 2, "saved kills never count twice")
 	check(guild.ledger().kills.get("blade_spider") == 3 and not guild.ledger().kills.has("elite_spider"), "former elite kills transfer to blade spider")
 	var ally: Dictionary = game.player.companions.pop_back()
 	check(ally.kind == "blade_spider" and ally.hp == 194 and ally.name == "거대 칼날 거미", "former elite companions stay usable")
+	check(game.player.companions.pop_back().hp == 50, "saved goblin health is capped at the new maximum")
 	guild.ledger().kills.erase("blade_spider")
 	guild.ledger().kills.queen_spider = 1
 	journal.show_tab(2)
@@ -3178,16 +3190,16 @@ func test_spider_hits(field: Control, origin: Vector2) -> void:
 func check_monster_equipment(field: Control, at: Vector2) -> void:
 	# Expected totals include traits once, the selected weapon, armor and any shield or arrows.
 	for row in [
-		["goblin", "axe", 7, 0, 0], ["goblin", "mace", 8, 0, 0],
-		["hobgoblin", "", 32, 4, 0], ["orc", "", 56, 20, 16],
+		["goblin", "axe", 7, 0, 0], ["goblin", "mace", 8, 0, 0], ["goblin", "bow", 11, 0, 0],
+		["hobgoblin", "", 28, 4, 0], ["orc", "", 58, 40, 26],
 		["bandit", "bandit_sword", 11, 12, 2], ["bandit", "bow", 13, 12, 2],
-		["bandit_leader", "", 29, 38, 12],
+		["bandit_leader", "", 27, 38, 12],
 		["red_hood_bandit", "bandit_curved_sword", 17, 58, 24],
 		["red_hood_bandit", "bandit_axe", 20, 58, 24],
 		["red_hood_bandit", "militia_bow", 23, 50, 24],
 		["red_hood_bandit_leader", "", 53, 70, 38],
-		["skeleton", "", 17, 38, 10], ["skeleton_elite", "", 34, 38, 12],
-		["skeleton_knight", "", 81, 64, 32], ["death_knight", "", 112, 40, 40],
+		["skeleton", "", 19, 50, 20], ["skeleton_elite", "", 33, 55, 22],
+		["skeleton_knight", "", 80, 64, 32], ["death_knight", "", 112, 40, 40],
 		["gnoll", "iron_mace", 61, 30, 14], ["gnoll", "doubleheaded_axe", 50, 30, 14],
 		["lizardman", "", 35, 20, 18],
 	]:
@@ -3197,17 +3209,35 @@ func check_monster_equipment(field: Control, at: Vector2) -> void:
 	var soldier: Dictionary = field._spawn("skeleton", at)
 	var physical: int = field._direct_hit(soldier, 40, false).base
 	var magic: int = field._direct_hit(soldier, 40, true).base
-	check(physical in range(18, 23) and magic in range(28, 36), "physical and magical hits use equipped defenses")
+	check(physical in range(16, 20) and magic in range(24, 30), "physical and magical hits use equipped defenses")
 	var archer: Dictionary = field._spawn("red_hood_bandit", at, "militia_bow")
-	field._fire_bandit_arrow(archer)
+	field._fire_monster_arrow(archer)
 	field._equip_monster(archer, "bandit_axe")
 	check(field.shots.back().attacker.damage == 23 and archer.combat.damage == 20 and archer.combat.defense == 58, "shot keeps original bow damage after reroll")
 	field.shots.clear()
 	check(game.data.monsters.red_hood_bandit.damage == 6 and game.data.monsters.red_hood_bandit.defense == 28, "base stats unchanged across variants")
 	var ally: Dictionary = field.add_field_companion({"kind":"skeleton", "hp":200}, at)
 	field._hit_companion(ally, {"damage":40}, 1.0)
-	check(ally.hp in range(178, 183) and ally.combat.damage == 17, "companion keeps its equipment")
+	check(ally.hp in range(181, 185) and ally.combat.damage == 19, "companion keeps its equipment")
 	field.field_companions.clear()
+
+	var goblin: Dictionary = field._spawn("goblin", at + Vector2(120, 0), "bow")
+	goblin.behavior = field.Behavior.CHASE
+	field._tick_enemy(goblin, 0.0)
+	field._tick_enemy(goblin, field.FieldHumanoid.DRAW_TIME + 0.01)
+	check(field.shots.size() == 1 and field.shots[0].enemy_kind == "goblin" and field.shots[0].attacker.damage == 11, "wild goblin draws and fires its shortbow")
+	field.shots.clear()
+	var target: Dictionary = field._spawn("slime", at + Vector2(180, 0))
+	field.enemies.append(target)
+	field.add_field_companion({"kind":"goblin", "hp":50, "weapon":"bow"}, at)
+	var before: int = game.player.hp
+	field._tick_companions(0.0)
+	field._tick_companions(field.FieldHumanoid.DRAW_TIME + 0.01)
+	check(field.shots.size() == 1 and field.shots[0].get("companion", false) and target.hp == 28, "tamed goblin fires at range without immediate damage")
+	field._tick_shots(0.5)
+	check(target.hp < 28 and game.player.hp == before and field.shots.is_empty(), "companion arrow hits the enemy only")
+	field.field_companions.clear()
+	field.enemies.clear()
 
 
 func test_monster_attacks() -> void:
@@ -3293,7 +3323,7 @@ func test_monster_attacks() -> void:
 			elif kind == "skeleton_elite":
 				check(soldier.weapon == "footman_longsword_new" and soldier.offhand.is_empty(), "elite wields only the two-handed longsword")
 			else:
-				check(soldier.weapon == "footman_sword" and soldier.offhand == "kite_shield", "skeleton loadout")
+				check(soldier.weapon == "broadsword" and soldier.sprite().path.ends_with("/Broadsword") and soldier.offhand == "kite_shield", "skeleton loadout")
 			check(soldier.frames.size() == 8 and soldier.hand == field.FieldHumanoid.SKELETON_HAND
 				and soldier.look.head == "Monster/Skeleton/Head" and soldier.look.armor == ("PlateArmor" if kind == "skeleton_knight" else "ChainMail"), "shared skeleton parts")
 			check(soldier.look.get("helmet", "") == ("KettleHat" if kind == "skeleton_elite" else ""), "only the elite wears a kettle hat")
@@ -3341,7 +3371,7 @@ func test_monster_attacks() -> void:
 	field._tick_enemy(archer, 0.4)
 	check(field.shots.is_empty(), "bandit respects shortbow cooldown")
 	before_arrow = game.player.hp
-	field._fire_bandit_arrow(archer)
+	field._fire_monster_arrow(archer)
 	field.skills.dodge_until = field.clock + 1
 	field._tick_shots(0.4)
 	check(field.shots.is_empty() and game.player.hp == before_arrow, "bandit arrow can be dodged")
@@ -3915,7 +3945,7 @@ func test_hobgoblin_dash() -> void:
 	check(hob.at == origin - Vector2(96, 0) and hob.humanoid.duration == 0, "dash travels at 960px/s without an attack")
 	check(field._hit(hob, 10, false) == 0 and field._hit(hob, 10, true) == 0, "physical and magic hits dodge")
 	field.skills.hit(hob, {"category": "마법", "statusEffect": "기절", "statusChance": 1.0}, 10)
-	check(not hob.has("status") and hob.hp == 340, "no status on an evaded hit")
+	check(not hob.has("status") and hob.hp == game.data.monsters.hobgoblin.max, "no status on an evaded hit")
 	field.clock = 0.12
 	check(field._hit(hob, 10, false) > 0, "dodge window ends at 0.12 seconds")
 	field.clock = 0.25
@@ -4418,13 +4448,14 @@ func test_hobgoblin_skills() -> void:
 	var feet := origin + Vector2(300, 0)
 	field.position_on_map = feet
 	var hob: Dictionary = field._spawn("hobgoblin", origin, "", true)
-	hob.hp = 137
+	var threshold := floori(game.data.monsters.hobgoblin.max * 0.4)
+	hob.hp = threshold + 1
 	hob.hit_until = 0.2
 	field.add_field_companion({"kind": "wolf", "hp": 100}, feet + Vector2(90, 0))
 	var wolf: Dictionary = field.field_companions[0]
 	field._tick_enemy(hob, 0)
 	var tech = hob.technique
-	check(tech.phase == field.HobgoblinSkills.Phase.CRESCENT and not hob.dash.active(), "137 HP does not unlock flurry")
+	check(tech.phase == field.HobgoblinSkills.Phase.CRESCENT and not hob.dash.active(), "Above 40% HP does not unlock flurry")
 	field.clock = 0.64
 	field._tick_enemy(hob, 0.64)
 	check(not tech.wave and hob.at == origin and game.player.hp == 500, "stationary windup")
@@ -4455,7 +4486,7 @@ func test_hobgoblin_skills() -> void:
 	tech.advance(field, hob)
 	check(game.player.hp == after and wolf.hp < ally_hp, "locked course misses sidestepping player on a late frame")
 
-	hob.hp = 136
+	hob.hp = threshold
 	hob.at = origin
 	field.clock = 10
 	field.position_on_map = feet
@@ -4464,7 +4495,7 @@ func test_hobgoblin_skills() -> void:
 	field.add_field_companion({"kind": "slime", "hp": 1}, feet, 88)
 	var slime: Dictionary = field.field_companions.back()
 	field._tick_enemy(hob, 0)
-	check(tech.phase == field.HobgoblinSkills.Phase.FLURRY and tech.target == feet and not hob.dash.active(), "136 HP prioritizes warning at the locked position")
+	check(tech.phase == field.HobgoblinSkills.Phase.FLURRY and tech.target == feet and not hob.dash.active(), "40% HP prioritizes warning at the locked position")
 	field.position_on_map = feet + Vector2(0, 141)
 	field.clock = 10.99
 	field._tick_enemy(hob, 0.99)
@@ -4520,7 +4551,7 @@ func test_hobgoblin_skills() -> void:
 	check(not hob.technique.active() and not hob.technique.wave, "changing floors removes active telegraph")
 	# At melee range a single backstep can create space for the advertised rush.
 	var close: Dictionary = field._spawn("hobgoblin", origin, "", true)
-	close.hp = 136
+	close.hp = threshold
 	field.position_on_map = origin + Vector2(48, 0)
 	field.clock = 30
 	field._tick_enemy(close, 0)
@@ -5064,7 +5095,7 @@ func test_field_speeds(field: Control) -> void:
 	var expected := {"slime": 150.0, "goblin": 157.5, "wolf": 165.0, "boar": 157.5}
 	for hz in [30, 60]:
 		for kind: String in expected:
-			var foe: Dictionary = field._spawn(kind, origin + Vector2.RIGHT * 260)
+			var foe: Dictionary = field._spawn(kind, origin + Vector2.RIGHT * 260, "axe" if kind == "goblin" else "")
 			# Start mid-chase so all monsters have a full second of running room.
 			foe.behavior = field.Behavior.CHASE
 			var start: Vector2 = foe.at
@@ -5420,7 +5451,7 @@ func test_animal_frames(field: Control, kind: String, folder: String, size: Vect
 func test_goblins(field: Control) -> void:
 	var feet: Vector2 = field.position_on_map
 	var actor: Dictionary = field._spawn("goblin", feet)
-	check(actor.humanoid.weapon in ["axe", "mace"], "wild goblin equips a melee weapon")
+	check(actor.humanoid.weapon in ["axe", "mace", "bow"], "wild goblin equips a sheet weapon")
 	for moving: bool in [false, true]:
 		for frame in 4:
 			actor.humanoid.walking = moving
