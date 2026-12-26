@@ -2,8 +2,9 @@ extends RefCounted
 
 const Animal := preload("res://scripts/field_animal.gd")
 const WINDUP := 1.05
-const COOLDOWN := 6.0
+const COOLDOWN := 5.0
 const MIN_RANGE := 150.0
+const MAX_RANGE := 480.0
 const DISTANCE := 500.0
 const HALF_WIDTH := 29.0
 const SPEED := 1250.0

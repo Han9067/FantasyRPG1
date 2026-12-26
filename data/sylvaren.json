@@ -30425,25 +30425,25 @@
       "name": "붉은 늑대",
       "baseKind": "wolf",
       "scale": 1.5,
-      "max": 428,
+      "max": 260,
       "damage": 35,
       "defense": 13,
       "magicDefense": 10,
       "attributes": {
-        "vit": 72,
-        "end": 48,
-        "str": 30,
-        "agi": 36,
-        "for": 10,
-        "int": 10,
-        "cha": 10,
-        "luk": 10
+        "vit": 40,
+        "end": 34,
+        "str": 28,
+        "agi": 32,
+        "for": 12,
+        "int": 8,
+        "cha": 8,
+        "luk": 8
       },
-      "level": 177,
-      "grade": "E",
-      "trait": "붉은 늑대 : HP +140, 공격력 +28, 방어력 +13, 마법 방어력 +10",
+      "level": 121,
+      "grade": "D",
+      "trait": "붉은 늑대 : HP +100, 공격력 +28, 방어력 +13, 마법 방어력 +10",
       "traitBonus": {
-        "hp": 140,
+        "hp": 100,
         "attack": 28,
         "defense": 13,
         "magicDefense": 10
@@ -30452,13 +30452,17 @@
       "weaponDropChance": 0,
       "taming": 1,
       "tameable": false,
-      "attackInterval": 0.6,
+      "attackInterval": 0.8,
       "bossAppearance": true,
       "englishName": "Red Wolf",
       "monsterCode": "RedWolf",
-      "features": "",
+      "features": "돌진 발동 150~480px, 최대 이동 500px, 재사용 5초, 할퀴기 최대 400px",
       "sheetOrder": 7,
-      "skills": []
+      "skills": [
+        "돌진",
+        "물어뜯기",
+        "할퀴기"
+      ]
     },
     "redmane_boar": {
       "name": "흰색 갈기",
@@ -30495,7 +30499,7 @@
       "bossAppearance": true,
       "englishName": "White Mane",
       "monsterCode": "WhiteMane",
-      "features": "",
+      "features": "돌진 발동 180px 초과~520px 이하, 이동 거리 = 대상 거리 + 120px (최소 360px, 최대 520px), 재사용 9초",
       "sheetOrder": 9,
       "skills": [
         "돌진",

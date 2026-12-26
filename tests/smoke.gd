@@ -2583,9 +2583,10 @@ func test_region_bosses(region: Dictionary, forest: bool) -> void:
 		var base: Dictionary = game.data.monsters[kind]
 		check(boss.hp == base.max, "full HP on spawn " + kind)
 		if kind == "gray_wolf":
-			check(boss.hp == 428 and base.damage == 35 and base.defense == 13 and base.magicDefense == 10, "woodland uses full red wolf stats")
+			check(base.level == 121 and base.grade == "D" and is_equal_approx(base.attackInterval, 0.8), "red wolf sheet stats")
+			check(boss.hp == 260 and base.traitBonus.hp == 100 and base.damage == 35 and base.defense == 13 and base.magicDefense == 10, "woodland uses full red wolf stats")
 			field.skills.apply_status(boss, "출혈", 1)
-			check(boss.status.damage == 4, "bleed uses full red wolf HP")
+			check(boss.status.damage == 2, "bleed uses full red wolf HP")
 		boss.hp -= 1
 		field._enter_floor(0, true)
 		check(field.enemies.size() == (18 if forest else 20) and field.position_on_map == Vector2(2255, 900), "return to the first floor")
@@ -4054,7 +4055,7 @@ func test_white_mane_skills() -> void:
 	field._tick_enemy(boss, 0)
 	field.clock = 0.26
 	field._tick_enemy(boss, 0.26)
-	check(skills.phase == skills.Phase.CHARGE and is_equal_approx(skills.distance, 520), "WhiteMane locks a charge on detection")
+	check(skills.phase == skills.Phase.CHARGE and is_equal_approx(skills.distance, 360), "WhiteMane uses minimum travel at 230px")
 	var start: float = field.clock
 	field.clock += 1.1
 	field._tick_enemy(boss, 1.1)
@@ -4063,9 +4064,9 @@ func test_white_mane_skills() -> void:
 	field.clock = start + 1.3
 	field._tick_enemy(boss, 0.2)
 	check(boss.animal.moving and boss.at.is_equal_approx(origin + ray * 82.4), "WhiteMane runs in the original direction")
-	field.clock = start + 2.6
-	field._tick_enemy(boss, 1.3)
-	check(skills.active() and game.player.hp == 500 and boss.at.is_equal_approx(origin + ray * 520), "missed rush pauses on open ground")
+	field.clock = start + 2.4
+	field._tick_enemy(boss, 1.1)
+	check(skills.active() and game.player.hp == 500 and boss.at.is_equal_approx(origin + ray * 360), "missed rush pauses on open ground")
 	field.clock += 0.1
 	field._tick_enemy(boss, 0.1)
 	check(not skills.active(), "WhiteMane resumes after 0.8s")
@@ -4083,6 +4084,7 @@ func test_white_mane_skills() -> void:
 		boss.at = origin
 		field.clock = skills.charge_ready
 		check(skills.try_skill(field, boss, 300), "WhiteMane reuses charge at nine seconds")
+		check(skills.distance == 420 and skills.warning.length == 420 + skills.NOSE, "300px rush locks 120px overrun and matching warning")
 		field.skills.dodge_until = skills.impact + 0.31 if dodge else 0.0
 		field.clock = skills.impact + 0.7
 		field._tick_enemy(boss, 1.9)
@@ -4158,7 +4160,7 @@ func test_red_wolf_charge() -> void:
 		wolf.at = origin
 		field.position_on_map = origin + Vector2(250, 0)
 		field.clock = skills.charge_ready
-		check(skills.try_skill(field, wolf, 250) and skills.phase == skills.Phase.CHARGE, "charge ready after six seconds")
+		check(skills.try_skill(field, wolf, 250) and skills.phase == skills.Phase.CHARGE, "charge ready after five seconds")
 		field.skills.dodge_until = skills.impact + 0.21 if dodge else 0.0
 		field.clock = skills.impact + 0.19
 		field._tick_enemy(wolf, 1.24)
@@ -4170,6 +4172,20 @@ func test_red_wolf_charge() -> void:
 		field.clock += 1
 		field._tick_enemy(wolf, 1)
 		check(game.player.hp == hp and field.player_bleed.is_empty(), "no repeated damage in recovery")
+	wolf.at = origin
+	field.clock = skills.charge_ready
+	field.position_on_map = origin + Vector2(481, 0)
+	check(not skills.try_skill(field, wolf, 481), "red wolf cannot charge beyond 480px")
+	field.position_on_map.x -= 1
+	check(skills.try_skill(field, wolf, 480) and skills.phase == skills.Phase.CHARGE, "red wolf charges at 480px")
+	check(is_equal_approx(skills.charge_ready - field.clock, 5.0), "five seconds from windup start")
+	skills.cancel()
+	field.clock += 4.99
+	field.position_on_map = origin + Vector2(401, 0)
+	check(not skills.try_skill(field, wolf, 401), "no early charge or extended claws")
+	field.position_on_map.x -= 1
+	check(skills.try_skill(field, wolf, 400) and skills.phase == skills.Phase.CLAWS, "claws still reach 400px")
+	skills.cancel()
 	wolf.at = Vector2(1500, 900)
 	field.position_on_map = Vector2(1700, 900)
 	field.clock = skills.charge_ready

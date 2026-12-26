@@ -6,6 +6,8 @@ const Fx := preload("res://scripts/field_white_mane_fx.gd")
 const CHARGE_WINDUP := 1.2
 const CHARGE_COOLDOWN := 9.0
 const CHARGE_RANGE := 520.0
+const MIN_TRAVEL := 360.0
+const OVERRUN := 120.0
 const SPEED := 824.0
 const HALF_WIDTH := 49.0
 const NOSE := 61.0
@@ -63,8 +65,9 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	elif gap > RADIUS and now >= charge_ready:
 		# The lane is locked before the warning. A miss always ends in recovery.
 		distance = 0.0
-		while distance < CHARGE_RANGE:
-			var step := minf(distance + 8, CHARGE_RANGE)
+		var travel := clampf(gap + OVERRUN, MIN_TRAVEL, CHARGE_RANGE)
+		while distance < travel:
+			var step := minf(distance + 8, travel)
 			var point := origin + direction * step
 			if field._clamp_position(point) != point or not field._open_segment(origin + direction * distance, point):
 				break

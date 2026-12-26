@@ -16,7 +16,7 @@ const CLAW_COOLDOWN := 10.0
 const SWIPE_INTERVAL := 0.19
 const RECOVERY := 0.65
 const CLOSE_RANGE := 105.0
-const MAX_RANGE := 400.0
+const CLAW_RANGE := 400.0
 
 enum Phase { READY, BITE, CLAWS, CHARGE }
 var phase := Phase.READY
@@ -56,7 +56,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 		target = origin
 		impact = now + BITE_WINDUP
 		bite_ready = now + BITE_COOLDOWN
-	elif gap > CLOSE_RANGE and gap <= MAX_RANGE:
+	elif gap > CLOSE_RANGE and gap <= Charge.MAX_RANGE:
 		if gap >= Charge.MIN_RANGE and now >= charge_ready:
 			target = Charge.endpoint(field, origin, player)
 			if origin.distance_to(target) + 0.001 >= gap and field._open_segment(origin, target):
@@ -65,7 +65,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 				dust.dash_direction = charge.direction
 				impact = now + Charge.WINDUP
 				charge_ready = now + Charge.COOLDOWN
-		if phase == Phase.READY and now >= claws_ready:
+		if phase == Phase.READY and gap <= CLAW_RANGE and now >= claws_ready:
 			# Lock the landing point before the warning. Leave space for the two sprites.
 			target = player.move_toward(origin, minf(72.0, gap * 0.35))
 			if not field._open_segment(origin, target) or not field._passable(target):
