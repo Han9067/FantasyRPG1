@@ -6,7 +6,9 @@ signal activity_changed
 const TITLE := "실바렌 모험기"
 const MALE := [0, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const FEMALE := [1, 2, 3, 13, 14, 15, 16, 17, 18, 19]
-const HAIR_COLORS := preload("res://scripts/adventurer_preview.gd").COLORS
+# Saves and creator presets store these indices. Append new colors at the end.
+const HAIR_COLORS := ["black", "dark brown", "light brown", "dark gold", "gold", "light gold",
+	"red", "blue", "purple", "silver"]
 const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
 const NORMAL := "normal"
