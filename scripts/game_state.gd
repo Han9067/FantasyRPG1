@@ -522,11 +522,20 @@ func item_at_slot(slot: String) -> Dictionary:
 	return {}
 
 
-func quantity(type: String) -> int:
+# Local hand-ins must bring new stock to the town. Older stacks and loot
+# have no purchases from the requesting market to exclude.
+func _available_units(item: Dictionary, exclude_city: int) -> int:
+	var count := int(item.get("quantity", 1))
+	if exclude_city > 0 and item.has("importPurchases"):
+		count -= int(item.importPurchases.get(str(exclude_city), 0))
+	return count
+
+
+func quantity(type: String, exclude_city := 0) -> int:
 	var total := 0
 	for item: Dictionary in player.items:
 		if item.type == type and not item.has("slot"):
-			total += int(item.get("quantity", 1))
+			total += _available_units(item, exclude_city)
 	return total
 
 
@@ -608,6 +617,7 @@ func move_item(item: Dictionary, at: Vector2i) -> bool:
 	var target := bag_item_at(at)
 	if not target.is_empty() and not is_same(target, item):
 		var amount := mini(int(item.get("quantity", 1)), STACK_LIMIT - int(target.get("quantity", 1)))
+		_transfer_purchases(item, amount, target)
 		target.quantity = int(target.get("quantity", 1)) + amount
 		item.quantity = int(item.get("quantity", 1)) - amount
 		if item.quantity == 0:
@@ -684,8 +694,9 @@ func _owns(item: Dictionary) -> bool:
 	return player.items.any(func(existing): return is_same(existing, item))
 
 
-func _consume_one(item: Dictionary) -> void:
+func _consume_one(item: Dictionary, exclude_city := 0) -> void:
 	if int(item.get("quantity", 1)) > 1:
+		_transfer_purchases(item, 1, {}, exclude_city)
 		item.quantity -= 1
 	else:
 		remove_item(item)
@@ -712,10 +723,10 @@ func remove_item(item: Dictionary) -> void:
 			return
 
 
-func consume_type(type: String) -> bool:
+func consume_type(type: String, exclude_city := 0) -> bool:
 	for item: Dictionary in player.items:
-		if item.type == type and not item.has("slot"):
-			_consume_one(item)
+		if item.type == type and not item.has("slot") and _available_units(item, exclude_city) > 0:
+			_consume_one(item, exclude_city)
 			return true
 	return false
 
@@ -1127,6 +1138,33 @@ func market_totals(item: Dictionary, buying: bool, limit := STACK_LIMIT) -> Arra
 	return totals
 
 
+# Only listed imports can be requested locally. Preserve their purchase city
+# when different purchases and existing goods share one stack.
+func _record_import(stack: Dictionary, city_id: String, amount: int) -> void:
+	var lots: Dictionary = stack.get_or_add("importPurchases", {})
+	lots[city_id] = int(lots.get(city_id, 0)) + amount
+
+
+func _transfer_purchases(stack: Dictionary, count: int, target := {}, exclude_city := 0) -> void:
+	if not stack.has("importPurchases"):
+		return
+	var lots: Dictionary = stack.importPurchases
+	for key: String in lots.keys():
+		if int(key) == exclude_city:
+			continue
+		var amount := mini(count, int(lots[key]))
+		if not target.is_empty():
+			_record_import(target, key, amount)
+		lots[key] -= amount
+		if lots[key] == 0:
+			lots.erase(key)
+		count -= amount
+		if count == 0:
+			break
+	if lots.is_empty():
+		stack.erase("importPurchases")
+
+
 func trade_market(item: Dictionary, buying: bool, count: int) -> int:
 	var totals := market_totals(item, buying, count)
 	if count <= 0 or totals.size() != count:
@@ -1134,11 +1172,15 @@ func trade_market(item: Dictionary, buying: bool, count: int) -> int:
 	var type: String = item.type
 	var total: int = totals.back()
 	if buying:
+		var city_id := str(player.city)
+		var imported: bool = type in player.marketImports[city_id]
 		var remaining := count
 		for stack: Dictionary in player.items:
 			if stack.type == type and not stack.has("slot"):
 				var current := int(stack.get("quantity", 1))
 				var amount := mini(remaining, maxi(0, STACK_LIMIT - current))
+				if imported and amount > 0:
+					_record_import(stack, city_id, amount)
 				stack.quantity = current + amount
 				remaining -= amount
 				if remaining == 0:
@@ -1150,11 +1192,14 @@ func trade_market(item: Dictionary, buying: bool, count: int) -> int:
 			extra.x = at.x
 			extra.y = at.y
 			extra.quantity = mini(remaining, STACK_LIMIT)
+			if imported:
+				_record_import(extra, city_id, extra.quantity)
 			player.items.append(extra)
 			remaining -= int(extra.quantity)
 	elif count == int(item.get("quantity", 1)):
 		remove_item(item)
 	else:
+		_transfer_purchases(item, count)
 		item.quantity -= count
 	player.marketStock[str(player.city)][type] += -count if buying else count
 	player.gold += -total if buying else total
@@ -1514,6 +1559,17 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 			item.type = "bandit_leader_spangenhelm"
 		if not item is Dictionary or not data.items.has(item.get("type", "")):
 			return false
+		if item.has("importPurchases"):
+			if not item.importPurchases is Dictionary or not _number(item.get("quantity")):
+				return false
+			var units := 0
+			for key: Variant in item.importPurchases:
+				var lot: Variant = item.importPurchases[key]
+				if not key is String or not key.is_valid_int() or not _number(lot) or lot <= 0 or lot != int(lot):
+					return false
+				units += int(lot)
+			if units > int(item.quantity):
+				return false
 		if item.has("slot"):
 			if not item.slot is String:
 				return false

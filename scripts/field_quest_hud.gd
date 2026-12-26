@@ -45,13 +45,13 @@ func refresh(force_inventory := true) -> void:
 		return
 	var changed: bool = not is_same(current, quest) or day != Game.player.elapsedDays
 	var progress := int(current.progress)
-	if current.type == "loot":
+	if current.type in ["loot", "supply"]:
 		# Pickups and closing a popup update immediately. Limit bag scans while
 		# watching for quantity changes such as discarding a stack in a popup.
 		if not changed and not force_inventory and inventory_check > 0:
 			return
 		inventory_check = 0.2
-		progress = Game.quantity(current.item)
+		progress = Guild.delivery_count(current)
 	if not changed and amount == progress:
 		return
 	quest = current
@@ -82,10 +82,17 @@ func _draw() -> void:
 			if not pending:
 				heading = quest.get("region_name", origin)
 			target = Game.data.monsters[quest.kind].name + " 처치"
-		"loot":
-			heading = origin + " 납품"
+		"loot", "supply":
+			heading = origin + (" 긴급 조달" if quest.type == "supply" else " 납품")
 			target = Game.data.items[quest.item].name
 			progress = "%d / %d개" % [amount, total]
+		"boss":
+			heading = origin if pending else quest.region_name
+			target = "필드 보스 토벌"
+		"dungeon":
+			heading = origin if pending else quest.region_name
+			target = Guild.title(quest) if pending else "최하층 정리 후 무사 귀환"
+			progress = Guild.progress(quest)
 		"camp":
 			target = Guild.title(quest)
 		"letter":

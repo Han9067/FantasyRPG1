@@ -1,5 +1,6 @@
 extends VBoxContainer
 
+const Board := preload("res://scripts/quest_board.gd")
 const TABS := ["퀘스트", "평판", "몬스터 도감", "통계"]
 const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]
 const PAPER := Color("#e3cca6")
@@ -108,10 +109,22 @@ func _quests(active: Dictionary) -> void:
 				title = "몬스터 처치"
 				description = "%s\n%d마리 처치" % [Game.data.monsters[q.kind].name, q.count]
 			"loot":
-				title = "물품 납품"
+				title = Board.TYPES.loot.label
 				description = "%s\n%d개 납품" % [Game.data.items[q.item].name, q.count]
+			"supply":
+				title = Board.TYPES.supply.label
+				description = "%s %d개 납품\n(현지 구매분 제외)" % [Game.data.items[q.item].name, q.count]
 			"camp":
 				description = "도적 요새의 도적과 도적 두목 전원 처치" if q.fort else title.trim_suffix(" 토벌") + "의 도적 전원 처치"
+			"boss":
+				title = Board.TYPES.boss.label
+				var names := PackedStringArray()
+				for kind: String in q.bosses:
+					names.append(Game.data.monsters[kind].name)
+				description = ", ".join(names) + ("\n중 1마리 처치" if names.size() > 1 else "\n1마리 처치")
+			"dungeon":
+				title = Board.TYPES.dungeon.label
+				description = "최하층 정리 후 무사 귀환\n길들이기도 인정"
 		var body := _card(grid, title)
 		var difficulty := "★".repeat(int(q.stars))
 		if q.has("rank"):
@@ -122,8 +135,10 @@ func _quests(active: Dictionary) -> void:
 		summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		summary.custom_minimum_size.y = 66
 		summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		if q.type == "hunt" and q.has("region_name"):
+		if q.type in ["hunt", "boss", "dungeon"] and q.has("region_name"):
 			_row(body, "지역", q.region_name, 96, true)
+		if q.type == "supply":
+			_row(body, "공급지", Game.city(q.source).name + " 시장", 96, true)
 		var reward := "%d 실링\n공헌도 %d\n평판 %d, 명성 %d" % [q.gold, q.points, q.points, q.points]
 		if q.xp > 0:
 			reward += "\n경험치 %d" % q.xp
@@ -132,10 +147,7 @@ func _quests(active: Dictionary) -> void:
 		if deadline.text == "오늘 마감":
 			deadline.add_theme_color_override("font_color", URGENT)
 			deadline.get_theme_stylebox("normal").bg_color = Color("#ffdfcb")
-		var progress := Guild.progress(q)
-		if q.type != "letter":
-			progress += "개" if q.type == "loot" else "마리"
-		_row(body, "진행", progress, 96)
+		_row(body, "진행", Board.progress_text(q), 96)
 		var location := _row(body, "보고", Game.city(q.origin).name + " 길드", 96, true)
 		location.add_theme_color_override("font_color", REPORT)
 		location.get_theme_stylebox("normal").bg_color = Color("#deebd1")

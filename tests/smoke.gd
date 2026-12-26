@@ -290,6 +290,8 @@ func run() -> void:
 	await test_inventory_hover()
 	await test_slot_actions_and_guild()
 	test_local_guild_contracts()
+	test_urgent_orders()
+	test_region_contracts()
 	test_guild_contract_limit()
 	test_guild_contract_sizes()
 	await test_delivery_notice()
@@ -1021,6 +1023,8 @@ func test_slot_actions_and_guild() -> void:
 	await process_frame
 	await process_frame
 	var report_board := adventure._top_modal() as PopupPanel
+	# The round trip can cross a month boundary and generate a different board.
+	var before_report: int = guild.board().size()
 	var reports := report_board.find_children("*", "Button", true, false).filter(func(b): return b.text == "완료 보고")
 	check(reports.size() == 1 and not reports[0].disabled, "delivered letter ready to report")
 	var prior_gold := int(game.player.gold)
@@ -1030,7 +1034,7 @@ func test_slot_actions_and_guild() -> void:
 	await process_frame
 	await process_frame
 	check(game.player.gold == prior_gold + letter.gold and guild.ledger().contribution == prior_points + letter.points and not guild.complete(letter), "report once and receive silver and points")
-	check(report_board.size == board_size and report_board.find_children("*", "GridContainer", true, false)[0].get_child_count() == card_count - 1, "report removes one card without resizing")
+	check(report_board.size == board_size and report_board.find_children("*", "GridContainer", true, false)[0].get_child_count() == before_report - 1, "report removes one card without resizing")
 	game.player.quest = {"target":"slime", "city":origin, "kills":2}
 	game.defeat("slime")
 	var legacy: Dictionary = guild.active()["legacy"]
@@ -3021,14 +3025,133 @@ func test_local_guild_contracts() -> void:
 			check(not seen.has(id), "unique monthly target " + id)
 			seen[id] = true
 		check(cards.size() <= 12, "ranked monthly board size")
+		for type in ["supply", "boss", "dungeon"]:
+			check(cards.filter(func(a): return a.type == type).size() <= 1, "monthly limit " + type)
 		if city in [8, 12, 13, 14]:
-			check(cards.size() == cards.filter(letter).size(), "no made-up local hunts")
+			check(cards.all(func(a): return a.type in ["letter", "supply"]), "no made-up local hunts")
 		if city == 2:
 			check(cards.filter(loot).size() == 2, "two local delivery offers even with no trophies")
 		if city == 10:
 			check(cards.any(func(a): return a.get("kind") == "mine_slime" and a.type == "hunt"), "a local static sprite also supports hunting")
 		if city == 3:
 			check(cards.filter(func(a): return a.get("region_id") == "orc_forest" and a.kind == "orc").size() == 1, "Hillenwood orc contract")
+	game.player = saved
+	game.log_entries.assign(logs)
+
+
+func test_urgent_orders() -> void:
+	var saved: Dictionary = game.player
+	var logs: Array = game.log_entries.duplicate()
+	var guild := root.get_node("Guild")
+	game.start(adventure.identity.duplicate(true), 8)
+	game.player.adventurerRank = "G"
+	game.player.marketImports["8"] = ["cabbage"]
+	game.player.marketStock["8"].cabbage = 5
+	var request := func(q): return q.type == "supply"
+	var incoming := {"destination":"8", "cargo":{"cabbage":6}}
+	game.player.caravans = [incoming]
+	check(not guild.board().any(request), "inbound shipment covers the shortage")
+	incoming.cargo.cabbage = 5
+	check(not guild.board().any(request), "a changed shipment cannot reroll a posted board")
+	game.player.elapsedDays += 31
+	var q: Dictionary = guild.board().filter(request)[0]
+	check(q.source == 2 and q.count == 5 and q.rank == "G" and q.duration >= 2 * game.route_days(8, 2) + 7, "reachable source for ten expected units")
+	var price := 80
+	for offset in q.count:
+		price += game.market_unit_price(q.item, false, offset)
+	check(q.gold == price and guild.accept(q) and guild.toggle_track(q), "market sale quote plus a fixed premium")
+	game.player.caravans.clear()
+	game.player.gold = 10000
+	check(game.trade_market({"type":q.item}, true, 5) > 0 and game.quantity(q.item) == 5, "buy five locally")
+	check(guild.delivery_count(q) == 0 and not guild.complete(q), "no immediate hand-in from the requesting market")
+	var stack: Dictionary = game.player.items.filter(func(i): return i.type == q.item)[0]
+	check(game.trade_market(stack, false, 2) > 0 and game.discard(stack, false), "sell two and discard one local unit")
+	game.player.marketStock["8"].cabbage = 70
+	for i in q.count - 1:
+		check(game.add_item(q.item), "obtain import")
+	check(not guild.complete(q) and game.market_count(q.item) == 70, "no partial settlement")
+	check(game.add_item(q.item) and guild.has_notice() and not guild.is_pending(q), "possession alone cannot protect an order")
+	game.player.city = 2
+	check(not guild.complete(q) and guild.delivery_count(q) == 5 and game.quantity(q.item) == 7, "only issuing town takes imports")
+	game.player.city = 8
+	check(game.save_slot(3) == OK and game.load_slot(3) and guild.tracked() == q, "saved order and quote")
+	q = guild.tracked()
+	game.player.elapsedDays = q.deadline
+	var gold: int = game.player.gold
+	check(guild.complete(q) and not guild.complete(q), "one hand-in on the last day")
+	check(game.market_count(q.item) == 75 and game.quantity(q.item) == 2 and guild.delivery_count(q) == 0
+		and game.player.gold == gold + price, "keep local units and credit outside stock exactly once after reload")
+	check(guild.tracked().is_empty(), "untrack reported supply")
+	game.player.elapsedDays += 31
+	game.player.marketStock["8"].cabbage = 0
+	q = guild.board().filter(request)[0]
+	check(q.count == 10 and guild.accept(q), "sold-out listed import requests ten")
+	for i in q.count:
+		game.add_item(q.item)
+	game.player.elapsedDays = q.deadline + 1
+	check(not guild.complete(q) and guild.delivery_count(q) == 10 and game.market_count(q.item) == 0, "expired order keeps goods without restocking")
+	game.player = saved
+	game.log_entries.assign(logs)
+
+
+func test_region_contracts() -> void:
+	var saved: Dictionary = game.player
+	var logs: Array = game.log_entries.duplicate()
+	var guild := root.get_node("Guild")
+	game.start(adventure.identity.duplicate(true), 1)
+	game.player.adventurerRank = "F"
+	check(not guild.board().any(func(q): return q.type in ["boss", "dungeon"]), "region missions unlock from E")
+	game.player.adventurerRank = "S"
+	var boss: Dictionary = guild.board().filter(func(q): return q.type == "boss")[0]
+	check(boss.bosses.size() == 2 and guild.accept(boss), "both possible field bosses are valid")
+	guild.on_boss_kill("boss_test", boss.bosses[0])
+	guild.on_boss_kill(boss.region_id, "goblin")
+	game.defeat(boss.bosses[0], "", -1, "", boss.region_id)
+	check(boss.progress == 0, "wrong map, species and ordinary kills do not count as bosses")
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions.filter(func(r): return r.id == boss.region_id)[0]
+	root.add_child(field)
+	field.set_process(false)
+	field._enter_floor(1, false)
+	field._deal_damage(field.enemies[0], 100000)
+	field.free()
+	guild.on_boss_kill(boss.region_id, boss.bosses[1])
+	check(boss.progress == 1 and guild.is_pending(boss), "real field boss and repeat kill count once")
+	game.player.elapsedDays = boss.deadline + 1
+	check(guild.complete(boss) and not guild.complete(boss), "late boss report once")
+	game.start(adventure.identity.duplicate(true), 10)
+	game.player.adventurerRank = "S"
+	var dungeon: Dictionary
+	for month in 24:
+		game.player.elapsedDays = month * 31
+		dungeon = guild.board().filter(func(q): return q.type == "dungeon")[0]
+		if dungeon.region_id == "gnoll_den":
+			break
+	check(dungeon.region_id == "gnoll_den" and guild.accept(dungeon), "bossless dungeon contract")
+	guild.on_dungeon_clear("crypt")
+	for outcome in ["partial", "rescue", "walk"]:
+		field = load("res://scripts/expedition.gd").new()
+		field.region = game.data.regions.filter(func(r): return r.id == dungeon.region_id)[0]
+		root.add_child(field)
+		field.set_process(false)
+		for index in 3:
+			if index > 0:
+				field._enter_floor(index, false)
+			for enemy: Dictionary in field.enemies:
+				if outcome == "partial" and index == 2 and enemy == field.enemies.back():
+					break
+				field._deal_damage(enemy, 100000)
+		check(not guild.can_report(dungeon), "return still required")
+		if outcome == "rescue":
+			field._rescue(field.RescueCause.DEFEAT)
+		else:
+			field._enter_floor(1, true)
+			field._enter_floor(0, true)
+			field.position_on_map = field._city_exit_area().get_center()
+			field._return_to_city()
+		check(guild.is_pending(dungeon) == (outcome == "walk"), "dungeon return " + outcome)
+		field.free()
+	check(guild.complete(dungeon) and not guild.complete(dungeon), "dungeon settlement once")
 	game.player = saved
 	game.log_entries.assign(logs)
 
@@ -3045,8 +3168,9 @@ func test_guild_contract_limit() -> void:
 	var camp: Dictionary = offers.filter(func(q): return q.type == "camp")[0]
 	check(guild.MAX_ACTIVE == 6 and guild.tracked().is_empty(), "six simultaneous objectives and no initial tracking")
 	check(not guild.toggle_track(letter) and not guild.abandon(letter), "unaccepted offer cannot be tracked or abandoned")
-	for hunt: Dictionary in hunts.slice(0, 6):
-		check(guild.accept(hunt), "fill active contract slots")
+	var work := hunts + offers.filter(func(q): return q.type in ["loot", "boss"])
+	for job: Dictionary in work.slice(0, 6):
+		check(guild.accept(job), "fill active contract slots")
 	game.player.city = 2
 	var elsewhere: Dictionary = guild.board().filter(func(q): return q.type == "hunt")[0]
 	check(guild.active_count() == 6 and not guild.accept(elsewhere), "six-contract limit spans issuing cities")
@@ -3150,7 +3274,7 @@ func test_guild_contract_sizes() -> void:
 	for type: String in totals:
 		check(totals[type] > 0 and absf(float(small[type]) / totals[type] - 0.6) < 0.1, "monthly 60/40 sizes for " + type)
 	check(rare.size() == 2, "both D spider drops appear without inventory gating")
-	check(arbel_destinations.size() > 1, "a single letter slot rotates destinations across months")
+	check(arbel_destinations.size() > 2, "Arbel keeps the nearest route and rotates other destinations")
 
 	game.start(adventure.identity.duplicate(true), 1)
 	game.player.adventurerRank = "S"

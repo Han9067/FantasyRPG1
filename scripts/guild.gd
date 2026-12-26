@@ -4,6 +4,8 @@ const Outpost := preload("res://scripts/guild_outpost.gd")
 const THRESHOLDS := [0, 200, 500, 1000, 3000, 8000, 20000, 50000]
 const MAX_OFFERS := 12
 const MAX_ACTIVE := 6
+const SUPPLY_THRESHOLD := 10
+const SUPPLY_PREMIUM := 80
 const NO_QUEST := {}
 const SMALL_PERCENT := 60
 const AMOUNTS := {
@@ -100,7 +102,7 @@ func _expire(state: Dictionary) -> void:
 
 func is_pending(q: Dictionary) -> bool:
 	# Inventory can be sold or discarded. Only a hand-in completes a delivery.
-	return q.has("deadline") and q.type != "loot" and can_report(q)
+	return q.has("deadline") and q.type not in ["loot", "supply"] and can_report(q)
 
 
 func deadline_label(q: Dictionary) -> String:
@@ -176,6 +178,8 @@ func _objective(q: Dictionary) -> String:
 	match q.type:
 		"letter": return "letter/%d" % q.target
 		"loot": return "loot/" + str(q.item)
+		"supply": return "supply/%d/%s" % [q.origin, q.item]
+		"boss", "dungeon": return "%s/%s" % [q.type, q.region_id]
 		"hunt": return "hunt/%d/%s" % [q.origin, q.kind]
 		"camp": return "camp/%d/%s/%s" % [q.origin, q.kind, q.fort]
 	return str(q.id)
@@ -295,16 +299,13 @@ func _roll_work(q: Dictionary, rng: RandomNumberGenerator) -> void:
 		q.gold = count * unit + stars * (80 if small else 160)
 
 
-func _local_cards(city: int, limit: int, rng: RandomNumberGenerator) -> Array:
+func _local_cards(city: int, rng: RandomNumberGenerator) -> Array:
 	var pool := _local_pool(city)
 	var cards: Array = pool.hunt.values()
-	if cards.size() > limit:
-		cards.sort_custom(func(a, b): return a.stars < b.stars)
-		cards.resize(limit)
 	var supplies: Dictionary = pool.loot
 	var items := supplies.keys()
-	var slots := mini(2, limit - cards.size())
-	for i in mini(items.size(), slots):
+	var slots := mini(2, items.size())
+	for i in slots:
 		var choices := items
 		# Reserve one delivery for the lowest eligible rank.
 		if i == 0:
@@ -339,7 +340,7 @@ func _upgrade_offers(posted: Dictionary, city: int) -> void:
 		elif q.type == "camp" and city in OUTPOST_CITIES:
 			q.stars = 4 if q.fort else (3 if q.kind == "red_hood_bandit" else 2)
 			q.rank = Game.GRADES[q.stars - 1]
-		else:
+		elif q.type not in ["supply", "boss", "dungeon"]:
 			continue
 		remaining.append(q)
 	posted.offers = remaining
@@ -367,13 +368,7 @@ func _letters(city: int, limit: int, rng: RandomNumberGenerator) -> Array:
 	var cards: Array = []
 	for i in mini(limit, targets.size()):
 		var index := 0
-		if limit == 1:
-			# Give a single-slot town some variety while favoring short trips.
-			var weights := PackedFloat32Array()
-			for target: Dictionary in targets:
-				weights.append(1.0 / target.days)
-			index = rng.rand_weighted(weights)
-		elif i > 0:
+		if i > 0:
 			index = rng.randi_range(0, targets.size() - 1)
 		var dest: Dictionary = targets.pop_at(index)
 		var card := {"type":"letter", "rank":"G", "stars":1, "target":dest.id}
@@ -382,14 +377,122 @@ func _letters(city: int, limit: int, rng: RandomNumberGenerator) -> Array:
 	return cards
 
 
+# Quote a shortage once when the monthly board is made. Unlisted market stock,
+# local specialties and stock already on the road cannot create a shortage.
+func _supply(city: int, rng: RandomNumberGenerator) -> Dictionary:
+	var key := str(city)
+	var stock: Dictionary = Game.player.get("marketStock", {}).get(key, {})
+	var inbound := {}
+	for shipment: Dictionary in Game.player.get("caravans", []):
+		if str(shipment.destination) == key:
+			for item: String in shipment.cargo:
+				inbound[item] = int(inbound.get(item, 0)) + int(shipment.cargo[item])
+	var lowest := SUPPLY_THRESHOLD
+	var shortages: Array[Dictionary] = []
+	for item: String in Game.player.get("marketImports", {}).get(key, []):
+		if not stock.has(item) or not Game.is_trade_good(item) or not Game.data.items[item].has("inventoryId"):
+			continue
+		var actual := int(stock[item])
+		var expected := actual + int(inbound.get(item, 0))
+		if expected > lowest:
+			continue
+		var count := clampi(15 - expected, 5, 10)
+		var source := 0
+		var days := 0
+		for town: String in Game.regular_supplies:
+			if int(town) == city or item not in Game.regular_supplies[town]:
+				continue
+			if Game.player.marketStock[town].get(item, 0) < count:
+				continue
+			var travel := Game.route_days(city, int(town))
+			if travel > 0 and (source == 0 or travel < days):
+				source = int(town)
+				days = travel
+		if source == 0:
+			continue
+		if expected < lowest:
+			lowest = expected
+			shortages.clear()
+		var gold := SUPPLY_PREMIUM
+		for offset in count:
+			gold += Game.price_at_stock(item, actual, false, offset)
+		shortages.append({"type":"supply", "item":item, "count":count, "source":source,
+			"duration":maxi(30, 2 * days + 7), "stars":1, "rank":"G",
+			"points":10 + count, "gold":gold, "xp":0})
+	return {} if shortages.is_empty() else shortages[rng.randi_range(0, shortages.size() - 1)]
+
+
+func _region_contract(region: Dictionary) -> Dictionary:
+	var dungeon: bool = region.type == "던전"
+	var bosses: Array = region.get("bossPool", []).duplicate()
+	var stars := maxi(3, int(region.stars))
+	var xp := 0
+	for floor_data: Dictionary in region.floors:
+		for spawn: Dictionary in floor_data.monsters:
+			if dungeon:
+				stars = maxi(stars, Game.GRADES.find(Game.data.monsters[spawn.kind].grade) + 1)
+				xp += Game.kill_xp(spawn.kind)
+			elif spawn.get("boss", false) and not region.has("bossPool"):
+				bosses.append(spawn.kind)
+	if not dungeon:
+		if bosses.is_empty():
+			return {}
+		for kind: String in bosses:
+			var art: String = Game.data.monster_art.get(kind, "")
+			if art.is_empty() or not ResourceLoader.exists("res://" + art):
+				return {}
+			stars = maxi(stars, Game.GRADES.find(Game.data.monsters[kind].grade) + 1)
+			xp += Game.kill_xp(kind)
+		xp = floori(float(xp) / bosses.size())
+	var effort := 20 if dungeon else 12
+	var card := {"type":"dungeon" if dungeon else "boss", "region_id":region.id,
+		"region_name":region.name, "count":1, "stars":stars, "rank":Game.GRADES[stars - 1],
+		"gold":20 * effort * stars, "points":10 + effort * stars, "xp":floori(xp / 10.0)}
+	if not dungeon:
+		card.bosses = bosses
+	return card
+
+
+func _special_orders(city: int, rng: RandomNumberGenerator) -> Array:
+	var cards := []
+	var regions := {"boss":[], "dungeon":[]}
+	for region: Dictionary in Game.data.regions:
+		if int(region.city) != city or region.type not in ["필드", "던전"]:
+			continue
+		var card := _region_contract(region)
+		if not card.is_empty():
+			regions[card.type].append(card)
+	for options: Array in regions.values():
+		if not options.is_empty():
+			cards.append(options[rng.randi_range(0, options.size() - 1)])
+	var supply := _supply(city, rng)
+	if not supply.is_empty():
+		cards.push_front(supply)
+	return cards
+
+
 func _offers(city: int, month: String) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([month, city])
 	var sites := _outposts(city, rng)
-	var local := _local_cards(city, MAX_OFFERS - sites.size() - 1, rng)
-	var cards := _letters(city, mini(4, MAX_OFFERS - sites.size() - local.size()), rng)
+	# Draw local work before looking at the market so changing stock cannot
+	# reroll existing hunt quantities, loot targets or boss destinations.
+	var local := _local_cards(city, rng)
+	var cards := _letters(city, clampi(MAX_OFFERS - sites.size() - local.size(), 2, 4), rng)
+	var orders := _special_orders(city, rng)
+	var room := MAX_OFFERS - sites.size() - orders.size()
+	# Reserve a nearby letter and a second route before rotating advanced hunts.
+	while cards.size() + local.size() > room:
+		if cards.size() > 2:
+			cards.pop_back()
+			continue
+		var choices := local.filter(func(q): return q.type == "hunt" and q.rank != "G")
+		if choices.is_empty():
+			choices = local.filter(func(q): return q.type == "hunt")
+		local.erase(choices[rng.randi_range(0, choices.size() - 1)])
 	cards.append_array(local)
 	cards.append_array(sites)
+	cards.append_array(orders)
 	for q: Dictionary in cards:
 		q.merge({"origin":city, "progress":0, "duration":60})
 		q.id = "%s/%d/%s" % [month, city, _objective(q)]
@@ -478,18 +581,44 @@ func on_kill(kind: String, mission := "", spawn := -1, region_id := "") -> void:
 		legacy.progress += 1
 
 
+func on_boss_kill(region_id: String, kind: String) -> void:
+	_finish_region("boss", region_id, kind)
+
+
+func on_dungeon_clear(region_id: String) -> void:
+	_finish_region("dungeon", region_id, "")
+
+
+func _finish_region(type: String, region_id: String, kind: String) -> void:
+	for q: Dictionary in active().values():
+		if q.type != type or q.region_id != region_id or int(q.origin) != int(Game.player.city):
+			continue
+		if can_report(q) or (type == "boss" and kind not in q.bosses):
+			continue
+		q.progress = 1
+		Game.mark_unread("journal")
+		Game.add_activity("guild", "의뢰 목표 달성", title(q))
+		return
+
+
+func delivery_count(q: Dictionary) -> int:
+	return Game.quantity(q.item, int(q.origin) if q.type == "supply" else 0)
+
+
 func can_report(q: Dictionary) -> bool:
-	if q.type == "loot":
-		return Game.quantity(q.item) >= int(q.count)
+	if q.type in ["loot", "supply"]:
+		return delivery_count(q) >= int(q.count)
 	return q.progress >= q.get("count", 1)
 
 
 func complete(q: Dictionary) -> bool:
 	if active().get(q.id) != q or int(Game.player.city) != int(q.origin) or not can_report(q):
 		return false
-	if q.type == "loot":
+	if q.type in ["loot", "supply"]:
 		for i in int(q.count):
-			Game.consume_type(q.item)
+			Game.consume_type(q.item, int(q.origin) if q.type == "supply" else 0)
+		if q.type == "supply":
+			Game.player.marketStock[str(int(q.origin))][q.item] += int(q.count)
 	var state := ledger()
 	_remove(state, q.id)
 	state.contribution += q.points
@@ -509,6 +638,9 @@ func title(q: Dictionary) -> String:
 		"letter": return "%s 길드에 편지 전달" % Game.city(q.target).name
 		"hunt": return "%s %d마리 처치" % [Game.data.monsters[q.kind].name, q.count]
 		"loot": return "%s %d개 납품" % [Game.data.items[q.item].name, q.count]
+		"supply": return "%s %d개 긴급 조달" % [Game.data.items[q.item].name, q.count]
+		"boss": return "%s 보스 토벌" % q.region_name
+		"dungeon": return "%s 공략" % q.region_name
 		"camp":
 			if q.fort:
 				return "도적 요새 토벌"
@@ -519,7 +651,9 @@ func title(q: Dictionary) -> String:
 func progress(q: Dictionary) -> String:
 	if q.type == "letter":
 		return "전달 완료" if can_report(q) else "미전달"
-	return "%d / %d" % [Game.quantity(q.item) if q.type == "loot" else q.progress, q.count]
+	if q.type == "dungeon":
+		return "공략 완료" if can_report(q) else "공략 중"
+	return "%d / %d" % [delivery_count(q) if q.type in ["loot", "supply"] else q.progress, q.count]
 
 
 func expeditions() -> Array:

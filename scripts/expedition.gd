@@ -436,7 +436,8 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 
 
 func _enter_floor(index: int, right: bool) -> void:
-	if not enemies.is_empty():
+	# A dungeon floor emptied by taming is still a visited, cleared floor.
+	if not enemies.is_empty() or (not floor_data.is_empty() and region.type == "던전"):
 		# Discard pending telegraphs before this floor is cached.
 		for actor: Dictionary in enemies:
 			actor.erase("strike")
@@ -708,8 +709,12 @@ func _move_adventurer(movement: Vector2, sprint: bool, delta: float) -> void:
 			Game.player.spRecovering = false
 
 
-func _floor_cleared() -> bool:
-	for enemy: Dictionary in enemies:
+func _floor_cleared(index: int = floor_index) -> bool:
+	# Walking back to the entrance leaves the final floor in this outing's cache.
+	if index != floor_index and not visited.has(index):
+		return false
+	var occupants: Array = enemies if index == floor_index else visited[index].enemies
+	for enemy: Dictionary in occupants:
 		if enemy.hp > 0:
 			return false
 	return true
@@ -1567,6 +1572,8 @@ func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, comp
 		else:
 			enemy.respawn = clock + 20
 			drops = Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1), equipped, region.id)
+			if enemy.boss and region.type == "필드":
+				Guild.on_boss_kill(region.id, enemy.kind)
 		combat_log.kill(target, int(Game.player.experience) - previous_xp)
 		if not drops.is_empty():
 			loot.append(FieldLoot.drop(enemy.at, drops, clock))
@@ -1948,6 +1955,8 @@ func _finish(rescue_message := "") -> void:
 	closed = true
 	# The exit, return spell and scroll all finish here.
 	if not testing and rescue_message.is_empty():
+		if region.type == "던전" and Game.player.hp > 0 and Game.player.actionPoints > 0 and _floor_cleared(int(region.maps) - 1):
+			Guild.on_dungeon_clear(region.id)
 		Game.add_activity("return", "탐험 귀환", "%s에서 복귀" % region.name)
 	returned.emit(rescue_message)
 

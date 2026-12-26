@@ -5,16 +5,19 @@ signal quests_changed
 # Room for the fixed filter bar, three full rows and a scrollbar for older saves.
 const WINDOW_SIZE := Vector2i(1548, 864)
 const CARD_SIZE := Vector2(360, 216)
-const FILTERS := {"":"전체", "hunt":"처치", "loot":"납품", "letter":"전달", "camp":"토벌"}
+const FILTERS := {"":"전체", "hunt":"처치", "loot":"납품", "letter":"전달", "camp":"토벌", "dungeon":"공략"}
 const LIMIT_HINT := "진행 중인 의뢰를 완료하거나 포기하면 새 의뢰를 받을 수 있습니다."
 const URGENT := Color("#9b3123")
 const COIN := preload("res://resource/UI/silver_coin.png")
 const HOURGLASS := preload("res://resource/UI/Quests/time.png")
 const TYPES := {
 	"loot": {"label": "물품 납품", "color": Color("#385f45"), "flag": preload("res://resource/UI/Quests/loot.png")},
+	"supply": {"label": "긴급 조달", "color": URGENT, "flag": preload("res://resource/UI/Quests/loot.png"), "filter": "loot"},
 	"letter": {"label": "편지 전달", "color": Color("#2b5068"), "flag": preload("res://resource/UI/Quests/letter.png")},
 	"hunt": {"label": "몬스터 사냥", "color": Color("#8a382a"), "flag": preload("res://resource/UI/Quests/hunt.png")},
 	"camp": {"label": "거점 토벌", "color": Color("#603c68"), "flag": preload("res://resource/UI/Quests/camp.png")},
+	"boss": {"label": "필드 보스 토벌", "color": Color("#8a382a"), "flag": preload("res://resource/UI/Quests/hunt.png"), "filter": "camp"},
+	"dungeon": {"label": "던전 공략", "color": Color("#603c68"), "flag": preload("res://resource/UI/Quests/camp.png")},
 }
 
 var ui: Control
@@ -40,7 +43,7 @@ func setup(adventure: Control, toolbar: HBoxContainer) -> void:
 	var reports: Array[Dictionary] = []
 	var remaining: Array[Dictionary] = []
 	for quest: Dictionary in Guild.board():
-		if not selected.is_empty() and selected != quest.type:
+		if not selected.is_empty() and selected != TYPES[quest.type].get("filter", quest.type):
 			continue
 		if quest.has("deadline") and Guild.can_report(quest):
 			reports.append(quest)
@@ -68,7 +71,7 @@ func _toolbar(row: HBoxContainer, selected: String) -> void:
 		button.theme_type_variation = "CreatorChoice"
 		button.toggle_mode = true
 		button.set_pressed_no_signal(key == selected)
-		button.custom_minimum_size = Vector2(112, 48)
+		button.custom_minimum_size = Vector2(100, 48)
 
 
 func _filter(key: String) -> void:
@@ -139,15 +142,30 @@ func _rewards(card: Panel, q: Dictionary) -> void:
 		_text(card, amount, 23, ui.INK, Rect2(x, 113, width, 28), HORIZONTAL_ALIGNMENT_CENTER)
 
 
+static func progress_text(q: Dictionary) -> String:
+	var progress := Guild.progress(q)
+	match q.type:
+		"loot", "supply": return progress + "개"
+		"hunt", "camp", "boss": return progress + "마리"
+	return progress
+
+
+func _detail(q: Dictionary) -> String:
+	if q.has("deadline"):
+		return "" if q.type == "letter" else progress_text(q)
+	match q.type:
+		"letter": return "편도 %d일" % Guild.letter_days(q)
+		"supply": return "현지 구매분 제외"
+		"boss": return "보스 1마리 처치"
+		"dungeon": return "최하층 정리 후 귀환"
+	return ""
+
+
 func _footer(card: Panel, q: Dictionary) -> void:
 	var accepted := q.has("deadline")
 	var ready := accepted and Guild.can_report(q)
 	_icon(card, HOURGLASS, Vector2(17, 167), 1.5)
-	var detail := ""
-	if accepted and q.type != "letter":
-		detail = Guild.progress(q) + ("개" if q.type == "loot" else "마리")
-	elif not accepted and q.type == "letter":
-		detail = "편도 %d일" % Guild.letter_days(q)
+	var detail := _detail(q)
 	var bounds := Rect2(47, 160, 130, 39) if detail.is_empty() else Rect2(47, 156, 130, 23)
 	var deadline := Guild.deadline_label(q)
 	_text(card, deadline, 19, URGENT if deadline == "오늘 마감" else ui.MUTED, bounds)
