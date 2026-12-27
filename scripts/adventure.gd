@@ -1279,7 +1279,28 @@ func _open_shop(shop: String) -> void:
 
 
 func _companions(parent: Control) -> void:
+	var tabs := _row(parent)
 	var body := _scroll(parent)
+	var group := ButtonGroup.new()
+	for caption: String in ["내 동료", "현재 도시", "전체 인물"]:
+		var tab := _button(tabs, caption, _show_companions.bind(body, tabs.get_child_count()))
+		tab.theme_type_variation = "CreatorChoice"
+		tab.custom_minimum_size.y = 59
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.toggle_mode = true
+		tab.button_group = group
+	tabs.get_child(0).set_pressed_no_signal(true)
+	_show_companions(body, 0)
+
+
+func _show_companions(body: VBoxContainer, tab: int) -> void:
+	for child in body.get_children():
+		body.remove_child(child)
+		child.queue_free()
+	body.get_parent().scroll_vertical = 0
+	if tab != 0:
+		_npc_roster(body, tab == 1)
+		return
 	var party: Dictionary = Game.player.get("party", {}) if Game.player.get("party") is Dictionary else {}
 	var members: Array = party.get("members", [])
 	if members.is_empty():
@@ -2109,17 +2130,57 @@ func _craft(parent: Node) -> void:
 	craft.disabled = not qualified
 
 
-func _square(parent: Node) -> void:
-	var body := _scroll(parent)
-	var found := false
+func _npc_roster(body: VBoxContainer, local_only: bool) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	body.add_child(grid)
 	for npc: Dictionary in Game.data.npcs:
-		if int(npc.city) != int(Game.player.city):
+		if local_only and int(npc.city) != int(Game.player.city):
 			continue
-		found = true
-		_label(body, "%s, %s" % [npc.name, npc.status], 22)
-		_label(body, "%d세 / %s / 모험가 %s등급" % [npc.age, npc.personality, npc.adventurerRank], 16, MUTED)
-	if not found:
-		_label(body, "광장에 알려진 인물이 없습니다.", 20, MUTED)
+		_npc_card(grid, npc)
+	if grid.get_child_count() == 0:
+		var empty := _label(body, "%s에 머무는 인물이 없습니다." % Game.city(Game.player.city).name, 26, MUTED)
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func _npc_card(grid: GridContainer, npc: Dictionary) -> void:
+	var card := PanelContainer.new()
+	card.name = npc.id
+	card.custom_minimum_size.y = 202 # Three full rows in the companion window.
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 12, 2))
+	grid.add_child(card)
+	var row := _row(card)
+	row.add_theme_constant_override("separation", 12)
+	var preview := AdventurerPreview.new()
+	preview.name = "Portrait"
+	preview.custom_minimum_size = Vector2(129, 162)
+	preview.fixed_zoom = 3
+	preview.use_npc(npc)
+	row.add_child(preview)
+	var info := _column(row)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	info.add_theme_constant_override("separation", 6)
+	var heading := _row(info)
+	heading.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_label(heading, npc.name, 27)
+	if not npc.title.is_empty():
+		var epithet := _label(heading, npc.title, 18, OCHRE)
+		epithet.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label(info, "%s  ·  모험가 %s등급" % [Game.city(npc.city).name, npc.adventurerRank], 20, OCHRE)
+	_label(info, "Lv.%d  ·  %d세  ·  %s" % [npc.level, npc.age, npc.personality], 19, MUTED)
+	var rule := ColorRect.new()
+	rule.color = STAT_VALUE
+	rule.custom_minimum_size.y = 2
+	info.add_child(rule)
+	var gear: Dictionary = npc.equipment
+	var weapons := PackedStringArray()
+	for slot: String in ["left", "right"]:
+		if gear.has(slot):
+			weapons.append(Game.data.items[gear[slot]].name)
+	_label(info, "맨손" if weapons.is_empty() else " / ".join(weapons), 20)
+	_label(info, Game.data.items[gear.body].name if gear.has("body") else "기본 셔츠", 20)
 
 
 func _explore(parent: Control) -> void:

@@ -27,6 +27,24 @@ func use_equipped_appearance() -> void:
 	offhand_weapon = offhand_sprite(type)
 
 
+func use_npc(npc: Dictionary) -> void:
+	var gear: Dictionary = npc.equipment
+	var armor: Variant = Game.armor_types.find_key(gear.get("body", ""))
+	var primary: String = gear.get("left", "")
+	appearance = npc.appearance.duplicate()
+	appearance.gender = 1 if npc.gender == "여" else 0
+	appearance.armor = armor if armor != null else "Shirt"
+	appearance.helmet = "" if npc.hideHelmet else Game.helmet_ids.get(gear.get("head", ""), "")
+	appearance.weapon = Game.weapon_sprites.get(primary, {})
+	# Use the original v318 art until the weapon sheet supplies a wearable sprite.
+	# Keep this preview out of the player equipment and merchant catalogs.
+	if primary == "jade_staff" and appearance.weapon.is_empty():
+		appearance.weapon = {"path": "NPC/JadeStaff", "family": "two_staff",
+			"y": 5, "equip_type": 2, "draw_size": Vector2(14, 38)}
+	offhand_weapon = offhand_sprite(gear.get("right", ""))
+	queue_redraw()
+
+
 static func offhand_sprite(type: String) -> Dictionary:
 	if type == "arrow":
 		return {}
@@ -157,6 +175,9 @@ static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second:
 			var image := Game.texture(ROOT + weapon.path + ".png")
 			if image:
 				draw_centered(canvas, image, at, true, tint)
+		elif weapon.has("draw_size"):
+			var size: Vector2 = weapon.draw_size
+			canvas.draw_texture_rect(Game.texture(ROOT + weapon.path + ".png"), Rect2(at - size / 2, size), false, tint)
 		else:
 			_layer(canvas, weapon.path, at, true, tint)
 		for i in (2 if int(weapon.get("equip_type", 0)) > 0 else 1):

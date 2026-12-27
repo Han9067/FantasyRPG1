@@ -264,6 +264,9 @@ const monsterDefinitions = { ...field.definitions,
   skeleton_elite: { ...field.definitions.skeleton_elite, helmet: "KettleHat", defaultWeapon: "footman_longsword_new", features: "무기1 : 보병 장검, 갑옷: 사슬 갑옷 착용, 투구: 케틀햇 착용" },
   hobgoblin: { ...field.definitions.hobgoblin, skills: ["질주", "반월참", "질풍난무"], defaultWeapon: "footman_longsword_new", features: "보병 장검 착용" },
 };
+// The NPC sheet supersedes the seven fixed v318 entries. Keep the current roster on reimport.
+const dataPath = path.join(root, "data", "sylvaren.json");
+const npcs = fs.existsSync(dataPath) ? JSON.parse(fs.readFileSync(dataPath, "utf8")).npcs ?? [] : [];
 const dataset = {
   map, roads: roads.segments, routes: roads.paths,
   regions, looks: art.looks, items, starters: core.WEAPONS.starters,
@@ -274,7 +277,7 @@ const dataset = {
     boar: "resource/Sprites/Monster/Boar/1.png",
     redmane_boar: "resource/Sprites/Monster/WhiteMane/1.png",
     wolf: "resource/Sprites/Monster/Wolf/1.png", goblin: "resource/Sprites/Monster/Goblin/1.png", slime: "resource/Sprites/Monster/Slime/1.png" },
-  drops: {}, recipes: original("craft-data.js"), npcs: [],
+  drops: {}, recipes: original("craft-data.js"), npcs,
   skills: core.SKILL_DATA, active, templates,
 };
-fs.writeFileSync(path.join(root, "data", "sylvaren.json"), JSON.stringify(dataset, null, 2).replace(/ *\u00b7 */gi, ", ") + "\n");
+fs.writeFileSync(dataPath, JSON.stringify(dataset, null, 2).replace(/ *\u00b7 */gi, ", ") + "\n");

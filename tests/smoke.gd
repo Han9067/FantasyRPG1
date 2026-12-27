@@ -371,6 +371,7 @@ func run() -> void:
 		if section == "companions":
 			check(personal.size == Vector2i(882, 822), "companion window dimensions")
 			check(personal.find_children("*", "Label", true, false).any(func(l): return l.text.contains("파티원") and l.get_theme_font_size("font_size") == 30), "companion text size")
+			await test_npc_roster(personal)
 		check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "one personal popup")
 		var shades: Array = adventure.screen.get_children().filter(func(child: Node):
 			return child is ColorRect and child.color == Color(0, 0, 0, 0.25))
@@ -383,7 +384,7 @@ func run() -> void:
 	check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "shop popup opens")
 	adventure.show_menu()
 	sheet.updated.emit()
-	check(game.data.npcs.is_empty() and game.data.drops.has("slime"), "NPCs disabled and loot enabled")
+	check(game.data.npcs.size() == 13 and game.data.drops.has("slime"), "catalog refresh retains NPCs and loot")
 	check(game.save_slot(1) == OK, "save active journey")
 	var saved_gold := int(game.player.gold)
 	var saved_name := str(game.player.name)
@@ -471,6 +472,62 @@ func test_slot_recovery() -> void:
 	check(broken.save(path) == OK and game.slot_info(3).read_only and game.save_slot(3) != OK, "protect a future save format")
 	clear_test_saves()
 	game.save_path = original_path
+
+
+func test_npc_roster(popup: PopupPanel) -> void:
+	var snapshot: Dictionary = game.player.duplicate(true)
+	var tabs := popup.find_children("*", "Button", true, false).filter(
+		func(b): return b.text in ["내 동료", "현재 도시", "전체 인물"])
+	check(tabs.size() == 3, "companion roster tabs")
+	game.player.city = 1
+	tabs[1].pressed.emit()
+	await process_frame
+	await process_frame
+	var local := popup.find_children("*", "GridContainer", true, false)[0] as GridContainer
+	check(local.get_child_count() == 7 and local.has_node("luke") and not local.has_node("theoreon"),
+		"only current city residents appear, independent of their origin")
+	tabs[2].pressed.emit()
+	await process_frame
+	await process_frame
+	var grid := popup.find_children("*", "GridContainer", true, false)[0] as GridContainer
+	var npcs: Array = game.data.npcs
+	check(grid.get_child_count() == 13 and npcs[0].name == "루크" and npcs[-1].name == "렌우드", "unique NPC sheet range")
+	var weapons := ["footman_sword", "voulge", "poleaxe", "hunting_bow", "silver_decorated_staff", "spetum", "jade_staff", "kriegsmesser"]
+	var armor := ["Gambeson", "ChainMail", "ChainMail", "HunterGambeson", "BlueMageTunic", "HunterGambeson", "BlueMageTunic", "ChainMail"]
+	for i in npcs.size():
+		var npc: Dictionary = npcs[i]
+		var preview = grid.get_node(npc.id).find_child("Portrait", true, false)
+		var look: Dictionary = preview.appearance
+		var prefix := "f1" if i in [3, 4, 6, 9, 11] else "m1"
+		var layers: Array = adventure.AdventurerPreview._body_layers(look, 1)
+		check(layers.has("Characters/head/" + prefix) and layers.has("Characters/hair/black/" + prefix)
+			and look.helmet.is_empty(), "NPC head and hair " + npc.name)
+		check(layers.all(func(path): return game.texture("resource/Sprites/" + path + ".png") != null), "NPC layers " + npc.name)
+		for slot: String in npc.equipment:
+			check(slot in game.data.items[npc.equipment[slot]].slots, "NPC equipment slot " + npc.name)
+		if i < weapons.size():
+			check(npc.equipment.left == weapons[i] and look.armor == armor[i] and npc.hideHelmet
+				and npc.equipment.has_all(["head", "hands", "feet"]), "NPC sheet loadout " + npc.name)
+			check(game.texture("resource/Sprites/" + look.weapon.path + ".png") != null, "NPC equipped art " + npc.name)
+		else:
+			check(npc.equipment.is_empty() and look.armor == "Shirt" and look.weapon.is_empty(), "unarmed " + npc.name)
+		check(preview.offhand_weapon == (game.weapon_sprites.buckler if i == 0 else {}), "NPC secondary weapon " + npc.name)
+	check(npcs[3].equipment.right == "arrow" and not game.weapon_sprites.has("jade_staff"), "ammunition retained and jade art isolated")
+	game.player.city = 4
+	tabs[1].pressed.emit()
+	await process_frame
+	await process_frame
+	check(popup.find_children("*", "Label", true, false).any(func(l): return "티론에 머무는 인물이 없습니다" in l.text),
+		"empty city after switching tabs")
+	game.player.city = snapshot.city
+	tabs[0].pressed.emit()
+	await process_frame
+	await process_frame
+	# City time continues to run while this modal is open.
+	if snapshot.has("potionCooldowns"):
+		snapshot.potionCooldowns = game.player.potionCooldowns
+	check(game.player == snapshot and popup.find_children("Portrait", "Control", true, false).is_empty(),
+		"viewing residents does not recruit them or change player gear")
 
 
 func test_monster_data() -> void:
