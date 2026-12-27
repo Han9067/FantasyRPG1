@@ -916,9 +916,7 @@ func stock(merchant: String) -> Array[String]:
 			if reputation.value < required:
 				continue
 		elif not reputation.grades.has(definition.get("grade")):
-			# Keep basic food and drinks on the inn menu even at high reputation.
-			if merchant != "inn" or definition.get("heal") != "actionPoints" or definition.get("grade") not in ["G", "F"]:
-				continue
+			continue
 		if definition.get("pricePending", false) or definition.get("saleCityPending", false):
 			continue
 		if not _city_sells(definition, int(player.city)):

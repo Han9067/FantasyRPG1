@@ -2167,8 +2167,14 @@ func test_city_markets() -> void:
 			check(not game._city_sells(info, city) and game.market_count(item) in range(1, 41), "1 to 40 imported units of " + item)
 			check(game.data.map.cities.any(func(t): return game._city_sells(info, int(t.id)) and not info.get("marketReputation", {}).has(str(int(t.id)))), "ordinary supply at origin " + item)
 		var previous := []
-		for value in [0, 999, 1000, 1999, 2000, 5001]:
+		var previous_shops := {}
+		for value in [0, 200, 201, 500, 501, 999, 1000, 1001, 1999, 2000, 2001, 5000, 5001, 99999]:
 			game.player.cityReputation[str(city)] = value
+			for shop in ["smith", "tailor", "merchant", "bookstore", "inn"]:
+				var goods: Array = game.stock(shop)
+				for item in previous_shops.get(shop, []):
+					check(item in goods, "city %d %s retains %s at reputation %d" % [city, shop, item, value])
+				previous_shops[shop] = goods
 			check(game.stock("inn") == inn, "basic inn food remains available at every reputation level")
 			var stock: Array = game.stock("market")
 			for drink in ["milk", "water", "beer", "apple_cider", "grape_wine"]:
