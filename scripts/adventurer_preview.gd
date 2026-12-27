@@ -12,6 +12,7 @@ var appearance: Dictionary
 var offhand_weapon: Dictionary
 var walking := false
 var fixed_zoom := 0.0
+var npc_top := 0.0
 var frame := 0
 var elapsed := 0.0
 
@@ -22,6 +23,7 @@ func _ready() -> void:
 
 
 func use_equipped_appearance() -> void:
+	npc_top = 0.0
 	appearance = Game.player.appearance
 	var type: String = Game.item_at_slot("right").get("type", "")
 	offhand_weapon = offhand_sprite(type)
@@ -42,6 +44,15 @@ func use_npc(npc: Dictionary) -> void:
 		appearance.weapon = {"path": "NPC/JadeStaff", "family": "two_staff",
 			"y": 5, "equip_type": 2, "draw_size": Vector2(14, 38)}
 	offhand_weapon = offhand_sprite(gear.get("right", ""))
+	# Leave enough space for the entire weapon in both sizes of square portrait.
+	npc_top = BODY.y + 4
+	if not appearance.weapon.is_empty():
+		var weapon: Dictionary = appearance.weapon
+		var art := Game.texture(ROOT + weapon.path + ".png")
+		if art:
+			var height: float = weapon.get("draw_size", art.get_size()).y
+			var tip := preview_weapon_center(weapon).y - height / 2.0
+			npc_top = minf(npc_top, tip + FieldWeapon.visible_rect(art).position.y * height / art.get_height())
 	queue_redraw()
 
 
@@ -81,7 +92,13 @@ func _draw() -> void:
 	var zoom := fixed_zoom if fixed_zoom > 0.0 else float(maxi(1, mini(6, floori(minf(size.x / 61, size.y / 68)))))
 	var center := Vector2(80, 63)
 	var weapon: Dictionary = appearance.get("weapon", {})
-	if weapon.get("family") == "two_sword":
+	if npc_top > 0:
+		var bottom := FEET.y + 4
+		zoom = minf(zoom, (size.y - 8) / (bottom - npc_top))
+		center.y = (bottom + npc_top) / 2.0
+		if not weapon.is_empty() and offhand_weapon.is_empty():
+			center.x -= 2
+	elif weapon.get("family") == "two_sword":
 		var art := Game.texture(ROOT + weapon.path + ".png")
 		if art:
 			var tip := preview_weapon_center(weapon).y - art.get_height() / 2.0 + FieldWeapon.visible_rect(art).position.y

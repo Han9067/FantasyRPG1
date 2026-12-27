@@ -256,7 +256,7 @@ func run() -> void:
 		await process_frame
 	check(adventure.path == "city" and game.player.city == 2, "enter selected city")
 	var city_actions := []
-	var place_icons := ["Guild", "Inn", "Smith", "Tailor", "Apothecary", "Bookstore", "Market", "Explore"]
+	var place_icons := ["Guild", "Square", "Inn", "Smith", "Tailor", "Apothecary", "Bookstore", "Market", "Explore"]
 	for button: BaseButton in adventure.screen.find_children("*", "BaseButton", true, false):
 		check(not button.disabled, "world map control enabled: " + button.text)
 		if button.is_in_group("personal_menu_buttons"):
@@ -282,7 +282,7 @@ func run() -> void:
 				check(absf(notice.get_rect().get_center().y - button.size.y / 2.0) <= 1, "guild notice centered vertically")
 			else:
 				check(icon.texture.get_size() == Vector2(20, 20) and icon.get_rect() == Rect2(25, 15, 30, 30), "centered 150% place icon " + button.text)
-	check(city_actions == ["길드", "여관", "대장간", "재단소", "약재상", "서점", "시장", "탐험"], "city action captions")
+	check(city_actions == ["길드", "광장", "여관", "대장간", "재단소", "약재상", "서점", "시장", "탐험"], "city action captions")
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "shirt", "creator equipment preserved")
 	check(game.player.appearance.hair == 10, "female style ten carries into the starting city")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
@@ -304,6 +304,7 @@ func run() -> void:
 	await test_journal()
 	await test_boss_arena()
 	await test_exploration_cards()
+	await test_city_squares()
 	await test_inn()
 	await test_scrim_clicks()
 	await test_world_menu()
@@ -371,7 +372,8 @@ func run() -> void:
 		if section == "companions":
 			check(personal.size == Vector2i(882, 822), "companion window dimensions")
 			check(personal.find_children("*", "Label", true, false).any(func(l): return l.text.contains("파티원") and l.get_theme_font_size("font_size") == 30), "companion text size")
-			await test_npc_roster(personal)
+			check(not personal.find_children("*", "Button", true, false).any(func(b): return b.text in ["현재 도시", "전체 인물"]),
+				"residents are no longer in the companion window")
 		check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "one personal popup")
 		var shades: Array = adventure.screen.get_children().filter(func(child: Node):
 			return child is ColorRect and child.color == Color(0, 0, 0, 0.25))
@@ -474,29 +476,78 @@ func test_slot_recovery() -> void:
 	game.save_path = original_path
 
 
-func test_npc_roster(popup: PopupPanel) -> void:
+func test_city_squares() -> void:
 	var snapshot: Dictionary = game.player.duplicate(true)
+	check(game.data.map.cities.size() == 14, "all fourteen city squares covered")
+	for city: Dictionary in game.data.map.cities:
+		game.player.city = int(city.id)
+		adventure.show_city()
+		var entrances: Array = adventure.screen.find_children("*", "Button", true, false).filter(
+			func(b): return b.is_in_group("city_service_buttons") and b.text == "광장")
+		check(entrances.size() == 1 and not entrances[0].disabled, "square access " + city.name)
+		entrances[0].pressed.emit()
+		await process_frame
+		await process_frame
+		var popup: PopupPanel = adventure._top_modal()
+		check(popup.get_meta("section") == "square" and popup.get_meta("scrim").color == Color(0, 0, 0, 0.75), "square popup " + city.name)
+		var residents: Array = game.data.npcs.filter(func(n): return int(n.city) == int(city.id))
+		var roster := popup.find_child("Roster", true, false) as VBoxContainer
+		check(roster.get_child_count() == residents.size() and residents.all(func(n): return roster.has_node(n.id)),
+			"current residents " + city.name)
+		if residents.is_empty():
+			check(not popup.find_child("Details", true, false).visible and popup.find_children("*", "Label", true, false).any(
+				func(l): return l.is_visible_in_tree() and "없습니다" in l.text), "empty square " + city.name)
+		elif city.id == 1:
+			check_fixed_popup(popup, Vector2i(1258, 861), "광장")
+			await test_npc_roster(popup)
+		popup.hide()
+		await process_frame
+	game.player.city = snapshot.city
+	adventure.show_city()
+	# City time continues to run while this modal is open.
+	if snapshot.has("potionCooldowns"):
+		snapshot.potionCooldowns = game.player.potionCooldowns
+	check(game.player == snapshot, "browsing the square does not recruit or change player gear")
+
+
+func test_npc_roster(popup: PopupPanel) -> void:
 	var tabs := popup.find_children("*", "Button", true, false).filter(
-		func(b): return b.text in ["내 동료", "현재 도시", "전체 인물"])
-	check(tabs.size() == 3, "companion roster tabs")
-	game.player.city = 1
+		func(b): return b.text in ["현재 도시", "전체 인물"])
+	check(tabs.size() == 2 and tabs[0].button_pressed and not tabs[1].button_pressed, "square opens on local tab")
+	var local := popup.find_child("Roster", true, false) as VBoxContainer
+	check(local.get_child_count() == 7 and local.has_node("luke") and not local.has_node("theoreon"), "seven capital residents")
+	local.get_node("silverstella").pressed.emit()
+	await process_frame
+	var details := popup.find_child("Details", true, false) as Control
+	var labels := details.find_children("*", "Label", true, false).map(func(l): return l.text)
+	check(labels.has("실버스텔라") and labels.has("은빛 궁수") and labels.has("사냥용 활") and labels.has("화살"),
+		"selected resident name, title and equipped weapons")
+	check(game.data.attributes.all(func(a): return labels.has(a[1])) and labels.has("40"), "eight attributes including archer agility")
+	var actions := details.find_children("*", "Button", true, false).filter(func(b): return b.text in ["대화하기", "동료 제안"])
+	check(actions.size() == 2 and actions.all(func(b): return b.is_visible_in_tree() and b.disabled), "both local actions disabled")
+	var search := popup.find_child("NameSearch", true, false) as LineEdit
+	search.text = "스텔"
+	search.text_changed.emit(search.text)
+	await process_frame
+	local = popup.find_child("Roster", true, false)
+	check(local.get_child_count() == 1 and local.has_node("silverstella"), "partial Korean name search")
+	search.text = "리아"
+	search.text_changed.emit(search.text)
+	await process_frame
+	check(popup.find_child("Roster", true, false).get_child_count() == 0 and not popup.find_child("Details", true, false).visible,
+		"local search cannot reveal a remote resident or stale details")
 	tabs[1].pressed.emit()
 	await process_frame
 	await process_frame
-	var local := popup.find_children("*", "GridContainer", true, false)[0] as GridContainer
-	check(local.get_child_count() == 7 and local.has_node("luke") and not local.has_node("theoreon"),
-		"only current city residents appear, independent of their origin")
-	tabs[2].pressed.emit()
-	await process_frame
-	await process_frame
-	var grid := popup.find_children("*", "GridContainer", true, false)[0] as GridContainer
+	check(search.text.is_empty(), "switching scope clears the search")
+	var roster := popup.find_child("Roster", true, false) as VBoxContainer
 	var npcs: Array = game.data.npcs
-	check(grid.get_child_count() == 13 and npcs[0].name == "루크" and npcs[-1].name == "렌우드", "unique NPC sheet range")
+	check(roster.get_child_count() == 13 and npcs[0].name == "루크" and npcs[-1].name == "렌우드", "unique NPC sheet range")
 	var weapons := ["footman_sword", "voulge", "poleaxe", "hunting_bow", "silver_decorated_staff", "spetum", "jade_staff", "kriegsmesser"]
 	var armor := ["Gambeson", "ChainMail", "ChainMail", "HunterGambeson", "BlueMageTunic", "HunterGambeson", "BlueMageTunic", "ChainMail"]
 	for i in npcs.size():
 		var npc: Dictionary = npcs[i]
-		var preview = grid.get_node(npc.id).find_child("Portrait", true, false)
+		var preview = roster.get_node(npc.id).find_child("Portrait", true, false)
 		var look: Dictionary = preview.appearance
 		var prefix := "f1" if i in [3, 4, 6, 9, 11] else "m1"
 		var layers: Array = adventure.AdventurerPreview._body_layers(look, 1)
@@ -513,21 +564,28 @@ func test_npc_roster(popup: PopupPanel) -> void:
 			check(npc.equipment.is_empty() and look.armor == "Shirt" and look.weapon.is_empty(), "unarmed " + npc.name)
 		check(preview.offhand_weapon == (game.weapon_sprites.buckler if i == 0 else {}), "NPC secondary weapon " + npc.name)
 	check(npcs[3].equipment.right == "arrow" and not game.weapon_sprites.has("jade_staff"), "ammunition retained and jade art isolated")
-	game.player.city = 4
-	tabs[1].pressed.emit()
+	check(roster.get_parent().get_v_scroll_bar().visible, "all residents can be reached by scrolling")
+	search.grab_focus()
 	await process_frame
-	await process_frame
-	check(popup.find_children("*", "Label", true, false).any(func(l): return "티론에 머무는 인물이 없습니다" in l.text),
-		"empty city after switching tabs")
-	game.player.city = snapshot.city
+	for c in [KEY_L, KEY_I, KEY_A]:
+		var input := InputEventKey.new()
+		input.physical_keycode = c
+		input.keycode = c
+		input.unicode = c + 32
+		input.pressed = true
+		root.push_input(input, true)
+		input.pressed = false
+		root.push_input(input, true)
+		await process_frame
+	check(adventure._top_modal() == popup and search.text == "lia", "typing a shortcut letter in search keeps the square open")
+	check(roster.get_child(0).name == "lia" and roster.get_child(0).button_pressed, "prefer exact English name over partial match")
+	details = popup.find_child("Details", true, false)
+	check(details.find_children("*", "Label", true, false).any(func(l): return l.text == "루데리아 광장에서 만날 수 있습니다.")
+		and not details.find_children("*", "Button", true, false).any(func(b): return b.is_visible_in_tree() and b.text in ["대화하기", "동료 제안"]),
+		"remote resident shows meeting location without actions")
 	tabs[0].pressed.emit()
 	await process_frame
-	await process_frame
-	# City time continues to run while this modal is open.
-	if snapshot.has("potionCooldowns"):
-		snapshot.potionCooldowns = game.player.potionCooldowns
-	check(game.player == snapshot and popup.find_children("Portrait", "Control", true, false).is_empty(),
-		"viewing residents does not recruit them or change player gear")
+	check(popup.find_child("Roster", true, false).get_child_count() == 7, "return to local roster")
 
 
 func test_monster_data() -> void:
@@ -1281,7 +1339,7 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 	var header := popup.get_node("Contents").get_child(0) as PanelContainer
 	var heading := header.get_child(0) as Label
 	var close := header.get_child(1) as Button
-	var large: bool = popup.get_meta("section") in ["explore", "shops", "guild", "guild_registration", "guild_board"]
+	var large: bool = popup.get_meta("section") in ["explore", "shops", "guild", "guild_registration", "guild_board", "square"]
 	var registration: bool = popup.get_meta("section") == "guild_registration"
 	var title_size := 42 if large else 32
 	var close_size := 57 if large else 43
@@ -1549,7 +1607,7 @@ func click_window(at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 
 func test_scrim_clicks() -> void:
 	var outside := Vector2(24, 150)
-	for section in ["inventory", "character", "journal", "companions", "inn", "guild", "shops", "explore"]:
+	for section in ["inventory", "character", "journal", "companions", "inn", "guild", "shops", "explore", "square"]:
 		adventure.show_city(section)
 		await process_frame
 		var popup: Window = adventure._top_modal()

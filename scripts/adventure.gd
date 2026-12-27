@@ -2,6 +2,7 @@ extends Control
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const QuestBoard := preload("res://scripts/quest_board.gd")
+const TownSquare := preload("res://scripts/town_square.gd")
 const Journal := preload("res://scripts/journal.gd")
 const ActivityLog := preload("res://scripts/activity_log.gd")
 const CharacterInfo := preload("res://scripts/character_info.gd")
@@ -26,8 +27,10 @@ const WORLD_HEADER_HEIGHT := 50
 const CITY_PANEL_SIZE := Vector2(290, 829)
 const PLACE_ICON_SPACE := 80
 const PLACE_ICON_SCALE := 1.5
+const CITY_SERVICES := {"guild": "길드", "square": "광장", "inn": "여관", "explore": "탐험"}
 const PLACE_ICONS := {
 	"guild": preload("res://resource/UI/Places/Guild.png"),
+	"square": preload("res://resource/UI/Places/Square.png"),
 	"inn": preload("res://resource/UI/Places/Inn.png"),
 	"smith": preload("res://resource/UI/Places/Smith.png"),
 	"tailor": preload("res://resource/UI/Places/Tailor.png"),
@@ -73,6 +76,7 @@ const FIXED_POPUP_SIZES := {
 	"inventory": Vector2i(1227, 834),
 	"journal": Vector2i(1140, 800),
 	"companions": Vector2i(882, 822),
+	"square": TownSquare.WINDOW_SIZE,
 	"explore": EXPLORATION_SIZE,
 	"outfit": Vector2i(702, 444),
 	# Multiples of 6 keep the centered window on whole pixels at QHD (4/3).
@@ -804,6 +808,8 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 		if event.is_action_pressed("ui_cancel"):
 			_close_modal_on_escape(event, popup)
 			return
+		if popup.gui_get_focus_owner() is LineEdit:
+			return
 		var shortcut := _personal_shortcut(event)
 		if shortcut.is_empty() or section.is_empty() or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon"]:
 			return
@@ -1135,8 +1141,8 @@ func _city_services(parent: VBoxContainer) -> void:
 	row_style.border_width_bottom = 2
 	row_style.content_margin_left = PLACE_ICON_SPACE
 	for destination: String in PLACE_ICONS:
-		var caption: String = "길드" if destination == "guild" else Game.data.merchants.get(destination, "탐험")
-		var action := show_city.bind(destination) if destination in ["guild", "inn", "explore"] else _open_shop.bind(destination)
+		var caption: String = CITY_SERVICES.get(destination, Game.data.merchants.get(destination, ""))
+		var action := show_city.bind(destination) if CITY_SERVICES.has(destination) else _open_shop.bind(destination)
 		var button := _button(places, caption, action)
 		button.add_to_group("city_service_buttons")
 		button.custom_minimum_size.y = 62
@@ -1279,28 +1285,7 @@ func _open_shop(shop: String) -> void:
 
 
 func _companions(parent: Control) -> void:
-	var tabs := _row(parent)
 	var body := _scroll(parent)
-	var group := ButtonGroup.new()
-	for caption: String in ["내 동료", "현재 도시", "전체 인물"]:
-		var tab := _button(tabs, caption, _show_companions.bind(body, tabs.get_child_count()))
-		tab.theme_type_variation = "CreatorChoice"
-		tab.custom_minimum_size.y = 59
-		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tab.toggle_mode = true
-		tab.button_group = group
-	tabs.get_child(0).set_pressed_no_signal(true)
-	_show_companions(body, 0)
-
-
-func _show_companions(body: VBoxContainer, tab: int) -> void:
-	for child in body.get_children():
-		body.remove_child(child)
-		child.queue_free()
-	body.get_parent().scroll_vertical = 0
-	if tab != 0:
-		_npc_roster(body, tab == 1)
-		return
 	var party: Dictionary = Game.player.get("party", {}) if Game.player.get("party") is Dictionary else {}
 	var members: Array = party.get("members", [])
 	if members.is_empty():
@@ -1348,7 +1333,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 		popup.theme.set_constant("h_separation", "GridContainer", 12)
 		popup.theme.set_constant("v_separation", "GridContainer", 12)
 		popup.theme.set_font_size("font_size", "Button", 33)
-	elif section in ["inn", "explore", "guild", "guild_registration", "guild_board"]:
+	elif section in ["inn", "explore", "square", "guild", "guild_registration", "guild_board"]:
 		layout = LARGE_LAYOUT
 	elif section in ["rescue", "unarmed"]:
 		layout = DIALOG_LAYOUT
@@ -1461,14 +1446,18 @@ func _refresh_service(popup: PopupPanel) -> void:
 func _fill_service(popup: PopupPanel, section: String) -> void:
 	if section in ["journal", "companions"]:
 		Game.mark_read(section)
-	var titles := {"outfit": "외형 편집", "inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild": "길드", "guild_registration": "길드 가입", "guild_board": "길드 퀘스트", "inn": "여관", "inn_rest": "휴식", "explore": "탐험", "craft": "제작"}
-	var title: String = titles.get(section, Game.data.merchants[merchant])
+	var titles := {"outfit": "외형 편집", "inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild_registration": "길드 가입", "guild_board": "길드 퀘스트", "inn_rest": "휴식", "craft": "제작"}
+	var title: String = CITY_SERVICES.get(section, titles.get(section, Game.data.merchants[merchant]))
 	var stack := _service_popup_body(popup, title)
 	match section:
 		"character":
 			var info := CharacterInfo.new()
 			stack.add_child(info)
 			info.setup(self)
+		"square":
+			var square := TownSquare.new()
+			stack.add_child(square)
+			square.setup(self)
 		"journal":
 			var journal := Journal.new()
 			stack.add_child(journal)
@@ -2128,59 +2117,6 @@ func _craft(parent: Node) -> void:
 		show_city("craft")
 	, true)
 	craft.disabled = not qualified
-
-
-func _npc_roster(body: VBoxContainer, local_only: bool) -> void:
-	var grid := GridContainer.new()
-	grid.columns = 2
-	body.add_child(grid)
-	for npc: Dictionary in Game.data.npcs:
-		if local_only and int(npc.city) != int(Game.player.city):
-			continue
-		_npc_card(grid, npc)
-	if grid.get_child_count() == 0:
-		var empty := _label(body, "%s에 머무는 인물이 없습니다." % Game.city(Game.player.city).name, 26, MUTED)
-		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-
-
-func _npc_card(grid: GridContainer, npc: Dictionary) -> void:
-	var card := PanelContainer.new()
-	card.name = npc.id
-	card.custom_minimum_size.y = 202 # Three full rows in the companion window.
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 12, 2))
-	grid.add_child(card)
-	var row := _row(card)
-	row.add_theme_constant_override("separation", 12)
-	var preview := AdventurerPreview.new()
-	preview.name = "Portrait"
-	preview.custom_minimum_size = Vector2(129, 162)
-	preview.fixed_zoom = 3
-	preview.use_npc(npc)
-	row.add_child(preview)
-	var info := _column(row)
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	info.add_theme_constant_override("separation", 6)
-	var heading := _row(info)
-	heading.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_label(heading, npc.name, 27)
-	if not npc.title.is_empty():
-		var epithet := _label(heading, npc.title, 18, OCHRE)
-		epithet.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label(info, "%s  ·  모험가 %s등급" % [Game.city(npc.city).name, npc.adventurerRank], 20, OCHRE)
-	_label(info, "Lv.%d  ·  %d세  ·  %s" % [npc.level, npc.age, npc.personality], 19, MUTED)
-	var rule := ColorRect.new()
-	rule.color = STAT_VALUE
-	rule.custom_minimum_size.y = 2
-	info.add_child(rule)
-	var gear: Dictionary = npc.equipment
-	var weapons := PackedStringArray()
-	for slot: String in ["left", "right"]:
-		if gear.has(slot):
-			weapons.append(Game.data.items[gear[slot]].name)
-	_label(info, "맨손" if weapons.is_empty() else " / ".join(weapons), 20)
-	_label(info, Game.data.items[gear.body].name if gear.has("body") else "기본 셔츠", 20)
 
 
 func _explore(parent: Control) -> void:
