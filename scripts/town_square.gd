@@ -15,8 +15,7 @@ const PALE := Color("#fae8c4")
 const TRIM := Color("#bd955f")
 
 var ui: Control
-var local_only := false
-var tabs: Array[Button] = []
+var residents: Array[Dictionary] = []
 var search := LineEdit.new()
 var place: Label
 var count: Label
@@ -50,7 +49,11 @@ func setup(adventure: Control) -> void:
 	ui._texture_rect(empty, ui.PLACE_ICONS.square, Vector2(60, 60)).position = Vector2(578, 209)
 	empty_message = _text(empty, 20, 294, 1176, 44, "", 28, ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	empty_hint = _text(empty, 20, 353, 1176, 40, "", 21, SUB, HORIZONTAL_ALIGNMENT_CENTER)
-	_switch_tab(true)
+	for npc: Dictionary in Game.npc_roster():
+		if int(npc.city) == int(Game.player.city):
+			residents.append(npc)
+			_row(npc)
+	_filter("")
 
 
 func _place(parent: Control, node: Control, x: int, y: int, w: int, h: int) -> void:
@@ -87,14 +90,6 @@ func _line(parent: Control, x: int, y: int, w: int, h: int) -> void:
 
 
 func _header() -> void:
-	for caption: String in ["현재 도시", "전체 인물"]:
-		var tab: Button = ui._button(self, caption, _switch_tab.bind(tabs.is_empty()))
-		tab.theme_type_variation = "CreatorChoice"
-		tab.toggle_mode = true
-		tab.add_theme_font_size_override("font_size", 28)
-		tab.position.x = 210 * tabs.size()
-		tab.size = Vector2(199, 58)
-		tabs.append(tab)
 	search.name = "NameSearch"
 	search.placeholder_text = "이름으로 검색"
 	search.clear_button_enabled = true
@@ -106,7 +101,7 @@ func _header() -> void:
 		var skin: StyleBoxFlat = ui._style(ui.IVORY, SUB if state == "normal" else BRASS, 8, 2)
 		skin.content_margin_left = 62
 		search.add_theme_stylebox_override(state, skin)
-	_place(self, search, 426, 1, 361, 56)
+	_place(self, search, 0, 1, LIST_WIDTH, 56)
 	search.text_changed.connect(_filter)
 	var lens := Control.new()
 	lens.mouse_filter = MOUSE_FILTER_IGNORE
@@ -116,20 +111,9 @@ func _header() -> void:
 		lens.draw_line(Vector2(19, 19), Vector2(29, 29), SUB, 5)
 	)
 	ui._texture_rect(self, ui.PLACE_ICONS.square, Vector2(40, 40)).position = Vector2(941, 9)
-	place = _text(self, 987, 0, 138, 58, "", 25, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_CENTER)
+	place = _text(self, 987, 0, 138, 58, Game.city(Game.player.city).name, 25, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_CENTER)
 	_line(self, 1129, 16, 2, 26)
 	count = _text(self, 1136, 0, 80, 58, "", 24, BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
-
-
-func _switch_tab(local: bool) -> void:
-	tabs[0].set_pressed_no_signal(local)
-	tabs[1].set_pressed_no_signal(not local)
-	if local_only == local:
-		return
-	local_only = local
-	place.text = Game.city(Game.player.city).name if local else "모든 도시"
-	search.text = ""
-	_filter("")
 
 
 func _clear(parent: Control) -> void:
@@ -141,33 +125,37 @@ func _clear(parent: Control) -> void:
 func _filter(query: String) -> void:
 	var name_filter := query.strip_edges().to_lower()
 	matches.clear()
-	active_portraits.clear()
-	selected = null
-	_clear(roster)
-	_clear(details)
 	scroll.scroll_vertical = 0
-	for npc: Dictionary in Game.npc_roster():
-		if local_only and int(npc.city) != int(Game.player.city):
-			continue
+	for npc in residents:
 		var english: String = npc.get("english", "").to_lower()
-		if name_filter.is_empty():
-			matches.append(npc)
-		elif name_filter == npc.name or name_filter == english:
+		var exact: bool = name_filter != "" and (name_filter == npc.name or name_filter == english)
+		var row := roster.get_node(npc.id) as Button
+		row.visible = name_filter.is_empty() or npc.name.contains(name_filter) or english.contains(name_filter)
+		if exact:
 			matches.push_front(npc)
-		elif npc.name.contains(name_filter) or english.contains(name_filter):
+		elif row.visible:
 			matches.append(npc)
-	for npc in matches:
-		var row := _row(npc)
-		if not selected:
-			_select(row, npc)
+
+	# Keep the same city buttons when searching. Matching rows lead in display order.
+	for i in matches.size():
+		var row := roster.get_node(matches[i].id) as Button
+		if row.get_index() != i:
+			roster.move_child(row, i)
+	if matches.is_empty():
+		if selected:
+			selected.set_pressed_no_signal(false)
+			selected = null
+			_clear(details)
+	else:
+		_select(roster.get_child(0), matches[0])
 	_visible_portraits(0)
-	count.text = "%d명" % roster.get_child_count()
+	count.text = "%d명" % matches.size()
 	scroll.visible = selected != null
 	details.visible = selected != null
 	empty.visible = selected == null
 	if empty.visible:
 		empty_message.text = "%s에 머무는 인물이 없습니다." % place.text if name_filter.is_empty() else "검색 결과가 없습니다."
-		empty_hint.text = "전체 인물 탭에서 다른 도시의 인물을 찾아보세요." if local_only else "검색어를 확인하거나 다른 이름을 입력해 주세요."
+		empty_hint.text = "" if name_filter.is_empty() else "이 도시에 머무는 인물의 이름을 입력해 주세요."
 
 
 # Only animate the rows inside the scroll window. Load new faces as they enter view.
@@ -181,6 +169,7 @@ func _visible_portraits(offset: float) -> void:
 		var row := roster.get_child(i) as Button
 		var preview := row.get_node_or_null("Portrait") as AdventurerPreview
 		if not preview:
+			_row_labels(row, matches[i])
 			preview = _portrait(row, matches[i], 5, 2, 88, 86, 2)
 		preview.set_process(true)
 		active_portraits.append(preview)
@@ -195,7 +184,7 @@ func _portrait(parent: Control, npc: Dictionary, x: int, y: int, w: int, h: int,
 	return portrait
 
 
-func _row(npc: Dictionary) -> Button:
+func _row(npc: Dictionary) -> void:
 	var row := Button.new()
 	row.name = npc.id
 	row.toggle_mode = true
@@ -208,9 +197,11 @@ func _row(npc: Dictionary) -> Button:
 	row.add_theme_stylebox_override("pressed", active)
 	row.add_theme_stylebox_override("hover_pressed", active)
 	roster.add_child(row)
-	var subtitle: String = Game.city(npc.city).name
-	if local_only:
-		subtitle = Game.data.items[npc.equipment.left].name if npc.equipment.has("left") else "맨손"
+	row.pressed.connect(_select.bind(row, npc))
+
+
+func _row_labels(row: Button, npc: Dictionary) -> void:
+	var subtitle: String = Game.data.items[npc.equipment.left].name if npc.equipment.has("left") else "맨손"
 	_text(row, 101, 8, 168, 38, npc.name, 27, ui.INK)
 	_text(row, 101, 47, 192, 33, subtitle, 20, SUB)
 	var level := _text(row, 0, 11, 108, 34, "Lv.%d" % npc.level, 22, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -218,8 +209,6 @@ func _row(npc: Dictionary) -> Button:
 	for label: Label in [level, rank]:
 		label.set_anchors_preset(PRESET_TOP_RIGHT)
 		label.position.x = row.size.x - label.size.x - 20
-	row.pressed.connect(_select.bind(row, npc))
-	return row
 
 
 func _select(row: Button, npc: Dictionary) -> void:
@@ -234,17 +223,13 @@ func _select(row: Button, npc: Dictionary) -> void:
 	_stats(npc)
 	_equipment(npc)
 	_line(details, 22, 573, 746, 2)
-	if int(npc.city) == int(Game.player.city):
-		for caption: String in ["대화하기", "동료 제안"]:
-			var button := Button.new()
-			button.text = caption
-			button.disabled = true
-			button.focus_mode = FOCUS_NONE
-			button.add_theme_font_size_override("font_size", 26)
-			_place(details, button, 135 if caption == "대화하기" else 405, 592, 250, 58)
-	else:
-		var location := _panel(details, 22, 592, 746, 58, PALE, TRIM)
-		_text(location, 0, 0, 746, 58, "%s 광장에서 만날 수 있습니다." % Game.city(npc.city).name, 23, SUB, HORIZONTAL_ALIGNMENT_CENTER)
+	for caption: String in ["대화하기", "동료 제안"]:
+		var button := Button.new()
+		button.text = caption
+		button.disabled = true
+		button.focus_mode = FOCUS_NONE
+		button.add_theme_font_size_override("font_size", 26)
+		_place(details, button, 135 if caption == "대화하기" else 405, 592, 250, 58)
 
 
 func _profile(npc: Dictionary) -> void:

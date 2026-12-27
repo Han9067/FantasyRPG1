@@ -541,8 +541,11 @@ func test_city_squares() -> void:
 		check(generated.any(func(n): return n.adventurerRank == "G") and generated.any(func(n): return n.adventurerRank == "F")
 			and generated.filter(func(n): return n.adventurerRank in ["B", "C"]).size() <= 1, "rank mix in " + city.name)
 		var roster := popup.find_child("Roster", true, false) as VBoxContainer
-		check(roster.get_child_count() == residents.size() and residents.all(func(n): return roster.has_node(n.id)),
-			"current residents " + city.name)
+		check(not popup.find_children("*", "Button", true, false).any(func(b): return b.text in ["현재 도시", "전체 인물"]),
+			"no roster scope buttons " + city.name)
+		check(roster.get_child_count() == residents.size() and residents.all(func(n): return roster.has_node(n.id) and roster.get_node(n.id).is_visible_in_tree()),
+			"only local residents " + city.name)
+		check_local_portraits(roster, int(city.id))
 		if city.id == 1:
 			check_fixed_popup(popup, Vector2i(1258, 861), "광장")
 			await test_npc_roster(popup)
@@ -553,6 +556,8 @@ func test_city_squares() -> void:
 		var labels := details.find_children("*", "Label", true, false).map(func(l): return l.text)
 		check(labels.has(resident.name) and labels.has(game.data.items[resident.equipment.left].name)
 			and labels.has("Lv.%d" % resident.level), "selected local adventurer " + city.name)
+		check(not popup.find_children("*", "Label", true, false).any(func(l): return "전체 인물" in l.text or "광장에서 만날 수 있습니다" in l.text),
+			"no remote location prompts " + city.name)
 		popup.hide()
 		await process_frame
 	game.player.city = snapshot.city
@@ -564,12 +569,16 @@ func test_city_squares() -> void:
 
 
 func test_npc_roster(popup: PopupPanel) -> void:
-	var tabs := popup.find_children("*", "Button", true, false).filter(
-		func(b): return b.text in ["현재 도시", "전체 인물"])
-	check(tabs.size() == 2 and tabs[0].button_pressed and not tabs[1].button_pressed, "square opens on local tab")
 	var local := popup.find_child("Roster", true, false) as VBoxContainer
 	check(local.get_child_count() == 17 and local.has_node("luke") and not local.has_node("theoreon"), "ten new and seven fixed capital residents")
-	local.get_node("silverstella").pressed.emit()
+	var archer := local.get_node("silverstella") as Button
+	check(archer.has_node("Portrait") and not local.get_child(-1).has_node("Portrait"), "create portraits for visible rows only")
+	local.get_parent().scroll_vertical = 10000
+	await process_frame
+	check(local.get_child(-1).has_node("Portrait") and not archer.get_node("Portrait").is_processing(),
+		"scrolling reveals new portraits and stops hidden animations")
+	local.get_parent().scroll_vertical = 0
+	archer.pressed.emit()
 	await process_frame
 	var details := popup.find_child("Details", true, false) as Control
 	var labels := details.find_children("*", "Label", true, false).map(func(l): return l.text)
@@ -582,26 +591,61 @@ func test_npc_roster(popup: PopupPanel) -> void:
 	search.text = "스텔"
 	search.text_changed.emit(search.text)
 	await process_frame
-	local = popup.find_child("Roster", true, false)
-	check(local.has_node("silverstella") and local.get_child_count() < 17, "partial Korean name search")
+	var visible_rows: Array = local.get_children().filter(func(b): return b.is_visible_in_tree())
+	check(visible_rows.has(archer) and visible_rows.size() < 17, "partial Korean name search reuses the local button")
 	search.text = "디오렌"
 	search.text_changed.emit(search.text)
 	await process_frame
-	check(local.get_child_count() == 0 and not popup.find_child("Details", true, false).visible and popup.find_children("*", "Label", true, false).any(
-		func(l): return l.is_visible_in_tree() and "없습니다" in l.text),
+	check(not local.get_children().any(func(b): return b.is_visible_in_tree()) and not details.visible
+		and popup.find_children("*", "Label", true, false).any(func(l): return l.is_visible_in_tree() and "없습니다" in l.text),
 		"local search cannot reveal a remote resident or stale details")
-	tabs[1].pressed.emit()
+	search.text = ""
+	search.text_changed.emit(search.text)
+	await process_frame
+	search.grab_focus()
+	await process_frame
+	for c in [KEY_E, KEY_L, KEY_L, KEY_I, KEY_A, KEY_N]:
+		var input := InputEventKey.new()
+		input.physical_keycode = c
+		input.keycode = c
+		input.unicode = c + 32
+		input.pressed = true
+		root.push_input(input, true)
+		input.pressed = false
+		root.push_input(input, true)
+		await process_frame
+	check(adventure._top_modal() == popup and search.text == "ellian", "typing a shortcut letter in search keeps the square open")
+	visible_rows = local.get_children().filter(func(b): return b.is_visible_in_tree())
+	check(visible_rows.size() == 1 and visible_rows[0].name == "ellian" and visible_rows[0].button_pressed
+		and details.visible, "local English search selects Ellian after an empty result")
+	var resident: Dictionary = game.player.randomNpcs.filter(func(n): return n.city == game.player.city).back()
+	search.text = resident.english.to_upper()
+	search.text_changed.emit(search.text)
+	await process_frame
+	visible_rows = local.get_children().filter(func(b): return b.is_visible_in_tree())
+	check(not visible_rows.is_empty() and visible_rows[0].name == resident.id and visible_rows[0].button_pressed
+		and details.find_children("*", "Label", true, false).any(func(l): return l.text == resident.name),
+		"exact English search promotes a local generated adventurer")
+	search.text = ""
+	search.text_changed.emit(search.text)
 	await process_frame
 	await process_frame
-	check(search.text.is_empty(), "switching scope clears the search")
-	var roster := popup.find_child("Roster", true, false) as VBoxContainer
+	check(local.get_child_count() == 17 and local.get_children().all(func(b): return b.is_visible_in_tree())
+		and local.get_child(0).name == "luke" and local.get_parent().get_v_scroll_bar().visible,
+		"clear restores all local residents in order with scrolling")
+
+
+func check_local_portraits(roster: VBoxContainer, city_id: int) -> void:
 	var npcs: Array = game.data.npcs
-	check(roster.get_child_count() == 113 and npcs.size() == 13 and npcs[0].name == "루크" and npcs[-1].name == "렌우드", "all generated residents and unique NPC sheet range")
+	if city_id == 1:
+		check(npcs.size() == 13 and npcs[0].name == "루크" and npcs[-1].name == "렌우드", "unique NPC sheet range")
+		check(npcs[3].equipment.right == "arrow" and not game.weapon_sprites.has("jade_staff"), "ammunition retained and jade art isolated")
 	var weapons := ["footman_sword", "voulge", "poleaxe", "hunting_bow", "silver_decorated_staff", "spetum", "jade_staff", "kriegsmesser"]
 	var armor := ["Gambeson", "ChainMail", "ChainMail", "HunterGambeson", "BlueMageTunic", "HunterGambeson", "BlueMageTunic", "ChainMail"]
 	for i in npcs.size():
 		var npc: Dictionary = npcs[i]
-		roster.get_parent().scroll_vertical = i * 97
+		if int(npc.city) != city_id:
+			continue
 		var preview = roster.get_node(npc.id).find_child("Portrait", true, false)
 		var look: Dictionary = preview.appearance
 		var prefix := "f1" if i in [3, 4, 6, 9, 11] else "m1"
@@ -618,36 +662,6 @@ func test_npc_roster(popup: PopupPanel) -> void:
 		else:
 			check(npc.equipment.is_empty() and look.armor == "Shirt" and look.weapon.is_empty(), "unarmed " + npc.name)
 		check(preview.offhand_weapon == (game.weapon_sprites.buckler if i == 0 else {}), "NPC secondary weapon " + npc.name)
-	roster.get_parent().scroll_vertical = 0
-	check(npcs[3].equipment.right == "arrow" and not game.weapon_sprites.has("jade_staff"), "ammunition retained and jade art isolated")
-	check(roster.get_parent().get_v_scroll_bar().visible, "all residents can be reached by scrolling")
-	search.grab_focus()
-	await process_frame
-	for c in [KEY_L, KEY_I, KEY_A]:
-		var input := InputEventKey.new()
-		input.physical_keycode = c
-		input.keycode = c
-		input.unicode = c + 32
-		input.pressed = true
-		root.push_input(input, true)
-		input.pressed = false
-		root.push_input(input, true)
-		await process_frame
-	check(adventure._top_modal() == popup and search.text == "lia", "typing a shortcut letter in search keeps the square open")
-	check(roster.get_child(0).name == "lia" and roster.get_child(0).button_pressed, "prefer exact English name over partial match")
-	details = popup.find_child("Details", true, false)
-	check(details.find_children("*", "Label", true, false).any(func(l): return l.text == "루데리아 광장에서 만날 수 있습니다.")
-		and not details.find_children("*", "Button", true, false).any(func(b): return b.is_visible_in_tree() and b.text in ["대화하기", "동료 제안"]),
-		"remote resident shows meeting location without actions")
-	var remote: Dictionary = game.player.randomNpcs.filter(func(n): return n.city != game.player.city).front()
-	search.text = remote.name
-	search.text_changed.emit(search.text)
-	await process_frame
-	check(roster.get_child(0).name == remote.id and details.find_children("*", "Label", true, false).any(
-		func(l): return l.text == "%s 광장에서 만날 수 있습니다." % game.city(remote.city).name), "exact name search finds a generated adventurer in another city")
-	tabs[0].pressed.emit()
-	await process_frame
-	check(popup.find_child("Roster", true, false).get_child_count() == 17, "return to local roster")
 
 
 func test_monster_data() -> void:
