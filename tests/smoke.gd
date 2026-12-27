@@ -250,6 +250,16 @@ func run() -> void:
 	var starting_sidebar_width := starting_panel.size.x
 	var starting_map: Control = adventure.screen.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("city_selected"))[0]
 	check(starting_map.position.y == 0 and starting_map.size.distance_to(starting_map.board().size) < 1, "starting map fits without a calendar")
+	var terrain: SubViewport = starting_map._ground
+	check(terrain.size == Vector2i(starting_map.size.ceil()), "terrain follows final starting map layout")
+	var redraws := [0]
+	starting_map._terrain_layer.draw.connect(func(): redraws[0] += 1)
+	for city: Dictionary in game.data.map.cities:
+		var point: Vector2 = starting_map._center(city, starting_map.board())
+		check(starting_map._city_at(point, true) == city.id, "city marker selection over cached terrain")
+		starting_map._set_hovered(city.id)
+		await process_frame
+	check(redraws[0] == 0, "moving between all markers leaves terrain cached")
 	starts[0].pressed.emit()
 	check(adventure.fading and adventure.path == "world", "city start fades out first")
 	while adventure.fading:
@@ -305,6 +315,7 @@ func run() -> void:
 	await test_boss_arena()
 	await test_exploration_cards()
 	await test_city_squares()
+	await test_city_ui_reuse()
 	await test_inn()
 	await test_scrim_clicks()
 	await test_world_menu()
@@ -1709,6 +1720,31 @@ func test_exploration_cards() -> void:
 	adventure.show_city()
 
 
+func test_city_ui_reuse() -> void:
+	var city: Control = adventure.screen
+	var map: Control = adventure.world_map
+	var history: ScrollContainer = adventure.activity_log
+	var visits: Array = game.player.visits.duplicate()
+	var buttons := city.find_children("*", "Button", true, false)
+	var count := city.get_child_count()
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	for caption in ["시장", "광장", "길드", "탐험", "캐릭터", "인벤토리", "시장"]:
+		var button: Button = buttons.filter(func(b): return b.text == caption)[0]
+		button.pressed.emit()
+		await process_frame
+		var popup: PopupPanel = adventure._top_modal()
+		check(popup != null and popup.get_parent() == city, "open over current city " + caption)
+		adventure._input(escape)
+		await process_frame
+		await process_frame
+		check(adventure.screen == city and adventure.world_map == map and adventure.activity_log == history,
+			"retain city map and activity list after " + caption)
+		check(adventure._top_modal() == null and city.get_child_count() == count, "no leftover popup or scrim " + caption)
+	check(game.player.visits == visits, "city services do not count as travel")
+
+
 func test_inn() -> void:
 	var saved: Dictionary = game.player.duplicate(true)
 	var logs: Array = game.log_entries.duplicate()
@@ -1718,6 +1754,8 @@ func test_inn() -> void:
 	adventure.show_city("inn")
 	await process_frame
 	var inn: PopupPanel = adventure._top_modal()
+	var calendar: Label = adventure.world_date
+	var history: ScrollContainer = adventure.activity_log
 	var inn_header := inn.get_node("Contents").get_child(0) as PanelContainer
 	check(inn_header.size.y == 75 and inn_header.get_child(0).get_theme_font_size("font_size") == 42, "inn matches character header")
 	var actions := inn.find_children("*", "Button", true, false)
@@ -1750,6 +1788,8 @@ func test_inn() -> void:
 	await process_frame
 	await process_frame
 	check(game.player.actionPoints == maximum and game.player.gold == 80 and game.player.elapsedDays == saved.elapsedDays + 1, "one full-AP day advances the calendar and costs 40")
+	check(inn == adventure._top_modal() and calendar == adventure.world_date and calendar.text == game.date_label(), "rest keeps the inn and updates the calendar")
+	check(history == adventure.activity_log and history.rows.front().entry == game.player.activities.front(), "rest updates the existing history")
 	inn = adventure._top_modal()
 	actions = inn.find_children("*", "Button", true, false)
 	actions[2].pressed.emit()
@@ -1758,6 +1798,7 @@ func test_inn() -> void:
 	check(adventure._top_modal() == null and adventure.path == "city", "leaving the inn returns to the city")
 	game.player.gold = 120
 	game.player.actionPoints = 0
+	game.player.satiety = 10
 	adventure.show_city("inn")
 	inn = adventure._top_modal()
 	inn.find_children("*", "Button", true, false)[0].pressed.emit()
@@ -1770,6 +1811,7 @@ func test_inn() -> void:
 	await process_frame
 	await process_frame
 	check(adventure.world_gold.text == "40", "world balance reflects inn payment")
+	check(adventure.world_action.value == 40 and adventure.world_food.value == 100, "inn updates both world gauges")
 	check(game.player.gold == 40 and game.player.actionPoints == 40 and game.player.elapsedDays == saved.elapsedDays + 3, "two inn nights charge, recover, and advance the calendar")
 	game.player.gold = 1240
 	check(not game.rest(31) and game.rest(30), "stay capped at thirty days")
@@ -1868,6 +1910,7 @@ func test_world_menu() -> void:
 	await process_frame
 	await process_frame
 	check(adventure.path == "city" and game.slot_info(1).player.city == game.player.city, "empty slot saves the current city")
+	check(adventure.screen == current_screen and adventure._top_modal() == null, "saving closes both dialogs over the same city")
 	var gold := int(game.player.gold)
 	game.player.gold += 55
 	adventure._world_menu()
@@ -1894,6 +1937,7 @@ func test_world_menu() -> void:
 	while adventure.fading:
 		await process_frame
 	check(game.player.gold == gold and adventure.path == "city", "world menu restores the selected journey")
+	check(adventure.screen != current_screen and adventure.world_gold.text == str(gold), "same-city load replaces the previous journey UI")
 
 
 func test_city_travel(starting_sidebar_width: float) -> void:
@@ -2618,6 +2662,15 @@ func test_caravans() -> void:
 	var journal: Array = game.log_entries.duplicate()
 	game.start(adventure.identity.duplicate(true), 2)
 	var p: Dictionary = game.player
+	# Advancing across month boundaries must match single-day simulation.
+	game.player = p.duplicate(true)
+	game._advance_days(65)
+	var batch: Dictionary = game.player
+	game.player = p.duplicate(true)
+	for day in 65:
+		game._advance_days(1)
+	check(game.player == batch, "multi-month trade, RNG, stock and notices match daily progression")
+	game.player = p
 	# Only Arvel can supply either shortage. All other markets are at the target.
 	for city: String in p.marketStock:
 		p.marketImports[city] = []
@@ -2630,6 +2683,14 @@ func test_caravans() -> void:
 	p.elapsedDays = 3
 	p.caravanRng = 24
 	var trade = game.CaravanTrade.new(game)
+	for source in [80, 200, 201, 9999]:
+		var cost := 0
+		var revenue := 0
+		for offset in 5:
+			cost += game.price_at_stock("potato", source, true, offset)
+			revenue += game.price_at_stock("potato", 0, false, offset)
+		check(trade._profit("potato", source, 0, 5) == float(revenue - cost) / cost,
+			"caravan lot prices match individual quotes at source stock %d" % source)
 	check(is_equal_approx(trade._profit("potato", 170, 25, 15), 134.0 / 135.0), "caravan evaluates the whole order")
 	check(trade._offers("2", "4", 4, {"potato":51, "onion":48}).is_empty(), "incoming loads reserve destination space")
 	check("olive_oil" in game.regular_supplies["4"] and "olive_oil" not in game.regular_supplies["8"], "specialties cannot be exported")
@@ -6593,6 +6654,16 @@ func test_monster_spacing(field: Control) -> void:
 	field.position_on_map = boss.home + Vector2(0, 1000)
 	field._tick_enemy(boss, 0.1)
 	check(boss.behavior == field.Behavior.CHASE and boss.at.y > boss.home.y, "boss follows a distant change of direction")
+	var takeoff: Vector2 = boss.at
+	boss.king.begin(takeoff, takeoff + Vector2.RIGHT * 60, field.clock, false)
+	field.enemies.assign([boss, slime])
+	slime.at = takeoff
+	field._separate_monsters()
+	check(boss.at == takeoff and slime.at != takeoff, "contact moves only the neighbour during jump preparation")
+	boss.king.started -= boss.king.TAKEOFF + 0.01
+	slime.at = takeoff
+	field._separate_monsters()
+	check(slime.at == takeoff, "airborne boss has no ground contact")
 	field.position_on_map = player_at
 	field.enemies.assign(foes)
 	field.field_companions.assign(allies)
@@ -6913,7 +6984,15 @@ func test_skill_wheel() -> void:
 	check(field.skills.scheduled.size() == 1 and field.skills.scheduled[0].point.distance_to(target) < 2 and game.player.mp == 44, "area cast at world cursor without confirmation")
 	await click_window(cursor, MOUSE_BUTTON_RIGHT)
 	check(bar.wheel_index == 1 and not bar.skill_success and game.player.mp == 44 and field.cooldown_labels[1].visible, "cooldown keeps selection without extra cost")
+	field.cooldowns.lightning_bolt = 0.101
+	field._update_hud()
+	check(field.cooldown_labels[1].text == "0.2", "cooldown rounds up to the next visible tenth")
+	field.cooldowns.lightning_bolt = 0.1
+	field._update_hud()
+	check(field.cooldown_labels[1].text == "0.1", "cooldown refreshes on the tenth boundary")
 	field.cooldowns.clear()
+	field._update_hud()
+	check(not field.cooldown_labels[1].visible and not field.quick_buttons[1].disabled, "zero cooldown restores the slot")
 	game.player.mp = 0
 	await click_window(cursor, MOUSE_BUTTON_RIGHT)
 	check(field.cooldowns.is_empty() and field.skills.scheduled.size() == 1 and root.get_node("Toast").caption.text.contains("MP"), "low mana only posts a warning")
@@ -7255,6 +7334,17 @@ func test_status_cards() -> void:
 	field._update_hud()
 	check(not hud.visible and is_equal_approx(hud.self_modulate.a, 0.75), "hide empty status stack, use 75 percent opacity")
 	check(hud.position == field.combat_log.position - Vector2(0, 8), "status stack follows combat log")
+	p.sp = 3.95
+	field._update_hud()
+	p.attributes.end += 1
+	field._update_hud()
+	var limit: int = game.stats().sp
+	check(field.resources.sp.meter.max_value == limit and field.resources.sp.label.text == "SP 3 / %d" % limit, "unchanged SP still reflects a new limit")
+	p.sp = 4.01
+	field._update_hud()
+	check(field.resources.sp.label.text == "SP 4 / %d" % limit, "fractional SP updates on a whole point")
+	p.attributes.end -= 1
+	p.sp = game.stats().sp
 	p.satiety = 30
 	field._apply_bleed({}, "붉은 늑대")
 	field._apply_poison({}, "거대 거미")

@@ -93,16 +93,23 @@ func use_potion(key: String) -> void:
 			return
 
 
+func _dash_cover(seconds: float) -> int:
+	return ceili(48 * clampf(seconds / float(Game.data.active.dash.cooldown), 0, 1))
+
+
 func update_dash(seconds: float, insufficient: bool, stunned: bool) -> void:
 	var dash := buttons["dash"]
 	dash.visible = Game.player.activeSkills.has("dash")
+	if seconds == remaining and insufficient == low_sp and stunned == blocked:
+		return
 	if remaining > 0 and seconds <= 0 and not insufficient and not stunned:
 		flashes.dash = FLASH_TIME
-	if seconds != remaining or insufficient != low_sp or stunned != blocked:
-		remaining = seconds
-		low_sp = insufficient
-		blocked = stunned
+	if insufficient != low_sp or stunned != blocked or ceili(seconds * 10) != ceili(remaining * 10) \
+			or _dash_cover(seconds) != _dash_cover(remaining):
 		dash.queue_redraw()
+	remaining = seconds
+	low_sp = insufficient
+	blocked = stunned
 
 
 func scroll_skills(step: int) -> void:
@@ -222,8 +229,7 @@ func _draw_slot(key: String) -> void:
 		var right := 51 - ceili(FONT.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x)
 		_text(b, count, right, 49, -1, pixels, Color.WHITE, 4)
 	elif dash and remaining > 0:
-		var ratio := clampf(remaining / float(Game.data.active.dash.cooldown), 0, 1)
-		b.draw_rect(Rect2(4, 4, 48, ceilf(48 * ratio)), Color("#150f1cc0"))
+		b.draw_rect(Rect2(4, 4, 48, _dash_cover(remaining)), Color("#150f1cc0"))
 		_text(b, "%.1f" % (ceilf(remaining * 10) / 10), 0, 36, 56, 23, Color.WHITE, 5)
 	elif dash and low_sp:
 		_text(b, "SP", 0, 36, 56, 21, Color("#ff7474"), 4)

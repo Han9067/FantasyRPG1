@@ -13,13 +13,26 @@ var _hovered := 0
 var _font: Font = preload("res://assets/fonts/game_font.tres")
 var _tiles: Array[Texture2D] = []
 
+@onready var _ground := SubViewport.new()
+@onready var _terrain_layer := Node2D.new()
+
 
 func _ready() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for id in range(14):
 		_tiles.append(_tile(id))
-	resized.connect(queue_redraw)
+	# Only markers and names change while the pointer moves between cities.
+	_ground.disable_3d = true
+	_ground.gui_disable_input = true
+	_ground.transparent_bg = true
+	_ground.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_ground)
+	_terrain_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_terrain_layer.draw.connect(_draw_ground)
+	_ground.add_child(_terrain_layer)
+	resized.connect(_resize_ground)
+	_resize_ground()
 	mouse_exited.connect(_set_hovered.bind(0))
 
 
@@ -90,9 +103,16 @@ func _grid_edges(origin: float, step: float, count: int) -> PackedInt32Array:
 	return edges
 
 
-func _draw() -> void:
-	if _tiles.is_empty():
+func _resize_ground() -> void:
+	if size.x < 2 or size.y < 2:
 		return
+	_ground.size = Vector2i(size.ceil())
+	_ground.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_terrain_layer.queue_redraw()
+	queue_redraw()
+
+
+func _draw_ground() -> void:
 	var area := board()
 	var terrain: Dictionary = Game.data.map.terrain
 	var columns := int(terrain.columns)
@@ -105,11 +125,18 @@ func _draw() -> void:
 			var x := i % columns
 			var y := floori(float(i) / columns)
 			var tile := Rect2(xs[x], ys[y], xs[x + 1] - xs[x], ys[y + 1] - ys[y])
-			draw_texture_rect(_tiles[id], tile, false)
+			_terrain_layer.draw_texture_rect(_tiles[id], tile, false)
 	for segment: Dictionary in Game.data.roads:
 		var first := area.position + (Vector2(segment.a.x, segment.a.y) + Vector2.ONE / 2) * edge
 		var last := area.position + (Vector2(segment.b.x, segment.b.y) + Vector2.ONE / 2) * edge
-		draw_line(first, last, Color("#59442c"), maxf(2.0, edge / 7))
+		_terrain_layer.draw_line(first, last, Color("#59442c"), maxf(2.0, edge / 7))
+
+
+func _draw() -> void:
+	if _tiles.is_empty() or size.x < 2 or size.y < 2:
+		return
+	draw_texture(_ground.get_texture(), Vector2.ZERO)
+	var area := board()
 	for city: Dictionary in Game.data.map.cities:
 		var id := int(city.id)
 		var at := _center(city, area)

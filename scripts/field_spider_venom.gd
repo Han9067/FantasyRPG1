@@ -1,5 +1,8 @@
 extends RefCounted
 
+enum Glob { QUEEN_VOLLEY, QUEEN, SPIDER }
+const GLOBS := preload("res://resource/Sprites/VFX/monster/venom_globs.png")
+const GLOB_SIZE := Vector2(40, 40)
 const SPEED := 530.0
 const RANGE_PX := 460.0
 const HEIGHT := Vector2.UP * 20
@@ -87,6 +90,15 @@ static func _glob(canvas: Node2D, pos: Vector2, radius: float) -> void:
 	_dot(canvas, pos - Vector2.ONE * 3, radius * 0.3, Color("f4ffbc"))
 
 
+# Each row contains the four possible highlight offsets when the original
+# concentric circles snap separately to a 2px grid. Charging still varies in size.
+static func _draw_shot(canvas: Node2D, pos: Vector2, style: Glob) -> void:
+	var center := (pos / 2).round() * 2
+	var column := int(pos.x < center.x) + 2 * int(pos.y < center.y)
+	var source := Rect2(Vector2(column, style) * GLOB_SIZE, GLOB_SIZE)
+	canvas.draw_texture_rect_region(GLOBS, Rect2(center - GLOB_SIZE / 2, GLOB_SIZE), source)
+
+
 static func draw_charge(canvas: Node2D, pos: Vector2, progress: float) -> void:
 	for i in 10:
 		var t := fposmod(progress * 1.25 + i * 0.19, 1.0)
@@ -108,7 +120,7 @@ func draw(canvas: Node2D, now: float) -> void:
 	for i in 3:
 		var off := -direction * (15 + i * 8) + direction.orthogonal() * roundf(sin((now - launched) * 15 + i * 2) * 4)
 		_dot(canvas, center + off, 4 - i, Color("94ec49", 0.95 - i * 0.23))
-	_glob(canvas, center, 11)
+	_draw_shot(canvas, center, Glob.SPIDER)
 
 
 static func draw_poison(canvas: Node2D, feet: Vector2, now: float) -> void:

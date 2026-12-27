@@ -52,4 +52,4 @@ func draw(canvas: Node2D, now: float) -> void:
 		for i in 3:
 			var off := -direction * (14 + 8 * i) + direction.orthogonal() * sin(now * 18 + i * 2) * 4
 			Fx.dot(canvas, point + off, 4 - i, Color("dc7fff", 0.92 - i * 0.18))
-	Fx.orb(canvas, point, 8 if radial else 12)
+	_draw_shot(canvas, point, Glob.QUEEN_VOLLEY if radial else Glob.QUEEN)

@@ -33,13 +33,13 @@ func _timed(rows: Array[Dictionary], title: String, remaining: float, duration: 
 		rows.append({"title": title, "bar": pixels, "buff": buff})
 
 
-func refresh(field: Control) -> void:
+func refresh(field: Control, tired: bool) -> void:
 	# Read the combat clock so cards pause, refresh and expire with the effects.
 	var rows: Array[Dictionary] = []
 	var condition := Game.satiety_status()
 	if condition != Game.FED:
 		rows.append({"title": condition.name, "bar": 0, "buff": false})
-	if field.exhausted():
+	if tired:
 		rows.append({"title": "탈진", "bar": 0, "buff": false})
 	if not field.player_bleed.is_empty():
 		_timed(rows, "출혈", field.player_bleed.until - field.clock, field.FieldSkills.STATUS_SECONDS["출혈"])

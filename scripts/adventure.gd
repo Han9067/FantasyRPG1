@@ -105,6 +105,8 @@ var selected_recipe := ""
 var personal_popup: PopupPanel
 var personal_notices: Dictionary[String, TextureRect] = {}
 var registration_font: FontVariation
+var world_map: KingdomMap
+var world_date: Label
 var world_gold: Label
 var world_action: ProgressBar
 var world_food: ProgressBar
@@ -226,6 +228,12 @@ func _theme() -> Theme:
 	return value
 
 
+func _hide_screen_popups() -> void:
+	for child in screen.get_children():
+		if child is PopupPanel and child.visible:
+			child.hide()
+
+
 func _transition(change_scene: Callable) -> void:
 	if fading:
 		return
@@ -237,9 +245,7 @@ func _transition(change_scene: Callable) -> void:
 	curtain.focus_mode = Control.FOCUS_ALL
 	add_child(curtain)
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for child in screen.get_children():
-		if child is PopupPanel:
-			child.hide()
+	_hide_screen_popups()
 	curtain.grab_focus()
 	screen.process_mode = Node.PROCESS_MODE_DISABLED
 	var fade := create_tween().set_trans(Tween.TRANS_SINE)
@@ -264,6 +270,8 @@ func _clear(next: String) -> void:
 		activity_position = {}
 	personal_popup = null
 	personal_notices.clear()
+	world_map = null
+	world_date = null
 	world_gold = null
 	world_guild_notice = null
 	path = next
@@ -919,8 +927,14 @@ func show_world() -> void:
 
 func show_city(section := "overview") -> void:
 	service = section
-	_clear("city")
-	_world(true)
+	# Loads reset the activity log even when the new journey starts in this city.
+	if path == "city" and activity_log and world_map.current == Game.player.city:
+		# Replace the old popup stack, keeping the map, sidebar and log in place.
+		_hide_screen_popups()
+		_refresh_world_resources()
+	else:
+		_clear("city")
+		_world(true)
 	if section != "overview":
 		_service_popup(section)
 
@@ -933,7 +947,8 @@ func _world(in_game: bool) -> void:
 	var left := _panel(body, 4)
 	left.add_theme_constant_override("separation", 0)
 	if in_game:
-		var header := _title_band(left, Game.date_label(), WORLD_HEADER_HEIGHT, POPUP_TITLE_SIZE)
+		var header := _title_band(left, "", WORLD_HEADER_HEIGHT, POPUP_TITLE_SIZE)
+		world_date = header.get_child(0)
 		var controls := _row(header)
 		controls.size_flags_horizontal = Control.SIZE_SHRINK_END
 		controls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -958,6 +973,7 @@ func _world(in_game: bool) -> void:
 		starting_city.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_starting_city_detail(starting_city)
 		return
+	world_map = map
 	var top := _panel(sidebar, 17)
 	var buttons := _row(top)
 	for entry: Array in [["character", "캐릭터"], ["inventory", "인벤토리"], ["journal", "일지"], ["companions", "동료"]]:
@@ -967,7 +983,6 @@ func _world(in_game: bool) -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if entry[0] != "inventory":
 			personal_notices[entry[0]] = _place_notice(button)
-			_refresh_personal_notice(entry[0])
 	_world_resources(top)
 	var city_row := _row(sidebar)
 	var town := _panel(city_row, 14)
@@ -1037,6 +1052,7 @@ func _world_meter(rows: GridContainer, caption: String) -> ProgressBar:
 
 
 func _refresh_world_resources() -> void:
+	world_date.text = Game.date_label()
 	world_gold.text = "%d" % Game.player.gold
 	world_action.max_value = Game.stats().actionPoints
 	world_action.value = Game.player.actionPoints
@@ -1045,6 +1061,8 @@ func _refresh_world_resources() -> void:
 	for gauge: ProgressBar in [world_action, world_food]:
 		gauge.get_child(0).text = "%d/%d" % [gauge.value, gauge.max_value]
 	world_food_hud.refresh()
+	for section: String in personal_notices:
+		_refresh_personal_notice(section)
 	# Selling or discarding a delivery item can revoke readiness in the open city.
 	world_guild_notice.visible = Guild.has_notice()
 
@@ -1389,7 +1407,7 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 		var city_screen := screen
 		popup.popup_hide.connect(func():
 			if is_instance_valid(city_screen) and screen == city_screen and not fading:
-				show_city()
+				_refresh_world_resources()
 		, CONNECT_DEFERRED)
 	if owner_popup:
 		popup.popup_hide.connect(_refresh_service.bind(owner_popup), CONNECT_DEFERRED)
@@ -1863,9 +1881,9 @@ func _inn_rest(parent: VBoxContainer) -> void:
 	var recovery := _label(parent, "", 20)
 	var confirm := _button(parent, "휴식", func():
 		var count := int(days.value)
-		if Game.rest(count):
+		if parent.get_window().visible and Game.rest(count):
 			Toast.post("여관에서 %d일 쉬었습니다." % count)
-			show_city("inn")
+			parent.get_window().hide()
 	, true)
 	var update := func(value: float):
 		var count := int(value)
@@ -2182,7 +2200,7 @@ func _exploration_card(grid: GridContainer, region: Dictionary, width: int) -> v
 func start_field(region: Dictionary) -> void:
 	if int(Game.player.actionPoints) <= 0:
 		Toast.post("행동력이 부족합니다. 여관에서 휴식하세요.")
-		if region.id != Expedition.BOSS_TEST.id:
+		if region.id != Expedition.BOSS_TEST.id and not _top_modal():
 			show_city("explore")
 		return
 	if Game.unarmed():

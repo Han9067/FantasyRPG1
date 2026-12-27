@@ -123,6 +123,7 @@ var skills := FieldSkills.new(self)
 var shortcuts := preload("res://scripts/field_shortcuts.gd").new()
 var action_fx := FieldActionFx.new()
 var cooldown_labels: Array[Label] = []
+var cooldown_tenths := PackedInt32Array()
 var field_companions: Array[Dictionary] = []
 var player_bleed: Dictionary = {}
 var player_poison: Dictionary = {}
@@ -308,7 +309,7 @@ func _hud() -> void:
 	_add_meter(pair, "actionPoints", "행동력", Color("#ab7d3f"))
 	_add_meter(pair, "satiety", "포만감", Color("#63955a"))
 	add_child(food_hud)
-	food_hud.setup(resources.satiety[0], not testing, true)
+	food_hud.setup(resources.satiety.meter, not testing, true)
 	_update_hud()
 
 
@@ -351,7 +352,7 @@ func _add_meter(parent: Control, key: String, caption: String, tint: Color) -> v
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	resources[key] = [meter, label, caption]
+	resources[key] = {"meter": meter, "label": label, "caption": caption, "previous": -1.0}
 
 
 func _add_slot(parent: Control, index: int) -> void:
@@ -373,6 +374,7 @@ func _add_slot(parent: Control, index: int) -> void:
 	cover.add_theme_stylebox_override("normal", shade)
 	cover.hide()
 	cooldown_labels.append(cover)
+	cooldown_tenths.append(0)
 
 
 func refresh_slots() -> void:
@@ -467,7 +469,7 @@ func _enter_floor(index: int, right: bool) -> void:
 	player_lift.clear()
 	player_stun_until = 0.0
 	player_stun_duration = 0.0
-	status_cards.refresh(self)
+	status_cards.refresh(self, exhausted())
 	action_fx.reset()
 	shots.clear()
 	effects.clear()
@@ -596,7 +598,10 @@ func _process(delta: float) -> void:
 		else:
 			movement = position_on_map.direction_to(walk_target)
 	var previous := position_on_map
-	_move_adventurer(movement, Input.is_key_pressed(KEY_SHIFT), delta)
+	# Sample after satiety changes. Share only speed and resource stats for this tick.
+	# Attacks and incoming hits still recalculate power/defense after passive gains.
+	var stats := Game.stats()
+	_move_adventurer(movement, Input.is_key_pressed(KEY_SHIFT), delta, stats)
 	_update_camera()
 	if absf(position_on_map.y - world_size.y / 2) < 96:
 		if position_on_map.x < 54 and floor_index > 0:
@@ -637,27 +642,30 @@ func _process(delta: float) -> void:
 	if closed:
 		return
 	skills.advance(delta)
-	_tick_companions(delta)
+	_tick_companions(delta, stats.walkSpeed)
 	_separate_monsters()
 	recovery_clock += delta
 	if recovery_clock >= 1.0:
 		recovery_clock -= 1.0
-		_recover_resources()
-	_update_hud()
+		_recover_resources(stats)
+	_update_hud(stats)
 	_refresh_loot()
 	world_view.queue_redraw()
 
 
-func _recover_resources() -> void:
-	var maximum := Game.stats()
+func _recover_resources(maximum: Dictionary = Game.stats()) -> void:
 	var natural := int(maximum.naturalRegen) if clock - last_combat > 4.0 else 0
 	if natural > 0:
 		Game.player.hp = mini(maximum.hp, int(Game.player.hp) + natural)
 	Game.player.mp = mini(maximum.mp, int(Game.player.mp) + maximum.mpRegen + natural)
 
 
-func exhausted() -> bool:
-	return Game.player.sp <= 0 or (Game.player.get("spRecovering", false) and Game.player.sp < Game.stats().spExhaustionThreshold)
+func exhausted(threshold := -1.0) -> bool:
+	if Game.player.sp <= 0:
+		return true
+	if not Game.player.get("spRecovering", false):
+		return false
+	return Game.player.sp < (Game.stats().spExhaustionThreshold if threshold < 0 else threshold)
 
 
 func stun_party_member(ally: Dictionary, until: float) -> void:
@@ -683,12 +691,11 @@ func stun_party_member(ally: Dictionary, until: float) -> void:
 	waypoints.clear()
 
 
-func _move_adventurer(movement: Vector2, sprint: bool, delta: float) -> void:
+func _move_adventurer(movement: Vector2, sprint: bool, delta: float, stats: Dictionary = Game.stats()) -> void:
 	if clock < player_stun_until:
 		movement = Vector2.ZERO
-	var stats := Game.stats()
 	var maximum: float = stats.sp
-	var recovering := exhausted()
+	var recovering := exhausted(stats.spExhaustionThreshold)
 	Game.player.spRecovering = recovering
 	running = false
 	if skills.dash_left > 0:
@@ -819,16 +826,27 @@ func _move(origin: Vector2, displacement: Vector2) -> Vector2:
 
 func _separate_monsters() -> void:
 	var living: Array[Dictionary] = []
+	var centers := PackedVector2Array()
+	var extents := PackedVector2Array()
 	for actor: Dictionary in enemies + field_companions:
 		if actor.hp > 0 and not (actor.has("king") and actor.king.airborne(clock)):
 			living.append(actor)
+			centers.append(_contact_center(actor))
+			extents.append(actor.contact_half_size)
 	# Revisit contacts because moving one neighbour can touch the next.
 	for pass_index in 4:
 		var moved := false
 		for i in living.size():
 			for j in range(i + 1, living.size()):
-				if _separate_pair(living[i], living[j]):
+				var offset := centers[j] - centers[i]
+				var overlap := extents[i] + extents[j] - offset.abs()
+				if overlap.x <= 0.01 or overlap.y <= 0.01:
+					continue
+				if _separate_pair(living[i], living[j], offset, overlap):
 					moved = true
+				# The next pair must see both positions, even after a subpixel wall slide.
+				centers[i] = _contact_center(living[i])
+				centers[j] = _contact_center(living[j])
 		if not moved:
 			break
 
@@ -847,11 +865,7 @@ func _locked_in_skill(actor: Dictionary) -> bool:
 		or (actor.has("animal_skills") and actor.animal_skills.active())
 
 
-func _separate_pair(a: Dictionary, b: Dictionary) -> bool:
-	var offset := _contact_center(b) - _contact_center(a)
-	var overlap: Vector2 = a.contact_half_size + b.contact_half_size - offset.abs()
-	if overlap.x <= 0.01 or overlap.y <= 0.01:
-		return false
+func _separate_pair(a: Dictionary, b: Dictionary, offset: Vector2, overlap: Vector2) -> bool:
 	# Keep the warning and landing location fixed when other monsters crowd the boss.
 	var fixed_a := _locked_in_skill(a)
 	var fixed_b := _locked_in_skill(b)
@@ -1753,7 +1767,7 @@ func add_field_companion(record: Dictionary, at: Vector2, index := -1) -> Dictio
 	return ally
 
 
-func _tick_companions(delta: float) -> void:
+func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) -> void:
 	for index in field_companions.size():
 		var ally := field_companions[index]
 		if ally.has("bleed") and ally.hp > 0:
@@ -1805,7 +1819,7 @@ func _tick_companions(delta: float) -> void:
 			if greeting:
 				speed = 96.0 if clock < ally.tame_reveal_at - 0.35 else 0.0
 			elif not in_combat and ally.at.distance_to(goal) > 100:
-				speed = maxf(speed, Game.stats().walkSpeed * 1.6)
+				speed = maxf(speed, walk_speed * 1.6)
 			var step := speed * delta
 			if ally.has("humanoid") and bounds.has_area():
 				step = minf(step, ally.at.distance_to(goal) - stop_distance)
@@ -1826,18 +1840,23 @@ func _tick_companions(delta: float) -> void:
 func _update_cooldown_slots() -> void:
 	for index in quick_buttons.size():
 		var id := _slot_skill(index)
-		var left := float(cooldowns.get(id, 0))
+		var tenths := ceili(float(cooldowns.get(id, 0)) * 10)
+		var disabled := clock < player_stun_until or id.is_empty() or tenths > 0
+		if quick_buttons[index].disabled != disabled:
+			quick_buttons[index].disabled = disabled
+		if tenths == cooldown_tenths[index]:
+			continue
+		cooldown_tenths[index] = tenths
 		var label := cooldown_labels[index]
-		label.visible = left > 0
-		quick_buttons[index].disabled = clock < player_stun_until or id.is_empty() or left > 0
-		if left > 0:
-			label.text = "%.1f" % (ceilf(left * 10) / 10)
+		label.visible = tenths > 0
+		if tenths > 0:
+			label.text = "%.1f" % (tenths / 10.0)
 
 
-func _update_dash_slot() -> void:
+func _update_dash_slot(tired: bool = exhausted()) -> void:
 	var level := int(Game.player.get("activeProgress", {}).get("dash", {}).get("level", 0))
 	var cost := FieldSkills.resource_cost(Game.data.active.dash, level)
-	shortcuts.update_dash(cooldowns.get("dash", 0.0), Game.player.sp < cost or exhausted(), clock < player_stun_until)
+	shortcuts.update_dash(cooldowns.get("dash", 0.0), Game.player.sp < cost or tired, clock < player_stun_until)
 
 
 func _dash() -> void:
@@ -1847,18 +1866,27 @@ func _dash() -> void:
 	_update_dash_slot()
 
 
-func _update_hud() -> void:
+func _update_hud(maximum: Dictionary = Game.stats()) -> void:
 	_update_cooldown_slots()
-	_update_dash_slot()
-	var maximum := Game.stats()
-	maximum.satiety = Game.MAX_SATIETY
+	var tired := exhausted(maximum.spExhaustionThreshold)
+	_update_dash_slot(tired)
 	food_hud.refresh()
-	status_cards.refresh(self)
+	status_cards.refresh(self, tired)
 	for key: String in resources:
-		var entry: Array = resources[key]
-		entry[0].max_value = maximum[key]
-		entry[0].value = Game.player[key]
-		entry[1].text = "%s %d / %d" % [entry[2], Game.player[key], maximum[key]]
+		var entry: Dictionary = resources[key]
+		var meter: ProgressBar = entry.meter
+		var limit: int = Game.MAX_SATIETY if key == "satiety" else maximum[key]
+		var current: float = Game.player[key]
+		var resized_meter := meter.max_value != limit
+		if not resized_meter and current == entry.previous:
+			continue
+		if resized_meter:
+			meter.max_value = limit
+		meter.value = current
+		# SP changes fractionally, but its label only shows whole points.
+		if resized_meter or int(entry.previous) != int(current):
+			entry.label.text = "%s %d / %d" % [entry.caption, current, limit]
+		entry.previous = current
 
 
 func _refresh_loot() -> void:
