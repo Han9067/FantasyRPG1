@@ -397,6 +397,7 @@ func run() -> void:
 	check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "shop popup opens")
 	adventure.show_menu()
 	var saved_npcs: Array = game.player.randomNpcs.duplicate(true)
+	var saved_parties: Array = game.player.npcParties.duplicate(true)
 	sheet.updated.emit()
 	check(game.data.npcs.size() == 13 and game.player.randomNpcs == saved_npcs and game.data.drops.has("slime"), "catalog refresh retains NPCs and loot")
 	check(game.save_slot(1) == OK, "save active journey")
@@ -411,6 +412,7 @@ func run() -> void:
 		await process_frame
 	check(adventure.path == "city" and game.player.gold == saved_gold and game.player.name == saved_name, "loading restores the journey")
 	check(game.player.randomNpcs == saved_npcs, "restore all generated residents and their equipment")
+	check(game.player.npcParties == saved_parties, "restore party membership and leader order")
 	test_roster_migration()
 	test_slot_recovery()
 	game.player = {"experience": 0, "items": [], "gold": 17}
@@ -450,6 +452,7 @@ func test_roster_migration() -> void:
 	var previous: Dictionary = game.player.duplicate(true)
 	var roster: Array = previous.randomNpcs
 	previous.randomNpcs = []
+	previous.erase("npcParties")
 	var old_counts := [10, 7, 7, 9, 6, 5, 7, 5, 9, 6, 9, 8, 6, 6]
 	var by_rank := [30, 30, 22, 12, 5, 1]
 	for rank in by_rank.size():
@@ -470,8 +473,11 @@ func test_roster_migration() -> void:
 	var original := FileAccess.get_file_as_string(path)
 	var expanded: Array = game.player.randomNpcs
 	check(expanded.size() == 500 and expanded.slice(0, 100) == previous.randomNpcs, "preserve existing IDs, cities, stats, appearance and equipment")
+	test_npc_parties()
+	var parties: Array = game.player.npcParties.duplicate(true)
 	check(game.load_slot(1) and game.player.randomNpcs == expanded and FileAccess.get_file_as_string(path) == original,
 		"repeatable migration without changing v2 on disk")
+	check(game.player.npcParties == parties, "repeatable party assignment after expanding v2")
 	var ranks := {}
 	var ids := {}
 	var counts := {}
@@ -503,6 +509,7 @@ func test_slot_recovery() -> void:
 	var copy: Dictionary = game.player.duplicate(true)
 	copy.erase("visits")
 	copy.erase("randomNpcs")
+	copy.erase("npcParties")
 	copy.visited = [1, 5]
 	copy.city = 1
 	copy.start_city = 1
@@ -519,8 +526,12 @@ func test_slot_recovery() -> void:
 	check(game.slot_info(3).state == "primary" and game.log_entries[1] == "옛 기록", "migrate on first successful load")
 	var residents: Array = game.player.randomNpcs.duplicate(true)
 	check(residents.size() == 500 and game.slot_info(3).player.randomNpcs == residents, "legacy conversion populates and saves residents")
+	# Change the leader to catch even a deterministic reroll on travel or load.
+	game.player.npcParties[0].reverse()
+	var parties: Array = game.player.npcParties.duplicate(true)
 	check(game.player.visits == [1, 5] and game.travel(2) and game.player.visits.has(2), "legacy visits survive next trip")
 	check(game.player.randomNpcs == residents, "travel does not reroll residents")
+	check(game.player.npcParties == parties, "travel preserves parties and their leaders")
 	check(is_same(game.player.appearance.attributes, game.player.attributes), "attribute updates remain linked after loading")
 	var path: String = store.path_for(3)
 	var guild: Node = root.get_node("Guild")
@@ -539,6 +550,7 @@ func test_slot_recovery() -> void:
 	check(broken.save(path) == OK, "simulate invalid slot checksum")
 	check(game.slot_info(3).state == "backup" and game.load_slot(3) and game.player.gold == 111, "use last valid backup")
 	check(game.player.randomNpcs == residents, "backup recovers the original residents")
+	check(game.player.npcParties == parties, "backup recovers the saved party leaders")
 	game.player.gold = 333
 	check(guild.active().keys() == order, "quest order survives backup recovery")
 	check(game.save_slot(3) == OK and FileAccess.file_exists(path + ".damaged"), "preserve damaged primary on next save")
@@ -587,6 +599,56 @@ func test_generated_adventurers() -> void:
 		check(layers.all(func(path): return game.texture("resource/Sprites/" + path + ".png") != null), "generated portrait " + npc.name)
 	portrait.free()
 	check(ranks == {"G":140, "F":135, "E":110, "D":80, "C":30, "B":5}, "starting world has the intended adventurer ranks")
+	test_npc_parties()
+
+
+func test_npc_parties() -> void:
+	var quotas := {30:[1, 2, 1], 40:[3, 2, 1], 50:[3, 2, 2]}
+	var totals := [0, 0, 0]
+	var counts := {}
+	var by_id := {}
+	var grouped := {}
+	for npc: Dictionary in game.player.randomNpcs:
+		by_id[npc.id] = npc
+	for city in game.AdventurerRoster.POPULATION:
+		counts[city] = [0, 0, 0]
+	var parties: Array = game.player.npcParties
+	check(parties.size() == 70, "seventy NPC parties")
+	for ids in parties:
+		if not ids is Array or ids.size() not in [2, 3, 4] or not ids.all(func(id): return id is String and id in by_id):
+			check(false, "each party contains two to four generated resident IDs")
+			continue
+		var members: Array = ids.map(func(id): return by_id[id])
+		var leader: Dictionary = members[0]
+		check(game.npc_party_name(members) == leader.name + " 파티", "party named for its first member " + leader.id)
+		check(members.all(func(n): return n.city == leader.city), "local party " + leader.id)
+		var ranks := members.map(func(n): return game.AdventurerRoster.RANKS.find(n.adventurerRank))
+		check(ranks.max() - ranks.min() <= 1, "party spans at most one rank " + leader.id)
+		counts[leader.city][ids.size() - 2] += 1
+		totals[ids.size() - 2] += 1
+		for id in ids:
+			check(id not in grouped, "one party per resident " + id)
+			grouped[id] = members
+	check(totals == [26, 28, 16], "national party counts by size")
+	check(game.npc_party_index(game.npc_roster()) == grouped, "each party member resolves to the same ordered roster")
+	for id in by_id:
+		check(game.can_invite_npc(id) == (id not in grouped), "only solo residents eligible for invitation " + id)
+	var solo_b := 0
+	for city in counts:
+		check(counts[city] == quotas[game.AdventurerRoster.POPULATION[city]], "party sizes in city %d" % city)
+		var local: Array = game.player.randomNpcs.filter(func(n): return n.city == city)
+		for rank: String in game.AdventurerRoster.RANKS:
+			var peers := local.filter(func(n): return n.adventurerRank == rank)
+			var solo := peers.filter(func(n): return n.id not in grouped).size()
+			if rank == "B":
+				solo_b += solo
+			else:
+				check(2 * solo >= peers.size(), "at least half of rank %s solo in city %d" % [rank, city])
+	check(solo_b >= 3, "at least three solo B ranks nationwide")
+	var sample: Array = parties.front()
+	var remote: Dictionary = game.player.randomNpcs.filter(func(n): return n.city != by_id[sample[0]].city)[0]
+	for invalid in [[sample, sample], [[sample[0], "unknown"]], [[sample[0], remote.id]], [[sample[0]]]]:
+		check(not game.NpcParties.valid(invalid, game.player.randomNpcs), "reject invalid saved NPC membership")
 
 
 func test_city_squares() -> void:
@@ -618,6 +680,7 @@ func test_city_squares() -> void:
 		if city.id == 1:
 			check_fixed_popup(popup, Vector2i(1258, 861), "광장")
 			await test_npc_roster(popup)
+			await test_square_parties(popup, square)
 		var resident: Dictionary = generated.back()
 		square.scroll.scroll_vertical = 10000
 		await process_frame
@@ -746,6 +809,57 @@ func test_npc_roster(popup: PopupPanel) -> void:
 		and square.gear_names.right.text == game.data.items.buckler.name, "same detail nodes with refreshed gear")
 
 
+func test_square_parties(popup: PopupPanel, square: Control) -> void:
+	var filter: OptionButton = square.party_filter
+	var cards: Array = square.roster.get_children()
+	for mode in [1, 3, 2]:
+		filter.select(mode)
+		filter.item_selected.emit(mode)
+		await process_frame
+		var expected := {1:37, 2:20, 3:7}
+		check(square.matches.size() == expected[mode], "capital affiliation filter %d" % mode)
+		if mode == 1:
+			check(square.matches.all(func(n): return not square.party_index.has(n.id)) and not square.party_button.visible,
+				"solo filter excludes fixed parties")
+		if mode == 3:
+			check(square.matches.all(func(n): return square.party_index[n.id][0].id == n.id), "only party leaders")
+			check(square.party_role.text == "파티장" and square.invite_button.disabled, "leader cannot be invited away")
+	square.scroll.scroll_vertical = 99999
+	await process_frame
+	var offset: int = square.scroll.scroll_vertical
+	var row := cards[(square.matches.size() - 1) % 8] as Button
+	row.pressed.emit()
+	var id: String = square.selected_id
+	var party: Array = square.party_index[id]
+	var title: String = party[0].name + " 파티"
+	check(offset > 0 and square.party_button.text == title and row.get_node("PartyRole").text == square.party_role.text,
+		"recycled card and details show the same party")
+	check(square.invite_button.disabled and "파티" in square.invite_button.tooltip_text, "explain the invitation restriction")
+	square.party_button.pressed.emit()
+	await process_frame
+	var info: PopupPanel = adventure._top_modal()
+	check(info != popup and info.get_meta("section") == "npc_party", "party opens over the square")
+	var labels := info.find_children("*", "Label", true, false).map(func(l): return l.text)
+	check(labels.has(title) and labels.has("파티장") and labels.has("파티원")
+		and party.all(func(n): return labels.has(n.name)), "party popup shows every member and role")
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	adventure._input(escape)
+	await process_frame
+	await process_frame
+	check(adventure._top_modal() == popup and square.selected_id == id and square.scroll.scroll_vertical == offset
+		and filter.selected == 2, "closing member list preserves plaza context")
+	square.search.text = title
+	square.search.text_changed.emit(title)
+	await process_frame
+	check(square.matches.size() == party.size() and square.matches.all(func(n): return n in party), "search for the whole party")
+	square._reset_filters()
+	await process_frame
+	check(filter.selected == 0 and square.matches == square.residents and square.roster.get_children() == cards
+		and square.party_role.text == "단독 활동" and not square.party_button.visible, "reset clears party details and keeps cards")
+
+
 func check_local_portraits(roster: Control, city_id: int) -> void:
 	var npcs: Array = game.data.npcs
 	if city_id == 1:
@@ -825,8 +939,15 @@ func test_starting_slots(buttons: Array) -> void:
 	game.start(adventure.identity, 1)
 	check(game.player.randomNpcs != first_world, "another new game rolls new NPCs for the same player")
 	check(game.save_slot(2) == OK and game.load_slot(2) and game.player.difficulty == game.IRONMAN, "ironman saved")
+	var residents: Array = game.player.randomNpcs.duplicate(true)
+	game.player.erase("npcParties")
+	check(game.save_slot(2) == OK and game.load_slot(2) and game.player.randomNpcs == residents, "add parties to a 500-person save without rerolling residents")
+	test_npc_parties()
+	var parties: Array = game.player.npcParties.duplicate(true)
+	check(game.load_slot(2) and game.player.npcParties == parties, "repeatable party migration before resaving")
 	game.player.erase("difficulty")
 	game.player.erase("randomNpcs")
+	game.player.erase("npcParties")
 	check(game.save_slot(2) == OK and game.load_slot(2) and game.player.difficulty == game.IRONMAN, "legacy save retains bag loss")
 	var migrated: Array = game.player.randomNpcs.duplicate(true)
 	check(migrated.size() == 500 and game.load_slot(2) and game.player.randomNpcs == migrated, "old slot always gets the same NPCs before resaving")

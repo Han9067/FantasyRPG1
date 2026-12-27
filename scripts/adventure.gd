@@ -819,7 +819,7 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 		if popup.gui_get_focus_owner() is LineEdit:
 			return
 		var shortcut := _personal_shortcut(event)
-		if shortcut.is_empty() or section.is_empty() or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon"]:
+		if shortcut.is_empty() or section.is_empty() or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party"]:
 			return
 		popup.set_input_as_handled()
 		if shortcut == popup.get_meta("section"):

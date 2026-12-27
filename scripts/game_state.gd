@@ -28,6 +28,7 @@ const STRENGTH_SHARE := {
 }
 const POTION_KEYS := ["Q", "E"]
 const AdventurerRoster := preload("res://scripts/adventurer_roster.gd")
+const NpcParties := preload("res://scripts/npc_parties.gd")
 const JourneyStore := preload("res://scripts/journey_store.gd")
 const CaravanTrade := preload("res://scripts/caravan_trade.gd")
 const SUPPLY_STOCK_TARGET := 150
@@ -318,6 +319,34 @@ func npc_roster(city_id := 0) -> Array[Dictionary]:
 	return residents
 
 
+# Build this once for the open square, including only the visible city's parties.
+func npc_party_index(residents: Array) -> Dictionary:
+	var local := {}
+	for npc: Dictionary in residents:
+		local[npc.id] = npc
+	var index := {}
+	for ids: Array in player.get("npcParties", []):
+		if not local.has_all(ids):
+			continue
+		var members := []
+		for id: String in ids:
+			members.append(local[id])
+			index[id] = members
+	return index
+
+
+func npc_party_name(party: Array) -> String:
+	return "%s 파티" % party[0].name if not party.is_empty() else ""
+
+
+# Individual invitations never take the leader or a member out of a fixed party.
+func can_invite_npc(id: String) -> bool:
+	for ids: Array in player.get("npcParties", []):
+		if id in ids:
+			return false
+	return true
+
+
 func start(identity: Dictionary, city_id: int) -> void:
 	var weapon_id := str(identity.weapon.get("path", "")).get_file()
 	var weapon_type: String = weapon_types.get(weapon_id, "")
@@ -358,6 +387,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 	player.city = city_id
 	player.start_city = city_id
 	player.randomNpcs = AdventurerRoster.new(self).generate(RandomNumberGenerator.new().seed)
+	player.npcParties = NpcParties.new().generate(player.randomNpcs)
 	player.adventurerRank = ""
 	player.visits = [city_id]
 	log_entries.clear()
@@ -1680,6 +1710,8 @@ func _default_appearance(saved: Dictionary) -> Dictionary:
 func _valid_world_data(saved: Dictionary) -> bool:
 	if saved.has("randomNpcs") and not AdventurerRoster.valid(saved.randomNpcs, data.items):
 		return false
+	if saved.has("npcParties") and not NpcParties.valid(saved.npcParties, saved.get("randomNpcs", [])):
+		return false
 	for market: Variant in saved.get("marketStock", {}).values():
 		if not market is Dictionary or market.values().any(func(n): return not _number(n)):
 			return false
@@ -1722,6 +1754,8 @@ func load_slot(slot: int) -> bool:
 		# resaving must produce the same additional residents.
 		var world_seed := hash([slot, player.name, player.start_city, player.get("caravanRng", 0)])
 		player.randomNpcs = AdventurerRoster.new(self).generate(world_seed, residents)
+	if not player.has("npcParties"):
+		player.npcParties = NpcParties.new().generate(player.randomNpcs)
 	player.satiety = clampi(int(saved.get("satiety", MAX_SATIETY)), 0, MAX_SATIETY)
 	player.explorationPoints = clampi(int(saved.get("explorationPoints", 0)), 0, ACTIONS_PER_DAY - 1)
 	player.explorationSeconds = fposmod(maxf(0.0, float(saved.get("explorationSeconds", 0.0))), ACTION_SECONDS)
