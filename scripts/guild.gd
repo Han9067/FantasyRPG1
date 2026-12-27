@@ -1,9 +1,15 @@
 extends Node
 
 const Outpost := preload("res://scripts/guild_outpost.gd")
-const THRESHOLDS := [0, 200, 500, 1000, 3000, 8000, 20000, 50000]
+# Indexed by Game.GRADES (G, F, E, D, C, B, A, S). Only the earned rank
+# and lifetime contribution are saved. A balance change never auto-promotes.
+const THRESHOLDS := [0, 200, 500, 1000, 2000, 6000, 16000, 40000]
+const ACTIVE_LIMITS := [6, 6, 6, 7, 7, 8, 9, 10]
+const UNLOCK_EXAMPLES := [
+	"초급 사냥, 편지 전달", "일반 도적 야영지", "초원 보스, 초급 던전", "숲 보스, 도적 요새",
+	"늪지 초입 보스", "거대 거미 동굴", "", "",
+]
 const MAX_OFFERS := 12
-const MAX_ACTIVE := 6
 const SUPPLY_THRESHOLD := 10
 const SUPPLY_PREMIUM := 80
 const NO_QUEST := {}
@@ -117,15 +123,46 @@ func deadline_label(q: Dictionary) -> String:
 
 
 func rank_index() -> int:
-	var rank := str(Game.player.adventurerRank)
+	var rank := str(Game.player.get("adventurerRank", ""))
 	return Game.GRADES.find(rank) if rank.length() == 1 else -1
 
 
-func promote() -> bool:
+func active_limit(rank := -1) -> int:
+	if rank == -1:
+		rank = rank_index()
+	return ACTIVE_LIMITS[rank] if rank >= 0 and rank < ACTIVE_LIMITS.size() else 0
+
+
+func rank_unlock(rank: int) -> String:
+	return UNLOCK_EXAMPLES[rank] if rank >= 0 and rank < UNLOCK_EXAMPLES.size() else ""
+
+
+func rank_progress() -> Dictionary:
+	var current := rank_index()
+	if current < 0:
+		return {}
+	var points := int(ledger().contribution)
+	var maximum := current == THRESHOLDS.size() - 1
+	var next := -1 if maximum else current + 1
+	var base := int(THRESHOLDS[current])
+	var goal := base if maximum else int(THRESHOLDS[next])
+	return {
+		"current":current, "next":next, "maximum":maximum, "points":points,
+		"floor":base, "goal":goal, "required":goal - base,
+		"earned":clampi(points - base, 0, goal - base),
+		"remaining":0 if maximum else maxi(0, goal - points),
+	}
+
+
+func can_promote() -> bool:
 	var next := rank_index() + 1
-	if next <= 0 or next >= THRESHOLDS.size() or ledger().contribution < THRESHOLDS[next]:
+	return next > 0 and next < THRESHOLDS.size() and ledger().contribution >= THRESHOLDS[next]
+
+
+func promote() -> bool:
+	if not can_promote():
 		return false
-	Game.player.adventurerRank = Game.GRADES[next]
+	Game.player.adventurerRank = Game.GRADES[rank_index() + 1]
 	Game.add_activity("guild", "모험가 승급", "%s등급 달성" % Game.player.adventurerRank)
 	return true
 
@@ -500,7 +537,7 @@ func _offers(city: int, month: String) -> Array:
 
 
 func accept(q: Dictionary) -> bool:
-	if active_count() >= MAX_ACTIVE:
+	if active_count() >= active_limit():
 		return false
 	var current: Dictionary = ledger().active
 	if rank_index() < 0 or int(q.origin) != int(Game.player.city) or current.has(q.id):
@@ -518,8 +555,10 @@ func accept(q: Dictionary) -> bool:
 
 
 func has_notice() -> bool:
-	if rank_index() < 0:
-		return true
+	return rank_index() < 0 or has_quest_notice() or can_promote()
+
+
+func has_quest_notice() -> bool:
 	for q: Dictionary in active().values():
 		if int(q.origin) == int(Game.player.city) and can_report(q):
 			return true

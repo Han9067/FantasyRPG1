@@ -59,6 +59,10 @@ func run() -> void:
 	var report := {"version":ProjectSettings.get_setting("application/config/version"), "seed":SEED,
 		"months":MONTHS, "opening_gold":initial.gold, "census":census(), "slime":slime_costs(),
 		"local":career(false), "letters":career(true)}
+	if "--routes" in OS.get_cmdline_user_args():
+		report.routes = {}
+		for other in [5, 2]:
+			report.routes[game.city(other).name] = career(false, other)
 	report.failures = failures
 	print(JSON.stringify(report))
 	quit(int(failures > 0))
@@ -222,16 +226,16 @@ func slime_costs() -> Dictionary:
 		"mean":float(total) / TRIALS, "p50":kills[TRIALS / 2], "p90":kills[TRIALS * 9 / 10]}
 
 
-# Capital only. One local contract per simulated workday, report and promote
-# immediately. Keep up to 20 of each trophy from eligible kills. Do not farm
-# for a delivery separately. When no work remains, wait until the next month.
+# One local contract per simulated workday, report and promote immediately.
+# Keep up to 20 of each trophy. Only wait when all towns on the route are idle.
 # The courier instead takes one round trip at a time using actual travel days.
-func career(courier: bool) -> Dictionary:
+func career(courier: bool, other_city := 0) -> Dictionary:
 	game.player = initial.duplicate(true)
 	game.player.adventurerRank = "G"
 	seed(SEED)
 	var results := {"milestones":{}, "paid":{}}
 	var goal := "D" if courier else "S"
+	var tried_both := false
 	for attempt in 5000:
 		var chosen := {}
 		for q: Dictionary in guild.board():
@@ -242,8 +246,14 @@ func career(courier: bool) -> Dictionary:
 				chosen = q
 				break
 		if chosen.is_empty():
-			next_month()
+			if other_city > 0 and not tried_both:
+				check(game.travel(other_city if game.player.city == 1 else 1), "travel between guilds")
+				tried_both = true
+			else:
+				next_month()
+				tried_both = false
 			continue
+		tried_both = false
 		check(guild.accept(chosen), "accept career contract")
 		if courier:
 			check(game.travel(chosen.target) and guild.deliver_letters() == 1 and game.travel(1), "deliver and return")

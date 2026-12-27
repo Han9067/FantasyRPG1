@@ -292,6 +292,7 @@ func run() -> void:
 	test_local_guild_contracts()
 	test_urgent_orders()
 	test_region_contracts()
+	await test_guild_promotion()
 	test_guild_contract_limit()
 	test_guild_contract_sizes()
 	await test_delivery_notice()
@@ -959,7 +960,7 @@ func test_slot_actions_and_guild() -> void:
 	var card_count: int = guild.board().size()
 	check(popup.get_meta("section") == "guild", "member opens guild directly")
 	await process_frame
-	check_fixed_popup(popup, Vector2i(576, 426), "길드")
+	check_fixed_popup(popup, Vector2i(576, 558), "길드")
 	var gauge := popup.find_children("*", "ProgressBar", true, false)[0] as ProgressBar
 	check(gauge.size.y == 40 and gauge.max_value == 200, "guild contribution bar and next threshold")
 	var quest_actions := popup.find_children("*", "Button", true, false).filter(func(b): return b.text.ends_with("퀘스트"))
@@ -3156,6 +3157,60 @@ func test_region_contracts() -> void:
 	game.log_entries.assign(logs)
 
 
+func test_guild_promotion() -> void:
+	var saved: Dictionary = game.player
+	var logs: Array = game.log_entries.duplicate()
+	var guild := root.get_node("Guild")
+	game.start(adventure.identity.duplicate(true), 1)
+	check(guild.active_limit() == 0 and not guild.can_promote() and not guild.promote(), "join before advancing")
+	game.player.adventurerRank = "G"
+	var thresholds := [0, 200, 500, 1000, 2000, 6000, 16000, 40000]
+	var limits := [6, 6, 6, 7, 7, 8, 9, 10]
+	var state: Dictionary = guild.ledger()
+	for i in thresholds.size():
+		var progress: Dictionary = guild.rank_progress()
+		check(progress.current == i and progress.floor == thresholds[i] and progress.earned == 0, "start of grade " + game.GRADES[i])
+		check(guild.active_limit() == limits[i] and not guild.has_notice(), "grade capacity and no unearned promotion alert")
+		if progress.maximum:
+			check(i == 7 and progress.next == -1 and not guild.promote(), "no promotion after S")
+			break
+		var goal: int = thresholds[i + 1]
+		state.contribution = goal - 1
+		check(guild.rank_progress().remaining == 1 and not guild.can_promote() and not guild.promote(), "one point short")
+		state.contribution = goal
+		check(guild.has_notice() and not guild.has_quest_notice() and guild.can_promote(), "only the promotion notice is due")
+		check(guild.promote() and state.contribution == goal, "promotion retains lifetime contribution")
+
+	# A returning player can qualify for multiple steps. Only a button press
+	# advances a grade, keeping quest IDs, tracking and surplus points intact.
+	game.player.adventurerRank = "B"
+	state.contribution = 40140
+	var hunt: Dictionary = guild.board().filter(func(q): return q.type == "hunt")[0]
+	check(guild.accept(hunt) and guild.toggle_track(hunt), "track before promotion")
+	var board: Array = guild.board().duplicate(true)
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.adventurerRank == "B", "load never promotes")
+	adventure.show_city("guild")
+	await process_frame
+	await process_frame
+	var popup := adventure._top_modal() as PopupPanel
+	for rank in ["B", "A"]:
+		var promote := popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "승급")
+		var bar := popup.find_children("*", "ProgressBar", true, false)[0] as ProgressBar
+		check(bar.value == bar.max_value and bar.max_value == (10000 if rank == "B" else 24000), "progress capped at this grade")
+		check(adventure.world_guild_notice.visible and promote.size() == 1 and promote[0].has_node("PlaceNotice"), "promotion dot in city and guild")
+		if promote.is_empty():
+			break
+		promote[0].pressed.emit()
+		await process_frame
+		await process_frame
+		check(game.player.adventurerRank == ("A" if rank == "B" else "S"), "one step per click")
+	check(not adventure.world_guild_notice.visible and not guild.can_promote() and guild.rank_progress().points == 40140, "highest grade keeps surplus without alerts")
+	check(guild.board() == board and guild.tracked() == hunt, "no reroll or tracking loss at A or S")
+	game.player = saved
+	game.log_entries.assign(logs)
+	adventure.show_city()
+
+
 func test_guild_contract_limit() -> void:
 	var saved: Dictionary = game.player
 	var logs: Array = game.log_entries.duplicate()
@@ -3166,32 +3221,34 @@ func test_guild_contract_limit() -> void:
 	var hunts := offers.filter(func(q): return q.type == "hunt")
 	var letter: Dictionary = offers.filter(func(q): return q.type == "letter")[0]
 	var camp: Dictionary = offers.filter(func(q): return q.type == "camp")[0]
-	check(guild.MAX_ACTIVE == 6 and guild.tracked().is_empty(), "six simultaneous objectives and no initial tracking")
+	check(guild.active_limit() == 10 and guild.tracked().is_empty(), "ten simultaneous objectives for S and no initial tracking")
 	check(not guild.toggle_track(letter) and not guild.abandon(letter), "unaccepted offer cannot be tracked or abandoned")
 	var work := hunts + offers.filter(func(q): return q.type in ["loot", "boss"])
 	for job: Dictionary in work.slice(0, 6):
 		check(guild.accept(job), "fill active contract slots")
 	game.player.city = 2
-	var elsewhere: Dictionary = guild.board().filter(func(q): return q.type == "hunt")[0]
-	check(guild.active_count() == 6 and not guild.accept(elsewhere), "six-contract limit spans issuing cities")
+	var elsewhere: Array = guild.board()
+	for job: Dictionary in elsewhere.slice(0, 4):
+		check(guild.accept(job), "fill remaining S slots in another city")
+	check(guild.active_count() == 10 and not guild.accept(elsewhere[4]), "ten-contract limit spans issuing cities")
 	game.player.city = 1
 	var first: Dictionary = hunts[0]
 	for i in first.count:
 		guild.on_kill(first.kind, "", -1, first.region_id)
-	check(guild.is_pending(first) and guild.active_count() == 5 and guild.accept(letter), "pending report makes room for another contract")
+	check(guild.is_pending(first) and guild.active_count() == 9 and guild.accept(letter), "pending report makes room for another contract")
 
-	# Reproduce a pre-limit save with seven unfinished objectives and old letter terms.
+	# Reproduce an over-limit save with an unfinished objective and old letter terms.
 	first.progress = 0
 	letter.duration = 90
 	letter.deadline = 90
 	letter.gold = 91
 	letter.points = 18
 	check(guild.toggle_track(first) and game.save_slot(3) == OK and game.load_slot(3), "reload above the new limit")
-	check(guild.active_count() == 7 and guild.active()[letter.id] == letter and not guild.accept(camp), "keep old terms and block new work without truncating")
+	check(guild.active_count() == 11 and guild.active()[letter.id] == letter and not guild.accept(camp), "keep old terms and block new work without truncating")
 	first = guild.active()[first.id]
 	check(guild.tracked() == first and guild.toggle_track(first) and guild.tracked().is_empty(), "persist and release the tracked objective")
 	check(guild.toggle_track(first) and guild.abandon(first) and not guild.abandon(first), "abandon exactly once")
-	check(guild.tracked().is_empty() and guild.active_count() == 6 and not guild.accept(camp), "still full after removing the seventh objective")
+	check(guild.tracked().is_empty() and guild.active_count() == 10 and not guild.accept(camp), "still full after removing the excess objective")
 	var second: Dictionary = guild.active()[hunts[1].id]
 	check(guild.abandon(second) and guild.accept(camp), "free space below the cap")
 	check(not guild.board().any(func(q): return q.id == first.id or q.id == second.id), "abandonment leaves same-month vacancies")

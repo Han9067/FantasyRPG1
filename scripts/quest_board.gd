@@ -57,8 +57,9 @@ func setup(adventure: Control, toolbar: HBoxContainer) -> void:
 
 func _toolbar(row: HBoxContainer, selected: String) -> void:
 	var count := Guild.active_count()
-	full = count >= Guild.MAX_ACTIVE
-	var status: Label = ui._label(row, "진행 중인 의뢰 %d/%d" % [count, Guild.MAX_ACTIVE], 26, URGENT if full else ui.INK)
+	var limit := Guild.active_limit()
+	full = count >= limit
+	var status: Label = ui._label(row, "진행 중인 의뢰 %d/%d" % [count, limit], 26, URGENT if full else ui.INK)
 	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status.mouse_filter = Control.MOUSE_FILTER_PASS
 	status.tooltip_text = "보고 대기 중인 의뢰는 수락 한도에 포함되지 않습니다."

@@ -77,7 +77,7 @@ const FIXED_POPUP_SIZES := {
 	"outfit": Vector2i(702, 444),
 	# Multiples of 6 keep the centered window on whole pixels at QHD (4/3).
 	"guild_registration": Vector2i(630, 306),
-	"guild": Vector2i(576, 426),
+	"guild": Vector2i(576, 558),
 	"guild_board": QuestBoard.WINDOW_SIZE,
 	"rescue": Vector2i(614, 311),
 	"unarmed": Vector2i(670, 334),
@@ -1925,6 +1925,79 @@ func _guild_registration(body: VBoxContainer, popup: PopupPanel) -> void:
 	primary.grab_focus.call_deferred()
 
 
+func _guild_number(amount: int) -> String:
+	var digits := str(amount)
+	for i in range(digits.length() - 3, 0, -3):
+		digits = digits.insert(i, ",")
+	return digits
+
+
+func _guild_status(status: VBoxContainer, popup: PopupPanel) -> void:
+	var progress := Guild.rank_progress()
+	var limit := Guild.active_limit()
+	var ready := Guild.can_promote()
+	status.alignment = BoxContainer.ALIGNMENT_CENTER
+	status.add_theme_constant_override("separation", 8)
+	var rank := _row(status)
+	_label(rank, "현재 등급", 26, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label(rank, "%s등급" % Game.player.adventurerRank, 33, OCHRE)
+	_spacer(rank)
+	if progress.maximum:
+		_label(rank, "완료 의뢰", 26, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_label(rank, "%s건" % _guild_number(Guild.ledger().completed), 26).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	else:
+		_label(rank, "다음 등급", 26, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_label(rank, "%s등급" % Game.GRADES[progress.next], 33, OCHRE)
+	var totals := _row(status)
+	_label(totals, "누적 공헌도", 24, MUTED)
+	_label(totals, _guild_number(progress.points), 24)
+	_spacer(totals)
+	_label(totals, "의뢰 한도", 24, MUTED)
+	_label(totals, "%d건" % limit, 24)
+	var line := _row(status)
+	_label(line, "승급 진행도", 24, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var gauge := ProgressBar.new()
+	gauge.show_percentage = false
+	gauge.max_value = 1 if progress.maximum else progress.required
+	gauge.value = 1 if progress.maximum else progress.earned
+	gauge.custom_minimum_size.y = 40
+	gauge.add_theme_stylebox_override("background", _style(DARK_BROWN, INK, 0, 1))
+	gauge.add_theme_stylebox_override("fill", _style(Color("#497554"), INK, 0, 1))
+	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(gauge)
+	var caption := "최고 등급" if progress.maximum else "%s / %s" % [_guild_number(progress.earned), _guild_number(progress.required)]
+	var value := _label(gauge, caption, 25, Color.WHITE)
+	value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if progress.maximum:
+		_label(status, "모든 등급의 의뢰를 받을 수 있습니다.", 25).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		return
+	var target: String = Game.GRADES[progress.next]
+	var remaining := "%s등급 승급 가능" % target if ready else "%s등급까지 공헌도 %s 필요" % [target, _guild_number(progress.remaining)]
+	_label(status, remaining, 25, Color("#335e3e") if ready else INK).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var unlocks: PackedStringArray = []
+	var quests := Guild.rank_unlock(progress.next)
+	if not quests.is_empty():
+		unlocks.append(quests + " 의뢰 해금")
+	var next_limit := Guild.active_limit(progress.next)
+	if next_limit > limit:
+		unlocks.append("수락 한도 %d건" % next_limit)
+	if not unlocks.is_empty():
+		_label(status, "승급 시 " + ", ".join(unlocks), 22, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var promote := _button(status, "승급", func():
+		if Guild.promote():
+			Toast.post("%s등급 모험가로 승급했습니다." % Game.player.adventurerRank)
+			_refresh_service(popup)
+	)
+	promote.custom_minimum_size = Vector2(170, 52)
+	promote.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	promote.add_theme_font_size_override("font_size", 27)
+	promote.disabled = not ready
+	if ready:
+		_place_notice(promote, PLACE_ICON_SCALE, 10)
+
+
 func _guild(body: VBoxContainer) -> void:
 	var popup := body.get_window() as PopupPanel
 	if not popup.has_meta("checked_mail"):
@@ -1941,43 +2014,7 @@ func _guild(body: VBoxContainer) -> void:
 	panel.add_theme_stylebox_override("panel", paper)
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(panel)
-	var status := _column(panel)
-	status.alignment = BoxContainer.ALIGNMENT_CENTER
-	status.add_theme_constant_override("separation", 14)
-	var rank := _row(status)
-	rank.add_theme_constant_override("separation", 18)
-	_label(rank, "현재 등급", 27, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var grade := _label(rank, "%s등급" % Game.player.adventurerRank, 33, OCHRE)
-	grade.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var line := _row(status)
-	line.add_theme_constant_override("separation", 18)
-	_label(line, "공헌도", 27, MUTED).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var points := int(Guild.ledger().contribution)
-	var next := Guild.rank_index() + 1
-	var maximum := next >= Guild.THRESHOLDS.size()
-	var goal := int(Guild.THRESHOLDS.back() if maximum else Guild.THRESHOLDS[next])
-	var gauge := ProgressBar.new()
-	gauge.show_percentage = false
-	gauge.max_value = goal
-	gauge.value = points
-	gauge.custom_minimum_size.y = 40
-	gauge.add_theme_stylebox_override("background", _style(DARK_BROWN, INK, 0, 1))
-	gauge.add_theme_stylebox_override("fill", _style(Color("#497554"), INK, 0, 1))
-	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(gauge)
-	var value := _label(gauge, "%d / %s" % [points, "최고 등급" if maximum else str(goal)], 25, Color.WHITE)
-	value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var promote := _button(rank, "승급", func():
-		if Guild.promote():
-			Toast.post("%s등급 모험가로 승급했습니다." % Game.player.adventurerRank)
-			_refresh_service(popup)
-	)
-	promote.custom_minimum_size = Vector2(112, 52)
-	promote.add_theme_font_size_override("font_size", 27)
-	promote.disabled = maximum or points < goal
+	_guild_status(_column(panel), popup)
 	var actions := _column(body)
 	actions.add_theme_constant_override("separation", 14)
 	var quests := _button(actions, "길드 퀘스트", _service_popup.bind("guild_board", popup))
@@ -1986,7 +2023,7 @@ func _guild(body: VBoxContainer) -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 70
 		button.add_theme_font_size_override("font_size", 33)
-	if Guild.has_notice():
+	if Guild.has_quest_notice():
 		_place_notice(quests, PLACE_ICON_SCALE, 10)
 
 
