@@ -385,8 +385,9 @@ func run() -> void:
 	adventure.show_city("shops")
 	check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "shop popup opens")
 	adventure.show_menu()
+	var saved_npcs: Array = game.player.randomNpcs.duplicate(true)
 	sheet.updated.emit()
-	check(game.data.npcs.size() == 13 and game.data.drops.has("slime"), "catalog refresh retains NPCs and loot")
+	check(game.data.npcs.size() == 13 and game.player.randomNpcs == saved_npcs and game.data.drops.has("slime"), "catalog refresh retains NPCs and loot")
 	check(game.save_slot(1) == OK, "save active journey")
 	var saved_gold := int(game.player.gold)
 	var saved_name := str(game.player.name)
@@ -398,6 +399,7 @@ func run() -> void:
 	while adventure.fading:
 		await process_frame
 	check(adventure.path == "city" and game.player.gold == saved_gold and game.player.name == saved_name, "loading restores the journey")
+	check(game.player.randomNpcs == saved_npcs, "restore all generated residents and their equipment")
 	test_slot_recovery()
 	game.player = {"experience": 0, "items": [], "gold": 17}
 	for kind: String in game.data.monsters:
@@ -432,6 +434,7 @@ func test_slot_recovery() -> void:
 	var old := ConfigFile.new()
 	var copy: Dictionary = game.player.duplicate(true)
 	copy.erase("visits")
+	copy.erase("randomNpcs")
 	copy.visited = [1, 5]
 	copy.city = 1
 	copy.start_city = 1
@@ -446,7 +449,10 @@ func test_slot_recovery() -> void:
 	check(game.slot_info(2).state == "damaged" and not game.load_slot(2) and is_same(live, game.player), "bad legacy slot leaves journey intact")
 	check(game.slot_info(3).state == "legacy" and game.load_slot(3), "read another slot from the same legacy file")
 	check(game.slot_info(3).state == "primary" and game.log_entries[1] == "옛 기록", "migrate on first successful load")
+	var residents: Array = game.player.randomNpcs.duplicate(true)
+	check(residents.size() == 100 and game.slot_info(3).player.randomNpcs == residents, "legacy conversion populates and saves residents")
 	check(game.player.visits == [1, 5] and game.travel(2) and game.player.visits.has(2), "legacy visits survive next trip")
+	check(game.player.randomNpcs == residents, "travel does not reroll residents")
 	check(is_same(game.player.appearance.attributes, game.player.attributes), "attribute updates remain linked after loading")
 	var path: String = store.path_for(3)
 	var guild: Node = root.get_node("Guild")
@@ -464,6 +470,7 @@ func test_slot_recovery() -> void:
 	broken.set_value("slot_3", "payload", "truncated")
 	check(broken.save(path) == OK, "simulate invalid slot checksum")
 	check(game.slot_info(3).state == "backup" and game.load_slot(3) and game.player.gold == 111, "use last valid backup")
+	check(game.player.randomNpcs == residents, "backup recovers the original residents")
 	game.player.gold = 333
 	check(guild.active().keys() == order, "quest order survives backup recovery")
 	check(game.save_slot(3) == OK and FileAccess.file_exists(path + ".damaged"), "preserve damaged primary on next save")
@@ -476,7 +483,45 @@ func test_slot_recovery() -> void:
 	game.save_path = original_path
 
 
+func test_generated_adventurers() -> void:
+	var ranks := {}
+	var ids := {}
+	var names := {}
+	var everyone: Array = game.npc_roster()
+	check(everyone.size() == 113 and everyone.slice(0, 13) == game.data.npcs, "random residents supplement fixed NPCs")
+	for npc: Dictionary in everyone:
+		check(not ids.has(npc.id) and not names.has(npc.name), "unique NPC identity " + npc.name)
+		ids[npc.id] = true
+		names[npc.name] = true
+	var portrait = adventure.AdventurerPreview.new()
+	for npc: Dictionary in game.player.randomNpcs:
+		ranks[npc.adventurerRank] = ranks.get(npc.adventurerRank, 0) + 1
+		var total := 0
+		for attribute: Array in game.data.attributes:
+			total += int(npc.attributes[attribute[0]])
+		check(npc.level == total - 49 and not game.city(npc.city).is_empty(), "NPC sheet stat budget and home " + npc.name)
+		var gear: Dictionary = npc.equipment
+		var weapon: Dictionary = game.data.items[gear.left]
+		check(weapon.kind == npc.role and game.weapon_sprites.has(gear.left) and gear.body in game.armor_types.values(), "wearable role and body " + npc.name)
+		if npc.role == "bow":
+			check(gear.get("right") == "arrow", "archer has ammunition " + npc.name)
+		elif weapon.hands == 2 or game.weapon_sprites[gear.left].family.begins_with("two_"):
+			check(not gear.has("right"), "two-handed weapon has no offhand " + npc.name + " " + gear.left)
+		else:
+			check(gear.has("right") and game.data.items[gear.right].shield, "one-handed weapon and shield " + npc.name)
+		for slot: String in gear:
+			var item: Dictionary = game.data.items[gear[slot]]
+			check(slot in item.slots and game.meets_requirements(item, npc.attributes)
+				and game.texture(item.get("image", "")) != null, "usable NPC gear " + npc.name + " " + slot)
+		portrait.use_npc(npc)
+		var layers: Array = adventure.AdventurerPreview._body_layers(portrait.appearance, 1)
+		check(layers.all(func(path): return game.texture("resource/Sprites/" + path + ".png") != null), "generated portrait " + npc.name)
+	portrait.free()
+	check(ranks == {"G":30, "F":30, "E":22, "D":12, "C":5, "B":1}, "starting world has the intended adventurer ranks")
+
+
 func test_city_squares() -> void:
+	test_generated_adventurers()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	check(game.data.map.cities.size() == 14, "all fourteen city squares covered")
 	for city: Dictionary in game.data.map.cities:
@@ -490,16 +535,24 @@ func test_city_squares() -> void:
 		await process_frame
 		var popup: PopupPanel = adventure._top_modal()
 		check(popup.get_meta("section") == "square" and popup.get_meta("scrim").color == Color(0, 0, 0, 0.75), "square popup " + city.name)
-		var residents: Array = game.data.npcs.filter(func(n): return int(n.city) == int(city.id))
+		var residents: Array = game.npc_roster().filter(func(n): return int(n.city) == int(city.id))
+		var generated: Array = game.player.randomNpcs.filter(func(n): return int(n.city) == int(city.id))
+		check(generated.size() in range(5, 11), "generated residents in " + city.name)
+		check(generated.any(func(n): return n.adventurerRank == "G") and generated.any(func(n): return n.adventurerRank == "F")
+			and generated.filter(func(n): return n.adventurerRank in ["B", "C"]).size() <= 1, "rank mix in " + city.name)
 		var roster := popup.find_child("Roster", true, false) as VBoxContainer
 		check(roster.get_child_count() == residents.size() and residents.all(func(n): return roster.has_node(n.id)),
 			"current residents " + city.name)
-		if residents.is_empty():
-			check(not popup.find_child("Details", true, false).visible and popup.find_children("*", "Label", true, false).any(
-				func(l): return l.is_visible_in_tree() and "없습니다" in l.text), "empty square " + city.name)
-		elif city.id == 1:
+		if city.id == 1:
 			check_fixed_popup(popup, Vector2i(1258, 861), "광장")
 			await test_npc_roster(popup)
+		var resident: Dictionary = generated.front()
+		roster.get_node(resident.id).pressed.emit()
+		await process_frame
+		var details := popup.find_child("Details", true, false)
+		var labels := details.find_children("*", "Label", true, false).map(func(l): return l.text)
+		check(labels.has(resident.name) and labels.has(game.data.items[resident.equipment.left].name)
+			and labels.has("Lv.%d" % resident.level), "selected local adventurer " + city.name)
 		popup.hide()
 		await process_frame
 	game.player.city = snapshot.city
@@ -515,7 +568,7 @@ func test_npc_roster(popup: PopupPanel) -> void:
 		func(b): return b.text in ["현재 도시", "전체 인물"])
 	check(tabs.size() == 2 and tabs[0].button_pressed and not tabs[1].button_pressed, "square opens on local tab")
 	var local := popup.find_child("Roster", true, false) as VBoxContainer
-	check(local.get_child_count() == 7 and local.has_node("luke") and not local.has_node("theoreon"), "seven capital residents")
+	check(local.get_child_count() == 17 and local.has_node("luke") and not local.has_node("theoreon"), "ten new and seven fixed capital residents")
 	local.get_node("silverstella").pressed.emit()
 	await process_frame
 	var details := popup.find_child("Details", true, false) as Control
@@ -530,11 +583,12 @@ func test_npc_roster(popup: PopupPanel) -> void:
 	search.text_changed.emit(search.text)
 	await process_frame
 	local = popup.find_child("Roster", true, false)
-	check(local.get_child_count() == 1 and local.has_node("silverstella"), "partial Korean name search")
-	search.text = "리아"
+	check(local.has_node("silverstella") and local.get_child_count() < 17, "partial Korean name search")
+	search.text = "디오렌"
 	search.text_changed.emit(search.text)
 	await process_frame
-	check(popup.find_child("Roster", true, false).get_child_count() == 0 and not popup.find_child("Details", true, false).visible,
+	check(local.get_child_count() == 0 and not popup.find_child("Details", true, false).visible and popup.find_children("*", "Label", true, false).any(
+		func(l): return l.is_visible_in_tree() and "없습니다" in l.text),
 		"local search cannot reveal a remote resident or stale details")
 	tabs[1].pressed.emit()
 	await process_frame
@@ -542,11 +596,12 @@ func test_npc_roster(popup: PopupPanel) -> void:
 	check(search.text.is_empty(), "switching scope clears the search")
 	var roster := popup.find_child("Roster", true, false) as VBoxContainer
 	var npcs: Array = game.data.npcs
-	check(roster.get_child_count() == 13 and npcs[0].name == "루크" and npcs[-1].name == "렌우드", "unique NPC sheet range")
+	check(roster.get_child_count() == 113 and npcs.size() == 13 and npcs[0].name == "루크" and npcs[-1].name == "렌우드", "all generated residents and unique NPC sheet range")
 	var weapons := ["footman_sword", "voulge", "poleaxe", "hunting_bow", "silver_decorated_staff", "spetum", "jade_staff", "kriegsmesser"]
 	var armor := ["Gambeson", "ChainMail", "ChainMail", "HunterGambeson", "BlueMageTunic", "HunterGambeson", "BlueMageTunic", "ChainMail"]
 	for i in npcs.size():
 		var npc: Dictionary = npcs[i]
+		roster.get_parent().scroll_vertical = i * 97
 		var preview = roster.get_node(npc.id).find_child("Portrait", true, false)
 		var look: Dictionary = preview.appearance
 		var prefix := "f1" if i in [3, 4, 6, 9, 11] else "m1"
@@ -563,6 +618,7 @@ func test_npc_roster(popup: PopupPanel) -> void:
 		else:
 			check(npc.equipment.is_empty() and look.armor == "Shirt" and look.weapon.is_empty(), "unarmed " + npc.name)
 		check(preview.offhand_weapon == (game.weapon_sprites.buckler if i == 0 else {}), "NPC secondary weapon " + npc.name)
+	roster.get_parent().scroll_vertical = 0
 	check(npcs[3].equipment.right == "arrow" and not game.weapon_sprites.has("jade_staff"), "ammunition retained and jade art isolated")
 	check(roster.get_parent().get_v_scroll_bar().visible, "all residents can be reached by scrolling")
 	search.grab_focus()
@@ -583,9 +639,15 @@ func test_npc_roster(popup: PopupPanel) -> void:
 	check(details.find_children("*", "Label", true, false).any(func(l): return l.text == "루데리아 광장에서 만날 수 있습니다.")
 		and not details.find_children("*", "Button", true, false).any(func(b): return b.is_visible_in_tree() and b.text in ["대화하기", "동료 제안"]),
 		"remote resident shows meeting location without actions")
+	var remote: Dictionary = game.player.randomNpcs.filter(func(n): return n.city != game.player.city).front()
+	search.text = remote.name
+	search.text_changed.emit(search.text)
+	await process_frame
+	check(roster.get_child(0).name == remote.id and details.find_children("*", "Label", true, false).any(
+		func(l): return l.text == "%s 광장에서 만날 수 있습니다." % game.city(remote.city).name), "exact name search finds a generated adventurer in another city")
 	tabs[0].pressed.emit()
 	await process_frame
-	check(popup.find_child("Roster", true, false).get_child_count() == 7, "return to local roster")
+	check(popup.find_child("Roster", true, false).get_child_count() == 17, "return to local roster")
 
 
 func test_monster_data() -> void:
@@ -632,9 +694,15 @@ func test_starting_slots(buttons: Array) -> void:
 	await click_window(modes[1].get_global_rect().get_center())
 	check(modes[1].button_pressed and not modes[0].button_pressed and adventure.identity.difficulty == game.IRONMAN, "exclusive ironman selection")
 	game.start(adventure.identity, 1)
+	var first_world: Array = game.player.randomNpcs.duplicate(true)
+	game.start(adventure.identity, 1)
+	check(game.player.randomNpcs != first_world, "another new game rolls new NPCs for the same player")
 	check(game.save_slot(2) == OK and game.load_slot(2) and game.player.difficulty == game.IRONMAN, "ironman saved")
 	game.player.erase("difficulty")
+	game.player.erase("randomNpcs")
 	check(game.save_slot(2) == OK and game.load_slot(2) and game.player.difficulty == game.IRONMAN, "legacy save retains bag loss")
+	var migrated: Array = game.player.randomNpcs.duplicate(true)
+	check(migrated.size() == 100 and game.load_slot(2) and game.player.randomNpcs == migrated, "old slot always gets the same NPCs before resaving")
 	await click_window(modes[0].get_global_rect().get_center())
 	var ids := ["TrainingSword", "HandAxe", "WoodenClub", "ShortSpear", "TrainingStaff", "Shortbow"]
 	var slots := buttons.filter(func(b: Button): return str(b.name) in ids)
@@ -1348,8 +1416,12 @@ func check_fixed_popup(popup: PopupPanel, dimensions: Vector2i, title: String) -
 	if large:
 		check(close.position == Vector2(header.size.x - 66, 9) and close.get_theme_font_size("font_size") == 30, "character close button placement: " + title)
 		check(heading.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER and heading.get_theme_color("font_color") == Color.WHITE, "centered white heading: " + title)
+	var roster := popup.find_child("Roster", true, false) as VBoxContainer
 	for widget: Control in popup.find_children("*", "Control", true, false):
 		if widget is Label or widget is Button:
+			if roster and roster.is_ancestor_of(widget):
+				check(roster.get_parent().clip_contents and roster.get_global_rect().encloses(widget.get_global_rect()), "scrolling roster content fits: " + widget.text)
+				continue
 			check(popup.get_visible_rect().encloses(widget.get_global_rect()), "popup content fits: " + widget.text)
 		if (large and not registration) or widget == heading or widget == close:
 			continue

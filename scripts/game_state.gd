@@ -27,6 +27,7 @@ const STRENGTH_SHARE := {
 	"two_staff": 5, "two_bow": 2, "crossbow": 2,
 }
 const POTION_KEYS := ["Q", "E"]
+const AdventurerRoster := preload("res://scripts/adventurer_roster.gd")
 const JourneyStore := preload("res://scripts/journey_store.gd")
 const CaravanTrade := preload("res://scripts/caravan_trade.gd")
 const SUPPLY_STOCK_TARGET := 150
@@ -49,6 +50,7 @@ const ARMOR_ICONS := "resource/Sprites/Inventory/Armor/"
 const SCROLL_ICON := "resource/Sprites/Inventory/Item/Scroll.png"
 const INVENTORY_GEAR := {"신발": "Shoes", "장갑": "Gloves", "목걸이": "Accessories", "반지": "Accessories"}
 
+var _requirement_parser := RegEx.create_from_string(r"^(체력|지구력|근력|민첩|기력|지성|매력|행운)\s*(\d+)\s*(?:이상)?$")
 var save_path := "user://sylvaren-slots.cfg"
 var monster_drop_rows: Dictionary
 var weapon_types: Dictionary = {}
@@ -305,6 +307,10 @@ func _sync_worn_helmet() -> void:
 		player.appearance.helmet = helmet_ids.get(item_at_slot("head").get("type", ""), "")
 
 
+func npc_roster() -> Array:
+	return data.npcs + player.get("randomNpcs", [])
+
+
 func start(identity: Dictionary, city_id: int) -> void:
 	var weapon_id := str(identity.weapon.get("path", "")).get_file()
 	var weapon_type: String = weapon_types.get(weapon_id, "")
@@ -344,6 +350,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 	_sync_worn_helmet()
 	player.city = city_id
 	player.start_city = city_id
+	player.randomNpcs = AdventurerRoster.new(self).generate(RandomNumberGenerator.new().seed)
 	player.adventurerRank = ""
 	player.visits = [city_id]
 	log_entries.clear()
@@ -772,6 +779,19 @@ func use_item(item: Dictionary) -> bool:
 	return true
 
 
+func meets_requirements(definition: Dictionary, attributes: Dictionary) -> bool:
+	var requirement: String = str(definition.get("requirement", "없음"))
+	if requirement not in ["없음", "0", ""]:
+		for part in requirement.replace("，", ",").split(","):
+			var parsed := _requirement_parser.search(part.strip_edges())
+			if parsed == null:
+				return false
+			for attribute: Array in data.attributes:
+				if attribute[1] == parsed.get_string(1) and int(attributes[attribute[0]]) < int(parsed.get_string(2)):
+					return false
+	return true
+
+
 func equip(item: Dictionary) -> bool:
 	if not _owns(item):
 		return false
@@ -781,16 +801,8 @@ func equip(item: Dictionary) -> bool:
 		return false
 	if allowed.is_empty() or item.has("slot"):
 		return false
-	var requirement: String = str(definition.get("requirement", "없음"))
-	if requirement not in ["없음", "0", ""]:
-		var parser := RegEx.create_from_string("^(체력|지구력|근력|민첩|기력|지성|매력|행운)\\s*(\\d+)\\s*(?:이상)?$")
-		for part in requirement.replace("，", ",").split(","):
-			var parsed := parser.search(part.strip_edges())
-			if parsed == null:
-				return false
-			for attribute: Array in data.attributes:
-				if attribute[1] == parsed.get_string(1) and int(player.attributes[attribute[0]]) < int(parsed.get_string(2)):
-					return false
+	if not meets_requirements(definition, player.attributes):
+		return false
 	var slot: String = allowed[0]
 	var left := item_at_slot("left")
 	var left_kind: String = data.items[left.type].get("kind", "") if not left.is_empty() else ""
@@ -1659,6 +1671,8 @@ func _default_appearance(saved: Dictionary) -> Dictionary:
 
 
 func _valid_world_data(saved: Dictionary) -> bool:
+	if saved.has("randomNpcs") and not AdventurerRoster.valid(saved.randomNpcs, data.items):
+		return false
 	for market: Variant in saved.get("marketStock", {}).values():
 		if not market is Dictionary or market.values().any(func(n): return not _number(n)):
 			return false
@@ -1695,6 +1709,10 @@ func load_slot(slot: int) -> bool:
 		saved.appearance = _default_appearance(saved)
 	saved.appearance.attributes = saved.attributes
 	player = saved
+	if not player.has("randomNpcs"):
+		# A 0.1.38 or earlier slot must give the same people even if reloaded before saving.
+		var world_seed := hash([slot, player.name, player.start_city, player.get("caravanRng", 0)])
+		player.randomNpcs = AdventurerRoster.new(self).generate(world_seed)
 	player.satiety = clampi(int(saved.get("satiety", MAX_SATIETY)), 0, MAX_SATIETY)
 	player.explorationPoints = clampi(int(saved.get("explorationPoints", 0)), 0, ACTIONS_PER_DAY - 1)
 	player.explorationSeconds = fposmod(maxf(0.0, float(saved.get("explorationSeconds", 0.0))), ACTION_SECONDS)

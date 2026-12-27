@@ -4,6 +4,8 @@ const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const BagGrid := preload("res://scripts/bag_grid.gd")
 const WINDOW_SIZE := Vector2i(1258, 861)
 const LIST_WIDTH := 409
+const ROW_HEIGHT := 90
+const ROW_GAP := 7
 const CONTENT_HEIGHT := 672 # Seven 90 px rows with six 7 px gaps.
 const SLOTS := {"left": "무기 1", "right": "무기 2", "head": "투구", "body": "갑옷", "hands": "장갑", "feet": "신발"}
 const SUB := Color("#755034")
@@ -20,6 +22,8 @@ var place: Label
 var count: Label
 var scroll := ScrollContainer.new()
 var roster := VBoxContainer.new()
+var matches: Array[Dictionary] = []
+var active_portraits: Array[AdventurerPreview] = []
 var details: Panel
 var empty: Panel
 var empty_message: Label
@@ -37,8 +41,9 @@ func setup(adventure: Control) -> void:
 	scroll.follow_focus = true
 	roster.name = "Roster"
 	roster.size_flags_horizontal = SIZE_EXPAND_FILL
-	roster.add_theme_constant_override("separation", 7)
+	roster.add_theme_constant_override("separation", ROW_GAP)
 	scroll.add_child(roster)
+	scroll.get_v_scroll_bar().value_changed.connect(_visible_portraits)
 	details = _panel(self, 426, 72, 790, CONTENT_HEIGHT, ui.IVORY, ui.DARK_BROWN)
 	details.name = "Details"
 	empty = _panel(self, 0, 72, 1216, CONTENT_HEIGHT, ui.IVORY, ui.DARK_BROWN)
@@ -110,10 +115,10 @@ func _header() -> void:
 		lens.draw_circle(Vector2(12, 12), 10, SUB, false, 3)
 		lens.draw_line(Vector2(19, 19), Vector2(29, 29), SUB, 5)
 	)
-	ui._texture_rect(self, ui.PLACE_ICONS.square, Vector2(40, 40)).position = Vector2(962, 9)
-	place = _text(self, 1008, 0, 138, 58, "", 25, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_CENTER)
-	_line(self, 1150, 16, 2, 26)
-	count = _text(self, 1157, 0, 59, 58, "", 24, BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
+	ui._texture_rect(self, ui.PLACE_ICONS.square, Vector2(40, 40)).position = Vector2(941, 9)
+	place = _text(self, 987, 0, 138, 58, "", 25, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_CENTER)
+	_line(self, 1129, 16, 2, 26)
+	count = _text(self, 1136, 0, 80, 58, "", 24, BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _switch_tab(local: bool) -> void:
@@ -135,12 +140,13 @@ func _clear(parent: Control) -> void:
 
 func _filter(query: String) -> void:
 	var name_filter := query.strip_edges().to_lower()
-	var matches: Array[Dictionary] = []
+	matches.clear()
+	active_portraits.clear()
 	selected = null
 	_clear(roster)
 	_clear(details)
 	scroll.scroll_vertical = 0
-	for npc: Dictionary in Game.data.npcs:
+	for npc: Dictionary in Game.npc_roster():
 		if local_only and int(npc.city) != int(Game.player.city):
 			continue
 		var english: String = npc.get("english", "").to_lower()
@@ -154,6 +160,7 @@ func _filter(query: String) -> void:
 		var row := _row(npc)
 		if not selected:
 			_select(row, npc)
+	_visible_portraits(0)
 	count.text = "%d명" % roster.get_child_count()
 	scroll.visible = selected != null
 	details.visible = selected != null
@@ -163,12 +170,29 @@ func _filter(query: String) -> void:
 		empty_hint.text = "전체 인물 탭에서 다른 도시의 인물을 찾아보세요." if local_only else "검색어를 확인하거나 다른 이름을 입력해 주세요."
 
 
-func _portrait(parent: Control, npc: Dictionary, x: int, y: int, w: int, h: int, zoom: int) -> void:
+# Only animate the rows inside the scroll window. Load new faces as they enter view.
+func _visible_portraits(offset: float) -> void:
+	for portrait in active_portraits:
+		portrait.set_process(false)
+	active_portraits.clear()
+	var first := floori(offset / (ROW_HEIGHT + ROW_GAP))
+	var end := ceili((offset + CONTENT_HEIGHT) / (ROW_HEIGHT + ROW_GAP))
+	for i in range(first, mini(end, matches.size())):
+		var row := roster.get_child(i) as Button
+		var preview := row.get_node_or_null("Portrait") as AdventurerPreview
+		if not preview:
+			preview = _portrait(row, matches[i], 5, 2, 88, 86, 2)
+		preview.set_process(true)
+		active_portraits.append(preview)
+
+
+func _portrait(parent: Control, npc: Dictionary, x: int, y: int, w: int, h: int, zoom: int) -> AdventurerPreview:
 	var portrait := AdventurerPreview.new()
 	portrait.name = "Portrait"
 	portrait.fixed_zoom = zoom
 	portrait.use_npc(npc)
 	_place(parent, portrait, x, y, w, h)
+	return portrait
 
 
 func _row(npc: Dictionary) -> Button:
@@ -176,7 +200,7 @@ func _row(npc: Dictionary) -> Button:
 	row.name = npc.id
 	row.toggle_mode = true
 	row.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	row.custom_minimum_size.y = 90
+	row.custom_minimum_size.y = ROW_HEIGHT
 	row.add_theme_stylebox_override("normal", ui._style(ui.IVORY, SUB, 0, 2))
 	row.add_theme_stylebox_override("hover", ui._style(PALE, BRASS, 0, 2))
 	var active: StyleBoxFlat = ui._style(Color("#ffde8d"), ui.DARK_BROWN, 0, 3)
@@ -184,7 +208,6 @@ func _row(npc: Dictionary) -> Button:
 	row.add_theme_stylebox_override("pressed", active)
 	row.add_theme_stylebox_override("hover_pressed", active)
 	roster.add_child(row)
-	_portrait(row, npc, 5, 2, 88, 86, 2)
 	var subtitle: String = Game.city(npc.city).name
 	if local_only:
 		subtitle = Game.data.items[npc.equipment.left].name if npc.equipment.has("left") else "맨손"
