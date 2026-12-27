@@ -84,10 +84,10 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	buttons = adventure.find_children("*", "Button", true, false)
-	check(adventure.identity.hair == 9, "switching from male 17 selects the last available female style")
+	check(adventure.identity.hair == 10, "switching from male 17 selects female style ten")
 	hair_next = buttons.filter(func(b): return b.tooltip_text == "머리 다음")[0]
 	hair_next.pressed.emit()
-	check(adventure.identity.hair == 0, "no hair follows female style nine")
+	check(adventure.identity.hair == 0, "no hair follows female style ten")
 	hair_next.pressed.emit()
 	var stat_buttons := buttons.filter(func(b: Button): return b.accessibility_name.ends_with(" 증가"))
 	check(stat_buttons.size() == 8, "eight attribute steppers")
@@ -205,7 +205,7 @@ func run() -> void:
 		look.name = "머리 확인"
 		look.gender = gender
 		var prefix := "m" if gender == 0 else "f"
-		var last_style := 17 if gender == 0 else 9
+		var last_style: int = preview.HAIR_STYLE_COUNTS[gender]
 		for color_id in preview.COLORS.size():
 			look.color = color_id
 			for style in range(1, last_style + 1):
@@ -224,6 +224,9 @@ func run() -> void:
 	check(not preview.walking and preview.frame == (idle_frame + 1) % 4, "creator cycles idle frames")
 	sheet.read_table("name\nWoodenClub")
 	check(sheet.weapons.keys() == ["TrainingSword"], "invalid response preserves verified options")
+	for style in range(2, 11):
+		hair_next.pressed.emit()
+		check(adventure.identity.hair == style, "female hair selector reaches %d" % style)
 	for button: Button in buttons:
 		if button.text == "캐릭터 생성":
 			check(button.size == Vector2(200, 50), "create button dimensions")
@@ -281,6 +284,7 @@ func run() -> void:
 				check(icon.texture.get_size() == Vector2(20, 20) and icon.get_rect() == Rect2(25, 15, 30, 30), "centered 150% place icon " + button.text)
 	check(city_actions == ["길드", "여관", "대장간", "재단소", "약재상", "서점", "시장", "탐험"], "city action captions")
 	check(game.player.appearance.gender == 1 and game.item_at_slot("body").type == "shirt", "creator equipment preserved")
+	check(game.player.appearance.hair == 10, "female style ten carries into the starting city")
 	check(game.quantity("health") == 4 and game.player.items.size() == 3, "starting potions stack")
 	check(game.item_at_slot("left").type == "sword", "equipped sheet weapon")
 	test_hair_saves()
@@ -645,6 +649,7 @@ func test_outfit_preview() -> void:
 	var armor: Button = buttons.filter(func(b): return b.tooltip_text == "복장 다음")[0]
 	var weapon: Button = buttons.filter(func(b): return b.tooltip_text == "무기1 다음")[0]
 	check(preview.appearance.armor == "Shirt" and preview.appearance.weapon.label == "훈련용 검", "preview begins with worn gear")
+	check(preview.appearance.gender == 1 and preview.appearance.hair == 10, "outfit preview keeps female style ten")
 	armor.pressed.emit()
 	for i in 3:
 		weapon.pressed.emit()
@@ -701,7 +706,7 @@ func test_creator_layout(buttons: Array) -> void:
 	var titles := ["피부", "눈", "머리", "머리 색상"]
 	var keys := ["skin", "eye", "hair", "color"]
 	var last_ids := [7, 8, 0, 9]
-	var last_numbers := ["7", "8", "10", "10"] # Nine hairstyles followed by no hair.
+	var last_numbers := ["7", "8", "11", "10"] # Ten hairstyles followed by no hair.
 	for i in titles.size():
 		var next := selectors[i] as Button
 		var row := next.get_parent()
@@ -730,7 +735,9 @@ func test_hair_saves() -> void:
 		game.player.appearance.color = color
 		check(game.save_slot(1) == OK, "save journey with " + colors[color])
 		game.player.appearance.color = -1
-		check(game.load_slot(1) and game.player.appearance.color == color, "restore journey with " + colors[color])
+		game.player.appearance.hair = 0
+		check(game.load_slot(1) and game.player.appearance.color == color and game.player.appearance.hair == 10,
+			"restore female style ten with " + colors[color])
 	for invalid in [-1, colors.size(), "bad"]:
 		game.player.appearance.color = invalid
 		check(game.save_slot(1) != OK and game.slot_info(1).player.appearance.color == colors.size() - 1, "reject invalid hair color before overwriting a good journey")

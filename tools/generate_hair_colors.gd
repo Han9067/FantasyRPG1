@@ -1,4 +1,5 @@
 # Run from the project root with godot --headless --script tools/generate_hair_colors.gd
+# Append -- f10.png to generate all nine colors for just that black sprite.
 # The game loads the resulting PNGs on demand. No recoloring is done during play.
 extends SceneTree
 
@@ -14,16 +15,35 @@ const PALETTES := {
 	"purple": ["322143", "492e66", "67418e", "995fc3"],
 	"silver": ["454b61", "696f88", "929eb2", "d9e3ef"],
 }
+# These variants are also edited by hand. Only write them for named sprites.
+const ORIGINAL_PALETTES := {
+	"dark brown": ["362516", "523a22", "725432", "936f44"],
+	"light brown": ["503820", "775633", "9e764a", "bf925f"],
+	"dark gold": ["533a0e", "795816", "a07a22", "c49932"],
+	"gold": ["674810", "956e1c", "be942f", "e3b948"],
+	"light gold": ["785c1a", "aa8931", "d6b454", "f5d778"],
+}
 
 
 func _initialize() -> void:
-	for folder: String in PALETTES:
+	var files := DirAccess.get_files_at(ROOT + "black")
+	var selected := OS.get_cmdline_user_args()
+	var palettes := PALETTES.duplicate()
+	if not selected.is_empty():
+		for file in selected:
+			if not file.ends_with(".png") or file not in files:
+				push_error("Unknown black hair sprite " + file)
+				quit(1)
+				return
+		files = selected
+		palettes.merge(ORIGINAL_PALETTES)
+	for folder: String in palettes:
 		var output := ROOT + folder + "/"
 		if DirAccess.make_dir_recursive_absolute(output) != OK:
 			push_error("Cannot create " + output)
 			quit(1)
 			return
-		for file in DirAccess.get_files_at(ROOT + "black"):
+		for file in files:
 			if not file.ends_with(".png"):
 				continue
 			var sprite := Image.new()
@@ -39,7 +59,7 @@ func _initialize() -> void:
 					var key := pixel.to_html(false)
 					# Leave outlines, transparency and accessories unchanged.
 					if pixel.a > 0 and key in SHADES:
-						var ink := Color(PALETTES[folder][SHADES[key]])
+						var ink := Color(palettes[folder][SHADES[key]])
 						ink.a = pixel.a
 						sprite.set_pixel(x, y, ink)
 			if sprite.save_png(output + file) != OK:
