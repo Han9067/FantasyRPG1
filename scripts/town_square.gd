@@ -23,14 +23,14 @@ enum Affiliation { ALL, SOLO, PARTY, LEADER }
 
 var ui: Control
 var residents: Array[Dictionary] = []
-var search := LineEdit.new()
+var search: LineEdit
 var place: Label
 var count: Label
 var scroll := ScrollContainer.new()
 var roster := Control.new()
-var rank_filter := OptionButton.new()
-var role_filter := OptionButton.new()
-var party_filter := OptionButton.new()
+var rank_filter: OptionButton
+var role_filter: OptionButton
+var party_filter: OptionButton
 var party_index: Dictionary
 var matches: Array[Dictionary] = []
 var active_portraits: Array[AdventurerPreview] = []
@@ -55,6 +55,14 @@ var visible_range := Vector2i(-1, -1)
 
 
 func setup(adventure: Control) -> void:
+	_build_roster(adventure)
+	residents = Game.npc_roster(Game.player.city)
+	party_index = Game.npc_party_index(residents)
+	_filter("")
+
+
+# The raid participant list shares the same reusable cards and detail panel.
+func _build_roster(adventure: Control) -> void:
 	ui = adventure
 	size_flags_vertical = SIZE_EXPAND_FILL
 	texture_filter = TEXTURE_FILTER_NEAREST
@@ -76,9 +84,6 @@ func setup(adventure: Control) -> void:
 	ui._texture_rect(empty, ui.PLACE_ICONS.square, Vector2(60, 60)).position = Vector2(578, 209)
 	empty_message = _text(empty, 20, 294, 1176, 44, "", 28, ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	empty_hint = _text(empty, 20, 353, 1176, 40, "", 21, SUB, HORIZONTAL_ALIGNMENT_CENTER)
-	residents = Game.npc_roster(Game.player.city)
-	party_index = Game.npc_party_index(residents)
-	_filter("")
 
 
 func _place(parent: Control, node: Control, x: int, y: int, w: int, h: int) -> void:
@@ -115,6 +120,10 @@ func _line(parent: Control, x: int, y: int, w: int, h: int) -> void:
 
 
 func _header() -> void:
+	search = LineEdit.new()
+	rank_filter = OptionButton.new()
+	role_filter = OptionButton.new()
+	party_filter = OptionButton.new()
 	search.name = "NameSearch"
 	search.placeholder_text = "이름 또는 파티명 검색"
 	search.clear_button_enabled = true
@@ -207,6 +216,13 @@ func _filter(query: String) -> void:
 				or Game.npc_party_name(party).contains(name_filter):
 			matches.append(npc)
 
+	_show_matches()
+	if matches.is_empty():
+		empty_message.text = "%s에 머무는 인물이 없습니다." % place.text if residents.is_empty() else "검색 결과가 없습니다."
+		empty_hint.text = "" if residents.is_empty() else "검색어나 등급, 무기, 소속 조건을 변경해 주세요."
+
+
+func _show_matches() -> void:
 	count.text = "%d명" % matches.size()
 	empty.visible = matches.is_empty()
 	scroll.visible = not empty.visible
@@ -218,10 +234,12 @@ func _filter(query: String) -> void:
 	_visible_portraits(0)
 	if matches.is_empty():
 		selected_id = ""
-		empty_message.text = "%s에 머무는 인물이 없습니다." % place.text if residents.is_empty() else "검색 결과가 없습니다."
-		empty_hint.text = "" if residents.is_empty() else "검색어나 등급, 무기, 소속 조건을 변경해 주세요."
 	else:
 		_select(matches[0])
+
+
+func _portrait(preview: AdventurerPreview, npc: Dictionary) -> void:
+	preview.use_npc(npc)
 
 
 # Slots rotate with the viewport. Only a card entering view needs a new portrait.
@@ -245,11 +263,11 @@ func _visible_portraits(offset: float) -> void:
 			if card.has_focus():
 				card.release_focus()
 			card.set_meta("npc_id", npc.id)
-			portrait.use_npc(npc)
+			_portrait(portrait, npc)
 			card.get_node("Name").text = npc.name
-			card.get_node("Weapon").text = Game.data.items[npc.equipment.left].name if npc.equipment.has("left") else "맨손"
-			card.get_node("Level").text = "Lv.%d" % npc.level
-			card.get_node("Rank").text = "%s등급" % npc.adventurerRank
+			card.get_node("Weapon").text = Game.data.items[npc.equipment.left].name if npc.equipment.has("left") else npc.get("unarmed", "맨손")
+			card.get_node("Level").text = "Lv.%d" % npc.level if npc.level else ""
+			card.get_node("Rank").text = "%s등급" % npc.adventurerRank if npc.adventurerRank else ""
 			_affiliation(npc, card.get_node("PartyRole"), card.get_node("PartyName"), card.get_node("PartyCount"))
 		card.set_meta("index", i)
 		card.position.y = i * STRIDE
@@ -363,29 +381,33 @@ func _navigate(event: InputEvent, row: Button) -> void:
 	roster.get_child(idx % CARD_COUNT).grab_focus()
 
 
+func _profile_info(npc: Dictionary) -> Array:
+	invite_button.tooltip_text = "" if Game.can_invite_npc(npc.id) else "기존 파티에 소속되어 있습니다."
+	return [Game.city(npc.city).name, "모험가 %s등급" % npc.adventurerRank, npc.status,
+		npc.personality, "%d세  ·  %s성" % [npc.age, npc.gender], str(int(npc.fame))]
+
+
 func _select(npc: Dictionary) -> void:
 	for row: Button in roster.get_children():
 		row.set_pressed_no_signal(row.get_meta("npc_id") == npc.id)
 	if selected_id == npc.id:
 		return
 	selected_id = npc.id
-	face.use_npc(npc)
+	_portrait(face, npc)
 	heading.text = npc.name
 	title_label.text = npc.title
 	var name_width := mini(216, ceili(heading.get_theme_font("font").get_string_size(npc.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x))
 	heading.size.x = 348 if npc.title.is_empty() else name_width
 	title_label.position.x = 267 + name_width
 	title_label.size.x = 332 - name_width
-	level_label.text = "Lv.%d" % npc.level
+	level_label.text = "Lv.%d" % npc.level if npc.level else ""
 	_affiliation(npc, party_role, party_button, party_count)
-	invite_button.tooltip_text = "" if Game.can_invite_npc(npc.id) else "기존 파티에 소속되어 있습니다."
-	var profile := [Game.city(npc.city).name, "모험가 %s등급" % npc.adventurerRank, npc.status,
-		npc.personality, "%d세  ·  %s성" % [npc.age, npc.gender], str(int(npc.fame))]
+	var profile := _profile_info(npc)
 	for i in profile.size():
 		profile_values[i].text = profile[i]
 	for attr in stat_values:
-		stat_values[attr].text = str(int(npc.attributes[attr]))
-	for slot in SLOTS:
+		stat_values[attr].text = str(int(npc.attributes[attr])) if npc.attributes.has(attr) else "-"
+	for slot in gear_icons:
 		var key: String = npc.equipment.get(slot, "")
 		var icon := gear_icons[slot]
 		if icon.get_meta("item", "-") == key:
@@ -461,17 +483,17 @@ func _stats() -> void:
 			_line(details, x + 173, y + 8, 2, 20)
 
 
-func _equipment() -> void:
+func _equipment(slots := SLOTS) -> void:
 	_section(359, "착용 장비", 164)
 	var i := 0
-	for slot: String in SLOTS:
+	for slot: String in slots:
 		var x := 22 + i % 3 * 253
 		var y := 406 + int(i / 3) * 80
 		var box := _panel(details, x, y, 66, 66, PALE, TRIM)
 		var icon := _text(box, 1, 1, 64, 64, "", 24, SUB, HORIZONTAL_ALIGNMENT_CENTER)
 		icon.draw.connect(_draw_item.bind(icon))
 		gear_icons[slot] = icon
-		_text(details, x + 77, y + 1, 171, 28, SLOTS[slot], 18, SUB)
+		_text(details, x + 77, y + 1, 171, 28, slots[slot], 18, SUB)
 		gear_names[slot] = _text(details, x + 77, y + 28, 171, 35, "", 20, SUB)
 		i += 1
 

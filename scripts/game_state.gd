@@ -62,6 +62,7 @@ var weapon_sprites: Dictionary = {}
 var combat_passives: Dictionary = {}
 var data: Dictionary
 var player: Dictionary = {}
+var raid := preload("res://scripts/raid.gd").new()
 var log_entries: Array[String] = []
 var _textures: Dictionary = {}
 var _road_days: Dictionary = {}
@@ -1347,6 +1348,7 @@ func _advance_days(days: int, travelling := false, exploring := false) -> void:
 		Guild.on_new_day()
 		# On the road only the day of arrival is spent in the destination city.
 		var observer := int(player.city) if not exploring and (not travelling or day == days - 1) else 0
+		raid.advance_day(observer)
 		if _calendar_date().day == 1:
 			_update_monthly_markets(observer)
 		trade.advance(observer)
@@ -1711,6 +1713,8 @@ func _valid_world_data(saved: Dictionary) -> bool:
 	if saved.has("randomNpcs") and not AdventurerRoster.valid(saved.randomNpcs, data.items):
 		return false
 	if saved.has("npcParties") and not NpcParties.valid(saved.npcParties, saved.get("randomNpcs", [])):
+		return false
+	if not raid.valid(saved):
 		return false
 	for market: Variant in saved.get("marketStock", {}).values():
 		if not market is Dictionary or market.values().any(func(n): return not _number(n)):

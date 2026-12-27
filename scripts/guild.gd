@@ -555,7 +555,7 @@ func accept(q: Dictionary) -> bool:
 
 
 func has_notice() -> bool:
-	return rank_index() < 0 or has_quest_notice() or can_promote()
+	return rank_index() < 0 or has_quest_notice() or can_promote() or Game.raid.departure_due()
 
 
 func has_quest_notice() -> bool:

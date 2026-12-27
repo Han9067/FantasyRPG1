@@ -2,6 +2,8 @@ extends Control
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const QuestBoard := preload("res://scripts/quest_board.gd")
+const RaidRoster := preload("res://scripts/raid_roster.gd")
+const RaidUI := preload("res://scripts/raid_ui.gd")
 const TownSquare := preload("res://scripts/town_square.gd")
 const Journal := preload("res://scripts/journal.gd")
 const ActivityLog := preload("res://scripts/activity_log.gd")
@@ -77,6 +79,7 @@ const FIXED_POPUP_SIZES := {
 	"journal": Vector2i(1140, 800),
 	"companions": Vector2i(882, 822),
 	"square": TownSquare.WINDOW_SIZE,
+	"raid_roster": RaidRoster.WINDOW_SIZE,
 	"explore": EXPLORATION_SIZE,
 	"outfit": Vector2i(702, 444),
 	# Multiples of 6 keep the centered window on whole pixels at QHD (4/3).
@@ -93,6 +96,7 @@ const FIELD := Color("#21342a")
 enum ButtonTone { BROWN, GOLDEN, MUTED_GRAY, IVORY_FACE, AMBER, ROSE, SAGE }
 enum ButtonFace { RAISED, HOVER, DOWN }
 
+var raid_ui := RaidUI.new(self)
 var sheet := WeaponSheet.new()
 var screen: Control
 var selected_city := 1
@@ -260,6 +264,7 @@ func _transition(change_scene: Callable) -> void:
 	screen.process_mode = Node.PROCESS_MODE_INHERIT
 	curtain.queue_free()
 	fading = false
+	raid_ui.show_notice.call_deferred()
 
 
 func _clear(next: String) -> void:
@@ -819,7 +824,7 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 		if popup.gui_get_focus_owner() is LineEdit:
 			return
 		var shortcut := _personal_shortcut(event)
-		if shortcut.is_empty() or section.is_empty() or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party"]:
+		if shortcut.is_empty() or section.is_empty() or section.begins_with("raid_") or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party"]:
 			return
 		popup.set_input_as_handled()
 		if shortcut == popup.get_meta("section"):
@@ -831,6 +836,8 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 		owner_popup.add_child(popup)
 	else:
 		screen.add_child(popup)
+		if path == "city":
+			popup.popup_hide.connect(raid_ui.show_notice, CONNECT_DEFERRED)
 	return popup
 
 
@@ -935,8 +942,11 @@ func show_city(section := "overview") -> void:
 	else:
 		_clear("city")
 		_world(true)
-	if section != "overview":
+	if section == "guild" and Game.raid.departure_due():
+		_service_popup("raid_depart")
+	elif section != "overview":
 		_service_popup(section)
+	raid_ui.show_notice.call_deferred()
 
 
 func _world(in_game: bool) -> void:
@@ -952,13 +962,18 @@ func _world(in_game: bool) -> void:
 		var controls := _row(header)
 		controls.size_flags_horizontal = Control.SIZE_SHRINK_END
 		controls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		controls.add_theme_constant_override("separation", 7)
+		controls.add_theme_constant_override("separation", 6)
+		var raid_test := _button(controls, "레이드 테스트", raid_ui.test_button)
 		var test := _button(controls, "테스트", start_field.bind(Expedition.BOSS_TEST))
 		var outfit := _button(controls, "외형 편집", _service_popup.bind("outfit"))
 		var menu := _button(controls, "메뉴", _world_menu)
-		for action: Button in [test, outfit, menu]:
+		# Keep the date centered even on double-digit months and days.
+		raid_test.custom_minimum_size.x = 134
+		outfit.custom_minimum_size.x = 106
+		test.custom_minimum_size.x = 76
+		menu.custom_minimum_size.x = 76
+		for action: Button in [raid_test, test, outfit, menu]:
 			action.add_theme_font_size_override("font_size", 20)
-			action.custom_minimum_size.x = 114 if action == outfit else 91
 	var map := KingdomMap.new()
 	map.custom_minimum_size = Vector2(580, 490)
 	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1082,6 +1097,8 @@ func _city_select(id: int, in_game: bool) -> void:
 	_title_panel(body, "도시 이동")
 	if days > 0:
 		_label(body, "%s까지 %d일이 걸립니다." % [city_name, days])
+		if Game.raid.misses_deadline(days):
+			_label(body, "이동 중 레이드 기한이 만료됩니다.", 20, RaidUI.RED)
 		var actions := _row(body)
 		_button(actions, "이동하기", func():
 			if popup.visible and Game.travel(id):
@@ -1353,7 +1370,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 		popup.theme.set_font_size("font_size", "Button", 33)
 	elif section in ["inn", "explore", "square", "guild", "guild_registration", "guild_board"]:
 		layout = LARGE_LAYOUT
-	elif section in ["rescue", "unarmed"]:
+	elif section in ["rescue", "unarmed", "raid_alert", "raid_depart", "raid_hold"]:
 		layout = DIALOG_LAYOUT
 		popup.theme.set_constant("separation", "VBoxContainer", 11)
 		popup.theme.set_constant("separation", "HBoxContainer", 11)
@@ -1403,7 +1420,7 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 			field.refresh_slots()
 			field.process_mode = Node.PROCESS_MODE_INHERIT
 		)
-	if not owner_popup and path == "city" and (personal or section in ["guild", "guild_registration"]):
+	if not owner_popup and path == "city" and (personal or section.begins_with("raid_") or section in ["guild", "guild_registration"]):
 		var city_screen := screen
 		popup.popup_hide.connect(func():
 			if is_instance_valid(city_screen) and screen == city_screen and not fading:
@@ -1462,6 +1479,19 @@ func _refresh_service(popup: PopupPanel) -> void:
 
 
 func _fill_service(popup: PopupPanel, section: String) -> void:
+	match section:
+		"raid_roster":
+			RaidRoster.new().setup(self, popup)
+			return
+		"raid_test":
+			raid_ui.controls(_service_popup_body(popup, "레이드 테스트", true), popup)
+			return
+		"raid_board":
+			raid_ui.board(_service_popup_body(popup, "특수 퀘스트", true), popup)
+			return
+		"raid_alert", "raid_depart", "raid_hold":
+			raid_ui.dialog(popup, section)
+			return
 	if section in ["journal", "companions"]:
 		Game.mark_read(section)
 	var titles := {"outfit": "외형 편집", "inventory": "인벤토리", "character": "캐릭터 정보", "journal": "일지", "companions": "동료", "guild_registration": "길드 가입", "guild_board": "길드 퀘스트", "inn_rest": "휴식", "craft": "제작"}
@@ -1879,6 +1909,8 @@ func _inn_rest(parent: VBoxContainer) -> void:
 	_separator(parent)
 	var cost := _label(parent, "", 20)
 	var recovery := _label(parent, "", 20)
+	var warning := _label(parent, "", 20, RaidUI.RED)
+	warning.visible = Game.raid.misses_deadline(Game.INN_MAX_DAYS)
 	var confirm := _button(parent, "휴식", func():
 		var count := int(days.value)
 		if parent.get_window().visible and Game.rest(count):
@@ -1892,6 +1924,10 @@ func _inn_rest(parent: VBoxContainer) -> void:
 		duration.text = "%d일" % count
 		cost.text = "숙박비 %d실링  /  소지금 %d실링" % [total, Game.player.gold]
 		recovery.text = "행동력 %d → %d" % [Game.player.actionPoints, after]
+		if warning.visible:
+			var late := Game.raid.misses_deadline(count)
+			warning.text = "휴식 중 레이드 기한이 만료됩니다." if late else "레이드 기한까지 %d일" % Game.raid.remaining()
+			warning.add_theme_color_override("font_color", RaidUI.RED if late else MUTED)
 		confirm.disabled = total > Game.player.gold
 		confirm.text = "숙박비 부족" if confirm.disabled else "휴식"
 	days.value_changed.connect(update)
@@ -2046,7 +2082,10 @@ func _guild(body: VBoxContainer) -> void:
 	var actions := _column(body)
 	actions.add_theme_constant_override("separation", 14)
 	var quests := _button(actions, "길드 퀘스트", _service_popup.bind("guild_board", popup))
-	_button(actions, "특수 퀘스트", Callable()).disabled = true
+	var special := _button(actions, "특수 퀘스트", _service_popup.bind("raid_board", popup))
+	special.disabled = not Game.raid.local()
+	if Game.raid.departure_due():
+		_place_notice(special, PLACE_ICON_SCALE, 10)
 	for button: Button in actions.get_children():
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 70

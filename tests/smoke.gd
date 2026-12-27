@@ -233,7 +233,7 @@ func run() -> void:
 			button.pressed.emit()
 			break
 	check(adventure.path == "world", "creation opens starting city selection")
-	check(not adventure.screen.find_children("*", "Button", true, false).any(func(b): return b.text == "테스트"), "no boss test before starting a city")
+	check(not adventure.screen.find_children("*", "Button", true, false).any(func(b): return b.text in ["테스트", "레이드 테스트"]), "no tests before starting a city")
 	var city_map: Control = adventure.screen.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("city_selected"))[0]
 	# At 1920x1080 the central boundary previously rounded to both 633 and 634.
 	var edges: PackedInt32Array = city_map._grid_edges(62.38892, 1028.0 / 18.0, 20)
@@ -413,6 +413,7 @@ func run() -> void:
 	check(adventure.path == "city" and game.player.gold == saved_gold and game.player.name == saved_name, "loading restores the journey")
 	check(game.player.randomNpcs == saved_npcs, "restore all generated residents and their equipment")
 	check(game.player.npcParties == saved_parties, "restore party membership and leader order")
+	await test_raid()
 	test_roster_migration()
 	test_slot_recovery()
 	game.player = {"experience": 0, "items": [], "gold": 17}
@@ -439,6 +440,107 @@ func clear_test_saves() -> void:
 	DirAccess.remove_absolute(store.directory)
 	if FileAccess.file_exists(game.save_path):
 		DirAccess.remove_absolute(game.save_path)
+
+
+func test_raid() -> void:
+	var before: Dictionary = game.player
+	var history: Array = game.log_entries.duplicate()
+	var original_path: String = game.save_path
+	game.save_path += ".raid"
+	game.player = before.duplicate(true)
+	game.player.adventurerRank = "G"
+	game.player.companions = []
+	var raid = game.raid
+	var city := int(game.player.city)
+	check(raid.state.is_empty() and raid.notice() == "", "old saves have no automatic raid")
+	game._advance_days(61)
+	check(raid.state.is_empty(), "test raids never appear naturally")
+	adventure.raid_ui.test_button()
+	await process_frame
+	var popup: PopupPanel = adventure._top_modal()
+	check(popup.get_meta("section") == "raid_test" and raid.state.city == city, "test button uses current city")
+	check(not raid.start() and raid.count() == 0 and raid.remaining() == 60, "fresh raid is empty and cannot be replaced")
+	check(not raid.recruit(city, false), "no automatic recruitment on day zero")
+	popup.hide()
+	await process_frame
+	adventure.show_city("guild")
+	var guild: PopupPanel = adventure._top_modal()
+	adventure._service_popup("raid_board", guild)
+	var board: PopupPanel = adventure._top_modal()
+	adventure._service_popup("raid_roster", board)
+	var list: PopupPanel = adventure._top_modal()
+	check(list.find_child("RaidRoster", true, false).empty.visible, "empty participant list")
+	list.hide()
+	await process_frame
+	await process_frame
+	check(raid.join() and not raid.join() and raid.count() == 1, "player registers exactly once")
+	check(game.save_slot(1) == OK, "save before recruitment")
+	game._advance_days(45, false, true)
+	var ids: Array = raid.state.npcs.duplicate()
+	check(raid.ready() and raid.count() >= 16 and raid.count() <= 19 and not raid.recruit(), "whole teams stop recruiting at threshold")
+	check(raid.valid(game.player) and raid.notice() == "ready" and not raid.departure_due(), "consistent party lineup and pending announcement")
+	check(game.load_slot(1) and raid.count() == 1, "restore before recruitment")
+	game._advance_days(45, true)
+	check(raid.state.npcs == ids and raid.remaining() == 15, "replayable after travel and month changes")
+	var bad: Dictionary = game.player.duplicate(true)
+	bad.raid.npcs[1] = bad.raid.npcs[0]
+	check(not raid.valid(bad), "duplicate registration rejected")
+	adventure.raid_ui.show_notice()
+	check(adventure._top_modal() == board, "raid announcement waits for a clear world map")
+	board.hide()
+	await process_frame
+	guild.hide()
+	await process_frame
+	await process_frame
+	popup = adventure._top_modal()
+	check(popup != null and popup.get_meta("section") == "raid_alert", "ready announcement at world map")
+	if popup:
+		popup.hide()
+	await process_frame
+	await process_frame
+	check(raid.departure_due() and adventure.world_guild_notice.visible and raid.notice().is_empty(), "ready red dot after notice")
+	game.player.city = 1 if city != 1 else 2
+	check(not raid.departure_due() and not raid.depart(), "can only depart at the hosting guild")
+	game.player.city = city
+	adventure.show_city("guild")
+	popup = adventure._top_modal()
+	check(popup.get_meta("section") == "raid_depart", "guild visit presents departure first")
+	popup.hide()
+	check(raid.depart(), "accept departure")
+	game._advance_days(61)
+	check(raid.state.status == "standby" and raid.state.npcs == ids and raid.notice() == "", "standby cannot expire")
+	check(game.save_slot(2) == OK and game.load_slot(2) and raid.state.status == "standby", "restore frozen raid")
+	raid.reset()
+	check(raid.start(), "reset frees test contract")
+	while raid.recruit():
+		pass
+	var recruited: int = raid.count()
+	check(raid.notice().is_empty() and not raid.departure_due(), "NPC-only raid waits for player")
+	game.player.companions = [{"kind":"wolf", "name":"늑대", "hp":3}, {"kind":"wolf", "name":"늑대", "hp":4}]
+	game.player.party = {"members":["동료"]}
+	check(raid.join() and raid.count() == recruited + 4 and raid.participants()[0].is_player, "late player party fits without displacing NPCs")
+	check(raid.valid(game.player) and raid.participants()[3].actor.hp == 4, "same-name pets keep distinct identities")
+	raid.acknowledge("ready")
+	var today: int = game.player.elapsedDays
+	raid.shorten(10)
+	check(raid.notice() == "warning" and raid.misses_deadline(10), "warn before a long rest")
+	raid.acknowledge("warning")
+	raid.shorten(1)
+	check(raid.notice() == "last" and game.player.elapsedDays == today, "test controls shorten only the contract")
+	var money: int = game.player.gold
+	var reputation: Dictionary = game.player.get("cityReputation", {}).duplicate()
+	var points: int = root.get_node("Guild").ledger().contribution
+	game._advance_days(1)
+	check(raid.notice() == "expired" and not raid.depart() and not raid.recruit(), "day zero remaining expires the raid")
+	check(game.player.gold == money and game.player.get("cityReputation", {}) == reputation and root.get_node("Guild").ledger().contribution == points, "test penalty is a preview")
+	raid.acknowledge("expired")
+	check(raid.notice().is_empty(), "expiration notice shown once")
+	clear_test_saves()
+	game.save_path = original_path
+	game.player = before
+	game.log_entries.assign(history)
+	adventure.show_city()
+	await process_frame
 
 
 func test_roster_migration() -> void:
@@ -2102,9 +2204,12 @@ func test_city_travel(starting_sidebar_width: float) -> void:
 	var right_edge := extra.get_global_rect().end.x
 	check(sidebar.get_child(0).get_global_rect().end.x == right_edge and gauge.get_global_rect().end.x == right_edge - 17, "character panel and action gauge fill the new width")
 	var shortcuts := header.find_children("*", "Button", true, false)
-	check(shortcuts.map(func(b): return b.text) == ["테스트", "외형 편집", "메뉴"], "calendar shortcuts in order")
+	check(shortcuts.map(func(b): return b.text) == ["레이드 테스트", "테스트", "외형 편집", "메뉴"], "calendar shortcuts in order")
+	var widths := {"레이드 테스트":134, "테스트":76, "외형 편집":106, "메뉴":76}
+	var longest := calendar.get_theme_font("font").get_string_size("526년 12월 31일", HORIZONTAL_ALIGNMENT_LEFT, -1, 28)
+	check(shortcuts[0].global_position.x >= calendar.get_global_rect().get_center().x + longest.x / 2 + 10, "calendar keeps space for full dates")
 	for button: Button in shortcuts:
-		check(button.size == Vector2(114 if button.text == "외형 편집" else 91, 37), "calendar action dimensions " + button.text)
+		check(button.size == Vector2(widths[button.text], 37), "calendar action dimensions " + button.text)
 		check(absf(button.get_global_rect().get_center().y - header.get_global_rect().get_center().y) <= 1, "calendar action centered")
 	check(header.get_parent() == map.get_parent() and header.position == Vector2.ZERO, "calendar starts inside the left map panel")
 	check(header.size == Vector2(map.size.x, 50) and header.get_rect().end.y == map.position.y, "50px calendar fits exactly above the map")
