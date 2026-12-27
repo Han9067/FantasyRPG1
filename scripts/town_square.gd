@@ -7,6 +7,10 @@ const LIST_WIDTH := 409
 const ROW_HEIGHT := 90
 const ROW_GAP := 7
 const CONTENT_HEIGHT := 672 # Seven 90 px rows with six 7 px gaps.
+const STRIDE := ROW_HEIGHT + ROW_GAP
+const CARD_COUNT := 8 # Seven full rows, or six full rows with two clipped edges.
+const WEAPONS := {"sword":"검", "axe":"도끼", "mace":"둔기", "spear":"창", "polearm":"폴암",
+	"bow":"활", "staff":"지팡이", "unarmed":"맨손"}
 const SLOTS := {"left": "무기 1", "right": "무기 2", "head": "투구", "body": "갑옷", "hands": "장갑", "feet": "신발"}
 const SUB := Color("#755034")
 const BRASS := Color("#8e551b")
@@ -20,14 +24,25 @@ var search := LineEdit.new()
 var place: Label
 var count: Label
 var scroll := ScrollContainer.new()
-var roster := VBoxContainer.new()
+var roster := Control.new()
+var rank_filter := OptionButton.new()
+var role_filter := OptionButton.new()
 var matches: Array[Dictionary] = []
 var active_portraits: Array[AdventurerPreview] = []
 var details: Panel
+var face := AdventurerPreview.new()
+var heading: Label
+var title_label: Label
+var level_label: Label
+var profile_values: Array[Label] = []
+var stat_values: Dictionary[String, Label] = {}
+var gear_names: Dictionary[String, Label] = {}
+var gear_icons: Dictionary[String, Label] = {}
 var empty: Panel
 var empty_message: Label
 var empty_hint: Label
-var selected: Button
+var selected_id := ""
+var visible_range := Vector2i(-1, -1)
 
 
 func setup(adventure: Control) -> void:
@@ -40,19 +55,19 @@ func setup(adventure: Control) -> void:
 	scroll.follow_focus = true
 	roster.name = "Roster"
 	roster.size_flags_horizontal = SIZE_EXPAND_FILL
-	roster.add_theme_constant_override("separation", ROW_GAP)
+	roster.mouse_filter = MOUSE_FILTER_PASS
 	scroll.add_child(roster)
+	for i in CARD_COUNT:
+		_row(i)
 	scroll.get_v_scroll_bar().value_changed.connect(_visible_portraits)
 	details = _panel(self, 426, 72, 790, CONTENT_HEIGHT, ui.IVORY, ui.DARK_BROWN)
 	details.name = "Details"
+	_build_details()
 	empty = _panel(self, 0, 72, 1216, CONTENT_HEIGHT, ui.IVORY, ui.DARK_BROWN)
 	ui._texture_rect(empty, ui.PLACE_ICONS.square, Vector2(60, 60)).position = Vector2(578, 209)
 	empty_message = _text(empty, 20, 294, 1176, 44, "", 28, ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	empty_hint = _text(empty, 20, 353, 1176, 40, "", 21, SUB, HORIZONTAL_ALIGNMENT_CENTER)
-	for npc: Dictionary in Game.npc_roster():
-		if int(npc.city) == int(Game.player.city):
-			residents.append(npc)
-			_row(npc)
+	residents = Game.npc_roster(Game.player.city)
 	_filter("")
 
 
@@ -110,86 +125,110 @@ func _header() -> void:
 		lens.draw_circle(Vector2(12, 12), 10, SUB, false, 3)
 		lens.draw_line(Vector2(19, 19), Vector2(29, 29), SUB, 5)
 	)
+	rank_filter.name = "RankFilter"
+	rank_filter.add_item("전체 등급")
+	for rank: String in Game.AdventurerRoster.RANKS:
+		rank_filter.add_item(rank + "등급")
+		rank_filter.set_item_metadata(rank_filter.item_count - 1, rank)
+	role_filter.name = "RoleFilter"
+	role_filter.add_item("전체 무기")
+	for key: String in WEAPONS:
+		role_filter.add_item(WEAPONS[key])
+		role_filter.set_item_metadata(role_filter.item_count - 1, key)
+	for menu: OptionButton in [rank_filter, role_filter]:
+		menu.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		menu.item_selected.connect(func(_index): _filter(search.text))
+		menu.get_popup().add_theme_constant_override("v_separation", 12)
+	_place(self, rank_filter, 426, 1, 166, 56)
+	_place(self, role_filter, 604, 1, 166, 56)
+	var reset := Button.new()
+	reset.name = "ResetFilters"
+	reset.text = "초기화"
+	reset.pressed.connect(_reset_filters)
+	_place(self, reset, 782, 1, 122, 56)
 	ui._texture_rect(self, ui.PLACE_ICONS.square, Vector2(40, 40)).position = Vector2(941, 9)
 	place = _text(self, 987, 0, 138, 58, Game.city(Game.player.city).name, 25, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_CENTER)
 	_line(self, 1129, 16, 2, 26)
 	count = _text(self, 1136, 0, 80, 58, "", 24, BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
-func _clear(parent: Control) -> void:
-	for child in parent.get_children():
-		parent.remove_child(child)
-		child.queue_free()
+func _reset_filters() -> void:
+	search.text = ""
+	rank_filter.select(0)
+	role_filter.select(0)
+	_filter("")
 
 
 func _filter(query: String) -> void:
 	var name_filter := query.strip_edges().to_lower()
+	var rank: String = rank_filter.get_selected_metadata() if rank_filter.selected > 0 else ""
+	var weapon: String = role_filter.get_selected_metadata() if role_filter.selected > 0 else ""
 	matches.clear()
-	scroll.scroll_vertical = 0
 	for npc in residents:
+		if rank and rank != npc.adventurerRank:
+			continue
+		if weapon and weapon != Game.data.items.get(npc.equipment.get("left", ""), {}).get("kind", "unarmed"):
+			continue
 		var english: String = npc.get("english", "").to_lower()
-		var exact: bool = name_filter != "" and (name_filter == npc.name or name_filter == english)
-		var row := roster.get_node(npc.id) as Button
-		row.visible = name_filter.is_empty() or npc.name.contains(name_filter) or english.contains(name_filter)
-		if exact:
+		if name_filter != "" and (name_filter == npc.name or name_filter == english):
 			matches.push_front(npc)
-		elif row.visible:
+		elif name_filter.is_empty() or npc.name.contains(name_filter) or english.contains(name_filter):
 			matches.append(npc)
 
-	# Keep the same city buttons when searching. Matching rows lead in display order.
-	for i in matches.size():
-		var row := roster.get_node(matches[i].id) as Button
-		if row.get_index() != i:
-			roster.move_child(row, i)
-	if matches.is_empty():
-		if selected:
-			selected.set_pressed_no_signal(false)
-			selected = null
-			_clear(details)
-	else:
-		_select(roster.get_child(0), matches[0])
-	_visible_portraits(0)
 	count.text = "%d명" % matches.size()
-	scroll.visible = selected != null
-	details.visible = selected != null
-	empty.visible = selected == null
-	if empty.visible:
-		empty_message.text = "%s에 머무는 인물이 없습니다." % place.text if name_filter.is_empty() else "검색 결과가 없습니다."
-		empty_hint.text = "" if name_filter.is_empty() else "이 도시에 머무는 인물의 이름을 입력해 주세요."
+	empty.visible = matches.is_empty()
+	scroll.visible = not empty.visible
+	details.visible = not empty.visible
+	face.set_process(details.visible)
+	roster.custom_minimum_size.y = maxi(0, matches.size() * STRIDE - ROW_GAP)
+	scroll.scroll_vertical = 0
+	visible_range = Vector2i(-1, -1)
+	_visible_portraits(0)
+	if matches.is_empty():
+		selected_id = ""
+		empty_message.text = "%s에 머무는 인물이 없습니다." % place.text if residents.is_empty() else "검색 결과가 없습니다."
+		empty_hint.text = "" if residents.is_empty() else "이름, 등급 또는 무기 조건을 변경해 주세요."
+	else:
+		_select(matches[0])
 
 
-# Only animate the rows inside the scroll window. Load new faces as they enter view.
+# Slots rotate with the viewport. Only a card entering view needs a new portrait.
 func _visible_portraits(offset: float) -> void:
-	for portrait in active_portraits:
-		portrait.set_process(false)
+	var first := floori((offset + ROW_GAP) / STRIDE)
+	var end := mini(ceili((offset + CONTENT_HEIGHT) / STRIDE), matches.size())
+	if visible_range == Vector2i(first, end):
+		return
+	visible_range = Vector2i(first, end)
 	active_portraits.clear()
-	var first := floori(offset / (ROW_HEIGHT + ROW_GAP))
-	var end := ceili((offset + CONTENT_HEIGHT) / (ROW_HEIGHT + ROW_GAP))
-	for i in range(first, mini(end, matches.size())):
-		var row := roster.get_child(i) as Button
-		var preview := row.get_node_or_null("Portrait") as AdventurerPreview
-		if not preview:
-			_row_labels(row, matches[i])
-			preview = _portrait(row, matches[i], 5, 2, 88, 86, 2)
-		preview.set_process(true)
-		active_portraits.append(preview)
+	for i in range(first, first + CARD_COUNT):
+		var card := roster.get_child(i % CARD_COUNT) as Button
+		var portrait := card.get_node("Portrait") as AdventurerPreview
+		card.visible = i < end
+		portrait.set_process(card.visible)
+		if not card.visible:
+			continue
+		active_portraits.append(portrait)
+		var npc := matches[i]
+		if card.get_meta("npc_id") != npc.id:
+			if card.has_focus():
+				card.release_focus()
+			card.set_meta("npc_id", npc.id)
+			portrait.use_npc(npc)
+			card.get_node("Name").text = npc.name
+			card.get_node("Weapon").text = Game.data.items[npc.equipment.left].name if npc.equipment.has("left") else "맨손"
+			card.get_node("Level").text = "Lv.%d" % npc.level
+			card.get_node("Rank").text = "%s등급" % npc.adventurerRank
+		card.set_meta("index", i)
+		card.position.y = i * STRIDE
+		card.set_pressed_no_signal(npc.id == selected_id)
 
 
-func _portrait(parent: Control, npc: Dictionary, x: int, y: int, w: int, h: int, zoom: int) -> AdventurerPreview:
-	var portrait := AdventurerPreview.new()
-	portrait.name = "Portrait"
-	portrait.fixed_zoom = zoom
-	portrait.use_npc(npc)
-	_place(parent, portrait, x, y, w, h)
-	return portrait
-
-
-func _row(npc: Dictionary) -> void:
+func _row(slot: int) -> void:
 	var row := Button.new()
-	row.name = npc.id
+	row.name = "Card%d" % slot
+	row.set_meta("npc_id", "")
 	row.toggle_mode = true
 	row.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	row.custom_minimum_size.y = ROW_HEIGHT
 	row.add_theme_stylebox_override("normal", ui._style(ui.IVORY, SUB, 0, 2))
 	row.add_theme_stylebox_override("hover", ui._style(PALE, BRASS, 0, 2))
 	var active: StyleBoxFlat = ui._style(Color("#ffde8d"), ui.DARK_BROWN, 0, 3)
@@ -197,31 +236,72 @@ func _row(npc: Dictionary) -> void:
 	row.add_theme_stylebox_override("pressed", active)
 	row.add_theme_stylebox_override("hover_pressed", active)
 	roster.add_child(row)
-	row.pressed.connect(_select.bind(row, npc))
-
-
-func _row_labels(row: Button, npc: Dictionary) -> void:
-	var subtitle: String = Game.data.items[npc.equipment.left].name if npc.equipment.has("left") else "맨손"
-	_text(row, 101, 8, 168, 38, npc.name, 27, ui.INK)
-	_text(row, 101, 47, 192, 33, subtitle, 20, SUB)
-	var level := _text(row, 0, 11, 108, 34, "Lv.%d" % npc.level, 22, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_RIGHT)
-	var rank := _text(row, 0, 46, 82, 33, "%s등급" % npc.adventurerRank, 20, BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
+	row.set_anchors_preset(PRESET_TOP_WIDE)
+	row.offset_bottom = ROW_HEIGHT
+	var portrait := AdventurerPreview.new()
+	portrait.name = "Portrait"
+	portrait.fixed_zoom = 2
+	_place(row, portrait, 5, 2, 88, 86)
+	_text(row, 101, 8, 168, 38, "", 27, ui.INK).name = "Name"
+	_text(row, 101, 47, 192, 33, "", 20, SUB).name = "Weapon"
+	var level := _text(row, 0, 11, 108, 34, "", 22, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_RIGHT)
+	var rank := _text(row, 0, 46, 82, 33, "", 20, BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
+	level.name = "Level"
+	rank.name = "Rank"
 	for label: Label in [level, rank]:
 		label.set_anchors_preset(PRESET_TOP_RIGHT)
 		label.position.x = row.size.x - label.size.x - 20
+	row.pressed.connect(func(): _select(matches[row.get_meta("index")]))
+	row.gui_input.connect(_navigate.bind(row))
 
 
-func _select(row: Button, npc: Dictionary) -> void:
-	row.set_pressed_no_signal(true)
-	if selected == row:
+func _navigate(event: InputEvent, row: Button) -> void:
+	if not event.is_action_pressed("ui_down", true) and not event.is_action_pressed("ui_up", true):
 		return
-	if selected:
-		selected.set_pressed_no_signal(false)
-	selected = row
-	_clear(details)
-	_profile(npc)
-	_stats(npc)
-	_equipment(npc)
+	row.accept_event()
+	var delta := 1 if event.is_action_pressed("ui_down", true) else -1
+	var idx := clampi(row.get_meta("index") + delta, 0, matches.size() - 1)
+	scroll.scroll_vertical = clampi(scroll.scroll_vertical, idx * STRIDE + ROW_HEIGHT - CONTENT_HEIGHT, idx * STRIDE)
+	roster.get_child(idx % CARD_COUNT).grab_focus()
+
+
+func _select(npc: Dictionary) -> void:
+	for row: Button in roster.get_children():
+		row.set_pressed_no_signal(row.get_meta("npc_id") == npc.id)
+	if selected_id == npc.id:
+		return
+	selected_id = npc.id
+	face.use_npc(npc)
+	heading.text = npc.name
+	title_label.text = npc.title
+	var name_width := mini(216, ceili(heading.get_theme_font("font").get_string_size(npc.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x))
+	heading.size.x = 348 if npc.title.is_empty() else name_width
+	title_label.position.x = 267 + name_width
+	title_label.size.x = 332 - name_width
+	level_label.text = "Lv.%d" % npc.level
+	var profile := [Game.city(npc.city).name, "모험가 %s등급" % npc.adventurerRank, npc.status,
+		npc.personality, "%d세  ·  %s성" % [npc.age, npc.gender], str(int(npc.fame))]
+	for i in profile.size():
+		profile_values[i].text = profile[i]
+	for attr in stat_values:
+		stat_values[attr].text = str(int(npc.attributes[attr]))
+	for slot in SLOTS:
+		var key: String = npc.equipment.get(slot, "")
+		var icon := gear_icons[slot]
+		if icon.get_meta("item", "-") == key:
+			continue
+		icon.set_meta("item", key)
+		icon.text = "" if key else "-"
+		icon.queue_redraw()
+		gear_names[slot].text = Game.data.items[key].name if key else "없음"
+		gear_names[slot].add_theme_color_override("font_color", ui.INK if key else SUB)
+
+
+# The detail view stays in place while names, portraits and equipment change.
+func _build_details() -> void:
+	_profile()
+	_stats()
+	_equipment()
 	_line(details, 22, 573, 746, 2)
 	for caption: String in ["대화하기", "동료 제안"]:
 		var button := Button.new()
@@ -232,27 +312,22 @@ func _select(row: Button, npc: Dictionary) -> void:
 		_place(details, button, 135 if caption == "대화하기" else 405, 592, 250, 58)
 
 
-func _profile(npc: Dictionary) -> void:
+func _profile() -> void:
 	var box := _panel(details, 22, 20, 205, 182, PALE, TRIM)
-	_portrait(box, npc, 0, 2, 205, 178, 5)
-	var heading := _text(details, 251, 21, 348, 48, npc.name, 36, ui.INK)
-	if not npc.title.is_empty():
-		var name_width := mini(216, ceili(heading.get_theme_font("font").get_string_size(npc.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x))
-		heading.size.x = name_width
-		_text(details, 267 + name_width, 27, 332 - name_width, 42, npc.title, 22, BRASS)
-	_text(details, 615, 23, 150, 46, "Lv.%d" % npc.level, 28, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_RIGHT)
+	face.name = "Portrait"
+	face.fixed_zoom = 5
+	_place(box, face, 0, 2, 205, 178)
+	heading = _text(details, 251, 21, 348, 48, "", 36, ui.INK)
+	title_label = _text(details, 267, 27, 332, 42, "", 22, BRASS)
+	level_label = _text(details, 615, 23, 150, 46, "", 28, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_RIGHT)
 	_line(details, 251, 78, 515, 2)
-	var rows := [
-		["체류 도시", Game.city(npc.city).name, "등급", "모험가 %s등급" % npc.adventurerRank],
-		["신분", npc.status, "성격", npc.personality],
-		["나이", "%d세  ·  %s성" % [npc.age, npc.gender], "명성", str(int(npc.fame))],
-	]
+	var rows := [["체류 도시", "등급"], ["신분", "성격"], ["나이", "명성"]]
 	for i in rows.size():
 		var y := 90 + i * 39
 		_text(details, 251, y, 101, 35, rows[i][0], 20, SUB)
-		_text(details, 365, y, 148, 35, rows[i][1], 22, ui.INK)
-		_text(details, 540, y, 80, 35, rows[i][2], 20, SUB)
-		_text(details, 623, y, 146, 35, rows[i][3], 22, ui.INK)
+		profile_values.append(_text(details, 365, y, 148, 35, "", 22, ui.INK))
+		_text(details, 540, y, 80, 35, rows[i][1], 20, SUB)
+		profile_values.append(_text(details, 623, y, 146, 35, "", 22, ui.INK))
 
 
 func _section(y: int, title: String, line_start: int) -> void:
@@ -264,45 +339,42 @@ func _section(y: int, title: String, line_start: int) -> void:
 	_line(details, line_start, y + 16, 766 - line_start, 2)
 
 
-func _stats(npc: Dictionary) -> void:
+func _stats() -> void:
 	_section(223, "기본 능력치", 189)
 	for i: int in Game.data.attributes.size():
 		var attr: Array = Game.data.attributes[i]
 		var x := 27 + i % 4 * 192
 		var y := 269 + int(i / 4) * 39
 		_text(details, x, y, 103, 36, attr[1], 22, SUB)
-		_text(details, x + 102, y, 55, 36, str(int(npc.attributes[attr[0]])), 24, ui.INK, HORIZONTAL_ALIGNMENT_RIGHT)
+		stat_values[attr[0]] = _text(details, x + 102, y, 55, 36, "", 24, ui.INK, HORIZONTAL_ALIGNMENT_RIGHT)
 		if i % 4 != 3:
 			_line(details, x + 173, y + 8, 2, 20)
 
 
-func _equipment(npc: Dictionary) -> void:
+func _equipment() -> void:
 	_section(359, "착용 장비", 164)
 	var i := 0
 	for slot: String in SLOTS:
 		var x := 22 + i % 3 * 253
 		var y := 406 + int(i / 3) * 80
-		var key: String = npc.equipment.get(slot, "")
 		var box := _panel(details, x, y, 66, 66, PALE, TRIM)
-		if key.is_empty():
-			_text(box, 0, 0, 66, 66, "-", 24, SUB, HORIZONTAL_ALIGNMENT_CENTER)
-		else:
-			_item_icon(box, key)
+		var icon := _text(box, 1, 1, 64, 64, "", 24, SUB, HORIZONTAL_ALIGNMENT_CENTER)
+		icon.draw.connect(_draw_item.bind(icon))
+		gear_icons[slot] = icon
 		_text(details, x + 77, y + 1, 171, 28, SLOTS[slot], 18, SUB)
-		_text(details, x + 77, y + 28, 171, 35, Game.data.items[key].name if key else "없음", 20, ui.INK if key else SUB)
+		gear_names[slot] = _text(details, x + 77, y + 28, 171, 35, "", 20, SUB)
 		i += 1
 
 
-func _item_icon(box: Panel, key: String) -> void:
+func _draw_item(icon: Label) -> void:
+	var key: String = icon.get_meta("item", "")
+	if key.is_empty():
+		return
 	var art := Game.texture(Game.data.items[key].get("image", ""))
 	# Serafina's staff is an NPC-only sprite without an inventory entry.
 	if not art and key == "jade_staff":
 		var staff := Game.texture("resource/Sprites/NPC/JadeStaff.png")
-		var icon: TextureRect = ui._texture_rect(box, staff, Vector2(54, 54), TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
-		icon.position = Vector2(6, 6)
+		var size_px := (staff.get_size() * 54.0 / staff.get_height()).round()
+		icon.draw_texture_rect(staff, Rect2((icon.size - size_px) / 2, size_px), false)
 		return
-	var icon := Control.new()
-	_place(box, icon, 1, 1, 64, 64)
-	icon.draw.connect(func():
-		BagGrid.draw_icon(icon, Rect2(Vector2.ZERO, icon.size), key, art != null and art.get_height() <= 36)
-	)
+	BagGrid.draw_icon(icon, Rect2(Vector2.ZERO, icon.size), key, art != null and art.get_height() <= 36)

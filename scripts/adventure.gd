@@ -2329,7 +2329,7 @@ func _slot_summary(info: Dictionary) -> String:
 
 func _slot_cards(parent: Control, popup: PopupPanel = null, loading := true) -> void:
 	for slot in range(1, 4):
-		var info := Game.slot_info(slot)
+		var info := Game.slot_info(slot, true)
 		var card := _panel(parent, 12 if popup else 17)
 		var details: Control = _row(card) if popup else card
 		_label(details, "슬롯 %d" % slot, 26, OCHRE)

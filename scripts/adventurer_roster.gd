@@ -1,9 +1,21 @@
 extends RefCounted
 
 # Journey residents have stable identities. The sheet roster remains a separate catalog.
-const POPULATION := {1:10, 2:7, 3:7, 4:9, 5:6, 6:5, 7:7, 8:5, 9:9, 10:6, 11:9, 12:8, 13:6, 14:6}
+const TOTAL := 500
+const LEGACY_TOTAL := 100
+const POPULATION := {1:50, 2:30, 3:30, 4:40, 5:30, 6:50, 7:30, 8:30, 9:40, 10:30, 11:40, 12:40, 13:30, 14:30}
 const RANKS := "GFEDCB"
-const COUNTS := [30, 30, 22, 12, 5, 1]
+const COUNTS := [140, 135, 110, 80, 30, 5]
+# Each row is G through B. Reserve more experienced adventurers in the
+# capital and raid town while keeping the national percentages exact.
+const TOWN := [9, 9, 6, 4, 2, 0]
+const FRONTIER := [9, 8, 7, 5, 1, 0]
+const HUB := [11, 11, 9, 6, 2, 1]
+const CITY_RANKS := {
+	1:[14, 11, 10, 9, 5, 1], 2:TOWN, 3:FRONTIER, 4:[11, 11, 9, 6, 3, 0],
+	5:TOWN, 6:[10, 12, 12, 11, 4, 1], 7:TOWN, 8:FRONTIER,
+	9:HUB, 10:TOWN, 11:HUB, 12:HUB, 13:FRONTIER, 14:FRONTIER,
+}
 const LEVEL_MIN := [10, 40, 80, 120, 160, 220, 280]
 const FAME_MIN := [0, 200, 400, 1000, 4000, 12000, 30000]
 const GOLD_MIN := [150, 800, 2500, 5000, 12000, 30000, 80000]
@@ -60,6 +72,9 @@ const SHIELDS := ["shield", "buckler", "kite_shield", "heater_shield"]
 var game: Node
 var rng := RandomNumberGenerator.new()
 var names: Dictionary
+var weapons := {}
+var armor := {}
+var shields: Array
 
 
 func _init(state: Node) -> void:
@@ -74,43 +89,74 @@ func _draw(options: Array) -> Variant:
 	return options.pop_at(rng.randi_range(0, options.size() - 1))
 
 
-func _ranks() -> Dictionary:
-	# Guarantee one G and one F in each city. Draw the six veterans without replacement.
-	var remaining := []
-	for rank in 4:
-		var reserved := POPULATION.size() if rank < 2 else 0
-		for i in COUNTS[rank] - reserved:
-			remaining.append(rank)
-	var towns := POPULATION.keys()
-	var result := {}
-	for city in towns:
-		result[city] = [0, 1]
-	var elite: int = _pick([1, 9, 11, 12, 14])
-	result[elite].append(5)
-	towns.erase(elite)
-	for i in COUNTS[4]:
-		result[_draw(towns)].append(4)
-	for city in POPULATION:
-		while result[city].size() < POPULATION[city]:
-			result[city].append(_draw(remaining))
-	return result
+func _ranks(existing: Array) -> Dictionary:
+	var vacancies := {}
+	for city in CITY_RANKS:
+		var slots := []
+		for rank in RANKS.length():
+			for i in CITY_RANKS[city][rank]:
+				slots.append(rank)
+		vacancies[city] = slots
+	# Match all old residents first. An old B in Norden, for instance, can
+	# exceed the new local quota. Exchange vacant slots, never move or edit people.
+	var overflow := []
+	for npc: Dictionary in existing:
+		var rank := RANKS.find(npc.adventurerRank)
+		var local: Array = vacancies[npc.city]
+		if local.has(rank):
+			local.erase(rank)
+		else:
+			overflow.append(npc)
+	for npc: Dictionary in overflow:
+		var rank := RANKS.find(npc.adventurerRank)
+		var local: Array = vacancies[npc.city]
+		if local.has(rank):
+			local.erase(rank)
+			continue
+		for other: Array in vacancies.values():
+			if not other.has(rank):
+				continue
+			var closest := 0
+			for i in local.size():
+				if absi(local[i] - rank) < absi(local[closest] - rank):
+					closest = i
+			other.erase(rank)
+			other.append(local.pop_at(closest))
+			break
+	return vacancies
 
 
-func generate(world_seed: int) -> Array[Dictionary]:
+func generate(world_seed: int, existing: Array = []) -> Array[Dictionary]:
 	rng.seed = world_seed
 	names = JSON.parse_string(FileAccess.get_file_as_string("res://data/adventurer_names.json"))
-	var reserved := [game.player.name.to_lower()]
-	for fixed: Dictionary in game.data.npcs:
-		reserved.append(fixed.name)
-		reserved.append(fixed.english.to_lower())
+	var reserved := {game.player.name.to_lower():true}
+	var ids := {}
+	for group: Array in [game.data.npcs, existing]:
+		for npc: Dictionary in group:
+			reserved[npc.name] = true
+			reserved[npc.english.to_lower()] = true
+			ids[npc.id] = true
 	for gender in names:
 		names[gender] = names[gender].filter(func(pair): return pair[0] not in reserved and pair[1].to_lower() not in reserved)
-	var ranks := _ranks()
+	# Filter the equipment catalog once for this generation, after sheet sync.
+	for role in WEAPONS:
+		weapons[role] = _tiers(WEAPONS[role], "left")
+	shields = _tiers(SHIELDS, "right")
+	for style in ARMOR:
+		armor[style] = {}
+		for slot in ARMOR[style]:
+			armor[style][slot] = _tiers(ARMOR[style][slot], slot)
+	var ranks := _ranks(existing)
 	var residents: Array[Dictionary] = []
-	for city: int in POPULATION:
+	residents.assign(existing)
+	var serial := 1
+	for city: int in ranks:
 		var available: Array = ranks[city]
 		while not available.is_empty():
-			residents.append(_person(city, _draw(available), residents.size() + 1))
+			while ids.has("adventurer_%03d" % serial):
+				serial += 1
+			residents.append(_person(city, _draw(available), serial))
+			serial += 1
 	return residents
 
 
@@ -167,7 +213,7 @@ func _stats(role: String, level: int) -> Dictionary:
 
 
 func _equipment(role: String, rank: int, stats: Dictionary) -> Dictionary:
-	var weapon := _best(WEAPONS[role], "left", rank, stats)
+	var weapon := _best(weapons[role], rank, stats)
 	var gear := {}
 	if not weapon.is_empty():
 		gear.left = weapon
@@ -176,7 +222,7 @@ func _equipment(role: String, rank: int, stats: Dictionary) -> Dictionary:
 		if role == "bow":
 			gear.right = "arrow"
 		elif family.begins_with("one_") and int(game.data.items[weapon].hands) == 1:
-			var shield := _best(SHIELDS, "right", rank, stats)
+			var shield := _best(shields, rank, stats)
 			if not shield.is_empty():
 				gear.right = shield
 	var style := "front"
@@ -187,21 +233,22 @@ func _equipment(role: String, rank: int, stats: Dictionary) -> Dictionary:
 	for slot: String in ARMOR[style]:
 		if slot == "head" and rng.randi_range(1, 100) > HELMET_CHANCE[rank]:
 			continue
-		var piece := _best(ARMOR[style][slot], slot, rank, stats)
+		var piece := _best(armor[style][slot], rank, stats)
 		if not piece.is_empty():
 			gear[slot] = piece
 	return gear
 
 
-func _best(pool: Array, slot: String, rank: int, stats: Dictionary) -> String:
-	var best := -1
-	var options := []
+func _tiers(pool: Array, slot: String) -> Array:
+	var tiers := []
+	for i in RANKS.length():
+		tiers.append([])
 	for key: String in pool:
 		var item: Dictionary = game.data.items.get(key, {})
 		if slot not in item.get("slots", []):
 			continue
 		var tier := RANKS.find(item.grade)
-		if tier < 0 or tier > rank or tier < best or not game.meets_requirements(item, stats):
+		if tier < 0:
 			continue
 		if slot == "body" and not game.armor_types.values().has(key):
 			continue
@@ -209,18 +256,28 @@ func _best(pool: Array, slot: String, rank: int, stats: Dictionary) -> String:
 			continue
 		if slot in ["left", "right"] and not game.weapon_sprites.has(key):
 			continue
-		if tier > best:
-			options.clear()
-			best = tier
-		options.append(key)
-	return "" if options.is_empty() else _pick(options)
+		tiers[tier].append(key)
+	return tiers
+
+
+func _best(tiers: Array, rank: int, stats: Dictionary) -> String:
+	var options := []
+	for tier in range(rank, -1, -1):
+		for key: String in tiers[tier]:
+			if game.meets_requirements(game.data.items[key], stats):
+				options.append(key)
+		if not options.is_empty():
+			return _pick(options)
+	return ""
 
 
 # Validate the saved snapshot without rerolling or reapplying today's balance to old gear.
 static func valid(residents: Variant, items: Dictionary) -> bool:
-	if not residents is Array or residents.size() != 100:
+	if not residents is Array or residents.size() not in [LEGACY_TOTAL, TOTAL]:
 		return false
 	var seen := {}
+	var cities := {}
+	var counts := {}
 	for npc: Variant in residents:
 		if not npc is Dictionary or not npc.has_all(["city", "equipment", "attributes", "appearance", "hideHelmet", "level", "age", "fame"]):
 			return false
@@ -230,6 +287,15 @@ static func valid(residents: Variant, items: Dictionary) -> bool:
 		if not npc.id.begins_with("adventurer_") or not npc.id.is_valid_identifier() or seen.has(npc.id) or not POPULATION.has(npc.city):
 			return false
 		seen[npc.id] = true
+		if residents.size() == LEGACY_TOTAL:
+			# Check that all original people can fit before attempting migration.
+			var rank := RANKS.find(npc.adventurerRank)
+			if rank < 0 or npc.adventurerRank.length() != 1:
+				return false
+			cities[npc.city] = cities.get(npc.city, 0) + 1
+			counts[rank] = counts.get(rank, 0) + 1
+			if cities[npc.city] > POPULATION[npc.city] or counts[rank] > COUNTS[rank]:
+				return false
 		if not npc.level is int or not npc.age is int or not npc.fame is int or not npc.attributes is Dictionary:
 			return false
 		for key in BASE:

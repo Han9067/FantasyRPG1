@@ -307,8 +307,15 @@ func _sync_worn_helmet() -> void:
 		player.appearance.helmet = helmet_ids.get(item_at_slot("head").get("type", ""), "")
 
 
-func npc_roster() -> Array:
-	return data.npcs + player.get("randomNpcs", [])
+func npc_roster(city_id := 0) -> Array[Dictionary]:
+	# Take a local snapshot once when opening the square. Filtering and scrolling
+	# work on these references without copying portraits, equipment or stats.
+	var residents: Array[Dictionary] = []
+	for group: Array in [data.npcs, player.get("randomNpcs", [])]:
+		for npc: Dictionary in group:
+			if not city_id or int(npc.city) == city_id:
+				residents.append(npc)
+	return residents
 
 
 func start(identity: Dictionary, city_id: int) -> void:
@@ -1499,10 +1506,10 @@ func record(message: String) -> void:
 		log_entries.pop_back()
 
 
-func slot_info(slot: int) -> Dictionary:
+func slot_info(slot: int, summary_only := false) -> Dictionary:
 	if slot not in [1, 2, 3]:
 		return {"state":"empty", "player":{}}
-	return JourneyStore.new(save_path, _prepare_journey).read(slot)
+	return JourneyStore.new(save_path, _prepare_journey).read(slot, summary_only)
 
 
 func save_slot(slot: int) -> Error:
@@ -1709,10 +1716,12 @@ func load_slot(slot: int) -> bool:
 		saved.appearance = _default_appearance(saved)
 	saved.appearance.attributes = saved.attributes
 	player = saved
-	if not player.has("randomNpcs"):
-		# A 0.1.38 or earlier slot must give the same people even if reloaded before saving.
+	var residents: Array = player.get("randomNpcs", [])
+	if residents.size() < AdventurerRoster.TOTAL:
+		# Extend old journeys only on load. Reopening the same file before
+		# resaving must produce the same additional residents.
 		var world_seed := hash([slot, player.name, player.start_city, player.get("caravanRng", 0)])
-		player.randomNpcs = AdventurerRoster.new(self).generate(world_seed)
+		player.randomNpcs = AdventurerRoster.new(self).generate(world_seed, residents)
 	player.satiety = clampi(int(saved.get("satiety", MAX_SATIETY)), 0, MAX_SATIETY)
 	player.explorationPoints = clampi(int(saved.get("explorationPoints", 0)), 0, ACTIONS_PER_DAY - 1)
 	player.explorationSeconds = fposmod(maxf(0.0, float(saved.get("explorationSeconds", 0.0))), ACTION_SECONDS)
