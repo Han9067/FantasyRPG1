@@ -2,7 +2,7 @@ extends VBoxContainer
 
 const Board := preload("res://scripts/quest_board.gd")
 const TABS := ["퀘스트", "평판", "몬스터 도감", "통계"]
-const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]
+const PORTRAITS := ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "orc"]
 const PAPER := Color("#e3cca6")
 const URGENT := Color("#9b3123")
 const REPORT := Color("#225942")
@@ -373,7 +373,7 @@ class Portrait extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		match kind:
 			"goblin", "hobgoblin": humanoid = Field.FieldHumanoid.new(kind, "mace")
-			"skeleton", "skeleton_elite", "skeleton_knight", "orc": humanoid = Field.FieldHumanoid.new(kind)
+			"skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "orc": humanoid = Field.FieldHumanoid.new(kind)
 			"bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader":
 				humanoid = Field.FieldHumanoid.new(kind, "bandit_axe" if kind == "red_hood_bandit" else "bandit_sword")
 			"slime": frames = Field.SLIME_FRAMES
@@ -393,9 +393,9 @@ class Portrait extends Control:
 	func _draw() -> void:
 		var center := (size / 2).round()
 		if humanoid:
-			if humanoid.is_orc:
+			if humanoid.ground_shadow:
 				var feet := center + Vector2(0, 29)
-				Field.FieldHumanoid.draw_orc_shadow(self, feet)
+				humanoid.draw_ground_shadow(self, feet)
 				humanoid.draw_rest(self, feet, Color.WHITE, true)
 			elif humanoid.look.is_empty():
 				humanoid.draw(self, center + Vector2(0, 22), Color.WHITE)

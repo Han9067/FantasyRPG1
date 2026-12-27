@@ -80,6 +80,11 @@
       "y": 12,
       "equip_type": 1
     },
+    "DeathKnightLongsword": {
+      "label": "죽음의 기사 양손검",
+      "y": 11,
+      "equip_type": 1
+    },
     "HandAxe": {
       "label": "손도끼",
       "y": 4,
@@ -311,7 +316,8 @@
     "ChainMail": "사슬 갑옷",
     "Brigandine": "브리간딘",
     "RedBrigandine": "붉은 브리간딘",
-    "PlateArmor": "판금 갑옷"
+    "PlateArmor": "판금 갑옷",
+    "DeathKnightArmor": "죽음의 기사 갑옷"
   },
   "helmets": {
     "Hood": "후드",

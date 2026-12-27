@@ -129,8 +129,8 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 59 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
-	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 14, "sheet-matched Korean body names")
+	check(sheet.weapons.size() == 60 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
+	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 15, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
 		"HandAxe": Vector2(69, 67), "LoggingAxe": Vector2(69, 61), "WoodenClub": Vector2(69, 66)}
@@ -474,6 +474,11 @@ func test_slot_recovery() -> void:
 
 
 func test_monster_data() -> void:
+	var death: Dictionary = game.data.monsters.death_knight
+	check(death.level == 283 and death.grade == "B" and death.bossAppearance and death.raidBoss
+		and not death.tameable and death.max == 3320 and death.traitBonus.hp == 3000, "death knight raid profile")
+	check(game.monster_drop_rows.DeathKnight.is_empty() and not game.data.drops.has("death_knight"),
+		"empty death knight drop cell stays empty with equipped items enabled")
 	var queen: Dictionary = game.data.monsters.queen_spider
 	check(queen.traitBonus.hp == 700 and queen.max == 1040 and game.kill_xp("queen_spider") == 6554, "queen HP and XP")
 	var leader: Dictionary = game.data.monsters.bandit_leader
@@ -481,7 +486,7 @@ func test_monster_data() -> void:
 	check(game.kill_xp("gray_wolf") == 2344, "red wolf XP follows its maximum HP")
 	check(queen.bossAppearance and queen.sheetOrder == 19, "queen ends first 20 monster records")
 	for monster: Dictionary in game.data.monsters.values():
-		if monster.get("sheetOrder", 999) > queen.sheetOrder:
+		if monster.get("sheetOrder", 999) > queen.sheetOrder and monster.monsterCode != "DeathKnight":
 			continue
 		var bonus: Dictionary = monster.traitBonus
 		var stats: Dictionary = monster.attributes
@@ -1150,7 +1155,7 @@ func test_journal() -> void:
 	kinds.sort_custom(func(a, b): return game.data.monsters[a].sheetOrder < game.data.monsters[b].sheetOrder)
 	for i in kinds.size():
 		var card := cards.get_child(i) as Button
-		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
+		if kinds[i] in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "orc", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
 			check(card.get_child_count() == 1, "animated portrait for " + kinds[i])
 			if kinds[i] == "skeleton_elite":
 				var portrait = card.get_child(0).get_child(0)
@@ -1272,7 +1277,7 @@ func test_boss_arena() -> void:
 	arena._process(0.1)
 	check(game.player.explorationSeconds == previous_time, "boss practice does not age the journey")
 	var summons: Array = arena.title_label.get_parent().find_children("*", "Button", true, false)
-	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목", "흰색 갈기", "해골 기사", "붉은 두건 도적단 두목", "거대 여왕 거미"], "all supported bosses are offered")
+	check(summons.map(func(b): return b.text) == ["대왕슬라임", "홉고블린", "붉은 늑대", "도적 두목", "흰색 갈기", "해골 기사", "붉은 두건 도적단 두목", "거대 여왕 거미", "죽음의 기사"], "all supported bosses are offered")
 	arena._summon_test_boss("wolf")
 	check(arena.enemies.is_empty(), "non-test boss rejected")
 	for button: Button in summons:
@@ -1283,6 +1288,15 @@ func test_boss_arena() -> void:
 	var queen: Dictionary = arena.enemies[7]
 	check(queen.kind == "queen_spider" and queen.hp == 1040 and queen.has("animal") and queen.animal_skills.get_script() == arena.Queen,
 		"queen test summon uses the cave boss animator and skill controller")
+	var death: Dictionary = arena.enemies[8]
+	check(death.kind == "death_knight" and death.hp == 3320 and death.weapon == "death_knight_longsword"
+		and death.humanoid.offhand.is_empty() and death.humanoid.frames.size() == 8
+		and death.humanoid.look.head == "Monster/DeathKnight/Head" and death.humanoid.look.armor == "DeathKnightArmor"
+		and death.humanoid.ground_shadow.resource_path.ends_with("/DeathKnight/Shadow.png"), "death knight dedicated parts")
+	var blade: Dictionary = death.humanoid.sprite()
+	check(blade.path == "Weapons/two_sword/DeathKnightLongsword" and blade.y == 11 and blade.equip_type == 1
+		and death.humanoid.grip_hand(blade).resource_path.ends_with("/DeathKnight/Hand2.png")
+		and death.humanoid.grip_hand({}).resource_path.ends_with("/DeathKnight/Hand1.png"), "death knight sword and hands")
 	var red: Dictionary = arena.enemies[6]
 	check(red.kind == "red_hood_bandit_leader" and red.hp == 300 and red.has("dash")
 		and red.humanoid.look.armor == "RedBrigandine" and red.humanoid.look.helmetPath == "Monster/RedHoodBandit/Helmet"
@@ -1320,6 +1334,8 @@ func test_boss_arena() -> void:
 	check(arena.enemies[0].hp <= 0 and arena.enemies.back().hp > 0 and game.player.experience == saved.experience, "no automatic respawn, shared HP or XP reward")
 	summons[1].pressed.emit()
 	check(arena.enemies.size() == summons.size() + 1 and arena.enemies.all(func(e): return e.hp > 0), "resummon cleans up defeated bosses only")
+	arena._deal_damage(death, 9999)
+	check(death.hp <= 0 and arena.loot.is_empty(), "death knight leaves no test loot")
 	arena.position_on_map = Vector2(50, 900)
 	arena._process(0)
 	check(arena.exits.visible, "test exit appears at the west portal")
@@ -1862,7 +1878,7 @@ func test_inventory_gear() -> void:
 		var gear: Dictionary = game.data.items[type]
 		var id := str(gear.englishName).replace(" ", "")
 		check(gear.slots == ["body"], "body item " + id)
-		if id not in ["BlackLeatherVest", "DeathKnightArmor"]:
+		if id != "BlackLeatherVest":
 			check(game.armor_types[id] == type and gear.name == adventure.sheet.armor[id], "wearable armor " + id)
 		var icon: Texture2D = game.texture(gear.image)
 		check(gear.image == game.ARMOR_ICONS + id + ".png" and not gear.has("armorIconRegion")
@@ -1968,7 +1984,7 @@ func test_held_weapons(sheet: Node) -> void:
 		changed.y += 2
 		check(Weapon.held_rect(art, changed).position == rect.position + Vector2.UP * 2, "live grip update " + id)
 		check(Weapon.held_rect(art, sprite) == rect, "no accumulated mirror or offset " + id)
-	check(mirrored == 48, "all packaged melee weapons")
+	check(mirrored == 49, "all packaged melee weapons")
 	for family in ["one_shield", "crossbow"]:
 		var art: Texture2D = game.texture("resource/Sprites/Weapons/one_shield/RoundShield.png")
 		var sprite := {"family": family, "y": 3}
@@ -4081,7 +4097,7 @@ func check_monster_equipment(field: Control, at: Vector2) -> void:
 		["red_hood_bandit", "militia_bow", 23, 50, 24],
 		["red_hood_bandit_leader", "", 53, 70, 38],
 		["skeleton", "", 19, 50, 20], ["skeleton_elite", "", 33, 55, 22],
-		["skeleton_knight", "", 80, 64, 32], ["death_knight", "", 112, 40, 40],
+		["skeleton_knight", "", 80, 64, 32], ["death_knight", "", 135, 144, 100],
 		["gnoll", "iron_mace", 61, 30, 14], ["gnoll", "doubleheaded_axe", 50, 30, 14],
 		["lizardman", "", 35, 20, 18],
 	]:
@@ -4175,8 +4191,8 @@ func test_monster_attacks() -> void:
 		field._tick_enemy(actor, 0.07)
 		check(not actor.has("strike") and game.player.hp == after, kind + " clears effect without a second hit")
 	test_spider_hits(field, origin)
-	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc"]:
-		var boss: bool = kind in ["hobgoblin", "bandit_leader", "red_hood_bandit_leader", "skeleton_knight"]
+	for kind in ["goblin", "hobgoblin", "bandit", "bandit_leader", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "orc"]:
+		var boss: bool = kind in ["hobgoblin", "bandit_leader", "red_hood_bandit_leader", "skeleton_knight", "death_knight"]
 		var heavy: bool = boss or kind in ["skeleton_elite", "orc"]
 		var actor: Dictionary = field._spawn(kind, origin + Vector2(48, 0), "bandit_sword" if kind == "bandit" else "axe", boss)
 		if kind in ["bandit", "bandit_leader"]:
@@ -4213,6 +4229,8 @@ func test_monster_attacks() -> void:
 			actor.technique.ready_at = field.clock + 8.0  # Exercise the regular attack between spins.
 		field._tick_enemy(actor, 0)
 		var attack = actor.humanoid.swing
+		if kind == "death_knight":
+			check(is_equal_approx(actor.humanoid.cooldown, 0.86), "death knight uses the equipped sword interval")
 		check(attack.heavy == heavy, kind + " matches the player weapon class")
 		check(is_equal_approx(attack.start * actor.humanoid.duration, 0.15 if heavy else 0.06), kind + " matches player windup")
 		check(is_equal_approx((attack.end - attack.start) * actor.humanoid.duration, 0.075 if heavy else 0.05), kind + " matches player cut")
@@ -5548,7 +5566,7 @@ func test_field_loot() -> void:
 	check(game.data.drops.bandit_leader[0].type == "bandit_leader_spangenhelm", "leader helmet drop")
 	check(game.data.drops.bandit_leader.size() == 3 and not game.data.drops.bandit_leader.any(
 		func(rule): return rule.type == "chain_boots"), "bandit leader no longer drops boots")
-	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
+	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar", "redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "orc", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
 		var code: String = game.data.monsters[kind].monsterCode
 		var expected: PackedStringArray = rules[code].split(",", false)
 		var drops: Array = game.data.drops.get(kind, [])
@@ -6180,7 +6198,7 @@ func test_monster_behavior(field: Control) -> void:
 func test_monster_health_bars(field: Control) -> void:
 	var feet := Vector2(600, 400)
 	for kind in ["slime", "slime_king", "goblin", "hobgoblin", "wolf", "gray_wolf", "boar",
-			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "orc", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
+			"redmane_boar", "bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader", "skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "orc", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
 		var actor: Dictionary = field._spawn(kind, feet)
 		var bar: Vector2 = field._enemy_health_bar_anchor(actor)
 		check(bar.x == feet.x and bar.y >= feet.y + 8 and bar.y <= feet.y + 16, "health bar just below feet: " + kind)

@@ -279,12 +279,12 @@ func monster_stats(kind: String, weapon: String) -> Dictionary:
 	var offhand := monster_offhand(kind, weapon)
 	if data.items.get(weapon, {}).get("kind") == "bow":
 		offhand = "arrow"
-	if weapon.is_empty() and offhand.is_empty() and not base.has("armor") and not base.has("helmet"):
+	if weapon.is_empty() and offhand.is_empty() and not base.has("armor") and not base.has("helmet") and not base.has("gloves"):
 		return base
 	var result := base.duplicate()
 	var armor: String = armor_types.get(base.get("armor", ""), "")
 	var helmet: Variant = helmet_ids.find_key(base.get("helmet", ""))
-	for id: Variant in [weapon, offhand, armor, helmet]:
+	for id: Variant in [weapon, offhand, armor, helmet, base.get("gloves", "")]:
 		if not id:
 			continue
 		var item: Dictionary = data.items[id]

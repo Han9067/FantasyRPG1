@@ -19,7 +19,7 @@ const TEST_BOSSES := {
 	"slime_king": "대왕슬라임", "hobgoblin": "홉고블린", "gray_wolf": "붉은 늑대", "bandit_leader": "도적 두목",
 	"redmane_boar": "흰색 갈기", "skeleton_knight": "해골 기사",
 	"red_hood_bandit_leader": "붉은 두건 도적단 두목",
-	"queen_spider": "거대 여왕 거미",
+	"queen_spider": "거대 여왕 거미", "death_knight": "죽음의 기사",
 }
 const Obstacles := preload("res://scripts/field_obstacles.gd")
 const Meadow := preload("res://scripts/field_meadow.gd")
@@ -67,7 +67,7 @@ const FieldHumanoid := preload("res://scripts/field_humanoid.gd")
 # Both goblin sprites already include their ground shadow.
 const HUMANOIDS_WITH_GROUND_SHADOW := [
 	"bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader",
-	"skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "gnoll", "lizardman",
+	"skeleton", "skeleton_elite", "skeleton_knight", "gnoll", "lizardman",
 	"forest_troll", "wasteland_troll", "ogre", "corrupted_golem",
 ]
 const FieldWeapon := preload("res://scripts/field_weapon.gd")
@@ -230,9 +230,13 @@ func _summon_test_boss(kind: String) -> void:
 func _test_spawn_point() -> Vector2:
 	# Prefer the v318 center. Keep new bosses and their health bars distinguishable.
 	var center := world_size / 2
-	for i in 9:
-		var at := center if i == 0 else center + Vector2.from_angle((i - 1) * TAU / 8) * 160
-		if not enemies.any(func(e: Dictionary): return e.hp > 0 and e.at.distance_squared_to(at) < 112 ** 2):
+	var count := TEST_BOSSES.size()
+	const SPACING := 112.0
+	# Reserve one position per button on the ring plus the center for repeat summons.
+	var radius := maxf(160.0, ceilf(SPACING / (2.0 * sin(PI / count))))
+	for i in count + 1:
+		var at := center if i == 0 else center + Vector2.from_angle((i - 1) * TAU / count) * radius
+		if not enemies.any(func(e: Dictionary): return e.hp > 0 and e.at.distance_squared_to(at) < SPACING * SPACING):
 			return at
 	return center
 
@@ -250,7 +254,7 @@ func _hud() -> void:
 		title_label = _hud_label(heading, 28)
 		title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var summons := GridContainer.new()
-		summons.columns = 4
+		summons.columns = 3
 		summons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		heading.add_child(summons)
 		for kind: String in TEST_BOSSES:
@@ -411,7 +415,7 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 func _equip_monster(actor: Dictionary, equipped := "") -> void:
 	var kind: String = actor.kind
 	var weapon := ""
-	if kind in ["goblin", "hobgoblin", "orc"] or kind in FieldHumanoid.SKELETONS or kind in FieldHumanoid.BANDITS:
+	if kind in ["goblin", "hobgoblin", "orc", "death_knight"] or kind in FieldHumanoid.SKELETONS or kind in FieldHumanoid.BANDITS:
 		actor.humanoid = FieldHumanoid.new(kind, equipped)
 		weapon = actor.humanoid.weapon
 	else:
@@ -2121,8 +2125,8 @@ func _draw_world() -> void:
 	for entity: Dictionary in order:
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			AdventurerPreview.draw_ground_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
-		elif entity.kind == "orc":
-			FieldHumanoid.draw_orc_shadow(world_view, entity.at)
+		elif entity.has("humanoid") and entity.humanoid.ground_shadow:
+			entity.humanoid.draw_ground_shadow(world_view, entity.at)
 		elif entity.has("animal") and not entity.has("egg"):
 			entity.animal.draw_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
 		if entity.has("dash") and entity.hp > 0:

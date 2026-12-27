@@ -10,6 +10,8 @@ const SKELETONS := ["skeleton", "skeleton_elite", "skeleton_knight"]
 const SKELETON_ROOT := "Monster/Skeleton/"
 const SKELETON_HAND := preload("res://" + Preview.ROOT + SKELETON_ROOT + "Hand1.png")
 const SKELETON_SWORD_HAND := preload("res://" + Preview.ROOT + SKELETON_ROOT + "Hand2.png")
+const DEATH_KNIGHT_ROOT := "Monster/DeathKnight/"
+const DEATH_KNIGHT_ART := "res://" + Preview.ROOT + DEATH_KNIGHT_ROOT
 static var layered_frames := {}
 const HAND := preload("res://resource/Sprites/Monster/Goblin/Hand.png")
 const FRAMES: Array[Texture2D] = [
@@ -35,7 +37,6 @@ const HOBGOBLIN_FRAMES: Array[Texture2D] = [
 	preload("res://resource/Sprites/Monster/Hobgoblin/8.png"),
 ]
 const ORC_ROOT := "res://resource/Sprites/Monster/Orc/"
-const ORC_SHADOW := preload(ORC_ROOT + "Shadow.png")
 const ORC_FRAMES: Array[Texture2D] = [
 	preload(ORC_ROOT + "1.png"), preload(ORC_ROOT + "2.png"),
 	preload(ORC_ROOT + "3.png"), preload(ORC_ROOT + "4.png"),
@@ -47,6 +48,7 @@ const STOP_DISTANCE := 24.0 * Weapon.SCALE
 const DEFAULT_SPRITES := {
 	"orc_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/OrcGreatsword", "y":13, "equip_type":1},
 	"skeleton_knight_greatsword": {"family":"two_sword", "path":"Weapons/two_sword/SkeletonKnightGreatsword", "y":12, "equip_type":1},
+	"death_knight_longsword": {"family":"two_sword", "path":"Weapons/two_sword/DeathKnightLongsword", "y":11, "equip_type":1},
 	"broadsword": {"family":"one_sword", "path":"Weapons/one_sword/Broadsword", "y":8, "equip_type":0},
 	"bandit_sword": {"family":"one_sword", "path":"Weapons/one_sword/BanditSword", "y":8, "equip_type":0},
 	"bandit_longsword": {"family":"two_sword", "path":"Weapons/two_sword/BanditLongsword", "y":10, "equip_type":1},
@@ -56,6 +58,7 @@ const DEFAULT_SPRITES := {
 	"mace": {"path": "Weapons/one_blunt/WoodenClub", "y": 5, "equip_type": 0},
 }
 var is_orc := false
+var ground_shadow: Texture2D
 var frames: Array[Texture2D] = FRAMES
 var hand: Texture2D = HAND
 var sword_hand: Texture2D
@@ -94,8 +97,15 @@ func _init(kind: String, equipped := "") -> void:
 		look = {"armor":definition.armor, "head":SKELETON_ROOT + "Head"}
 		if definition.has("helmet"):
 			look.helmet = definition.helmet
+	elif kind == "death_knight":
+		hand = preload(DEATH_KNIGHT_ART + "Hand1.png")
+		sword_hand = preload(DEATH_KNIGHT_ART + "Hand2.png")
+		ground_shadow = preload(DEATH_KNIGHT_ART + "Shadow.png")
+		# The jaw ends three source pixels above the standard skeleton's collar.
+		look = {"armor":definition.armor, "head":DEATH_KNIGHT_ROOT + "Head", "head_y":3}
 	elif kind == "orc":
 		is_orc = true
+		ground_shadow = preload(ORC_ROOT + "Shadow.png")
 		frames = ORC_FRAMES
 		hand = preload(ORC_ROOT + "Hand1.png")
 		sword_hand = preload(ORC_ROOT + "Hand2.png")
@@ -122,7 +132,7 @@ static func _layered_frames(kind: String, appearance: Dictionary) -> Array[Textu
 					layers.append(appearance.helmetPath)
 			for i in layers.size():
 				var art := Game.texture(Preview.ROOT + layers[i] + ".png").get_image()
-				var bob := 0 if i == 0 else Preview.body_bob(index % 4, index >= 4)
+				var bob := 0 if i == 0 else Preview.body_bob(index % 4, index >= 4) + int(appearance.get("head_y", 0))
 				image.blend_rect(art, Rect2i(Vector2i.ZERO, art.get_size()), Vector2i(0, bob))
 			images.append(ImageTexture.create_from_image(image))
 		layered_frames[kind] = images
@@ -246,7 +256,7 @@ func _draw_body(canvas: CanvasItem, tint: Color, lean: Vector2) -> void:
 		else:
 			var frame := int(motion) + (5 if walking else 1)
 			Preview._layer(canvas, "Armor/%s/%d" % [look.armor, frame], -body_anchor(), false, tint)
-			Preview._layer(canvas, look.head, head_at, false, tint)
+			Preview._layer(canvas, look.head, head_at + Vector2.DOWN * int(look.get("head_y", 0)), false, tint)
 		if look.has("helmet"):
 			Preview._layer(canvas, "Helmet/" + look.helmet, head_at, false, tint)
 		return
@@ -263,9 +273,9 @@ func _draw_body(canvas: CanvasItem, tint: Color, lean: Vector2) -> void:
 	canvas.draw_texture_rect_region(body(), Rect2(lean - body_anchor(), upper.size), upper, tint)
 
 
-static func draw_orc_shadow(canvas: CanvasItem, feet: Vector2) -> void:
-	var size := ORC_SHADOW.get_size() * Weapon.SCALE
-	canvas.draw_texture_rect(ORC_SHADOW, Rect2(feet.round() - Vector2(size.x / 2, size.y), size), false)
+func draw_ground_shadow(canvas: CanvasItem, feet: Vector2) -> void:
+	var size := ground_shadow.get_size() * Weapon.SCALE
+	canvas.draw_texture_rect(ground_shadow, Rect2(feet.round() - Vector2(size.x / 2, size.y), size), false)
 
 
 func draw_rest(canvas: CanvasItem, feet: Vector2, tint: Color, unarmed := false) -> void:
