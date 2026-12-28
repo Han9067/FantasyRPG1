@@ -20,7 +20,9 @@ var center: Vector2
 var texture: Texture2D
 var resolved := false
 var status := ""
-# Only a tamed attacker needs to remember which enemy it started attacking.
+# Hostile strikes remember the party slot without a circular focus reference.
+var victim_key := "player"
+# A tamed attacker targets an enemy.
 var target: Dictionary
 
 

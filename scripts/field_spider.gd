@@ -48,13 +48,13 @@ func cancel() -> void:
 	victims.clear()
 
 
-func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
+func try_skill(field: Control, actor: Dictionary, gap: float, goal := Vector2.INF) -> bool:
 	if casting or actor.has("strike") or field.clock < maxf(first_ready, ready_at):
 		return false
 	if gap < rule.near or gap > rule.far:
 		return false
 	origin = actor.at
-	target = field.position_on_map
+	target = goal if goal.is_finite() else field.position_on_map
 	aim = origin.direction_to(target)
 	if aim.is_zero_approx():
 		aim = Vector2(actor.animal.facing, 0)
@@ -70,7 +70,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 		if distance < gap:
 			return false
 		warning = Lane.new(origin, aim, distance, HALF_WIDTH, rule.windup)
-		for ally: Dictionary in [{}] + field.field_companions:
+		for ally: Dictionary in [{}] + field.field_companions + field.party.actors:
 			if ally.is_empty() or ally.hp > 0:
 				victims.append({"ally": ally, "feet": field.position_on_map if ally.is_empty() else ally.at})
 	casting = true
@@ -150,7 +150,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 		return
 	if not released and age >= CUT_TIME:
 		released = true
-		for ally: Dictionary in [{}] + field.field_companions:
+		for ally: Dictionary in [{}] + field.field_companions + field.party.actors:
 			if not ally.is_empty() and ally.hp <= 0:
 				continue
 			var feet: Vector2 = field.position_on_map if ally.is_empty() else ally.at

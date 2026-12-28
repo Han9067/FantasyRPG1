@@ -33,6 +33,7 @@ func _assemble() -> void:
 			continue
 		preview.use_npc(npc)
 		actors.append({"id": row.id, "name": npc.name, "kind": "party_member", "look": preview.appearance,
+			"equipment": stats.equipment,
 			"skills": npc.get("skills", []).duplicate(true),
 			"second": preview.offhand_weapon, "motion": float(actors.size()), "walking": false,
 			"ranged":stats.combat.attacks[0].kind in ["bow", "staff"],
@@ -113,6 +114,7 @@ func advance(field: Control, delta: float, speed: float) -> void:
 		return
 	formation.advance(field, actors, delta)
 	orders.advance(field)
+	field.threat.auto_taunt(field)
 	for actor in actors:
 		if actor.hp <= 0:
 			continue

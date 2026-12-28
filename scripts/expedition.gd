@@ -17,6 +17,7 @@ const BOSS_TEST := {
 	"floors": [{"width": 1800, "height": 1800, "monsters": [], "trees": [], "walls": [], "no_respawn": true}]
 }
 const RaidArena := preload("res://scripts/raid_arena.gd")
+const Threat := preload("res://scripts/field_threat.gd")
 const FieldParty := preload("res://scripts/field_party.gd")
 const RaidCompany := preload("res://scripts/raid_company.gd")
 const RaidSigns := preload("res://scripts/raid_signs.gd")
@@ -103,6 +104,7 @@ var testing := false
 var raid_test := false
 var company: RaidCompany
 var party := FieldParty.new()
+var threat := Threat.new()
 var _attack_epoch := 0
 var _source: Dictionary = {}
 var original_player: Dictionary
@@ -473,6 +475,7 @@ func _enter_floor(index: int, right: bool) -> void:
 		# Discard pending telegraphs before this floor is cached.
 		for actor: Dictionary in enemies:
 			actor.erase("strike")
+			Threat.clear(actor)
 			actor.erase("party_protected_until")
 			actor.erase("party_protected_epoch")
 			if actor.has("humanoid"):
@@ -582,6 +585,7 @@ func _enter_floor(index: int, right: bool) -> void:
 		company = RaidCompany.new(self, participants, slots)
 	else:
 		party.enter(self, right)
+		threat.enter(self)
 		if party_hud:
 			party_hud.rebuild(self)
 			party_hud.refresh(self)
@@ -960,7 +964,7 @@ func _reset_behavior(enemy: Dictionary) -> void:
 	enemy.wait = randf_range(0.4, 4.0) if randf() < 0.5 else 0.0
 	enemy.destination = enemy.home
 	enemy.notice_until = -1.0
-	enemy.erase("taunt_until")
+	Threat.clear(enemy)
 	enemy.erase("party_protected_until")
 	enemy.erase("party_protected_epoch")
 	enemy.route = PackedVector2Array()
@@ -1096,9 +1100,8 @@ func _engage(enemy: Dictionary) -> void:
 
 func provoke(enemy: Dictionary, duration: float) -> void:
 	# A separate deadline preserves poison, stun and committed boss attacks.
-	enemy.taunt_until = clock + duration
+	threat.lock(self, enemy, Threat.PLAYER, duration)
 	party.orders.contact(self, enemy, party.orders.epoch)
-	_engage(enemy)
 
 
 func _tick_enemy(enemy: Dictionary, delta: float) -> void:
@@ -1114,8 +1117,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 
 func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	skills.tick_status(enemy)
-	if enemy.has("taunt_until") and clock >= enemy.taunt_until:
-		enemy.erase("taunt_until")
+	if enemy.hp > 0 and (enemy.has("taunt_until") or (threat.units.size() > 1 and enemy.get("behavior") == Behavior.CHASE)):
+		threat.review(self, enemy)
 	if enemy.hp <= 0:
 		if not enemy.has("brood_owner") and not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
 			enemy.hp = Game.data.monsters[enemy.kind].max
@@ -1177,6 +1180,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 		enemy.erase("strike")
 		if enemy.has("humanoid"):
 			enemy.humanoid.stop_attack()
+			enemy.erase("swing_key")
 		elif enemy.has("animal"):
 			enemy.animal.advance(Vector2.ZERO, delta)
 		return
@@ -1187,12 +1191,17 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	if _advance_strike(enemy, delta):
 		return
 	var before: Vector2 = enemy.at
-	var distance := position_on_map.distance_to(enemy.at)
-	# Sight gates initial detection and attacks. Pursuit always targets the live player position.
+	# Initial sight is player-only. An already committed swing keeps its victim
+	# while the next pursuit may have changed due to a taunt.
+	var swinging: bool = enemy.has("humanoid") and enemy.humanoid.duration > 0
+	var key: String = enemy.get("swing_key", Threat.PLAYER) if swinging else Threat.current(enemy)
+	var victim: Dictionary = threat.units.get(key, {})
+	var goal: Vector2 = position_on_map if victim.is_empty() else victim.at
+	var distance := goal.distance_to(enemy.at)
 	var sight_range := 540.0 if enemy.boss else 360.0
 	if special is Queen and enemy.behavior == Behavior.CHASE:
 		sight_range = Queen.RAIN_RADIUS
-	var visible := distance <= sight_range and _clear_line(enemy.at, position_on_map)
+	var visible := (not swinging or threat.alive(key)) and distance <= sight_range and _clear_line(enemy.at, goal)
 	# Keep forced pursuit separate from natural detection. Never restart the
 	# alert animation or reset a boss windup while the lock is active.
 	if enemy.has("taunt_until"):
@@ -1204,7 +1213,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 		if distance <= detect or provoked:
 			_engage(enemy)
 	var chasing: bool = enemy.behavior == Behavior.CHASE
-	if obstacles and visible and not _open_segment(enemy.at, position_on_map):
+	if obstacles and visible and not _open_segment(enemy.at, goal):
 		visible = false # Detour until even the last step to melee range is clear.
 	var definition: Dictionary = enemy.combat
 	var speed := Game.field_walk_speed(definition.attributes.agi)
@@ -1214,16 +1223,18 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	if chasing:
 		if technique and visible and technique.try_skill(self, enemy, distance):
 			return
-		if dash and visible and dash.approach(self, enemy, distance):
+		if dash and visible and dash.approach(self, enemy, distance, goal):
 			return
-		if special and visible and special.try_skill(self, enemy, distance):
-			enemy.cooldown = 0.35
-			return
+		if special and visible:
+			var casting: bool = special.try_skill(self, enemy, distance, goal) if special is SpiderSkills else special.try_skill(self, enemy, distance)
+			if casting:
+				enemy.cooldown = 0.35
+				return
 		if enemy.kind == "queen_spider" and visible and distance <= Queen.SPIT_RANGE and clock >= special.first_ready:
 			enemy.animal.advance(Vector2.ZERO, delta)
-			enemy.animal.facing = 1 if position_on_map.x > enemy.at.x else -1
+			enemy.animal.facing = 1 if goal.x > enemy.at.x else -1
 			return
-		if king and visible and king.try_skill(enemy.at, position_on_map, clock, enemy.hp * 2 <= definition.max):
+		if king and visible and king.try_skill(enemy.at, goal, clock, enemy.hp * 2 <= definition.max):
 			enemy.cooldown = 0.0
 			return
 		var stop := FieldHumanoid.STOP_DISTANCE if enemy.has("humanoid") else MonsterAttack.REACH
@@ -1231,10 +1242,11 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 		if enemy.has("humanoid") and enemy.humanoid.ranged:
 			stop = FieldHumanoid.BOW_RANGE
 		if not visible or (distance > stop and not is_equal_approx(distance, stop)):
-			_pursue_point(enemy, position_on_map, minf(step, distance - stop) if visible else step)
+			_pursue_point(enemy, goal, minf(step, distance - stop) if visible else step)
 		elif enemy.kind != "queen_spider" and not enemy.has("humanoid") and enemy.cooldown == 0:
 			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
-			enemy.strike = MonsterAttack.new(enemy, position_on_map, _player_body_bounds().get_center(), clock)
+			enemy.strike = MonsterAttack.new(enemy, goal, _party_bounds(victim).get_center(), clock)
+			enemy.strike.victim_key = key
 	elif not raid_test:
 		_patrol(enemy, step, delta)
 
@@ -1243,16 +1255,20 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	elif enemy.has("humanoid"):
 		var target := Rect2()
 		if chasing and visible:
-			target = _player_body_bounds()
-		var swinging: bool = enemy.humanoid.duration > 0
+			target = _party_bounds(victim)
 		var reach := FieldHumanoid.BOW_RANGE if enemy.humanoid.ranged else FieldHumanoid.ATTACK_DISTANCE
-		if enemy.humanoid.advance(before, enemy.at, target, enemy.at.distance_to(position_on_map) <= reach + 0.001, delta):
+		var contact: bool = enemy.humanoid.advance(before, enemy.at, target, enemy.at.distance_to(goal) <= reach + 0.001, delta)
+		if not swinging and enemy.humanoid.duration > 0:
+			enemy.swing_key = key
+		elif swinging and enemy.humanoid.duration == 0:
+			enemy.erase("swing_key")
+		if contact:
 			if enemy.humanoid.ranged:
 				_fire_monster_arrow(enemy)
 				return
-			if clock >= skills.dodge_until:
+			if not victim.is_empty() or clock >= skills.dodge_until:
 				action_fx.melee_hit(enemy.humanoid.contact, enemy.humanoid.aim, clock, false)
-			_take_monster_hit(definition)
+			_hostile_hit(victim, definition)
 		if dash and swinging and enemy.humanoid.duration == 0 and chasing and visible and not closed:
 			dash.sidestep(self, enemy)
 
@@ -1265,29 +1281,29 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 	var elapsed := clock - strike.started
 	if not strike.resolved and elapsed >= MonsterAttack.CONTACT - 0.000001:
 		strike.resolved = true
-		var victim := strike.target
-		var player := victim.is_empty()
-		var valid: bool = player or (victim.hp > 0 and enemies.has(victim))
-		var goal: Vector2 = position_on_map if player else victim.at
+		var friendly := not strike.target.is_empty()
+		var victim: Dictionary = strike.target if friendly else threat.units.get(strike.victim_key, {})
+		var valid: bool = victim.get("hp", 0) > 0 and enemies.has(victim) if friendly else threat.alive(strike.victim_key)
+		var goal: Vector2 = position_on_map if victim.is_empty() else victim.at
 		var distance: float = actor.at.distance_to(goal)
 		var in_range := distance <= MonsterAttack.REACH or is_equal_approx(distance, MonsterAttack.REACH)
 		if valid and in_range and _clear_line(actor.at, goal):
 			var definition: Dictionary = actor.combat
-			if player:
-				strike.center = _player_body_bounds().get_center()
-				if _take_monster_hit(definition) and not closed:
+			if not friendly:
+				strike.center = _party_bounds(victim).get_center()
+				if _hostile_hit(victim, definition) and not closed:
 					match strike.roll_status():
 						"기절":
-							stun_party_member({}, clock + MonsterAttack.SPIDER_STUN)
+							stun_party_member(victim, clock + MonsterAttack.SPIDER_STUN)
 						"출혈":
-							_apply_bleed({}, definition.name)
+							_apply_bleed(victim, definition.name)
 			else:
 				strike.center = _enemy_bounds(victim).get_center()
-				var dealt := _hit(victim, definition.damage, false, 1.0, true)
+				var dealt := _hit(victim, definition.damage, false, 1.0, true, -1, actor)
 				if dealt > 0 and victim.hp > 0:
 					var status := strike.roll_status()
 					if not status.is_empty():
-						var duration := MonsterAttack.SPIDER_STUN if status == "기절" else FieldSkills.STATUS_SECONDS["출혈"]
+						var duration: float = MonsterAttack.SPIDER_STUN if status == "기절" else FieldSkills.STATUS_SECONDS[status]
 						skills.apply_status(victim, status, dealt, duration)
 	if elapsed >= MonsterAttack.END:
 		actor.erase("strike")
@@ -1298,18 +1314,38 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 	return true
 
 
+func _hostile_hit(victim: Dictionary, definition: Dictionary) -> bool:
+	if victim.is_empty():
+		return _take_monster_hit(definition)
+	if victim.hp > 0:
+		_hit_companion(victim, definition, 1.0)
+	return victim.hp > 0
+
+
+func _party_bounds(victim: Dictionary) -> Rect2:
+	if victim.is_empty():
+		return _player_body_bounds()
+	if victim.kind != "party_member":
+		return _enemy_bounds(victim)
+	var scale_xy := Vector2(victim.facing, 1) * OBJECT_SCALE
+	var pose := Transform2D(0, scale_xy, 0, victim.at.round() - AdventurerPreview.FEET * scale_xy)
+	return pose * _adventurer_bounds(victim.look, int(victim.motion), victim.walking)
+
+
 func _player_body_bounds() -> Rect2:
-	var look: Dictionary = Game.player.appearance
-	var step := int(locomotion_time)
-	var frame := step + (5 if walking else 1)
+	return _field_body_transform(position_on_map.round()) * _adventurer_bounds(Game.player.appearance, int(locomotion_time), walking)
+
+
+func _adventurer_bounds(look: Dictionary, step: int, moving: bool) -> Rect2:
+	var frame := step + (5 if moving else 1)
 	var armor := Game.texture(AdventurerPreview.ROOT + "Armor/%s/%d.png" % [look.armor, frame])
 	var head := Game.texture(AdventurerPreview.ROOT + "Characters/head/%s%d.png" % ["m" if look.gender == 0 else "f", look.skin])
 	var torso := FieldWeapon.visible_rect(armor) if armor else Rect2(10, 23, 12, 9)
 	var face := FieldWeapon.visible_rect(head) if head else Rect2(9, 10, 16, 14)
-	face.position.y += AdventurerPreview.body_bob(step, walking)
+	face.position.y += AdventurerPreview.body_bob(step, moving)
 	var bounds := torso.merge(face)
 	bounds.position += AdventurerPreview.BODY
-	return _field_body_transform(position_on_map.round()) * bounds
+	return bounds
 
 
 func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := false, element := "normal") -> bool:
@@ -1583,8 +1619,8 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 	return body * Rect2(-10, -25, 20, 25)
 
 
-func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false, launched := -1) -> int:
-	return _direct_hit(enemy, damage, magic, multiplier, companion, "normal", {}, launched).get("damage", 0)
+func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false, launched := -1, source: Dictionary = {}) -> int:
+	return _direct_hit(enemy, damage, magic, multiplier, companion, "normal", {}, launched, source).get("damage", 0)
 
 
 # Contact is decided by the caller. NPCs use their own crit and weapon effects;
@@ -1593,14 +1629,14 @@ func npc_weapon_hit(actor: Dictionary, enemy: Dictionary, attack: Dictionary, ti
 	if actor.hp <= 0 or attack.is_empty():
 		return 0
 	var multiplier := FieldWeapon.POLEARM_TIP_MULTIPLIER if attack.kind == "polearm" and tip else 1.0
-	var dealt := int(_direct_hit(enemy, attack.power, false, multiplier, true, "normal", actor.combat).get("damage", 0))
+	var dealt := int(_direct_hit(enemy, attack.power, false, multiplier, true, "normal", actor.combat, -1, actor).get("damage", 0))
 	if dealt > 0 and enemy.hp > 0 and attack.stunChance > 0 and randf() < attack.stunChance:
 		skills.apply_status(enemy, "기절", dealt)
 	return dealt
 
 
 func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false,
-		element := "normal", caster: Dictionary = {}, launched := -1) -> Dictionary:
+		element := "normal", caster: Dictionary = {}, launched := -1, source: Dictionary = {}) -> Dictionary:
 	if enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return {}
 	var defense := float(enemy.combat.get("magicDefense" if magic else "defense", 0))
@@ -1618,6 +1654,8 @@ func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.
 	# Round once, after defense, variance and any direct-hit multipliers.
 	var dealt := maxi(1, floori(base * rate / 100.0))
 	_deal_damage(enemy, dealt, DamageKind.DIRECT, companion, critical)
+	if not companion or not source.is_empty():
+		threat.record(self, enemy, source, dealt)
 	if not companion:
 		party.orders.contact(self, enemy, party.orders.epoch if launched < 0 else launched)
 	return {"damage": dealt, "base": maxi(1, floori(base)), "critical": critical}
@@ -1705,10 +1743,12 @@ func _fire_monster_arrow(actor: Dictionary) -> void:
 	var shot := {"at":origin, "origin":origin, "launch":center, "direction":archer.aim, "left":600.0}
 	if actor.get("companion", false):
 		shot.companion = true
+		shot.owner = actor
 		shot.epoch = party.orders.epoch
 		shot.damage = actor.combat.damage
 	else:
 		shot.enemy_kind = actor.kind
+		shot.party_collision = Threat.ordinary(self, actor)
 		shot.attacker = actor.combat
 		shot.source = actor
 	shots.append(shot)
@@ -1735,12 +1775,29 @@ func _tick_shots(delta: float) -> void:
 		shot.left -= step
 		if shot.has("enemy_kind"):
 			var entry := FieldWeapon.bounds_entry(previous, shot.at, _player_body_bounds())
+			var victim := {}
+			if shot.get("party_collision", false) and threat.units.size() > 1:
+				var closest := previous.distance_squared_to(entry)
+				# Filter distant actors before looking up exact animated sprite bounds.
+				var corridor := Rect2(previous, Vector2.ZERO).expand(shot.at).grow(160.0)
+				for key: String in threat.units:
+					if key == Threat.PLAYER:
+						continue
+					var ally: Dictionary = threat.units[key]
+					if ally.hp <= 0 or not corridor.has_point(ally.at):
+						continue
+					var point := FieldWeapon.bounds_entry(previous, shot.at, _party_bounds(ally))
+					var distance := previous.distance_squared_to(point)
+					if distance < closest:
+						entry = point
+						closest = distance
+						victim = ally
 			if entry.is_finite() and _clear_line(previous, entry):
 				shots.remove_at(index)
-				if clock >= skills.dodge_until:
+				if not victim.is_empty() or clock >= skills.dodge_until:
 					action_fx.impact(entry, shot.direction, shot.origin.distance_to(entry), clock)
 					_source = shot.get("source", {})
-					_take_monster_hit(shot.attacker)
+					_hostile_hit(victim, shot.attacker)
 					_source = {}
 					if closed:
 						return
@@ -1769,7 +1826,7 @@ func _tick_shots(delta: float) -> void:
 			if companion and not party.orders.can_hit(target, clock, launched):
 				shots.remove_at(index)
 				continue
-			if _hit(target, shot.damage, false, 1.0, companion, launched) > 0 and not companion:
+			if _hit(target, shot.damage, false, 1.0, companion, launched, shot.get("owner", {})) > 0 and not companion:
 				Game.practice("bow", 1)
 		if not target.is_empty() or shot.left <= 0 or not _clear_line(previous, shot.at):
 			shots.remove_at(index)
@@ -1805,7 +1862,13 @@ func _apply_poison(ally: Dictionary, source: String) -> void:
 func _apply_periodic_damage(state: Dictionary, ally: Dictionary, source: String, status: String) -> void:
 	# Reapplication extends the duration without stacking damage or delaying the next tick.
 	if state.is_empty():
-		var maximum: float = Game.stats().hp if ally.is_empty() else Game.data.monsters[ally.kind].max
+		var maximum: float
+		if ally.is_empty():
+			maximum = Game.stats().hp
+		elif ally.kind == "party_member":
+			maximum = ally.max_hp
+		else:
+			maximum = Game.data.monsters[ally.kind].max
 		state.damage = maxi(1, floori(maximum * 0.01))
 		state.next = clock + FieldSkills.tick_interval(status)
 		if ally.is_empty():
@@ -1874,10 +1937,16 @@ func add_field_companion(record: Dictionary, at: Vector2, index: Variant = -1, o
 	ally.hp = companion_hp.get(index, record.hp)
 	ally.companion = true
 	field_companions.append(ally)
+	threat.register(ally)
 	return ally
 
 
 func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) -> void:
+	for npc in party.actors:
+		if npc.has("bleed") and npc.hp > 0:
+			_tick_periodic_damage(npc.bleed, npc, "출혈")
+		if npc.has("poison") and npc.hp > 0:
+			_tick_periodic_damage(npc.poison, npc, "중독")
 	party.advance(self, delta, walk_speed)
 	for ally in field_companions:
 		if ally.has("bleed") and ally.hp > 0:
@@ -1954,7 +2023,7 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 				_fire_monster_arrow(ally)
 				continue
 			action_fx.melee_hit(ally.humanoid.contact, ally.humanoid.aim, clock, false)
-			_hit(target, ally.combat.damage, false, 1.0, true)
+			_hit(target, ally.combat.damage, false, 1.0, true, -1, ally)
 
 
 func _update_cooldown_slots() -> void:

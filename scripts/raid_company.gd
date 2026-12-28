@@ -140,6 +140,10 @@ static func draw_body(canvas: CanvasItem, actor: Dictionary, clock: float) -> vo
 	else:
 		var pose := Transform2D(0, Vector2(actor.facing, 1) * SCALE, 0, at)
 		canvas.draw_set_transform_matrix(pose.translated_local(-Hero.FEET))
-		Hero.draw_body(canvas, actor.look, int(actor.motion), actor.walking)
+		var age: float = clock - actor.get("taunt_started", -INF)
+		var lift := smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.22, 0.47, age)) if age < 0.47 else 0.0
+		Hero.draw_body(canvas, actor.look, int(actor.motion), actor.walking, Color.WHITE, -Vector2.ONE * lift)
+		if lift > 0:
+			canvas.draw_set_transform_matrix(pose.translated_local(-Hero.FEET + Vector2(1, -4) * lift))
 		Hero.draw_resting_equipment(canvas, actor.look, actor.second, int(actor.motion), actor.walking)
 	canvas.draw_set_transform(Vector2.ZERO)

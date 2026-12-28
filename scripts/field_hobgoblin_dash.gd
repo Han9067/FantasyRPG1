@@ -46,19 +46,21 @@ func _begin(field: Control, actor: Dictionary, offset: Vector2) -> bool:
 	return true
 
 
-func approach(field: Control, actor: Dictionary, distance: float) -> bool:
+func approach(field: Control, actor: Dictionary, distance: float, target := Vector2.INF) -> bool:
+	if not target.is_finite():
+		target = field.position_on_map
 	if field.clock < ready_at or actor.humanoid.duration > 0:
 		return false
 	var regular: bool = actor.kind in REGULAR_FIGHTERS
 	if regular and actor.humanoid.ranged:
-		return distance <= REGULAR_MIN_RANGE and make_space(field, actor)
+		return distance <= REGULAR_MIN_RANGE and make_space(field, actor, target)
 	var minimum := REGULAR_MIN_RANGE if regular else MIN_RANGE
 	var maximum := REGULAR_MAX_RANGE if regular else MAX_RANGE
 	if distance < minimum or distance > maximum:
 		return false
 	var limit: float = REGULAR_TRAVEL if regular else Game.data.active.dash.distance
 	var travel := minf(limit, distance - Humanoid.STOP_DISTANCE)
-	return _begin(field, actor, actor.at.direction_to(field.position_on_map) * travel)
+	return _begin(field, actor, actor.at.direction_to(target) * travel)
 
 
 # Roll only on swing completion. A blocked side can use the opposite lane.
@@ -89,16 +91,18 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 
 
 # Retreat first, then try either side if the route is blocked.
-func make_space(field: Control, actor: Dictionary) -> bool:
+func make_space(field: Control, actor: Dictionary, target := Vector2.INF) -> bool:
+	if not target.is_finite():
+		target = field.position_on_map
 	if field.clock < ready_at:
 		return false
-	var away: Vector2 = field.position_on_map.direction_to(actor.at)
+	var away: Vector2 = target.direction_to(actor.at)
 	if away == Vector2.ZERO:
 		away = Vector2.RIGHT
 	for dir in [away, away.orthogonal(), -away.orthogonal()]:
 		var offset: Vector2 = dir * 128
 		var goal: Vector2 = field._clamp_position(actor.at + offset)
-		if goal.distance_to(field.position_on_map) >= 120 and field._open_segment(goal, field.position_on_map):
+		if goal.distance_to(target) >= 120 and field._open_segment(goal, target):
 			if _begin(field, actor, offset):
 				return true
 	return false

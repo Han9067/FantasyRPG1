@@ -39,7 +39,10 @@ func advance(field: Control) -> bool:
 	var end := start + direction * next
 	var victim := {}
 	var nearest := INF
-	for ally: Dictionary in [{}] + field.field_companions:
+	var candidates: Array = [{}] + field.field_companions
+	if source.get("kind") == "giant_spider" and not source.get("boss", false):
+		candidates.append_array(field.party.actors)
+	for ally: Dictionary in candidates:
 		if not ally.is_empty() and ally.hp <= 0:
 			continue
 		var feet: Vector2 = field.position_on_map if ally.is_empty() else ally.at
