@@ -16,6 +16,8 @@ static func clear(actor: Dictionary) -> void:
 	actor.erase("station_retry")
 	if actor.has("melee"):
 		actor.melee.cancel()
+	elif actor.has("shooter"):
+		actor.shooter.cancel()
 
 
 static func _eligible(actor: Dictionary, now: float) -> bool:
@@ -26,6 +28,8 @@ static func _eligible(actor: Dictionary, now: float) -> bool:
 static func plan(field: Control) -> void:
 	# Keep existing claims. The current victim gets first pick among newcomers,
 	# then the rest of the melee NPCs, finally pets in their roster order.
+	if field.party.orders.stationary():
+		return
 	var waiting: Array[Dictionary] = []
 	for group: Array in [field.party.actors, field.field_companions]:
 		for actor: Dictionary in group:

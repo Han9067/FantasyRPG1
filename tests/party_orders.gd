@@ -8,7 +8,7 @@ const STEP := 1.0 / 60.0
 func _command(field: Control) -> void:
 	var event := InputEventKey.new()
 	event.pressed = true
-	event.physical_keycode = KEY_G
+	event.physical_keycode = KEY_F
 	field._unhandled_key_input(event)
 
 
@@ -71,7 +71,7 @@ func run(suite: SceneTree) -> void:
 	suite.check(is_same(luke.get("focus"),foe) and is_same(wolf.get("focus"),foe), "react to the actual attacker after half a second")
 	suite.check(is_same(f.field_companions[1].get("focus"),foe) and neutral.hp == 28, "NPC pets share contacts and ignore nearby neutral monsters")
 	_command(f)
-	suite.check(orders.rally and f.status_cards.cards[0].title == "집결 중" and not wolf.has("strike"), "G orders immediate recall with its blue card")
+	suite.check(orders.rally and f.status_cards.cards[0].title == "집결 중" and not wolf.has("strike"), "F orders immediate recall with its blue card")
 	orders.incoming(f,foe,wolf)
 	_walk(f, Vector2.ZERO, 40)
 	suite.check(orders.threats.is_empty() and not luke.has("focus"), "no retaliation during manual recall")
@@ -80,7 +80,7 @@ func run(suite: SceneTree) -> void:
 	suite.check(f.skills.cast("taunt", start) and not orders.rally and orders.threats.size() == 2, "successful taunt engages every affected enemy")
 	_command(f)
 	_command(f)
-	suite.check(not orders.rally and orders.threats.is_empty(), "second G does not restore stale targets")
+	suite.check(not orders.rally and orders.threats.is_empty(), "second F does not restore stale targets")
 	neutral.at = start + Vector2(730,0)
 	foe.at = start + Vector2(122,0)
 	f.skills.emit(game.data.active.magic_arrow, f._enemy_bounds(foe).get_center(), 5)

@@ -78,7 +78,11 @@ func _ready_to_strike(field: Control, actor: Dictionary, hand: Hand, bounds: Rec
 	var center := hand.center(actor)
 	if center.distance_to(center.clamp(bounds.position, bounds.end)) > hand.reach + 1:
 		return false
-	if actor.at.distance_to(field.position_on_map) < 48.0 or not Positions.clear_path(field, actor.at, actor.focus.at):
+	if not Positions.clear_path(field, actor.at, actor.focus.at):
+		return false
+	if field.party.orders.stationary():
+		return true
+	if actor.at.distance_to(field.position_on_map) < 48.0:
 		return false
 	# Let the enemy close the gap. Never drag a melee enemy backwards
 	# just to restore the ideal weapon distance.
@@ -91,7 +95,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	if active:
 		_sweep(field, actor, delta)
 		return
-	if not actor.has("station"):
+	if not actor.has("station") and not field.party.orders.stationary():
 		return
 	var enemy: Dictionary = actor.focus
 	var bounds: Rect2 = field._enemy_bounds(enemy)
@@ -104,7 +108,8 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	if not _ready_to_strike(field, actor, hand, bounds):
 		Positions.approach(field, actor, actor.combat.walkSpeed, delta)
 		return
-	actor.station.blocked = 0.0
+	if actor.has("station"):
+		actor.station.blocked = 0.0
 	if delta <= 0 or field.clock - actor.get("taunt_started", -INF) < 0.47:
 		return
 	if not field.party.orders.can_hit(enemy, field.clock):

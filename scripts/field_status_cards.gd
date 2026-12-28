@@ -36,8 +36,8 @@ func _timed(rows: Array[Dictionary], title: String, remaining: float, duration: 
 func refresh(field: Control, tired: bool) -> void:
 	# Read the combat clock so cards pause, refresh and expire with the effects.
 	var rows: Array[Dictionary] = []
-	if field.party.orders.rally:
-		rows.append({"title":"집결 중", "bar":0, "buff":false, "command":true})
+	if field.party.orders.command != field.party.orders.Command.AUTO:
+		rows.append({"title":field.party.orders.TITLES[field.party.orders.command] + " 중", "bar":0, "buff":false, "command":true})
 	var condition := Game.satiety_status()
 	if condition != Game.FED:
 		rows.append({"title": condition.name, "bar": 0, "buff": false})

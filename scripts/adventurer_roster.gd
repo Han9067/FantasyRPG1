@@ -160,23 +160,26 @@ func generate(world_seed: int, existing: Array = []) -> Array[Dictionary]:
 			residents.append(_person(city, _draw(available), serial))
 			serial += 1
 	for npc in residents:
-		grant_shield_skill(npc, game.data.items)
+		grant_starting_skill(npc, game.data.items)
 	return residents
 
 
 # Starting proficiency is granted once. Never reset a learned level on load.
-static func grant_shield_skill(npc: Dictionary, items: Dictionary) -> void:
-	if npc.adventurerRank not in ["F", "E", "D", "C", "B", "A", "S"]:
-		return
+static func grant_starting_skill(npc: Dictionary, items: Dictionary) -> void:
 	var weapon: Dictionary = items.get(npc.equipment.get("left", ""), {})
 	var shield: Dictionary = items.get(npc.equipment.get("right", ""), {})
-	if weapon.get("hands") != 1 or not weapon.has("kind") or shield.get("weaponClass") != "방패":
+	var id := ""
+	if weapon.get("kind") == "staff":
+		id = "magic_arrow"
+	elif npc.adventurerRank in ["F", "E", "D", "C", "B", "A", "S"] and weapon.get("hands") == 1 and weapon.has("kind") and shield.get("weaponClass") == "방패":
+		id = "taunt"
+	else:
 		return
 	var known: Array = npc.get_or_add("skills", [])
 	for skill in known:
-		if skill is Dictionary and skill.get("id") == "taunt":
+		if skill is Dictionary and skill.get("id") == id:
 			return
-	known.append({"id":"taunt", "level":1})
+	known.append({"id":id, "level":1})
 
 
 func _person(city: int, rank: int, serial: int) -> Dictionary:

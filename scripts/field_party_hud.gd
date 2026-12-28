@@ -1,5 +1,13 @@
 extends Control
 
+signal command_requested(command: int)
+
+const Orders := preload("res://scripts/party_orders.gd")
+const KEYS := ["F", "G", "H"]
+const COMMAND_HEIGHT := 40
+var commands: Array[TextureButton] = []
+var _command := -1
+
 const Preview := preload("res://scripts/adventurer_preview.gd")
 const Weapon := preload("res://scripts/field_weapon.gd")
 const FONT := preload("res://assets/fonts/game_font.tres")
@@ -25,6 +33,18 @@ func _ready() -> void:
 	scroll.step = 1
 	scroll.value_changed.connect(func(_value): queue_redraw())
 	add_child(scroll)
+	for i in KEYS.size():
+		var button := TextureButton.new()
+		button.focus_mode = FOCUS_NONE
+		button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		button.size = Vector2(76, 32)
+		button.tooltip_text = ["공격을 멈추고 플레이어에게 복귀", "현재 위치에서만 전투", "이동과 전투 중단"][i]
+		button.draw.connect(_draw_command.bind(i))
+		button.pressed.connect(command_requested.emit.bind(i + 1))
+		button.mouse_entered.connect(button.queue_redraw)
+		button.mouse_exited.connect(button.queue_redraw)
+		add_child(button)
+		commands.append(button)
 	scroll.hide()
 	hide()
 
@@ -46,6 +66,20 @@ func rebuild(field: Control) -> void:
 	_available = -1
 	visible = not rows.is_empty()
 	queue_redraw()
+
+
+func _draw_command(index: int) -> void:
+	var b := commands[index]
+	var selected := _command == index + 1
+	var fill := Color("#8a5727") if selected else Color("#533322")
+	var rim := Color("#ffd26b") if selected or b.is_hovered() else Color("#bc8d59")
+	b.draw_rect(Rect2(0, 2, 76, 28), INK)
+	b.draw_rect(Rect2(2, 0, 72, 32), INK)
+	b.draw_rect(Rect2(2, 2, 72, 28), rim)
+	b.draw_rect(Rect2(4, 4, 68, 24), fill)
+	b.draw_rect(Rect2(5, 5, 21, 22), INK)
+	b.draw_string(FONT, Vector2(5, 22), KEYS[index], HORIZONTAL_ALIGNMENT_CENTER, 21, 16, Color("#ffd26b"))
+	b.draw_string(FONT, Vector2(27, 22), Orders.TITLES[index + 1], HORIZONTAL_ALIGNMENT_CENTER, 44, 17, Color("#fff2d4"))
 
 
 func _append_pet(field: Control, pet: Dictionary) -> void:
@@ -92,10 +126,14 @@ func refresh(field: Control) -> void:
 		rebuild(field)
 	if rows.is_empty():
 		return
+	if _command != field.party.orders.command:
+		_command = field.party.orders.command
+		for button in commands:
+			button.queue_redraw()
 	# Keep the NPCs pinned. Only long pet lists need a scrollbar. Reserve
 	# enough room above the combat log for the current stack of status cards.
 	var cards = field.status_cards
-	var bottom: int = int(field.combat_log.position.y) - 12 - cards.cards.size() * (cards.HEIGHT + cards.GAP)
+	var bottom: int = int(field.combat_log.position.y) - 12 - COMMAND_HEIGHT - cards.cards.size() * (cards.HEIGHT + cards.GAP)
 	var offset := members * STEP + (GAP if members else 0)
 	var available := maxi(1, floori((bottom - position.y - offset) / STEP))
 	if available != _available:
@@ -103,7 +141,9 @@ func refresh(field: Control) -> void:
 		var count := rows.size() - members
 		# CanvasGroup uses the Control rect to composite the custom drawing.
 		var height := (members + mini(count, available)) * STEP
-		size = Vector2(246, height + (GAP if members and count else 0))
+		size = Vector2(246, height + (GAP if members and count else 0) + COMMAND_HEIGHT)
+		for i in commands.size():
+			commands[i].position = Vector2(i * 81, size.y - 32)
 		scroll.position = Vector2(250, offset)
 		scroll.size = Vector2(12, available * STEP - 5)
 		scroll.max_value = count

@@ -295,6 +295,7 @@ func _hud() -> void:
 			add_child(overlay)
 			party_hud = PartyHUD.new()
 			overlay.add_child(party_hud)
+			party_hud.command_requested.connect(_party_command)
 	exits = _button(self, "도시 귀환", _return_to_city)
 	var exit_size := exits.get_combined_minimum_size() + Vector2(12, 12)
 	exits.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -408,7 +409,7 @@ func _add_slot(parent: Control, index: int) -> void:
 func refresh_slots() -> void:
 	if quest_hud:
 		quest_hud.refresh()
-	shortcuts.refresh_potions()
+	shortcuts.refresh_consumables()
 	_update_dash_slot()
 	for index in quick_buttons.size():
 		var button := quick_buttons[index]
@@ -614,7 +615,7 @@ func _process(delta: float) -> void:
 	if closed or region.is_empty():
 		return
 	clock += delta
-	Game.tick_potions(delta)
+	Game.tick_consumables(delta)
 	_tick_periodic_damage(player_bleed, {}, "출혈")
 	if not closed:
 		_tick_periodic_damage(player_poison, {}, "중독")
@@ -915,8 +916,8 @@ func _locked_in_skill(actor: Dictionary) -> bool:
 
 func _separate_pair(a: Dictionary, b: Dictionary, offset: Vector2, overlap: Vector2) -> bool:
 	# Keep the warning and landing location fixed when other monsters crowd the boss.
-	var fixed_a := _locked_in_skill(a)
-	var fixed_b := _locked_in_skill(b)
+	var fixed_a := _locked_in_skill(a) or (a.has("companion") and party.orders.stationary())
+	var fixed_b := _locked_in_skill(b) or (b.has("companion") and party.orders.stationary())
 	if fixed_a and fixed_b:
 		return false
 	var axis := Vector2.AXIS_X if overlap.x < overlap.y else Vector2.AXIS_Y
@@ -1808,12 +1809,18 @@ func _tick_shots(delta: float) -> void:
 		var target := {}
 		var nearest := INF
 		var contact := Vector2.ZERO
-		for enemy: Dictionary in enemies:
-			if enemy.hp <= 0:
+		# Only engaged enemies can intercept party fire. Reject distant candidates
+		# before looking up animated bounds, then verify protection at contact.
+		var npc_shot := shot.has("npc_attack")
+		var targets: Array = party.orders.threats if npc_shot else enemies
+		var path := Rect2(previous, Vector2.ZERO).expand(shot.at).grow(192)
+		for candidate: Dictionary in targets:
+			var enemy: Dictionary = candidate.enemy if npc_shot else candidate
+			if enemy.hp <= 0 or (npc_shot and not path.has_point(enemy.at) and not enemy.has("king")):
 				continue
 			var bounds := _enemy_bounds(enemy)
 			var entry := FieldWeapon.bounds_entry(previous, shot.at, bounds)
-			if not entry.is_finite():
+			if not entry.is_finite() or (npc_shot and not party.orders.can_hit(enemy, clock, shot.epoch)):
 				continue
 			var distance := previous.distance_squared_to(entry)
 			if distance < nearest and _clear_line(previous, entry):
@@ -1824,10 +1831,12 @@ func _tick_shots(delta: float) -> void:
 			action_fx.impact(contact, shot.direction, shot.origin.distance_to(contact), clock)
 			var companion: bool = shot.get("companion", false)
 			var launched: int = shot.get("epoch", party.orders.epoch)
-			if companion and not party.orders.can_hit(target, clock, launched):
+			if companion and not npc_shot and not party.orders.can_hit(target, clock, launched):
 				shots.remove_at(index)
 				continue
-			if _hit(target, shot.damage, false, 1.0, companion, launched, shot.get("owner", {})) > 0 and not companion:
+			if npc_shot:
+				npc_weapon_hit(shot.owner, target, shot.npc_attack)
+			elif _hit(target, shot.damage, false, 1.0, companion, launched, shot.get("owner", {})) > 0 and not companion:
 				Game.practice("bow", 1)
 		if not target.is_empty() or shot.left <= 0 or not _clear_line(previous, shot.at):
 			shots.remove_at(index)
@@ -1959,7 +1968,7 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 		if ally.hp <= 0:
 			continue
 		ally.cooldown = maxf(0, ally.cooldown - delta)
-		if clock < ally.get("stun_until", 0.0):
+		if clock < ally.get("stun_until", 0.0) or (party.orders.stationary() and not ally.has("focus")):
 			if ally.has("animal"):
 				ally.animal.advance(Vector2.ZERO, delta)
 			elif ally.has("humanoid"):
@@ -1991,6 +2000,10 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 		if in_combat:
 			goal = target.at
 			if not _open_segment(ally.at, goal):
+				if party.orders.stationary():
+					ally.humanoid.stop_attack()
+					ally.humanoid.advance(before, before, Rect2(), false, delta)
+					continue
 				var speed := Game.field_walk_speed(ally.combat.attributes.agi)
 				_pursue_point(ally, goal, speed * delta)
 				if ally.has("animal"):
@@ -2001,7 +2014,7 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 				continue
 			bounds = _enemy_bounds(target)
 		var stop_distance := 112.0 if greeting else FieldHumanoid.BOW_RANGE
-		if ally.at.distance_to(goal) > stop_distance:
+		if not party.orders.stationary() and ally.at.distance_to(goal) > stop_distance:
 			var speed := Game.field_walk_speed(Game.data.monsters[ally.kind].attributes.agi)
 			if greeting:
 				speed = 96.0 if clock < ally.tame_reveal_at - 0.35 else 0.0
@@ -2022,10 +2035,10 @@ func _pet_melee(ally: Dictionary, target: Dictionary, delta: float) -> void:
 	var before: Vector2 = ally.at
 	var humanoid := ally.has("humanoid")
 	var reach := FieldHumanoid.ATTACK_DISTANCE if humanoid else MonsterAttack.REACH
-	var ready := ally.has("station") and before.distance_to(target.at) <= reach and _open_segment(before, target.at)
-	if ready and before.distance_to(target.at) > 22.0 and (not party.actors.is_empty() or field_companions.size() > 1):
+	var ready := (party.orders.stationary() or ally.has("station")) and before.distance_to(target.at) <= reach and _open_segment(before, target.at)
+	if ready and not party.orders.stationary() and before.distance_to(target.at) > 22.0 and (not party.actors.is_empty() or field_companions.size() > 1):
 		ready = before.distance_to(FieldParty.Positions.destination(ally)) <= 22.0 and before.distance_to(position_on_map) >= 28.0
-	if not ready and not (humanoid and ally.humanoid.duration > 0):
+	if not ready and not party.orders.stationary() and not (humanoid and ally.humanoid.duration > 0):
 		FieldParty.Positions.approach(self, ally, Game.field_walk_speed(ally.combat.attributes.agi), delta)
 	if humanoid:
 		if ally.humanoid.advance(before, ally.at, _enemy_bounds(target), ready, delta) and _clear_line(ally.at, target.at):
@@ -2127,7 +2140,7 @@ func _pickup(selected := "") -> void:
 	if pouch.items.is_empty():
 		loot.erase(pouch)
 	if not received.is_empty():
-		shortcuts.refresh_potions()
+		shortcuts.refresh_consumables()
 		if quest_hud:
 			quest_hud.refresh()
 		Game.record("%s 획득" % ", ".join(received))
@@ -2252,19 +2265,29 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 
+func _party_command(order: int) -> void:
+	if closed or raid_test or (party.actors.is_empty() and field_companions.is_empty()):
+		return
+	party.orders.toggle(self, order)
+	status_cards.refresh(self, exhausted())
+	if party_hud:
+		party_hud.refresh(self)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if closed or not event.pressed or event.is_echo():
 		return
 	match event.physical_keycode:
-		KEY_G:
-			if not raid_test and (not party.actors.is_empty() or not field_companions.is_empty()):
-				party.orders.toggle(self)
-				status_cards.refresh(self, exhausted())
+		KEY_F, KEY_G, KEY_H:
+			if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+				_party_command({KEY_F:FieldParty.Orders.Command.RALLY, KEY_G:FieldParty.Orders.Command.HOLD, KEY_H:FieldParty.Orders.Command.STOP}[event.physical_keycode])
 				accept_event()
 		KEY_SPACE: _dash()
 		KEY_CTRL: _pickup()
-		KEY_Q: shortcuts.use_potion("Q")
-		KEY_E: shortcuts.use_potion("E")
+		KEY_F1, KEY_F2, KEY_F3, KEY_F4:
+			if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed and not event.shift_pressed:
+				shortcuts.use_consumable(Game.CONSUMABLE_KEYS[event.physical_keycode - KEY_F1])
+				accept_event()
 		KEY_ESCAPE:
 			if not skills.aiming.is_empty():
 				skills.aiming = ""
@@ -2399,7 +2422,9 @@ func _draw_world() -> void:
 		if grassland and entity.kind in Meadow.PROPS:
 			grassland.draw_prop(world_view, entity, grassland.bush_opacity(entity, meadow_bodies))
 		elif entity.kind in ["raid_member", "party_member"]:
-			if entity.has("melee") and entity.melee.aiming(entity, clock):
+			if entity.has("shooter") and entity.shooter.aiming and entity.has("focus"):
+				entity.shooter.draw(world_view, entity, clock)
+			elif entity.has("melee") and entity.melee.aiming(entity, clock):
 				entity.melee.draw(world_view, entity)
 			else:
 				RaidCompany.draw_body(world_view, entity, clock)

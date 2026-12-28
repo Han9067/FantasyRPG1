@@ -30,7 +30,8 @@ const STRENGTH_SHARE := {
 	"one_blunt": 9, "two_blunt": 9, "two_spear": 5, "two_polearm": 5,
 	"two_staff": 5, "two_bow": 2, "crossbow": 2,
 }
-const POTION_KEYS := ["Q", "E"]
+const CONSUMABLE_KEYS := ["F1", "F2", "F3", "F4"]
+const FOOD_COOLDOWN := 2.0
 const AdventurerRoster := preload("res://scripts/adventurer_roster.gd")
 const NpcParties := preload("res://scripts/npc_parties.gd")
 const JourneyStore := preload("res://scripts/journey_store.gd")
@@ -652,14 +653,19 @@ func is_potion(type: String) -> bool:
 	return data.items.get(type, {}).get("itemClass") == "물약"
 
 
-# Store by recovered resource so switching grades or rebinding Q/E cannot reset it.
-func potion_remaining(type: String) -> float:
-	if not is_potion(type):
-		return 0.0
-	return player.get("potionCooldowns", {}).get(data.items[type].heal, 0.0)
+func is_quick_consumable(type: String) -> bool:
+	var definition: Dictionary = data.items.get(type, {})
+	return is_potion(type) or (definition.get("category") == "consumable" and definition.has("satiety"))
 
 
-func tick_potions(delta: float) -> void:
+# Preserve the existing save keys. Food shares one timer, independent of HP and MP.
+func consumable_remaining(type: String) -> float:
+	var definition: Dictionary = data.items.get(type, {})
+	var group: String = "food" if definition.has("satiety") else definition.get("heal", "")
+	return player.get("potionCooldowns", {}).get(group, 0.0)
+
+
+func tick_consumables(delta: float) -> void:
 	if not player.has("potionCooldowns"):
 		return
 	var timers: Dictionary = player.potionCooldowns
@@ -668,24 +674,27 @@ func tick_potions(delta: float) -> void:
 		timers[resource] = 0.0 if left <= 0.000001 else left
 
 
-func assign_potion(key: String, type: String) -> bool:
-	if key not in POTION_KEYS or not is_potion(type) or quantity(type) == 0:
+func assign_consumable(key: String, type: String) -> bool:
+	if key not in CONSUMABLE_KEYS or not is_quick_consumable(type) or quantity(type) == 0:
 		return false
 	player.potionSlots[key] = type
 	return true
 
 
-func _restore_potion_slots() -> void:
+func _restore_consumable_slots() -> void:
 	var saved: Variant = player.get("potionSlots", {})
 	player.potionSlots = {}
 	if not saved is Dictionary:
 		return
-	for key: String in POTION_KEYS:
-		# Older saves kept explicit selections under hp/mp. Automatic defaults had no type.
-		var old: Variant = saved.get("hp" if key == "Q" else "mp", {})
-		var type: Variant = saved.get(key, old.get("type", "") if old is Dictionary else "")
-		if type is String:
-			assign_potion(key, type)
+	for index in CONSUMABLE_KEYS.size():
+		var key: String = CONSUMABLE_KEYS[index]
+		var type: Variant = saved.get(key)
+		if index < 2 and not saved.has(key):
+			# Q/E overrides the older explicit HP/MP record. Never auto-equip by resource.
+			var old: Variant = saved.get(["hp", "mp"][index])
+			type = saved.get(["Q", "E"][index], old.get("type", "") if old is Dictionary and not old.get("auto", false) else "")
+		if type is String and is_quick_consumable(type):
+			player.potionSlots[key] = type
 
 
 func bag_item_at(at: Vector2i) -> Dictionary:
@@ -784,18 +793,15 @@ func add_item(type: String) -> bool:
 # Apply the limit to the finished inventory. A failed craft cannot spend ingredients.
 func craft_item(product: String, materials: Dictionary) -> String:
 	var before: Array = player.items.duplicate(true)
-	var slots: Dictionary = player.potionSlots.duplicate()
 	for type: String in materials:
 		for unit in range(materials[type]):
 			if not consume_type(type):
 				player.items = before
-				player.potionSlots = slots
 				return "제작 재료가 부족합니다."
 	if add_item(product):
 		return ""
 	var reason := bag_failure(product)
 	player.items = before
-	player.potionSlots = slots
 	return reason
 
 
@@ -825,10 +831,6 @@ func remove_item(item: Dictionary) -> void:
 	for index in range(player.items.size()):
 		if is_same(player.items[index], item):
 			player.items.remove_at(index)
-			if is_potion(item.type) and quantity(item.type) == 0:
-				for key: String in POTION_KEYS:
-					if player.potionSlots.get(key) == item.type:
-						player.potionSlots.erase(key)
 			return
 
 
@@ -865,10 +867,11 @@ func use_item(item: Dictionary) -> bool:
 		var max_ap := int(stats().actionPoints)
 		var ap := mini(max_ap, int(player.actionPoints) + int(definition.get("amount", 0)))
 		var food := mini(MAX_SATIETY, int(player.satiety) + int(definition.satiety))
-		if ap == player.actionPoints and food == player.satiety:
+		if (ap == player.actionPoints and food == player.satiety) or consumable_remaining(item.type) > 0:
 			return false
 		player.actionPoints = ap
 		player.satiety = food
+		player.get_or_add("potionCooldowns", {})["food"] = FOOD_COOLDOWN
 		_consume_one(item)
 		return true
 	var resource: String = definition.get("heal", "")
@@ -877,7 +880,7 @@ func use_item(item: Dictionary) -> bool:
 	if not resource in ["hp", "sp", "mp", "actionPoints"] or item.has("slot"):
 		return false
 	var maximum: int = stats()[resource]
-	if player[resource] >= maximum or potion_remaining(item.type) > 0:
+	if player[resource] >= maximum or consumable_remaining(item.type) > 0:
 		return false
 	if is_potion(item.type):
 		player.get_or_add("potionCooldowns", {})[resource] = POTION_COOLDOWN
@@ -1763,7 +1766,7 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 	# Old residents keep their original heads. Only correct incompatible eye layers.
 	for npc: Dictionary in saved.get("randomNpcs", []):
 		AdventurerRoster.apply_eye_rule(npc.appearance)
-		AdventurerRoster.grant_shield_skill(npc, data.items)
+		AdventurerRoster.grant_starting_skill(npc, data.items)
 	if not _prepare_pets(saved.companions):
 		return false
 	for pets: Variant in saved.get("npcCompanions", {}).values():
@@ -1891,7 +1894,7 @@ func load_slot(slot: int) -> bool:
 	player.explorationSeconds = fposmod(maxf(0.0, float(saved.get("explorationSeconds", 0.0))), ACTION_SECONDS)
 	# Existing journeys used the ironman bag-loss rule.
 	player.difficulty = IRONMAN if saved.get("difficulty", IRONMAN) == IRONMAN else NORMAL
-	_restore_potion_slots()
+	_restore_consumable_slots()
 	if not player.get("activities") is Array:
 		player.activities = []
 	if player.activities.size() > ACTIVITY_LIMIT:

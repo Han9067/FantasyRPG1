@@ -138,7 +138,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	# Expeditions run their own clock, which pauses while a modal is open.
 	if path == "city":
-		Game.tick_potions(delta)
+		Game.tick_consumables(delta)
 
 
 func _sync_catalog() -> void:
@@ -1615,7 +1615,7 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 			actions.equip = "착용하기"
 		elif definition.get("category") == "consumable":
 			actions.use = "사용하기"
-			if Game.is_potion(item.type):
+			if Game.is_quick_consumable(item.type):
 				actions.quick = "퀵슬롯"
 		actions.discard = "버리기"
 	for action: String in actions:
@@ -1743,7 +1743,7 @@ func _choose_item_action(menu: PopupPanel, popup: PopupPanel, action: String, it
 		return
 	menu.hide()
 	if action == "quick":
-		_potion_picker(popup, item.type)
+		_consumable_picker(popup, item.type)
 	elif action == "discard":
 		var prompt := "%s %d개를 버릴까요?" % [Game.data.items[item.type].name, item.get("quantity", 1)]
 		_confirm(popup, prompt, _apply_item_action.bind(popup, action, item, shop))
@@ -1784,8 +1784,8 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 					Toast.post("귀환의 두루마리로 도시에 돌아왔습니다.")
 					return
 				message = "탐험 지역에서 사용할 수 있습니다."
-			elif Game.potion_remaining(item.type) > 0:
-				message = "물약 재사용까지 %.1f초 남았습니다." % (ceilf(Game.potion_remaining(item.type) * 10) / 10)
+			elif Game.consumable_remaining(item.type) > 0:
+				message = "%s 재사용까지 %.1f초 남았습니다." % ["물약" if Game.is_potion(item.type) else "음식", ceilf(Game.consumable_remaining(item.type) * 10) / 10]
 			elif Game.use_item(item):
 				if definition.get("learnSkill") == "dash":
 					_refresh_service(popup)
@@ -1846,28 +1846,32 @@ func _dash_help(owner_popup: PopupPanel) -> void:
 	confirm.grab_focus()
 
 
-func _potion_picker(owner_popup: PopupPanel, type: String) -> void:
+func _consumable_picker(owner_popup: PopupPanel, type: String) -> void:
 	var popup := _skill_popup(owner_popup, "quick_slots")
 	var body := _service_popup_body(popup, "퀵슬롯 설정", true)
 	body.add_theme_constant_override("separation", 18)
 	var prompt := _row(body)
 	prompt.alignment = BoxContainer.ALIGNMENT_CENTER
-	var potion: Dictionary = Game.data.items[type]
-	_texture_rect(prompt, Game.texture(potion.image), Vector2(48, 48))
-	var label := _label(prompt, "%s을 등록할 슬롯을 선택하세요." % potion.name, 26)
+	var consumable: Dictionary = Game.data.items[type]
+	_texture_rect(prompt, Game.texture(consumable.image), Vector2(48, 48))
+	var label := _label(prompt, "%s  ·  등록할 슬롯을 선택하세요." % consumable.name, 26)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var slots := _row(body)
 	slots.alignment = BoxContainer.ALIGNMENT_CENTER
 	slots.add_theme_constant_override("separation", 16)
-	for key: String in Game.POTION_KEYS:
+	for key: String in Game.CONSUMABLE_KEYS:
 		var bound: String = Game.player.potionSlots.get(key, "")
 		var current: Dictionary = Game.data.items.get(bound, {})
-		var button := _button(slots, "%s\n%s" % [key, current.get("name", "비어 있음")], func():
-			Game.assign_potion(key, type)
+		var caption: String = "등록 해제" if bound == type else current.get("name", "비어 있음")
+		var button := _button(slots, "%s\n%s" % [key, caption], func():
+			if bound == type:
+				Game.player.potionSlots.erase(key)
+			else:
+				Game.assign_consumable(key, type)
 			popup.hide()
-		, bound == type)
-		button.custom_minimum_size = Vector2(245, 96)
-		button.add_theme_font_size_override("font_size", 24)
+		)
+		button.custom_minimum_size = Vector2(222, 96)
+		button.add_theme_font_size_override("font_size", 21)
 	var cancel := _button(body, "취소", popup.hide)
 	cancel.custom_minimum_size = Vector2(180, 56)
 	cancel.add_theme_font_size_override("font_size", 26)

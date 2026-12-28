@@ -323,6 +323,7 @@ func run() -> void:
 	load("res://tests/party_hud.gd").new().run(self)
 	load("res://tests/party_threat.gd").new().run(self)
 	load("res://tests/party_melee.gd").new().run(self)
+	load("res://tests/party_ranged.gd").new().run(self)
 	load("res://tests/healing.gd").new().run(self)
 	load("res://tests/taunt.gd").new().run(self)
 	await test_city_ui_reuse()
@@ -763,7 +764,7 @@ func test_generated_adventurers() -> void:
 	var portrait = adventure.AdventurerPreview.new()
 	for npc: Dictionary in game.player.randomNpcs:
 		var shield_user: bool = npc.adventurerRank != "G" and npc.equipment.has("left") and game.data.items.get(npc.equipment.get("right", ""), {}).get("weaponClass") == "방패"
-		check(npc.skills == ([{"id":"taunt", "level":1}] if shield_user else []), "rank and shield skill " + npc.id)
+		check(npc.skills == ([{"id":"taunt", "level":1}] if shield_user else [{"id":"magic_arrow", "level":1}] if npc.role == "staff" else []), "rank and equipment skill " + npc.id)
 		check(npc.appearance.skin < 6 or npc.appearance.eye == 1, "generated rare head uses eyes 1 " + npc.id)
 		ranks[npc.adventurerRank] = ranks.get(npc.adventurerRank, 0) + 1
 		var total := 0
@@ -1164,7 +1165,7 @@ func test_starting_slots(buttons: Array) -> void:
 		game.start(adventure.identity, 1)
 		check(projected == game.stats(), "creator and new adventurer use the same stats " + id)
 		check(game.item_at_slot("body").type == "shirt" and game.item_at_slot("left").type == game.weapon_types[id], "starting loadout " + id)
-		check(game.player.potionSlots.is_empty(), "empty Q and E for " + id)
+		check(game.player.potionSlots.is_empty(), "empty consumable keys for " + id)
 		check(game.arrow_count() == (200 if id == "Shortbow" else 0), "starter ammo " + id)
 		var staff_start := id == "TrainingStaff"
 		check(game.quantity("health") == (2 if staff_start else 4) and game.quantity("magic") == (5 if staff_start else 0), "starter potions " + id)
@@ -1401,9 +1402,9 @@ func test_carry_capacity() -> void:
 	check(game.quantity("arrow") == 1179 and game.discard(game.player.items[1], true) and game.add_item("arrow"), "discard to regain capacity")
 	game.player.attributes.str = 5
 	game.player.items = [{"type":"arrow", "quantity":998, "x":0, "y":0}]
-	check(game.add_item("magic") and game.assign_potion("E", "magic"), "capacity filled with assigned potion")
+	check(game.add_item("magic") and game.assign_consumable("F2", "magic"), "capacity filled with assigned potion")
 	check(game.craft_item("sword", {"magic":1}) == game.WEIGHT_LIMIT_MESSAGE, "craft overweight after material consumption")
-	check(game.quantity("magic") == 1 and game.player.potionSlots.get("E") == "magic", "failed craft restores materials and shortcut")
+	check(game.quantity("magic") == 1 and game.player.potionSlots.get("F2") == "magic", "failed craft restores materials and shortcut")
 	check(game.craft_item("health", {"magic":1}) == "" and game.carried_weight_kg() == 100.0, "craft can reuse material weight")
 	game.player = saved
 
@@ -2391,6 +2392,7 @@ func test_exploration_time() -> void:
 	game.add_item("apple")
 	var apple: Dictionary = game.player.items.filter(func(i): return i.type == "apple")[0]
 	check(not game.use_item(apple) and game.quantity("apple") == 1, "full resources do not waste food")
+	game.tick_consumables(2.0)
 	game.player.satiety = 96
 	check(game.use_item(apple) and game.player.satiety == 100 and game.quantity("apple") == 0, "can eat at full AP without overflowing")
 	for key in ["satiety", "explorationSeconds", "explorationPoints"]:
@@ -3182,6 +3184,7 @@ func test_food_and_materials() -> void:
 	check(game.buy("tailor", "leather") and game.player.gold == 35 and not game.use_item(game.player.items.back()), "tailor sells non-edible leather")
 	game.player.actionPoints = 0
 	for type: String in food:
+		game.tick_consumables(2.0)
 		if type == "lamb":
 			check(not game.buy("market", type), "Madris cannot sell lamb")
 			game.player.city = 13
@@ -7327,7 +7330,7 @@ func test_skill_wheel() -> void:
 	await click_window(cursor, MOUSE_BUTTON_RIGHT)
 	check(field.cooldowns.is_empty() and field.skills.scheduled.size() == 1 and root.get_node("Toast").caption.text.contains("MP"), "low mana only posts a warning")
 	game.player.mp = 80
-	await click_window(bar.buttons.E.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
+	await click_window(bar.buttons.F2.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
 	var popup: Window = adventure._top_modal()
 	check(popup == null and game.player.mp == 80, "right click on empty potion slot neither opens a picker nor casts")
 	if popup:
@@ -7354,7 +7357,7 @@ func test_field_shortcuts() -> void:
 	var buttons: Dictionary = bar.buttons
 	var first: Vector2 = buttons.character.global_position
 	check(first.x - buttons.dash.get_global_rect().end.x == 112, "menu 100px farther right than preview")
-	check(not buttons.dash.visible and buttons.Q.visible and buttons.E.visible, "only unknown dash is hidden")
+	check(not buttons.dash.visible and buttons.F1.visible and buttons.F2.visible, "only unknown dash is hidden")
 	for section: String in bar.MENU:
 		var rect: Rect2 = buttons[section].get_global_rect()
 		check(rect.position.y == first.y and rect.end.x < field.size.x, "one field menu row on screen")
@@ -7404,24 +7407,24 @@ func test_field_shortcuts() -> void:
 	field.cooldowns.dash = 0
 	field._update_hud()
 	check(bar.flashes.has("dash"), "dash ready flash")
-	check(buttons.Q.disabled and buttons.E.disabled and buttons.Q.tooltip_text.is_empty(), "held potions do not fill shortcuts")
+	check(buttons.F1.disabled and buttons.F2.disabled and buttons.F1.tooltip_text.is_empty(), "held potions do not fill shortcuts")
 	var toast := root.get_node("Toast")
 	toast.hide()
 	game.player.hp = 1
 	game.player.mp = 1
-	for key in [KEY_Q, KEY_E]:
+	for key in [KEY_F1, KEY_F2, KEY_F3, KEY_F4]:
 		shortcut.physical_keycode = key
 		field._unhandled_key_input(shortcut)
-	await click_window(buttons.Q.get_global_rect().get_center())
-	await click_window(buttons.E.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
+	await click_window(buttons.F1.get_global_rect().get_center())
+	await click_window(buttons.F2.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
 	check(not toast.visible and not adventure._top_modal() and game.player.hp == 1 and game.player.mp == 1 and field.attack_duration == 0, "empty potion keys and clicks are inert")
-	check(not game.assign_potion("Q", "book_dash") and not game.assign_potion("E", "health_supreme"), "only an owned potion can be bound")
+	check(not game.assign_consumable("F1", "book_dash") and not game.assign_consumable("F2", "health_supreme"), "only an owned potion can be bound")
 	adventure._service_popup("inventory")
 	await process_frame
 	owner = adventure.personal_popup
 	var grid: Control = owner.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("item_moved") and c.layout == 0)[0]
-	for target in ["취소", "Q", "E"]:
-		var type := "health" if target == "E" else "magic"
+	for target in ["취소", "F1", "F2"]:
+		var type := "health" if target == "F2" else "magic"
 		var item: Dictionary = game.player.items.filter(func(i): return i.type == type)[0]
 		grid.item_selected.emit(item)
 		await process_frame
@@ -7433,8 +7436,8 @@ func test_field_shortcuts() -> void:
 		var picker := adventure._top_modal() as PopupPanel
 		check(picker.get_meta("section") == "quick_slots" and picker.get_meta("scrim").color.a == 0.75 and owner.get_meta("scrim").color.a == 0.75, "potion assignment dims inventory and world")
 		var choices := picker.find_children("*", "Button", true, false).filter(func(b): return b.text != "X")
-		check(choices.map(func(b): return b.text.get_slice("\n", 0)) == ["Q", "E", "취소"], "two potion keys and cancel")
-		check(absf(choices[2].get_global_rect().get_center().x - picker.size.x / 2.0) <= 1, "centered cancel")
+		check(choices.map(func(b): return b.text.get_slice("\n", 0)) == ["F1", "F2", "F3", "F4", "취소"], "four consumable keys and cancel")
+		check(absf(choices[4].get_global_rect().get_center().x - picker.size.x / 2.0) <= 1, "centered cancel")
 		for button: Button in choices:
 			if button.text.get_slice("\n", 0) == target:
 				button.pressed.emit()
@@ -7442,44 +7445,66 @@ func test_field_shortcuts() -> void:
 		await process_frame
 		check(adventure._top_modal() == owner and not field.can_process(), "potion picker returns to inventory")
 		if target == "취소":
-			check(game.player.potionSlots.is_empty(), "cancel keeps both slots empty")
+			check(game.player.potionSlots.is_empty(), "cancel keeps all slots empty")
 	owner.hide()
 	await process_frame
-	check(bar.amounts.Q == 2 and bar.amounts.E == 1 and game.player.potionSlots == {"Q":"magic", "E":"health"}, "mana on Q and health on E without consumption")
-	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.potionSlots == {"Q":"magic", "E":"health"}, "save both custom potion bindings")
+	check(bar.amounts.F1 == 2 and bar.amounts.F2 == 1 and game.player.potionSlots == {"F1":"magic", "F2":"health"}, "mana on F1 and health on F2 without consumption")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.potionSlots == {"F1":"magic", "F2":"health"}, "save both custom potion bindings")
 	game.player.hp = game.stats().hp
-	shortcut.physical_keycode = KEY_E
+	shortcut.physical_keycode = KEY_F2
 	field._unhandled_key_input(shortcut)
-	check(game.quantity("health") == 1 and game.potion_remaining("health") == 0 and "최대치" in toast.caption.text, "full HP protects potion on E")
+	check(game.quantity("health") == 1 and game.consumable_remaining("health") == 0 and "최대치" in toast.caption.text, "full HP protects potion on F2")
 	game.player.hp = 1
 	field._unhandled_key_input(shortcut)
-	check(game.quantity("health") == 0 and game.player.hp > 1 and buttons.E.disabled and not game.player.potionSlots.has("E"), "last health potion empties E")
-	shortcut.physical_keycode = KEY_Q
+	check(game.quantity("health") == 0 and game.player.hp > 1 and buttons.F2.disabled and game.player.potionSlots.F2 == "health", "last health potion disables F2 without forgetting it")
+	shortcut.physical_keycode = KEY_F1
 	field._unhandled_key_input(shortcut)
-	check(game.player.mp > 1 and bar.amounts.Q == 1, "Q uses assigned mana potion")
-	check(game.potion_remaining("health_lesser") == 3 and game.potion_remaining("magic") == 3, "independent HP and MP cooldowns persist after depletion")
+	check(game.player.mp > 1 and bar.amounts.F1 == 1, "F1 uses assigned mana potion")
+	check(game.consumable_remaining("health_lesser") == 3 and game.consumable_remaining("magic") == 3, "independent HP and MP cooldowns persist after depletion")
 	game.player.hp = 1
 	game.player.mp = 1
-	check(game.assign_potion("E", "magic_greater"), "change grade and slot during cooldown")
-	bar.refresh_potions()
-	bar.use_potion("E")
+	check(game.assign_consumable("F2", "magic_greater"), "change grade and slot during cooldown")
+	bar.refresh_consumables()
+	bar.use_consumable("F2")
 	field._unhandled_key_input(shortcut)
-	await click_window(buttons.Q.get_global_rect().get_center())
+	await click_window(buttons.F1.get_global_rect().get_center())
 	check(game.player.mp == 1 and game.quantity("magic") == 1 and game.quantity("magic_greater") == 1, "keys, clicks and changing grade share cooldown")
-	check(bar.potion_tenths.Q == 30 and bar.potion_tenths.E == 30, "both slots display the same cooldown")
+	check(bar.consumable_tenths.F1 == 30 and bar.consumable_tenths.F2 == 30, "both slots display the same cooldown")
 	var lesser: Dictionary = game.player.items.filter(func(it): return it.type == "health_lesser")[0]
 	check(not game.use_item(lesser) and game.player.hp == 1 and game.quantity("health_lesser") == 1, "inventory cannot bypass potion cooldown")
-	game.tick_potions(2.99)
-	check(not game.use_item(lesser) and game.save_slot(3) == OK and game.load_slot(3) and is_equal_approx(game.potion_remaining("health"), 0.01), "failed attempts and save/load preserve time left")
-	game.tick_potions(0.01)
-	check(game.potion_remaining("magic") == 0 and game.potion_remaining("health") == 0, "cooldown ends after exactly three seconds")
-	game.player.potionSlots.erase("E")
-	bar.refresh_potions()
-	await click_window(buttons.Q.get_global_rect().get_center())
-	check(game.player.mp > 1 and buttons.Q.disabled and game.player.potionSlots.is_empty() and game.quantity("magic_greater") == 1, "last potion click never changes grade")
+	game.tick_consumables(2.99)
+	check(not game.use_item(lesser) and game.save_slot(3) == OK and game.load_slot(3) and is_equal_approx(game.consumable_remaining("health"), 0.01), "failed attempts and save/load preserve time left")
+	game.tick_consumables(0.01)
+	check(game.consumable_remaining("magic") == 0 and game.consumable_remaining("health") == 0, "cooldown ends after exactly three seconds")
+	game.player.potionSlots.erase("F2")
+	bar.refresh_consumables()
+	await click_window(buttons.F1.get_global_rect().get_center())
+	check(game.player.mp > 1 and buttons.F1.disabled and game.player.potionSlots.F1 == "magic" and game.quantity("magic_greater") == 1, "last potion click never changes grade")
 	game.player.potionSlots = {"hp":{"type":"health_lesser","auto":false}, "mp":{"type":"","auto":true}}
-	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.potionSlots == {"Q":"health_lesser"}, "migrate only explicit legacy selections")
-	check(game.consume_type("health_lesser") and game.player.potionSlots.is_empty(), "removing final stack clears binding")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.potionSlots == {"F1":"health_lesser"}, "migrate only explicit legacy selections")
+	check(game.consume_type("health_lesser") and game.player.potionSlots.F1 == "health_lesser", "empty binding retained for restock")
+	game.player.potionSlots = {"Q":"health_lesser", "E":"magic_greater", "F3":"book_dash", "F4":"missing"}
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.potionSlots == {"F1":"health_lesser", "F2":"magic_greater"}, "migrate Q/E including depleted slot, discard invalid types")
+	check(game.add_item("health_lesser") and game.add_item("bread") and game.add_item("apple"), "restock and add foods")
+	check(game.assign_consumable("F3", "bread") and game.assign_consumable("F4", "apple"), "assign both edible goods")
+	bar.refresh_consumables()
+	check(not buttons.F1.disabled and buttons.F1.position.x == -260 and buttons.F4.position.x == -74 and buttons.F4.position.y == buttons.F1.position.y, "restock enables matching grade in A layout")
+	game.player.satiety = 10
+	shortcut.physical_keycode = KEY_F3
+	field._unhandled_key_input(shortcut)
+	check(game.player.satiety == 40 and game.consumable_remaining("apple") == 2 and game.consumable_remaining("health_lesser") == 0, "F3 restores satiety, food timer independent of potions")
+	shortcut.physical_keycode = KEY_F4
+	field._unhandled_key_input(shortcut)
+	check(game.player.satiety == 40 and not game.use_item(game.player.items.filter(func(it):return it.type == "apple")[0]), "F4 and inventory respect shared food timer")
+	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.potionSlots.size() == 4 and game.consumable_remaining("apple") > 0, "four preferences and food cooldown survive reload")
+	game.tick_consumables(2)
+	shortcut.alt_pressed = true
+	field._unhandled_key_input(shortcut)
+	check(game.player.satiety == 40, "modified F4 never consumes items")
+	shortcut.alt_pressed = false
+	await click_window(buttons.F4.get_global_rect().get_center())
+	check(game.player.satiety == 50 and game.player.potionSlots.F4 == "apple", "use food by click, retain registration")
+
 	game.player = snapshot
 	game.log_entries.assign(logs)
 	adventure.show_city()
@@ -8262,7 +8287,7 @@ func test_rescue() -> void:
 	for cause in ["defeat", "ironman", "exhaustion", "dungeon", "voluntary"]:
 		game.player = saved.duplicate(true)
 		game.player.difficulty = game.IRONMAN if cause == "ironman" else game.NORMAL
-		game.assign_potion("Q", "health")
+		game.assign_consumable("F1", "health")
 		var region: Dictionary = game.data.regions[0]
 		if cause == "dungeon":
 			region = game.data.regions.filter(func(r): return r.id == "crypt")[0]
@@ -8293,7 +8318,7 @@ func test_rescue() -> void:
 		check(game.player.actionPoints == (0 if cause == "exhaustion" else maximum.actionPoints), "correct action points after " + cause)
 		var keep: bool = cause in ["defeat", "dungeon"]
 		check(game.quantity("health") == (4 if keep else 0) and game.item_at_slot("left").type == "sword", "bag rule after " + cause)
-		check(game.player.potionSlots.has("Q") == keep, "potion key matches remaining bag after " + cause)
+		check(game.player.potionSlots.get("F1") == "health", "potion preference survives even an empty bag after " + cause)
 		check(popups.size() == 1, "one rescue dialog")
 		if popups.size() != 1:
 			continue

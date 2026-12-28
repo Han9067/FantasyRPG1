@@ -19,7 +19,7 @@ const SLOT := Vector2(56, 76)
 var buttons: Dictionary[String, TextureButton] = {}
 var amounts := {}
 var flashes := {}
-var potion_tenths := {}
+var consumable_tenths := {}
 var muted := {}
 var remaining := 0.0
 var low_sp := false
@@ -33,15 +33,15 @@ var skill_success := false
 func setup(slots: Array[Button], row_width: int) -> void:
 	skill_slots = slots
 	var dash_x := row_width + 12
-	for key: String in Game.POTION_KEYS + ["dash"]:
-		var x: int = {"Q": -130, "E": -68, "dash": dash_x}[key]
+	for key: String in Game.CONSUMABLE_KEYS + ["dash"]:
+		var x: int = dash_x if key == "dash" else -260 + 62 * Game.CONSUMABLE_KEYS.find(key)
 		var button := _button(key, Vector2(x, -16), SLOT)
 		button.draw.connect(_draw_slot.bind(key))
 		if key == "dash":
 			button.pressed.connect(dash_requested.emit)
 			button.tooltip_text = "질주, 이동 중 Space"
 		else:
-			button.pressed.connect(use_potion.bind(key))
+			button.pressed.connect(use_consumable.bind(key))
 	var menu_x := dash_x + 56 + MENU_GAP
 	for section: String in MENU:
 		var button := _button(section, Vector2(menu_x, 0), Vector2(102, 44))
@@ -62,35 +62,41 @@ func _button(key: String, at: Vector2, extent: Vector2) -> TextureButton:
 	return button
 
 
-func refresh_potions() -> void:
-	for key: String in Game.POTION_KEYS:
+func refresh_consumables() -> void:
+	for key: String in Game.CONSUMABLE_KEYS:
 		var id: String = Game.player.potionSlots.get(key, "")
 		var count := 0 if id.is_empty() else Game.quantity(id)
 		amounts[key] = count
 		var button := buttons[key]
 		button.disabled = count == 0
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
-		button.tooltip_text = "" if button.disabled else "%s, %d개" % [Game.data.items[id].name, count]
+		button.tooltip_text = "" if id.is_empty() else "%s, %d개" % [Game.data.items[id].name, count]
 		if button.disabled:
 			flashes.erase(key)
 		button.queue_redraw()
 
 
-func use_potion(key: String) -> void:
+func use_consumable(key: String) -> void:
 	var id: String = Game.player.potionSlots.get(key, "")
-	if id.is_empty() or Game.player.hp <= 0 or Game.potion_remaining(id) > 0:
+	if id.is_empty() or buttons[key].disabled or Game.player.hp <= 0 or Game.consumable_remaining(id) > 0:
 		return
 	var definition: Dictionary = Game.data.items[id]
-	var resource: String = definition.heal
-	if Game.player[resource] >= Game.stats()[resource]:
-		Toast.post(FULL[resource])
-		return
-	for item: Dictionary in Game.player.items:
-		if item.type == id and not item.has("slot") and Game.use_item(item):
-			flashes[key] = FLASH_TIME
-			refresh_potions()
-			Toast.post("%s을 마셨습니다." % definition.name)
+	var potion := Game.is_potion(id)
+	if potion:
+		var resource: String = definition.heal
+		if Game.player[resource] >= Game.stats()[resource]:
+			Toast.post(FULL[resource])
 			return
+	for item: Dictionary in Game.player.items:
+		if item.type != id or item.has("slot"):
+			continue
+		if Game.use_item(item):
+			flashes[key] = FLASH_TIME
+			refresh_consumables()
+			Toast.post("%s 사용" % definition.name)
+		elif not potion:
+			Toast.post("행동력과 포만감이 가득 찼습니다.")
+		return
 
 
 func _dash_cover(seconds: float) -> int:
@@ -148,11 +154,11 @@ func _draw() -> void:
 
 
 func _process(delta: float) -> void:
-	for key: String in Game.POTION_KEYS:
+	for key: String in Game.CONSUMABLE_KEYS:
 		var id: String = Game.player.potionSlots.get(key, "")
-		var tenths := 0 if id.is_empty() else ceili(Game.potion_remaining(id) * 10)
-		if tenths != potion_tenths.get(key, 0):
-			potion_tenths[key] = tenths
+		var tenths := 0 if id.is_empty() else ceili(Game.consumable_remaining(id) * 10)
+		if tenths != consumable_tenths.get(key, 0):
+			consumable_tenths[key] = tenths
 			buttons[key].queue_redraw()
 	if skill_flash > 0:
 		skill_flash = maxf(0, skill_flash - delta)
@@ -213,21 +219,22 @@ func _draw_slot(key: String) -> void:
 	_plate(b, 56, 56, Color("#fff0d1"), GOLD if active or ready or (not b.disabled and b.is_hovered()) else TRIM)
 	var id: String = Game.player.potionSlots.get(key, "")
 	var amount: int = amounts.get(key, 0)
-	if dash or (amount > 0 and not id.is_empty()):
+	if dash or not id.is_empty():
 		var art := Game.texture(Game.data.active.dash.icon if dash else Game.data.items[id].image)
-		if dash and (low_sp or blocked):
+		if (dash and (low_sp or blocked)) or (not dash and amount == 0):
 			art = _gray(art)
 		var side := 40 if dash else 48
 		b.draw_texture_rect(art, Rect2(28 - side / 2, 27 - side / 2, side, side), false)
-	if not dash and amount > 0:
-		var seconds := Game.potion_remaining(id)
-		if seconds > 0:
-			b.draw_rect(Rect2(4, 4, 48, ceilf(48 * seconds / Game.POTION_COOLDOWN)), Color("#150f1cc0"))
+	if not dash and not id.is_empty():
+		var seconds := Game.consumable_remaining(id)
+		if seconds > 0 and amount > 0:
+			var duration := Game.POTION_COOLDOWN if Game.is_potion(id) else Game.FOOD_COOLDOWN
+			b.draw_rect(Rect2(4, 4, 48, ceilf(48 * seconds / duration)), Color("#150f1cc0"))
 			_text(b, "%.1f" % (ceilf(seconds * 10) / 10), 0, 29, 56, 21, Color.WHITE, 4)
 		var count := str(amount)
 		var pixels := 16 if count.length() <= 4 else 12
 		var right := 51 - ceili(FONT.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x)
-		_text(b, count, right, 49, -1, pixels, Color.WHITE, 4)
+		_text(b, count, right, 49, -1, pixels, Color.WHITE if amount > 0 else Color("#ffaba0"), 4)
 	elif dash and remaining > 0:
 		b.draw_rect(Rect2(4, 4, 48, _dash_cover(remaining)), Color("#150f1cc0"))
 		_text(b, "%.1f" % (ceilf(remaining * 10) / 10), 0, 36, 56, 23, Color.WHITE, 5)
@@ -238,4 +245,4 @@ func _draw_slot(key: String) -> void:
 		b.draw_rect(Rect2(1, 1, 54, 54), Color(IVORY, flash), false, 3)
 	b.draw_rect(Rect2(2, 56, 52, 20), EDGE)
 	b.draw_rect(Rect2(4, 56, 48, 18), GOLD if active else BROWN)
-	_text(b, "SPACE" if dash else key, 0, 70, 56, 14, EDGE if active else IVORY)
+	_text(b, "SPACE" if dash else key, 0, 70, 56, 14 if dash else 16, EDGE if active else IVORY)

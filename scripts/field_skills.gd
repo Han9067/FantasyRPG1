@@ -417,8 +417,8 @@ func area_hit(skill: Dictionary, point: Vector2, damage: float, launched := -1) 
 			hit(enemy, skill, damage, -1, {}, launched)
 
 
-func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1) -> void:
-	var origin: Vector2 = field._weapon_center()
+func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, caster: Dictionary = {}) -> void:
+	var origin: Vector2 = field._weapon_center() if caster.is_empty() else caster.at + Vector2.UP * 20
 	var count := int(skill.get("pellets", 1))
 	var aim := direction(origin, point)
 	# Keep the ring ahead of the caster without moving the collision origin.
@@ -434,6 +434,8 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1) -> v
 		var offset := (float(i) / (count - 1) - 0.5) * float(skill.spread) if count > 1 else 0.0
 		missiles.append({"epoch":field.party.orders.epoch if launched < 0 else launched, "id": skill.id, "at": origin, "ray": aim.rotated(offset), "launch": launch,
 			"damage": damage, "remaining": float(skill.range), "age": 0.0, "struck": []})
+		if not caster.is_empty():
+			missiles.back().caster = caster
 
 
 func advance(delta: float) -> void:
@@ -488,11 +490,17 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 	var sweep := Transform2D(shot.ray.angle(), previous - shot.ray * width / 2)
 	var nearest := {}
 	var nearest_distance := INF
-	for enemy: Dictionary in field.enemies:
-		if enemy.hp <= 0 or enemy in shot.struck:
+	var npc_shot := shot.has("caster")
+	var targets: Array = field.party.orders.threats if npc_shot else field.enemies
+	var path := Rect2(previous, Vector2.ZERO).expand(shot.at).grow(192)
+	for candidate: Dictionary in targets:
+		var enemy: Dictionary = candidate.enemy if npc_shot else candidate
+		if enemy.hp <= 0 or enemy in shot.struck or (npc_shot and not path.has_point(enemy.at) and not enemy.has("king")):
 			continue
 		var bounds: Rect2 = field._enemy_bounds(enemy)
 		if not overlaps(sweep, Vector2(distance + width, height), bounds) or not field._clear_line(previous, bounds.get_center()):
+			continue
+		if npc_shot and not field.party.orders.can_hit(enemy, field.clock, shot.epoch):
 			continue
 		if skill.get("piercing", false):
 			hit(enemy, skill, shot.damage, -1, {}, shot.epoch)
@@ -512,7 +520,12 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 			impact.sheet = skill.impactSheet
 			if skill.id == "magic_arrow":
 				impact.angle = shot.ray.angle()
-		hit(nearest, skill, shot.damage, -1, {}, shot.epoch)
+		if npc_shot:
+			# A companion's magic arrow uses the caster's crit and threat, never player XP.
+			if shot.caster.hp > 0:
+				field._direct_hit(nearest, shot.damage, true, 1.0, true, "normal", shot.caster.combat, shot.epoch, shot.caster)
+		else:
+			hit(nearest, skill, shot.damage, -1, {}, shot.epoch)
 		return true
 	var blocked: bool = not field._clear_line(previous, shot.at)
 	if skill.id == "magic_arrow" and (blocked or shot.remaining <= 0):

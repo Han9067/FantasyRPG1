@@ -162,7 +162,7 @@ func _guard(s: SceneTree) -> void:
 	f.clock += 2.9
 	f._tick_companions(0.0)
 	f.threat.review(f, a)
-	s.check(Threat.current(a) == "luke" and f.party.orders.rally, "G recalls allies without clearing an active lock")
+	s.check(Threat.current(a) == "luke" and f.party.orders.rally, "F recalls allies without clearing an active lock")
 	f.clock += 0.11
 	f.threat.review(f, a)
 	f.threat.review(f, b)

@@ -7,6 +7,7 @@ const Profiles := preload("res://scripts/companion_profiles.gd")
 const Orders := preload("res://scripts/party_orders.gd")
 const Formation := preload("res://scripts/party_formation.gd")
 const Melee := preload("res://scripts/party_melee.gd")
+const Ranged := preload("res://scripts/party_ranged.gd")
 const Positions := preload("res://scripts/party_positions.gd")
 const PET_STATE := ["hp", "sp", "mp", "cooldown", "stun_until", "poison", "bleed"]
 
@@ -42,7 +43,9 @@ func _assemble() -> void:
 			"combat":stats.combat, "last_attack":-INF, "last_combat":-INF, "next_attack":0.0, "hand":0,
 			"hp":stats.current[0], "sp":stats.stamina, "mp":stats.current[2], "max_hp":stats.maxima[0],
 			"spRecovering":stats.stamina <= 0})
-		if not actors[-1].ranged:
+		if actors[-1].ranged:
+			actors[-1].shooter = Ranged.new(actors[-1])
+		else:
 			actors[-1].melee = Melee.new(stats.combat.attacks)
 	preview.free()
 
@@ -122,6 +125,8 @@ func advance(field: Control, delta: float, speed: float) -> void:
 	Positions.plan(field)
 	for actor in actors:
 		if actor.hp <= 0:
+			if actor.ranged:
+				actor.shooter.cancel()
 			continue
 		Game.recover_stamina(actor, actor.combat, field.clock - actor.last_attack, delta)
 		var before: Vector2 = actor.at
@@ -130,31 +135,19 @@ func advance(field: Control, delta: float, speed: float) -> void:
 				if actor.focus.hp <= 0:
 					Positions.clear(actor)
 				elif actor.ranged:
-					_approach_ranged(field, actor, delta)
+					actor.shooter.advance(field, actor, delta)
 				else:
 					actor.melee.advance(field, actor, delta)
-			else:
+			elif not orders.stationary():
 				var fighting: bool = actor.order not in [Orders.State.WITHDRAW, Orders.State.REGROUP] and field.clock - actor.last_combat <= Game.COMBAT_RECOVERY_DELAY
 				formation.follow(field, actor, actor.combat.walkSpeed if fighting else speed, delta, fighting)
+		elif actor.ranged:
+			actor.shooter.cancel()
 		var moved: Vector2 = actor.at - before
 		actor.walking = moved.length_squared() > 0.01
 		if absf(moved.x) > 0.1:
 			actor.facing = -1 if moved.x > 0 else 1
 		actor.motion = fmod(actor.motion + (moved.length() / 12.5 if actor.walking else delta * 6), 4.0)
-
-
-func _approach_ranged(field: Control, actor: Dictionary, delta: float) -> void:
-	var target: Vector2 = actor.focus.at
-	var reach := 260.0
-	var gap: float = actor.at.distance_to(target)
-	if absf(target.x - actor.at.x) >= 1:
-		actor.facing = 1 if actor.at.x < target.x else -1
-	var step: float = actor.combat.walkSpeed * delta
-	if not field._open_segment(actor.at, target):
-		field._pursue_point(actor, target, step)
-	elif gap > reach:
-		field._pursue_point(actor, target, minf(step, gap - reach))
-	formation.yield_space(field, actor)
 
 
 func visible_members(order: Array[Dictionary], view: Rect2) -> void:

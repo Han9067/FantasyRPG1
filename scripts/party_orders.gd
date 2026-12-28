@@ -13,7 +13,11 @@ const RECALL := 512.0
 const CLOSE := 160.0
 const CHANGE_MARGIN := 25.0
 
-var rally := false
+enum Command { AUTO, RALLY, HOLD, STOP }
+const TITLES := ["", "집결", "대기", "정지"]
+var command := Command.AUTO
+var rally: bool:
+	get: return command == Command.RALLY
 var epoch := 0
 var _last_recall := 0
 var threats: Array[Dictionary] = []
@@ -85,10 +89,22 @@ func _withdraw(field: Control) -> void:
 			_assign(actor, State.WITHDRAW)
 
 
-func toggle(field: Control) -> void:
-	rally = not rally
+func stationary() -> bool:
+	return command == Command.HOLD or command == Command.STOP
+
+
+func toggle(field: Control, requested := Command.RALLY) -> void:
+	command = Command.AUTO if requested == command else requested
 	_withdraw_until = -INF
-	_withdraw(field)
+	if requested == Command.HOLD:
+		# Keep valid threats but release all movement reservations and unfinished swings.
+		_reset_motion()
+		_rate_at = 0.0
+		for group: Array in [field.party.actors, field.field_companions]:
+			for actor: Dictionary in group:
+				_assign(actor, State.WATCH)
+	else:
+		_withdraw(field)
 	if rally:
 		field.attack_held = false
 		field.pending_offhand = {}
@@ -101,7 +117,8 @@ func offensive_input(now: float) -> void:
 	_explicit = true
 	_offense = now
 	_withdraw_until = -INF
-	rally = false
+	if rally:
+		command = Command.AUTO
 	_reset_motion()
 
 
@@ -125,7 +142,7 @@ func _register(enemy: Dictionary, now: float) -> Dictionary:
 func contact(field: Control, enemy: Dictionary, launched: int) -> void:
 	if field.party.actors.is_empty() and field.field_companions.is_empty():
 		return
-	if rally or launched < _last_recall or is_finite(_withdraw_until) or enemy.hp <= 0:
+	if rally or command == Command.STOP or launched < _last_recall or is_finite(_withdraw_until) or enemy.hp <= 0:
 		return
 	if launched < enemy.get("party_protected_epoch", 0):
 		return
@@ -165,7 +182,7 @@ static func _valid(enemy: Dictionary, now: float) -> bool:
 func incoming(field: Control, enemy: Dictionary, victim: Dictionary) -> void:
 	if field.party.actors.is_empty() and field.field_companions.is_empty():
 		return
-	if rally or is_finite(_withdraw_until) or not _valid(enemy, field.clock):
+	if rally or command == Command.STOP or is_finite(_withdraw_until) or not _valid(enemy, field.clock):
 		return
 	if not threats.is_empty():
 		_register(enemy, field.clock).victims[_key(victim)] = field.clock + 4.0
@@ -183,7 +200,7 @@ func incoming(field: Control, enemy: Dictionary, victim: Dictionary) -> void:
 # Measure voluntary displacement, excluding knockback, dashes and blocked input.
 # Use the direction away from the group even if enemies run at the same speed.
 func moved(field: Control, previous: Vector2, delta: float, dash: bool) -> void:
-	if rally or (threats.is_empty() and _pending.is_empty() and not is_finite(_withdraw_until)):
+	if command != Command.AUTO or (threats.is_empty() and _pending.is_empty() and not is_finite(_withdraw_until)):
 		if _away:
 			_reset_motion()
 		return
@@ -238,7 +255,7 @@ func _check_motion(field: Control) -> void:
 			_register(hit.enemy, now).victims.merge(hit.victims, true)
 
 
-func _choose(actor: Dictionary, now: float, ranged: bool, player: Vector2) -> Dictionary:
+func _choose(field: Control, actor: Dictionary, now: float, ranged: bool, player: Vector2) -> Dictionary:
 	var current: Dictionary = actor.get("focus", {})
 	var key := _key(actor)
 	var choice := {}
@@ -247,7 +264,15 @@ func _choose(actor: Dictionary, now: float, ranged: bool, player: Vector2) -> Di
 	for entry in threats:
 		var enemy: Dictionary = entry.enemy
 		var range_px := RANGED if ranged else MELEE
-		if player.distance_squared_to(enemy.at) > range_px * range_px:
+		if command == Command.HOLD:
+			var reach := 600.0 if actor.get("ranged", false) else 64.0
+			if actor.has("humanoid") and actor.humanoid.ranged:
+				reach = actor.humanoid.BOW_RANGE
+			if actor.has("melee"):
+				reach = actor.melee.hands[actor.hand].reach + 28
+			if actor.at.distance_squared_to(enemy.at) > reach * reach or not field._clear_line(actor.at, enemy.at):
+				continue
+		elif player.distance_squared_to(enemy.at) > range_px * range_px:
 			continue
 		var score := maxf(0, 20 - actor.at.distance_to(enemy.at) / 20.0)
 		if entry.focus_until > now:
@@ -276,6 +301,8 @@ func _choose(actor: Dictionary, now: float, ranged: bool, player: Vector2) -> Di
 func advance(field: Control) -> void:
 	var now: float = field.clock
 	var player: Vector2 = field.position_on_map
+	if command == Command.STOP:
+		return
 	if not rally and now >= _scan_at:
 		_scan_at = now + 0.2
 		_alert = false
@@ -302,7 +329,7 @@ func advance(field: Control) -> void:
 			var distance := player.distance_to(actor.at)
 			var prior: int = actor.get("order", State.FOLLOW)
 			var returning: bool = prior in [State.WITHDRAW, State.REGROUP] and actor.at.distance_to(actor.goal) > 36 and not (_explicit and distance <= RANGED)
-			if rally or is_finite(_withdraw_until) or distance >= RECALL or (distance > RANGED and (prior == State.ENGAGE or not threats.is_empty())) or returning:
+			if not stationary() and (rally or is_finite(_withdraw_until) or distance >= RECALL or (distance > RANGED and (prior == State.ENGAGE or not threats.is_empty())) or returning):
 				_assign(actor, State.WITHDRAW if distance > CLOSE else State.REGROUP)
 				continue
 			if threats.is_empty():
@@ -311,7 +338,7 @@ func advance(field: Control) -> void:
 			var target: Dictionary = actor.get("focus", {})
 			if rate or (not target.is_empty() and not _valid(target, now)):
 				var ranged: bool = actor.get("ranged", false) or (actor.has("humanoid") and actor.humanoid.ranged)
-				target = _choose(actor, now, ranged, player)
+				target = _choose(field, actor, now, ranged, player)
 			if not target.is_empty():
 				_assign(actor, State.ENGAGE, target)
 			else:
@@ -320,4 +347,4 @@ func advance(field: Control) -> void:
 
 
 func can_hit(enemy: Dictionary, now: float, launched: int = epoch) -> bool:
-	return launched >= maxi(_last_recall, enemy.get("party_protected_epoch", 0)) and not rally and not is_finite(_withdraw_until) and _valid(enemy, now) and not _entry(enemy).is_empty()
+	return launched >= maxi(_last_recall, enemy.get("party_protected_epoch", 0)) and not rally and command != Command.STOP and not is_finite(_withdraw_until) and _valid(enemy, now) and not _entry(enemy).is_empty()
