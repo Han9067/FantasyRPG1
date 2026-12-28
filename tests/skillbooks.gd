@@ -16,7 +16,7 @@ func run(suite: SceneTree) -> void:
 	stock = game.stock("bookstore")
 	suite.check(stock.has("book_wide_slash") and stock.has("book_heavy_swing"), "E books at 201 reputation")
 	var tooltip = load("res://scripts/item_tooltip.gd").new()
-	for id: String in ["book_taunt", "book_heavy_swing", "book_rapid_thrust"]:
+	for id: String in ["book_heavy_swing", "book_rapid_thrust"]:
 		tooltip.describe({"type":id}, "bookstore", true)
 		suite.check(tooltip.description.has(game.BOOK_PENDING_MESSAGE), "unavailable skill warning before purchase " + id)
 		var old_gold: int = p.gold

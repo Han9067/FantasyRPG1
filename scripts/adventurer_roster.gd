@@ -159,7 +159,24 @@ func generate(world_seed: int, existing: Array = []) -> Array[Dictionary]:
 				serial += 1
 			residents.append(_person(city, _draw(available), serial))
 			serial += 1
+	for npc in residents:
+		grant_shield_skill(npc, game.data.items)
 	return residents
+
+
+# Starting proficiency is granted once. Never reset a learned level on load.
+static func grant_shield_skill(npc: Dictionary, items: Dictionary) -> void:
+	if npc.adventurerRank not in ["F", "E", "D", "C", "B", "A", "S"]:
+		return
+	var weapon: Dictionary = items.get(npc.equipment.get("left", ""), {})
+	var shield: Dictionary = items.get(npc.equipment.get("right", ""), {})
+	if weapon.get("hands") != 1 or not weapon.has("kind") or shield.get("weaponClass") != "방패":
+		return
+	var known: Array = npc.get_or_add("skills", [])
+	for skill in known:
+		if skill is Dictionary and skill.get("id") == "taunt":
+			return
+	known.append({"id":"taunt", "level":1})
 
 
 func _person(city: int, rank: int, serial: int) -> Dictionary:
@@ -335,6 +352,8 @@ static func valid(residents: Variant, items: Dictionary) -> bool:
 		if npc.appearance.hair < 1 or npc.appearance.hair > (10 if npc.gender == "여" else 17):
 			return false
 		if npc.appearance.skin not in range(1, 8) or npc.appearance.eye not in range(1, 9):
+			return false
+		if not npc.get("skills", []) is Array:
 			return false
 		for id in npc.equipment.values():
 			if not id is String or not items.has(id):

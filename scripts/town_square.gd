@@ -39,6 +39,11 @@ var party_button: Button
 var party_count: Label
 var talk_button: Button
 var invite_button: Button
+enum DetailTab { STATS, SKILLS, RELATIONS }
+var skills_tab: Button
+var skill_list: ScrollContainer
+var skill_grid: GridContainer
+var no_skills: Label
 var stats_tab: Button
 var relations_tab: Button
 var stats_box: Control
@@ -371,6 +376,8 @@ func _profile_info(npc: Dictionary) -> Array:
 	invite_button.tooltip_text = "" if offer.ok else offer.reason
 	if relations.visible:
 		relations.show_person(npc.id)
+	elif skill_list.visible:
+		_show_skills(npc)
 	return [Game.city(npc.city).name, "모험가 %s등급" % npc.adventurerRank, npc.status,
 		npc.personality, "%d세  ·  %s성" % [npc.age, npc.gender], str(int(npc.fame))]
 
@@ -411,8 +418,9 @@ func _select(npc: Dictionary) -> void:
 # The detail view stays in place while names, portraits and equipment change.
 func _build_details() -> void:
 	_profile()
-	stats_tab = _tab(22, "능력치 · 장비", false)
-	relations_tab = _tab(401, "인물 관계", true)
+	stats_tab = _tab(22, "능력치 · 장비", DetailTab.STATS)
+	skills_tab = _tab(274, "보유 스킬", DetailTab.SKILLS)
+	relations_tab = _tab(526, "인물 관계", DetailTab.RELATIONS)
 	stats_box = Control.new()
 	stats_box.mouse_filter = MOUSE_FILTER_IGNORE
 	_place(details, stats_box, 0, 0, 790, 573)
@@ -422,7 +430,15 @@ func _build_details() -> void:
 	relations.hide()
 	_place(details, relations, 0, 300, 790, 273)
 	relations.setup(self)
-	_show_tab(false)
+	skill_list = ScrollContainer.new()
+	_place(details, skill_list, 22, 310, 746, 250)
+	skill_grid = GridContainer.new()
+	skill_grid.columns = 2
+	skill_grid.add_theme_constant_override("h_separation", 12)
+	skill_grid.add_theme_constant_override("v_separation", 8)
+	skill_list.add_child(skill_grid)
+	no_skills = _text(details, 22, 310, 746, 250, "보유한 스킬이 없습니다.", 24, SUB, HORIZONTAL_ALIGNMENT_CENTER)
+	_show_tab(DetailTab.STATS)
 	_line(details, 22, 573, 746, 2)
 	talk_button = ui._button(details, "대화하기", func(): SquareDialog.new(self).talk(selected_npc))
 	invite_button = ui._button(details, "동료 제안", func(): SquareDialog.new(self).invite(selected_npc), true)
@@ -433,7 +449,7 @@ func _build_details() -> void:
 		button.size = Vector2(250, 58)
 
 
-func _tab(x: int, caption: String, social: bool) -> Button:
+func _tab(x: int, caption: String, tab: DetailTab) -> Button:
 	var button: Button = ui._button(details, caption, Callable())
 	button.focus_mode = FOCUS_NONE
 	button.toggle_mode = true
@@ -442,18 +458,49 @@ func _tab(x: int, caption: String, social: bool) -> Button:
 		button.add_theme_stylebox_override(state, ui._button_skin(ui.ButtonTone.GOLDEN, ui.ButtonFace.RAISED, 10))
 		button.add_theme_color_override("font_" + state + "_color", ui.OUTER)
 	button.position = Vector2(x, 244)
-	button.size = Vector2(367, 50)
-	button.pressed.connect(_show_tab.bind(social))
+	button.size = Vector2(242, 50)
+	button.pressed.connect(_show_tab.bind(tab))
 	return button
 
 
-func _show_tab(social: bool) -> void:
-	stats_tab.set_pressed_no_signal(not social)
-	relations_tab.set_pressed_no_signal(social)
-	stats_box.visible = not social
-	relations.visible = social
-	if social and not selected_id.is_empty():
+func _show_tab(tab: DetailTab) -> void:
+	stats_tab.set_pressed_no_signal(tab == DetailTab.STATS)
+	skills_tab.set_pressed_no_signal(tab == DetailTab.SKILLS)
+	relations_tab.set_pressed_no_signal(tab == DetailTab.RELATIONS)
+	stats_box.visible = tab == DetailTab.STATS
+	relations.visible = tab == DetailTab.RELATIONS
+	skill_list.visible = tab == DetailTab.SKILLS
+	no_skills.hide()
+	if relations.visible and not selected_id.is_empty():
 		relations.show_person(selected_id)
+	elif skill_list.visible:
+		_show_skills(selected_npc)
+
+
+func _show_skills(npc: Dictionary) -> void:
+	skill_list.scroll_vertical = 0
+	var count := 0
+	for entry in npc.get("skills", []):
+		if not entry is Dictionary or not Game.data.active.has(entry.get("id", "")):
+			continue
+		var skill: Dictionary = Game.data.active[entry.id]
+		if count == skill_grid.get_child_count():
+			var tile := _panel(skill_grid, 0, 0, 356, 76, PALE, TRIM)
+			tile.custom_minimum_size = Vector2(356, 76)
+			var icon := TextureRect.new()
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			_place(tile, icon, 11, 12, 52, 52)
+			_text(tile, 75, 0, 185, 76, "", 23, ui.INK)
+			_text(tile, 260, 0, 80, 76, "", 22, BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
+		var card := skill_grid.get_child(count)
+		card.show()
+		card.get_child(0).texture = Game.texture(skill.icon)
+		card.get_child(1).text = skill.name
+		card.get_child(2).text = "Lv.%d" % int(entry.level)
+		count += 1
+	no_skills.visible = count == 0
+	for index in range(count, skill_grid.get_child_count()):
+		skill_grid.get_child(index).hide()
 
 
 func _profile() -> void:

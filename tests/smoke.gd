@@ -319,6 +319,7 @@ func run() -> void:
 	load("res://tests/skillbooks.gd").new().run(self)
 	load("res://tests/field_party.gd").new().run(self)
 	load("res://tests/healing.gd").new().run(self)
+	load("res://tests/taunt.gd").new().run(self)
 	await test_city_ui_reuse()
 	await test_inn()
 	await test_scrim_clicks()
@@ -756,6 +757,8 @@ func test_generated_adventurers() -> void:
 		names[npc.english.to_lower()] = true
 	var portrait = adventure.AdventurerPreview.new()
 	for npc: Dictionary in game.player.randomNpcs:
+		var shield_user: bool = npc.adventurerRank != "G" and npc.equipment.has("left") and game.data.items.get(npc.equipment.get("right", ""), {}).get("weaponClass") == "방패"
+		check(npc.skills == ([{"id":"taunt", "level":1}] if shield_user else []), "rank and shield skill " + npc.id)
 		check(npc.appearance.skin < 6 or npc.appearance.eye == 1, "generated rare head uses eyes 1 " + npc.id)
 		ranks[npc.adventurerRank] = ranks.get(npc.adventurerRank, 0) + 1
 		var total := 0
@@ -860,6 +863,11 @@ func test_city_squares() -> void:
 		check_local_portraits(roster, int(city.id))
 		if city.id == 1:
 			check_fixed_popup(popup, Vector2i(1258, 861), "광장")
+			square._select(game.data.npcs[0])
+			square.skills_tab.pressed.emit()
+			check(square.skill_grid.get_child_count() == 3 and square.skill_grid.get_child(2).get_child(1).text == "도발"
+				and square.skill_grid.get_child(2).get_child(2).text == "Lv.4", "Luke sheet skill level in square")
+			square.stats_tab.pressed.emit()
 			await test_npc_roster(popup)
 			await test_square_parties(popup, square)
 		var resident: Dictionary = generated.back()

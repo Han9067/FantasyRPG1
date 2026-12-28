@@ -20,6 +20,7 @@ var dash_direction := Vector2.ZERO
 var visuals: Array[Dictionary] = []
 var scheduled: Array[Dictionary] = []
 var ground_fire := GroundFire.new()
+var taunt := preload("res://scripts/field_taunt.gd").new()
 var healing := preload("res://scripts/field_heal_fx.gd").new()
 var missiles: Array[Dictionary] = []
 
@@ -38,6 +39,7 @@ func reset() -> void:
 	missiles.clear()
 	ground_fire.points.clear()
 	healing.reset()
+	taunt.reset()
 
 
 func cursor() -> Vector2:
@@ -157,7 +159,16 @@ func cast(id: String, point: Vector2) -> bool:
 			return false
 	var selected := {}
 	var missing := 0
-	if id == "heal":
+	var provoked: Array[Dictionary] = []
+	if id == "taunt":
+		for enemy: Dictionary in field.enemies:
+			if enemy.hp > 0 and not enemy.has("egg") and not enemy.has("companion") \
+					and origin.distance_squared_to(enemy.at) <= skill.radius * skill.radius and field._clear_line(origin, enemy.at):
+				provoked.append(enemy)
+		if provoked.is_empty():
+			Toast.post("주변에 도발할 적이 없습니다.")
+			return false
+	elif id == "heal":
 		selected = heal_target_at(point, skill.castDistance)
 		if selected.is_empty():
 			Toast.post("사거리와 시야 안에 있는 자신이나 동료를 선택하세요.")
@@ -229,6 +240,13 @@ func cast(id: String, point: Vector2) -> bool:
 			field.attack_held = false
 			field.attack_duration = 0
 			field.pending_offhand = {}
+		"taunt":
+			field.attack_held = false
+			field.attack_duration = 0.0
+			field.pending_offhand = {}
+			taunt.started = field.clock
+			for enemy: Dictionary in provoked:
+				field.provoke(enemy, skill.effectDuration / 1000.0)
 		"heal":
 			_heal(selected, mini(missing, heal_amount(skill, stats.magicAttack, level)))
 		"taming":
@@ -417,6 +435,7 @@ func emit(skill: Dictionary, point: Vector2, damage: float) -> void:
 
 func advance(delta: float) -> void:
 	healing.advance(field.clock)
+	taunt.advance(field.clock)
 	for i in range(missiles.size() - 1, -1, -1):
 		if advance_missile(missiles[i], delta):
 			missiles.remove_at(i)

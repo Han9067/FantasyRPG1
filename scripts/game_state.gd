@@ -1686,6 +1686,7 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 	# Old residents keep their original heads. Only correct incompatible eye layers.
 	for npc: Dictionary in saved.get("randomNpcs", []):
 		AdventurerRoster.apply_eye_rule(npc.appearance)
+		AdventurerRoster.grant_shield_skill(npc, data.items)
 	if not _prepare_pets(saved.companions):
 		return false
 	for pets: Variant in saved.get("npcCompanions", {}).values():

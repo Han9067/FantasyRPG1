@@ -32797,7 +32797,20 @@
         "feet": "footman_boots",
         "hands": "footman_gloves"
       },
-      "skills": [],
+      "skills": [
+        {
+          "id": "meditation",
+          "level": 4
+        },
+        {
+          "id": "dash",
+          "level": 4
+        },
+        {
+          "id": "taunt",
+          "level": 4
+        }
+      ],
       "appearance": {
         "skin": 1,
         "eye": 1,
@@ -32839,7 +32852,16 @@
         "feet": "footman_boots",
         "hands": "footman_gloves"
       },
-      "skills": [],
+      "skills": [
+        {
+          "id": "meditation",
+          "level": 4
+        },
+        {
+          "id": "dash",
+          "level": 5
+        }
+      ],
       "appearance": {
         "skin": 1,
         "eye": 1,
@@ -32881,7 +32903,16 @@
         "feet": "footman_boots",
         "hands": "footman_gloves"
       },
-      "skills": [],
+      "skills": [
+        {
+          "id": "meditation",
+          "level": 4
+        },
+        {
+          "id": "dash",
+          "level": 5
+        }
+      ],
       "appearance": {
         "skin": 1,
         "eye": 1,
@@ -32924,7 +32955,16 @@
         "feet": "footman_boots",
         "hands": "footman_gloves"
       },
-      "skills": [],
+      "skills": [
+        {
+          "id": "meditation",
+          "level": 4
+        },
+        {
+          "id": "dash",
+          "level": 5
+        }
+      ],
       "appearance": {
         "skin": 1,
         "eye": 1,
@@ -32966,7 +33006,28 @@
         "feet": "footman_boots",
         "hands": "blue_mage_gloves"
       },
-      "skills": [],
+      "skills": [
+        {
+          "id": "meditation",
+          "level": 4
+        },
+        {
+          "id": "dash",
+          "level": 2
+        },
+        {
+          "id": "magic_arrow",
+          "level": 4
+        },
+        {
+          "id": "electric_shock",
+          "level": 4
+        },
+        {
+          "id": "heal",
+          "level": 2
+        }
+      ],
       "appearance": {
         "skin": 1,
         "eye": 1,
@@ -33008,7 +33069,16 @@
         "feet": "footman_boots",
         "hands": "footman_gloves"
       },
-      "skills": [],
+      "skills": [
+        {
+          "id": "meditation",
+          "level": 4
+        },
+        {
+          "id": "dash",
+          "level": 5
+        }
+      ],
       "appearance": {
         "skin": 1,
         "eye": 1,
@@ -33050,7 +33120,32 @@
         "feet": "footman_boots",
         "hands": "blue_mage_gloves"
       },
-      "skills": [],
+      "skills": [
+        {
+          "id": "meditation",
+          "level": 7
+        },
+        {
+          "id": "dash",
+          "level": 2
+        },
+        {
+          "id": "magic_arrow",
+          "level": 6
+        },
+        {
+          "id": "heal",
+          "level": 4
+        },
+        {
+          "id": "fireball",
+          "level": 4
+        },
+        {
+          "id": "flamethrowing",
+          "level": 3
+        }
+      ],
       "appearance": {
         "skin": 1,
         "eye": 1,
@@ -33092,7 +33187,16 @@
         "feet": "footman_boots",
         "hands": "footman_gloves"
       },
-      "skills": [],
+      "skills": [
+        {
+          "id": "meditation",
+          "level": 6
+        },
+        {
+          "id": "dash",
+          "level": 5
+        }
+      ],
       "appearance": {
         "skin": 1,
         "eye": 1,
@@ -33607,6 +33711,25 @@
       "statusEffect": "동상",
       "statusChance": 0.55,
       "castDistance": 448
+    },
+    "taunt": {
+      "id": "taunt",
+      "name": "도발",
+      "englishName": "Taunt",
+      "category": "일반",
+      "school": "일반",
+      "grade": "F",
+      "castType": "self",
+      "resource": "sp",
+      "cost": 4,
+      "additionalCost": -0.1,
+      "cooldown": 8,
+      "radius": 160,
+      "effectDuration": 3000,
+      "additionalDamage": 0,
+      "multiplier": 0,
+      "description": "주변 5×5타일 원형 범위 안의 적들이 3초간 자신을 노리게 합니다.",
+      "icon": "assets/skills/taunt.png"
     },
     "heal": {
       "id": "heal",

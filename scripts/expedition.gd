@@ -949,6 +949,7 @@ func _reset_behavior(enemy: Dictionary) -> void:
 	enemy.wait = randf_range(0.4, 4.0) if randf() < 0.5 else 0.0
 	enemy.destination = enemy.home
 	enemy.notice_until = -1.0
+	enemy.erase("taunt_until")
 	enemy.route = PackedVector2Array()
 	enemy.repath_at = 0.0
 	enemy.route_goal = enemy.home
@@ -1066,8 +1067,30 @@ func _pursue_point(enemy: Dictionary, destination: Vector2, step: float) -> void
 	enemy.at = _move(enemy.at, (target - enemy.at).limit_length(step))
 
 
+func _engage(enemy: Dictionary) -> void:
+	enemy.notice_until = clock + NOTICE_DURATION
+	if enemy.behavior == Behavior.CHASE:
+		return
+	enemy.behavior = Behavior.CHASE
+	var special = enemy.get("animal_skills")
+	if special is Queen:
+		special.engage(clock)
+	elif special:
+		special.first_ready = clock + (0.4 if enemy.kind == "gray_wolf" else 0.25)
+	if enemy.has("king"):
+		enemy.king.next_skill = clock + FieldSlimeKing.FIRST_DELAY
+
+
+func provoke(enemy: Dictionary, duration: float) -> void:
+	# A separate deadline preserves poison, stun and committed boss attacks.
+	enemy.taunt_until = clock + duration
+	_engage(enemy)
+
+
 func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	skills.tick_status(enemy)
+	if enemy.has("taunt_until") and clock >= enemy.taunt_until:
+		enemy.erase("taunt_until")
 	if enemy.hp <= 0:
 		if not enemy.has("brood_owner") and not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
 			enemy.hp = Game.data.monsters[enemy.kind].max
@@ -1145,19 +1168,16 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 	if special is Queen and enemy.behavior == Behavior.CHASE:
 		sight_range = Queen.RAIN_RADIUS
 	var visible := distance <= sight_range and _clear_line(enemy.at, position_on_map)
-	if enemy.behavior != Behavior.CHASE and visible:
+	# Keep forced pursuit separate from natural detection. Never restart the
+	# alert animation or reset a boss windup while the lock is active.
+	if enemy.has("taunt_until"):
+		enemy.behavior = Behavior.CHASE
+	elif enemy.behavior != Behavior.CHASE and visible:
 		var detect := BOSS_DETECTION_DISTANCE if enemy.boss else DETECTION_DISTANCE
 		var reacted_until := maxf(enemy.hit_until, enemy.tame_reaction_until)
 		var provoked := reacted_until > 0.0 and clock < reacted_until + 1.5
 		if distance <= detect or provoked:
-			enemy.behavior = Behavior.CHASE
-			enemy.notice_until = clock + NOTICE_DURATION
-			if special is Queen:
-				special.engage(clock)
-			elif special:
-				special.first_ready = clock + (0.4 if enemy.kind == "gray_wolf" else 0.25)
-			if king:
-				king.next_skill = clock + FieldSlimeKing.FIRST_DELAY
+			_engage(enemy)
 	var chasing: bool = enemy.behavior == Behavior.CHASE
 	if obstacles and visible and not _open_segment(enemy.at, position_on_map):
 		visible = false # Detour until even the last step to melee range is clear.
@@ -2216,6 +2236,7 @@ func _draw_world() -> void:
 	action_fx.draw_dash(world_view, clock)
 	skills.draw_ground()
 	skills.healing.draw_ground(world_view, position_on_map)
+	skills.taunt.draw_ground(world_view, position_on_map, clock)
 	if grassland:
 		grassland.sort_with_bushes(order, visible_area)
 	else:
@@ -2266,6 +2287,7 @@ func _draw_world() -> void:
 		RaidSigns.draw_player(world_view, position_on_map.round())
 	skills.draw()
 	skills.healing.draw_front(world_view, position_on_map)
+	skills.taunt.draw(world_view, position_on_map, clock)
 	action_fx.draw_arrows(world_view, shots, clock)
 	action_fx.draw_sparks(world_view, clock)
 	for shot in venom_shots:
@@ -2311,7 +2333,7 @@ func _draw_adventurer() -> void:
 	var dual := Game.dual_wielding()
 	_draw_field_weapons(false, tint, lift, dual)
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
-	var lean := -Vector2.ONE * skills.healing.gesture
+	var lean := -Vector2.ONE * maxf(skills.healing.gesture, skills.taunt.gesture)
 	if attack_duration > 0:
 		var phase := attack_elapsed / attack_duration
 		if attack_kind == "unarmed":
@@ -2377,7 +2399,8 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 			sprite = AdventurerPreview.offhand_sprite(type)
 			if sprite.get("family") == "one_shield":
 				if foreground:
-					world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
+					var shield_pose := _field_body_transform(position_on_map.round() + lift)
+					world_view.draw_set_transform_matrix(shield_pose.translated_local(Vector2(1, -3) * skills.taunt.gesture))
 					AdventurerPreview.draw_shield(world_view, Game.player.appearance.skin, sprite, int(locomotion_time), walking, tint)
 					world_view.draw_set_transform(Vector2.ZERO)
 				continue
@@ -2399,6 +2422,9 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":
 			if foreground == in_front:
+				if not offhand and skills.taunt.gesture > 0 and attack_duration <= 0:
+					pose.origin += Vector2(2 * facing, -4) * OBJECT_SCALE * skills.taunt.gesture
+					pose = pose.rotated_local(-0.4 * skills.taunt.gesture)
 				if not offhand and skills.healing.gesture > 0:
 					if sprite.get("family") == "two_staff" and attack_duration <= 0:
 						pose = skills.healing.staff_pose(pose, facing, OBJECT_SCALE)
@@ -2422,6 +2448,7 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		elif not active and foreground:
 			var body := _field_body_transform(position_on_map.round() + lift)
 			var palm := AdventurerPreview.free_palm(offhand, int(locomotion_time), walking)
+			palm += (Vector2(1, -3) if offhand else Vector2(-2, -4)) * skills.taunt.gesture
 			if not offhand and skills.healing.gesture > 0:
 				palm += Vector2(-2, -4) * skills.healing.gesture
 				skills.healing.caster_point = body * palm
@@ -2580,6 +2607,8 @@ func _draw_enemy_indicators(enemy: Dictionary) -> void:
 	world_view.draw_set_transform(Vector2.ZERO)
 	if clock < enemy.notice_until and (clock < reveal or clock > reveal + FieldSkills.TamingFx.RESULT_TIME):
 		_draw_notice(_enemy_notice_anchor(enemy), enemy.notice_until - clock)
+	elif clock < enemy.get("taunt_until", -INF) and not enemy.has("companion"):
+		skills.taunt.draw_mark(world_view, _enemy_notice_anchor(enemy), clock - enemy.notice_until, enemy.taunt_until - clock)
 
 
 func _draw_monster_sprite(enemy: Dictionary, tint: Color) -> void:

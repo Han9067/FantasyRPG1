@@ -31,6 +31,7 @@ func _assemble() -> void:
 			continue
 		preview.use_npc(npc)
 		actors.append({"id": row.id, "kind": "party_member", "look": preview.appearance,
+			"skills": npc.get("skills", []).duplicate(true),
 			"second": preview.offhand_weapon, "motion": float(actors.size()), "walking": false,
 			"hp": stats.current[0], "sp": stats.current[1], "mp": stats.current[2], "max_hp": stats.maxima[0]})
 	preview.free()
