@@ -4,6 +4,7 @@ const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const QuestBoard := preload("res://scripts/quest_board.gd")
 const RaidRoster := preload("res://scripts/raid_roster.gd")
 const RaidUI := preload("res://scripts/raid_ui.gd")
+const CompanionPanel := preload("res://scripts/companion_panel.gd")
 const TownSquare := preload("res://scripts/town_square.gd")
 const Journal := preload("res://scripts/journal.gd")
 const ActivityLog := preload("res://scripts/activity_log.gd")
@@ -77,7 +78,7 @@ const FIXED_POPUP_SIZES := {
 	"character": CharacterInfo.WINDOW_SIZE,
 	"inventory": Vector2i(1227, 834),
 	"journal": Vector2i(1140, 800),
-	"companions": Vector2i(882, 822),
+	"companions": CompanionPanel.WINDOW_SIZE,
 	"square": TownSquare.WINDOW_SIZE,
 	"raid_roster": RaidRoster.WINDOW_SIZE,
 	"explore": EXPLORATION_SIZE,
@@ -824,7 +825,7 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 		if popup.gui_get_focus_owner() is LineEdit:
 			return
 		var shortcut := _personal_shortcut(event)
-		if shortcut.is_empty() or section.is_empty() or section.begins_with("raid_") or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party", "npc_invite", "npc_talk"]:
+		if shortcut.is_empty() or section.is_empty() or section.begins_with("raid_") or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party", "npc_invite", "npc_talk", "companion_confirm"]:
 			return
 		popup.set_input_as_handled()
 		if shortcut == popup.get_meta("section"):
@@ -1319,31 +1320,6 @@ func _open_shop(shop: String) -> void:
 	show_city("shops")
 
 
-func _companions(parent: Control) -> void:
-	var body := _scroll(parent)
-	var party: Dictionary = Game.player.get("party", {}) if Game.player.get("party") is Dictionary else {}
-	var members: Array = party.get("members", [])
-	if members.is_empty():
-		_label(body, "함께하는 파티원이 없습니다.", 30, MUTED)
-	for member in members:
-		_label(body, str(member.get("name", "") if member is Dictionary else member), 30, INK, true)
-	var monsters: Array = Game.player.get("companions", [])
-	if monsters.is_empty():
-		_label(body, "길들인 몬스터가 없습니다.", 30, MUTED)
-	for monster: Dictionary in monsters:
-		var row := _row(body)
-		var kind: String = monster.get("kind", "")
-		if kind == "orc":
-			var portrait := Journal.Portrait.new(kind)
-			portrait.custom_minimum_size = Vector2(84, 84)
-			row.add_child(portrait)
-		else:
-			var art := Game.texture(Game.data.monster_art.get(kind, ""))
-			if art:
-				_texture_rect(row, art, Vector2(84, 84))
-		_label(row, str(monster.get("name", Game.data.monsters.get(kind, {}).get("name", kind))), 30, INK, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-
 func _title_band(parent: Control, title: String, height: int, font_size: int, inset := 6) -> PanelContainer:
 	var band := PanelContainer.new()
 	band.custom_minimum_size.y = height
@@ -1537,7 +1513,10 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		"guild_board": _guild_board(stack, popup)
 		"explore": _explore(stack)
 		"shops": _shop(stack)
-		"companions": _companions(stack)
+		"companions":
+			var panel := CompanionPanel.new()
+			stack.add_child(panel)
+			panel.setup(self)
 		"craft":
 			stack.custom_minimum_size = Vector2(540, 450)
 			_craft(stack)

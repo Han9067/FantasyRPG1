@@ -368,12 +368,12 @@ class Portrait extends Control:
 	var time := 0.0
 	var fps := Field.SLIME_FPS
 
-	func _init(kind: String) -> void:
+	func _init(kind: String, equipped := "") -> void:
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		match kind:
-			"goblin", "hobgoblin": humanoid = Field.FieldHumanoid.new(kind, "mace")
-			"skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "orc": humanoid = Field.FieldHumanoid.new(kind)
+			"goblin", "hobgoblin": humanoid = Field.FieldHumanoid.new(kind, equipped if not equipped.is_empty() else "mace")
+			"skeleton", "skeleton_elite", "skeleton_knight", "death_knight", "orc": humanoid = Field.FieldHumanoid.new(kind, equipped)
 			"bandit", "bandit_leader", "red_hood_bandit", "red_hood_bandit_leader":
 				humanoid = Field.FieldHumanoid.new(kind, "bandit_axe" if kind == "red_hood_bandit" else "bandit_sword")
 			"slime": frames = Field.SLIME_FRAMES

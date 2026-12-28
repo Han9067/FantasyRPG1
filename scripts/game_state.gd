@@ -315,16 +315,18 @@ func npc_roster(city_id := 0) -> Array[Dictionary]:
 	# work on these references without copying portraits, equipment or stats.
 	var residents: Array[Dictionary] = []
 	var travelling := social.human_ids() if city_id else []
+	var towns: Dictionary = player.get("npcCities", {})
 	for group: Array in [data.npcs, player.get("randomNpcs", [])]:
 		for npc: Dictionary in group:
-			if npc.id in travelling and int(npc.city) != int(player.city):
-				# Display companions in the current town without changing their home or spawn data.
-				if city_id == int(player.city):
-					var companion := npc.duplicate()
-					companion.city = city_id
-					residents.append(companion)
-			elif not city_id or int(npc.city) == city_id:
+			var town := int(player.city) if npc.id in travelling else int(towns.get(npc.id, npc.city))
+			if city_id and city_id != town:
+				continue
+			if town == int(npc.city):
 				residents.append(npc)
+			else:
+				var moved := npc.duplicate()
+				moved.city = town
+				residents.append(moved)
 	return residents
 
 
@@ -1678,18 +1680,11 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 	# Old residents keep their original heads. Only correct incompatible eye layers.
 	for npc: Dictionary in saved.get("randomNpcs", []):
 		AdventurerRoster.apply_eye_rule(npc.appearance)
-	# The former elite cave spawn is now the blade spider.
-	for ally: Variant in saved.companions:
-		if not ally is Dictionary or (ally.has("hp") and not _number(ally.hp)):
+	if not _prepare_pets(saved.companions):
+		return false
+	for pets: Variant in saved.get("npcCompanions", {}).values():
+		if not pets is Array or not _prepare_pets(pets):
 			return false
-		if ally.get("kind") == "elite_spider":
-			var blade: Dictionary = data.monsters.blade_spider
-			ally.kind = "blade_spider"
-			if ally.get("name") == "거대 정예 거미":
-				ally.name = blade.name
-		# A sheet rebalance may lower a tamed monster's maximum HP.
-		if data.monsters.has(ally.get("kind")) and ally.has("hp"):
-			ally.hp = minf(ally.hp, data.monsters[ally.kind].max)
 	saved.get("unread", {}).erase("inventory")  # Legacy 0.0.104 pickup notice.
 	if saved.has("appearance"):
 		if not saved.appearance is Dictionary:
@@ -1713,6 +1708,26 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 					visits.append(int(id))
 	saved.visits = visits
 	saved.get_or_add("start_city", visits[0])
+	return true
+
+
+# Player and NPC pets have the same record format. Migrate in place on the
+# detached journey so duplicate pets and raid slot indexes retain their order.
+func _prepare_pets(pets: Array) -> bool:
+	for pet: Variant in pets:
+		if not pet is Dictionary or not pet.get("kind", "") is String or not pet.get("name", "") is String:
+			return false
+		if not _number(pet.get("hp", 0)) or not _number(pet.get("level", 0)) or not pet.get("weapon", "") is String:
+			return false
+		var kind: String = pet.get_or_add("kind", "")
+		if kind == "elite_spider":
+			kind = "blade_spider"
+			pet.kind = kind
+			if pet.get("name") == "거대 정예 거미":
+				pet.name = data.monsters[kind].name
+		if data.monsters.has(kind):
+			var maximum: float = data.monsters[kind].max
+			pet.hp = clampf(pet.get("hp", maximum), 0.0, maximum)
 	return true
 
 

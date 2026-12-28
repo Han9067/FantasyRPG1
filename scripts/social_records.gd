@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Parties := preload("res://scripts/npc_parties.gd")
+const PARTY_LIMIT := 4  # One player, up to three hired adventurers.
 const TALK_LIMIT := 30
 const MAX_SCORE := 100
 const MIN_BOND := 0
@@ -87,12 +88,26 @@ static func prepare(saved: Dictionary, uniques: Array) -> bool:
 	var people := {}
 	for npc: Dictionary in uniques + residents:
 		people[npc.id] = npc
-	if not saved.get("npcAffinity", {}) is Dictionary or not saved.get("npcBonds", {}) is Dictionary:
+	for key in ["npcAffinity", "npcBonds", "npcCities", "npcCompanions"]:
+		var rows: Variant = saved.get(key, {})
+		if not rows is Dictionary or not _valid_ids(rows, people, expanding):
+			return false
+	for town: Variant in saved.get("npcCities", {}).values():
+		if not town is int or not Parties.Roster.POPULATION.has(town):
+			return false
+	var party: Variant = saved.get("party", {})
+	if not party is Dictionary or not party.get("members", []) is Array:
 		return false
+	var members: Array = party.get("members", [])
+	if members.size() + 1 > PARTY_LIMIT:
+		return false
+	for entry: Variant in members:
+		if entry is String:
+			continue
+		if not entry is Dictionary or not entry.get("id", "") is String or not entry.get("name", "") is String:
+			return false
 	var records: Dictionary = saved.get_or_add("npcAffinity", {})
 	var pairs: Dictionary = saved.get_or_add("npcBonds", {})
-	if not _valid_ids(records, people, expanding) or not _valid_ids(pairs, people, expanding):
-		return false
 	for record: Variant in records.values():
 		if not record is Dictionary or not _whole(record.get("score"), 0, MAX_SCORE):
 			return false

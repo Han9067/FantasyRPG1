@@ -21,6 +21,7 @@ func run(smoke: SceneTree) -> void:
 	_initial_bonds()
 	_talk_and_save()
 	await _recruit_from_square()
+	await _party_management()
 	await _referral_fixture()
 	game.player = original
 	game.log_entries.assign(log_before)
@@ -136,7 +137,98 @@ func _recruit_from_square() -> void:
 	suite.check(game.raid.start() and game.raid.join() and game.raid.state.allies == [solo.id], "recruited member registers for raid")
 	suite.check(game.save_slot(2) == OK and game.load_slot(2) and social.joined(solo.id)
 		and game.raid.state.allies == [solo.id], "saved membership and raid roster survive reload")
+	var entry: Dictionary = game.player.party.members[0]
+	suite.check(not social.dismiss(0, entry, true) and social.joined(solo.id), "registered raid keeps its party")
+	game.raid.reset()
+	suite.check(social.dismiss(0, entry, true) and game.save_slot(2) == OK and game.load_slot(2)
+		and game.npc_roster(2).any(func(n): return n.id == solo.id) and not social.joined(solo.id)
+		and social.recruit(solo), "generated adventurer remains in the town of dismissal and can rejoin after reload")
 	suite.check(game.load_slot(1) and not social.joined(solo.id) and social.score(solo.id) == 0, "no data leaks to earlier slot")
+
+
+func _press(parent: Node, button_name: String) -> void:
+	var button: Button = parent.find_child(button_name, true, false)
+	suite.check(button != null and not button.disabled, "enabled companion action " + button_name)
+	if button and not button.disabled:
+		button.pressed.emit()
+	await suite.process_frame
+	await suite.process_frame
+
+
+func _party_management() -> void:
+	var p: Dictionary = game.player
+	p.adventurerRank = "C"
+	p.party = {"members":["루크", {"id":"ellian", "name":"엘리안"}]}
+	p.companions = [{"kind":"wolf", "name":"늑대", "hp":31}, {"kind":"wolf", "name":"늑대", "hp":32}]
+	p.npcCompanions = {"luke":[{"kind":"boar", "name":"멧돼지", "hp":71}]}
+	for id in ["luke", "silverstella", "dohyun"]:
+		p.npcAffinity[id] = {"score":62, "lastTalkDay":p.elapsedDays}
+	suite.check(social.recruit(social.person("silverstella")) and social.pets().size() == 2,
+		"third human joins without displacing pets")
+	var spare: Dictionary = social.person("dohyun")
+	suite.check(social.offer(spare).count == 4 and not social.recruit(spare), "no fifth human or reserves")
+	p.city = 2
+	suite.check(game.save_slot(3) == OK and game.load_slot(3) and social.human_ids() == ["luke", "ellian", "silverstella"]
+		and social.pets("luke").size() == 1 and social.pets("luke")[0].hp == 71,
+		"mixed legacy member formats, order and per-owner pets survive reload")
+	p = game.player
+	suite.check(not social.dismiss(0, p.party.members[0], false) and not social.release_pet(1, p.companions[1], false),
+		"roster changes require a town")
+	suite.check(not social.release_pet(0, p.companions[0].duplicate(), true) and not social.release_pet(1, social.pets("luke")[0], true),
+		"stale confirmations and NPC-owned pets cannot remove a player pet")
+	ui.show_city("companions")
+	await suite.process_frame
+	var window: PopupPanel = ui._top_modal()
+	var panel: Control = window.find_child("CompanionPanel", true, false)
+	suite.check(panel != null and panel.members.size() == 4 and not panel.monster_tab, "four adventurer cards")
+	if panel:
+		await _press(panel, "Member1")
+		await _press(panel, "MemberDetail")
+		var detail: PopupPanel = ui._top_modal()
+		suite.check(detail != window and detail.find_children("*", "Label", true, false).any(
+			func(l): return l.text == "루크"), "detail for a known legacy name")
+		if detail != window:
+			detail.hide()
+			await suite.process_frame
+		await _press(panel, "MemberPets")
+		suite.check(panel.monster_tab and panel.selected == 1 and not panel.find_children("*", "Button", true, false).any(
+			func(b): return b.text in ["출전 동료", "대기 동료"]), "direct link to NPC pets without a reserve filter")
+		suite.check(not panel.find_child("ReleasePet", true, false), "NPC-owned monster is read-only")
+		await _press(panel, "PartyTab")
+		await _press(panel, "MonsterTab")
+		suite.check(panel.selected == 0, "monster tab starts with the player's own pets")
+		panel.show_pet(0, 1)
+		await suite.process_frame
+		await _press(panel, "ReleasePet")
+		var prompt: PopupPanel = ui._top_modal()
+		suite.check(prompt.get_meta("section") == "companion_confirm" and p.companions.size() == 2,
+			"release is never immediate")
+		await _press(prompt, "ConfirmRemoval")
+		suite.check(p.companions.size() == 1 and p.companions[0].hp == 31 and social.pets("luke")[0].hp == 71,
+			"release only the selected duplicate, never a different owner's pet")
+		await _press(panel, "PartyTab")
+		await _press(panel, "Member1")
+		await _press(panel, "DismissMember")
+		suite.check(social.joined("luke"), "member remains until dismissal is confirmed")
+		await _press(ui._top_modal(), "ConfirmRemoval")
+	window.hide()
+	await suite.process_frame
+	suite.check(game.save_slot(3) == OK and game.load_slot(3) and social.human_ids() == ["ellian", "silverstella"]
+		and social.score("luke") == 62 and social.pets().size() == 1 and social.pets()[0].hp == 31
+		and social.offer(social.person("luke")).ok, "separation persists, affinity and local rehire stay intact")
+	suite.check(game.raid.start() and game.raid.join() and "pet:0" in game.raid.state.allies
+		and not social.release_pet(0, social.pets()[0], true) and not social.recruit(social.person("luke"))
+		and game.raid.valid(game.player), "raid membership locks the registered lineup including indexed pets")
+	game.raid.shorten(0)
+	var lineup: Array = game.raid.state.allies.duplicate()
+	suite.check(social.release_pet(0, social.pets()[0], true) and game.save_slot(3) == OK and game.load_slot(3)
+		and social.pets().is_empty() and game.raid.state.allies == lineup and game.raid.valid(game.player)
+		and game.raid.participants().back().actor.hp == 31,
+		"expired raid snapshot and post-expiry pet release survive reload")
+	suite.check(social.recruit(social.person("luke")) and social.pets("luke").size() == 1,
+		"after expiry the returning NPC retains their own monster")
+	suite.check(game.load_slot(1) and social.person("luke").city == 1 and social.pets("luke").is_empty(),
+		"old slot keeps original town and no invented pets")
 
 
 # Synthetic relationships exercise future contacts without granting them in live worlds.
@@ -156,7 +248,7 @@ func _referral_fixture() -> void:
 	var offer: Dictionary = social.offer(target)
 	suite.check(offer.ok and offer.friend.id == "luke" and offer.base == 20 and offer.required == 12, "apply best referral once")
 	p.companions = [{"kind":"wolf", "hp":1}]
-	suite.check(not social.recruit(target), "never displace a tamed companion")
+	suite.check(social.offer(target).ok and social.offer(target).count == 3, "pets do not consume a human slot")
 	p.companions.clear()
 	game.raid.start()
 	p.raid.npcs.append(target.id)

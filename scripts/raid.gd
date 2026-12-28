@@ -181,6 +181,40 @@ func misses_deadline(days: int) -> bool:
 	return active() and state.joined and days >= remaining()
 
 
+# A released pet can shift every later slot, including two otherwise identical
+# pets. Preserve display data once, just before an expired roster can diverge.
+func keep_expired_roster() -> void:
+	var r := state
+	if r.get("status") != "expired" or not r.joined or r.has("archivedSlots"):
+		return
+	r.archivedSlots = {}
+	var allies := Muster.ally_map(Game.player, Game.npc_roster())
+	for id: String in r.allies:
+		if id.begins_with("pet:") or id.begins_with("member:"):
+			var actor: Dictionary = allies[id]
+			var kind: String = actor.get("kind", "")
+			var species: Dictionary = Game.data.monsters.get(kind, {})
+			r.archivedSlots[id] = {"kind":kind, "name":actor.get("name", species.get("name", "동료")),
+				"level":int(actor.get("level", species.get("level", 0))), "hp":int(actor.get("hp", 0)),
+				"weapon":actor.get("weapon", "")}
+
+
+func _valid_archive(r: Dictionary) -> bool:
+	if not r.has("archivedSlots"):
+		return true
+	if r.status != "expired" or not r.joined or not r.archivedSlots is Dictionary:
+		return false
+	for id: Variant in r.archivedSlots:
+		if not id is String or id not in r.allies or not (id.begins_with("pet:") or id.begins_with("member:")):
+			return false
+		var row: Variant = r.archivedSlots[id]
+		if not row is Dictionary or not row.get("name") is String or not row.get("kind") is String:
+			return false
+		if row.size() != 5 or not row.get("level") is int or not row.get("hp") is int or not row.get("weapon") is String:
+			return false
+	return true
+
+
 # Validate detached slot data before it can replace the current journey.
 # A corrupt registration must go through the normal backup recovery path.
 func valid(saved: Dictionary) -> bool:
@@ -212,15 +246,18 @@ func valid(saved: Dictionary) -> bool:
 	if r.allies.size() > Muster.MAX_ALLIES or r.npcs.size() > MINIMUM + 3:
 		return false
 	var residents: Array = Game.data.npcs + saved.randomNpcs
-	var allies := Muster.ally_map(saved, residents)
+	if not _valid_archive(r):
+		return false
+	var allies := Muster.registered(saved, residents)
 	var used := {}
 	for id in r.allies:
 		if not id is String or not allies.has(id) or used.has(id):
 			return false
 		used[id] = true
 	var locals := {}
+	var towns: Dictionary = saved.get("npcCities", {})
 	for actor: Dictionary in residents:
-		if int(actor.city) == r.city:
+		if r.status == "expired" or int(towns.get(actor.id, actor.city)) == r.city:
 			locals[actor.id] = true
 	var teams := {}
 	for ids: Array in saved.npcParties:

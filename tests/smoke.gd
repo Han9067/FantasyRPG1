@@ -382,10 +382,12 @@ func run() -> void:
 		check(close.size == Vector2(57, 57) and close.position == Vector2(header.size.x - 66, 9), "personal close button geometry: " + section)
 		check(personal.size == adventure.FIXED_POPUP_SIZES[section], "fixed size after switching to " + section)
 		if section == "companions":
-			check(personal.size == Vector2i(882, 822), "companion window dimensions")
-			check(personal.find_children("*", "Label", true, false).any(func(l): return l.text.contains("파티원") and l.get_theme_font_size("font_size") == 30), "companion text size")
-			check(not personal.find_children("*", "Button", true, false).any(func(b): return b.text in ["현재 도시", "전체 인물"]),
-				"residents are no longer in the companion window")
+			check(personal.size == Vector2i(1326, 938), "companion window dimensions")
+			check(personal.find_children("*", "Label", true, false).filter(func(l): return l.text == "빈자리").size() == 3,
+				"solo adventurer has three vacant human slots")
+			check(not personal.find_children("*", "Button", true, false).any(func(b):
+				return b.text in ["현재 도시", "전체 인물", "대기", "출전", "교체"]),
+				"no resident directory or reserve management in the companion window")
 		check(adventure.screen.find_children("*", "PopupPanel", true, false).size() == 1, "one personal popup")
 		var shades: Array = adventure.screen.get_children().filter(func(child: Node):
 			return child is ColorRect and child.color == Color(0, 0, 0, 0.25))

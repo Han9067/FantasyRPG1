@@ -1,7 +1,6 @@
-extends Control
+extends "res://scripts/roster_panel.gd"
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
-const BagGrid := preload("res://scripts/bag_grid.gd")
 const SquareDialog := preload("res://scripts/square_dialog.gd")
 const SquareRelations := preload("res://scripts/square_relations.gd")
 const WINDOW_SIZE := Vector2i(1258, 861)
@@ -14,16 +13,10 @@ const CARD_COUNT := 8 # Seven full rows, or six full rows with two clipped edges
 const WEAPONS := {"sword":"검", "axe":"도끼", "mace":"둔기", "spear":"창", "polearm":"폴암",
 	"bow":"활", "staff":"지팡이", "unarmed":"맨손"}
 const SLOTS := {"left": "무기 1", "right": "무기 2", "head": "투구", "body": "갑옷", "hands": "장갑", "feet": "신발"}
-const SUB := Color("#755034")
-const BRASS := Color("#8e551b")
-const LINE := Color("#cfa978")
-const PALE := Color("#fae8c4")
-const TRIM := Color("#bd955f")
 const PARTY_INK := Color("#27583e")
 
 enum Affiliation { ALL, SOLO, PARTY, LEADER, RECRUITABLE }
 
-var ui: Control
 var residents: Array[Dictionary] = []
 var search: LineEdit
 var place: Label
@@ -93,39 +86,6 @@ func _build_roster(adventure: Control) -> void:
 	ui._texture_rect(empty, ui.PLACE_ICONS.square, Vector2(60, 60)).position = Vector2(578, 209)
 	empty_message = _text(empty, 20, 294, 1176, 44, "", 28, ui.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	empty_hint = _text(empty, 20, 353, 1176, 40, "", 21, SUB, HORIZONTAL_ALIGNMENT_CENTER)
-
-
-func _place(parent: Control, node: Control, x: int, y: int, w: int, h: int) -> void:
-	parent.add_child(node)
-	node.position = Vector2(x, y)
-	node.size = Vector2(w, h)
-
-
-func _panel(parent: Control, x: int, y: int, w: int, h: int, fill: Color, border: Color) -> Panel:
-	var panel := Panel.new()
-	panel.add_theme_stylebox_override("panel", ui._style(fill, border, 0, 2))
-	_place(parent, panel, x, y, w, h)
-	return panel
-
-
-func _text(parent: Control, x: int, y: int, w: int, h: int, text: String, points: int,
-		color: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", points)
-	label.add_theme_color_override("font_color", color)
-	label.horizontal_alignment = align
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_place(parent, label, x, y, w, h)
-	return label
-
-
-func _line(parent: Control, x: int, y: int, w: int, h: int) -> void:
-	var line := ColorRect.new()
-	line.color = LINE
-	line.mouse_filter = MOUSE_FILTER_IGNORE
-	_place(parent, line, x, y, w, h)
 
 
 func _header() -> void:
@@ -556,17 +516,3 @@ func _equipment(slots := SLOTS) -> void:
 		_text(stats_box, x + 77, y + 1, 171, 28, slots[slot], 18, SUB)
 		gear_names[slot] = _text(stats_box, x + 77, y + 28, 171, 35, "", 20, SUB)
 		i += 1
-
-
-func _draw_item(icon: Label) -> void:
-	var key: String = icon.get_meta("item", "")
-	if key.is_empty():
-		return
-	var art := Game.texture(Game.data.items[key].get("image", ""))
-	# Serafina's staff is an NPC-only sprite without an inventory entry.
-	if not art and key == "jade_staff":
-		var staff := Game.texture("resource/Sprites/NPC/JadeStaff.png")
-		var size_px := (staff.get_size() * 54.0 / staff.get_height()).round()
-		icon.draw_texture_rect(staff, Rect2((icon.size - size_px) / 2, size_px), false)
-		return
-	BagGrid.draw_icon(icon, Rect2(Vector2.ZERO, icon.size), key, art != null and art.get_height() <= 36)

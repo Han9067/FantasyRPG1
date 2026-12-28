@@ -27,10 +27,23 @@ static func ally_map(player: Dictionary, residents: Array) -> Dictionary:
 				result[person.id] = person
 			elif member.get("name", "") != "":
 				result["member:%d" % i] = member
-	# Tamed companions are append-only and may share both a name and species.
+	# The party is locked during enrollment. Identical pets still have distinct slots.
 	var pets: Array = player.get("companions", [])
 	for i in pets.size():
 		result["pet:%d" % i] = pets[i]
+	return result
+
+
+# Expired contracts still show their original participants. Human IDs resolve
+# through the world roster after separation. Only index-based rows need a copy.
+static func registered(player: Dictionary, residents: Array) -> Dictionary:
+	var raid: Dictionary = player.raid
+	var result := ally_map(player, residents)
+	if raid.status == "expired":
+		for npc: Dictionary in residents:
+			if npc.id in raid.allies:
+				result[npc.id] = npc
+		result.merge(raid.get("archivedSlots", {}), true)
 	return result
 
 
@@ -83,10 +96,10 @@ static func participants() -> Array:
 	if raid.joined:
 		var label := "" if raid.allies.is_empty() else "%s 파티" % Game.player.name
 		rows.append(_row(Game.player, "플레이어", label, true))
-		var registered := ally_map(Game.player, Game.npc_roster())
+		var allies_by_id := registered(Game.player, Game.npc_roster())
 		for id: String in raid.allies:
-			rows.append(_row(registered[id], "동료", label, false, true))
-	var locals := Game.npc_roster(raid.city)
+			rows.append(_row(allies_by_id[id], "동료", label, false, true))
+	var locals := Game.npc_roster(0 if raid.status == "expired" else raid.city)
 	var parties := Game.npc_party_index(locals)
 	var people := {}
 	for npc: Dictionary in locals:
