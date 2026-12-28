@@ -29,7 +29,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	if gap > Visuals.REACH or field.clock < ready_at or actor.hp * 2 > Game.data.monsters[actor.kind].max:
 		return false
 	var start: Vector2 = actor.at
-	var aim := start.direction_to(field.position_on_map)
+	var aim := start.direction_to(field.commit_aim(actor))
 	if aim.is_zero_approx():
 		aim = Vector2.RIGHT * actor.humanoid.facing
 	origins.assign([start])
@@ -99,10 +99,11 @@ func _push(field: Control, age: float) -> void:
 func _aim_next(field: Control, actor: Dictionary) -> void:
 	var at: Vector2 = actor.at
 	var previous: Vector2 = directions.back()
-	var goal := at.direction_to(field.position_on_map)
+	var point: Vector2 = field.cast_feet(actor)
+	var goal := at.direction_to(point)
 	# Keep the previous aim if a step puts the axe over the target.
 	var turn := 0.0
-	if at.distance_to(field.position_on_map) > 16.0:
+	if at.distance_to(point) > 16.0:
 		turn = clampf(previous.angle_to(goal), -MAX_TURN, MAX_TURN)
 	origins.append(at)
 	directions.append(previous.rotated(turn))
@@ -140,7 +141,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 		_strike(field, actor, {})
 		if field.closed:
 			return
-		for ally: Dictionary in field.field_companions:
+		for ally: Dictionary in field.allied_units():
 			_strike(field, actor, ally)
 		hits += 1
 		if hits == 3:

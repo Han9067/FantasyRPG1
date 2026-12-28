@@ -170,12 +170,18 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	var missing := 0
 	var provoked: Array[Dictionary] = []
 	if id == "taunt":
+		var immune := false
 		for enemy: Dictionary in field.enemies:
-			if enemy.hp > 0 and not enemy.has("egg") and not enemy.has("companion") \
-					and origin.distance_squared_to(enemy.at) <= skill.radius * skill.radius and field._clear_line(origin, enemy.at):
-				provoked.append(enemy)
+			if enemy.hp <= 0 or enemy.has("egg") or enemy.has("companion"):
+				continue
+			if origin.distance_squared_to(enemy.at) > skill.radius * skill.radius or not field._clear_line(origin, enemy.at):
+				continue
+			if not field.threat.can_provoke(field, enemy):
+				immune = true
+				continue
+			provoked.append(enemy)
 		if provoked.is_empty():
-			Toast.post("주변에 도발할 적이 없습니다.")
+			Toast.post("보스가 도발에 면역인 상태입니다." if immune else "주변에 도발할 적이 없습니다.")
 			return false
 	elif id == "heal":
 		selected = portrait if not portrait.is_empty() else heal_target_at(point, skill.castDistance)

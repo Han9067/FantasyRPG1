@@ -30,7 +30,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	if field.clock < ready_at:
 		return false
 	var origin: Vector2 = actor.at
-	var direction := origin.direction_to(field.position_on_map)
+	var direction := origin.direction_to(field.target_feet(actor))
 	if direction.is_zero_approx():
 		direction = Vector2.RIGHT * actor.humanoid.facing
 	# Lock the lane once, so moving out of the warning is a reliable dodge.
@@ -102,7 +102,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 		if age < 0:
 			return
 		pending.append({}) # Player
-		for ally: Dictionary in field.field_companions:
+		for ally: Dictionary in field.allied_units():
 			if ally.hp > 0:
 				pending.append(ally)
 	if not pending.is_empty():

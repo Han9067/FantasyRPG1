@@ -41,7 +41,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	ready_at = started + COOLDOWN
 	resolved = false
 	pushed = 0.0
-	facing = -1 if field.position_on_map.x < origin.x else 1
+	facing = -1 if field.target_feet(actor).x < origin.x else 1
 	body.facing = facing
 	body.walking = false
 	body.motion = 0
@@ -88,7 +88,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 		_strike(field, actor, {})
 		if field.closed:
 			return
-		for ally: Dictionary in field.field_companions:
+		for ally: Dictionary in field.allied_units():
 			_strike(field, actor, ally)
 	if not pushes.is_empty():
 		# Move incrementally so input still works and walls stop the knockback.

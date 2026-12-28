@@ -35,13 +35,13 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	if pending() or field.clock < ready_at or gap < 90 or gap > 450:
 		return false
 	# Let the opening dash bring the boss into spin range when the lane is clear.
-	if gap >= Dash.MIN_RANGE and gap <= 240 and field.clock >= actor.dash.ready_at and field._open_segment(actor.at, field.position_on_map):
+	if gap >= Dash.MIN_RANGE and gap <= 240 and field.clock >= actor.dash.ready_at and field._open_segment(actor.at, field.target_feet(actor)):
 		return false
 	started = field.clock
 	previous = started
 	ready_at = started + COOLDOWN
 	origin = actor.at
-	direction = origin.direction_to(field.position_on_map)
+	direction = origin.direction_to(field.target_feet(actor))
 	casting = true
 	released = false
 	actor.humanoid.facing = -1 if direction.x < 0 else 1
@@ -51,7 +51,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	actor.route.clear()
 	actor.repath_at = 0.0
 	targets.assign([{"ally": {}, "at": field.position_on_map}])
-	for ally: Dictionary in field.field_companions:
+	for ally: Dictionary in field.allied_units():
 		if ally.hp > 0:
 			targets.append({"ally": ally, "at": ally.at})
 	return true

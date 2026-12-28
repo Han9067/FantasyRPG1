@@ -37,7 +37,7 @@ func active() -> bool:
 func _watch(field: Control) -> void:
 	targets.clear()
 	targets.append({"ally": {}, "at": field.position_on_map, "hit": false})
-	for ally: Dictionary in field.field_companions:
+	for ally: Dictionary in field.allied_units():
 		if ally.hp > 0:
 			targets.append({"ally": ally, "at": ally.at, "hit": false})
 
@@ -51,13 +51,13 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	var can_flurry: bool = actor.hp <= Game.data.monsters.hobgoblin.max * 0.4 and now >= flurry_ready
 	if can_flurry and gap < 100:
 		return actor.dash.make_space(field, actor)
-	if can_flurry and gap >= 100 and gap <= 400 and field._open_segment(actor.at, field.position_on_map):
+	if can_flurry and gap >= 100 and gap <= 400 and field._open_segment(actor.at, field.target_feet(actor)):
 		phase = Phase.FLURRY
 		flurry_ready = now + 15.0
 		hits = 0
 	elif gap >= 120 and gap <= 450 and now >= moon_ready:
 		# Keep the existing opening dash at close range. Further out, lead with the wave.
-		if gap >= Dash.MIN_RANGE and gap <= 240 and now >= actor.dash.ready_at and field._open_segment(actor.at, field.position_on_map):
+		if gap >= Dash.MIN_RANGE and gap <= 240 and now >= actor.dash.ready_at and field._open_segment(actor.at, field.target_feet(actor)):
 			return false
 		phase = Phase.CRESCENT
 		moon_ready = now + 7.0
@@ -65,7 +65,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	else:
 		return false
 	origin = actor.at
-	target = field.position_on_map
+	target = field.target_feet(actor)
 	direction = origin.direction_to(target)
 	started = now
 	previous_time = now

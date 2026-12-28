@@ -51,6 +51,19 @@ func run(suite: SceneTree) -> void:
 	suite.check(not first.has("taunt_until"), "Taunt lock expires")
 	field._reset_behavior(second)
 	suite.check(not second.has("taunt_until"), "no taunt on respawn")
+	field.enemies.clear()
+	field.cooldowns.clear()
+	var boss: Dictionary = field._spawn("gray_wolf", origin + Vector2(100, 0), "", true)
+	field.enemies.append(boss)
+	field.provoke(boss, 3.0)
+	field.clock += 4
+	field.threat.review(field, boss)
+	suite.check(not field.skills.cast("taunt", origin) and p.sp == 36 and not field.cooldowns.has("taunt"),
+		"immune boss alone costs neither SP nor cooldown")
+	var add: Dictionary = field._spawn("wolf", origin + Vector2(120, 0))
+	field.enemies.append(add)
+	suite.check(field.skills.cast("taunt", origin) and add.has("taunt_until") and not boss.has("taunt_until") and p.sp == 32,
+		"ordinary adds can still be taunted during boss immunity")
 	field.free()
 	game.player = original
 	game.log_entries.assign(journal)

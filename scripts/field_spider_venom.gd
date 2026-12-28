@@ -40,8 +40,7 @@ func advance(field: Control) -> bool:
 	var victim := {}
 	var nearest := INF
 	var candidates: Array = [{}] + field.field_companions
-	if source.get("kind") == "giant_spider" and not source.get("boss", false):
-		candidates.append_array(field.party.actors)
+	candidates.append_array(field.party.actors)
 	for ally: Dictionary in candidates:
 		if not ally.is_empty() and ally.hp <= 0:
 			continue

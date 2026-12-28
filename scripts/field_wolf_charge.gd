@@ -40,7 +40,7 @@ func _init(field: Control, start: Vector2, end: Vector2) -> void:
 	length = start.distance_to(end)
 	duration = length / SPEED
 	targets.append({"ally": {}, "feet": field.position_on_map})
-	for ally: Dictionary in field.field_companions:
+	for ally: Dictionary in field.allied_units():
 		if ally.hp > 0:
 			targets.append({"ally": ally, "feet": ally.at})
 

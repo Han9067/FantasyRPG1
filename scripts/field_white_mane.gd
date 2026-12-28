@@ -52,7 +52,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	if active() or actor.has("strike") or now < first_ready or gap > CHARGE_RANGE:
 		return false
 	origin = actor.at
-	direction = origin.direction_to(field.position_on_map)
+	direction = origin.direction_to(field.target_feet(actor))
 	if direction.is_zero_approx():
 		direction = Vector2(actor.animal.facing, 0)
 	if gap <= Stomp.TRIGGER and now >= stomp_ready:
@@ -90,7 +90,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 		impact = stomp.landings[0]
 		return true
 	victims.append({"ally": {}, "feet": field.position_on_map})
-	for ally: Dictionary in field.field_companions:
+	for ally: Dictionary in field.allied_units():
 		if ally.hp > 0:
 			victims.append({"ally": ally, "feet": ally.at})
 	return true
@@ -140,7 +140,7 @@ func _resolve_stomp(field: Control) -> void:
 	while stomp.resolved < stomp.landings.size() and field.clock >= stomp.landings[stomp.resolved]:
 		var when := stomp.landings[stomp.resolved]
 		_move_targets(field, when)
-		for ally: Dictionary in [{}] + field.field_companions:
+		for ally: Dictionary in [{}] + field.allied_units():
 			if not ally.is_empty() and ally.hp <= 0:
 				continue
 			var point: Vector2 = field.position_on_map if ally.is_empty() else ally.at

@@ -235,7 +235,17 @@ func _ready() -> void:
 	_enter_floor(0, false)
 
 
+# A skill can hold its victims while the victim is aiming back at the boss.
+# Break that cycle even on a mid-cast return or a floor change.
+func _release_targets() -> void:
+	for ally: Dictionary in allied_units():
+		ally.erase("focus")
+		ally.erase("strike")
+		FieldParty.Positions.clear(ally)
+
+
 func _exit_tree() -> void:
+	_release_targets()
 	if testing:
 		Game.player = original_player
 		Game.log_entries = original_log
@@ -474,6 +484,7 @@ func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionar
 
 
 func _enter_floor(index: int, right: bool) -> void:
+	_release_targets()
 	# A dungeon floor emptied by taming is still a visited, cleared floor.
 	if not enemies.is_empty() or (not floor_data.is_empty() and region.type == "던전"):
 		# Discard pending telegraphs before this floor is cached.
@@ -1103,6 +1114,32 @@ func _engage(enemy: Dictionary) -> void:
 		enemy.king.next_skill = clock + FieldSlimeKing.FIRST_DELAY
 
 
+# Do not retain live actor dictionaries on the boss. A companion can already
+# reference this enemy through focus. A cast follows only its original target.
+func target_feet(enemy: Dictionary) -> Vector2:
+	var key := Threat.current(enemy)
+	return position_on_map if key == Threat.PLAYER else threat.units.get(key, {}).get("at", position_on_map)
+
+
+func commit_aim(enemy: Dictionary) -> Vector2:
+	enemy.cast_key = Threat.current(enemy)
+	enemy.cast_at = target_feet(enemy)
+	return enemy.cast_at
+
+
+func cast_feet(enemy: Dictionary) -> Vector2:
+	if not enemy.has("cast_key"):
+		return target_feet(enemy)
+	var key: String = enemy.cast_key
+	if threat.alive(key):
+		enemy.cast_at = position_on_map if key == Threat.PLAYER else threat.units[key].at
+	return enemy.cast_at
+
+
+func allied_units() -> Array:
+	return field_companions + party.actors
+
+
 func provoke(enemy: Dictionary, duration: float) -> void:
 	# A separate deadline preserves poison, stun and committed boss attacks.
 	threat.lock(self, enemy, Threat.PLAYER, duration)
@@ -1122,7 +1159,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 
 func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	skills.tick_status(enemy)
-	if enemy.hp > 0 and (enemy.has("taunt_until") or (threat.units.size() > 1 and enemy.get("behavior") == Behavior.CHASE)):
+	if enemy.hp > 0 and (enemy.has("taunt_until") or (enemy.get("behavior") == Behavior.CHASE \
+			and (threat.units.size() > 1 or Threat.current(enemy) != Threat.PLAYER))):
 		threat.review(self, enemy)
 	if enemy.hp <= 0:
 		if not enemy.has("brood_owner") and not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
@@ -1146,20 +1184,25 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 		Queen.Brood.advance(self, enemy)
 	var king: FieldSlimeKing = enemy.get("king")
 	if king and king.phase == FieldSlimeKing.Phase.VOLLEY:
-		for hit_at: float in king.advance_volley(position_on_map, clock):
-			if hit_at >= skills.dodge_until:
-				_take_monster_hit(Game.data.monsters[enemy.kind], FieldSlimeKing.Volley.DAMAGE_FRACTION)
+		for hit in king.advance_volley(cast_feet(enemy), clock, self):
+			if not hit.ally.is_empty():
+				_hit_companion(hit.ally, enemy.combat, FieldSlimeKing.Volley.DAMAGE_FRACTION)
+			elif hit.time >= skills.dodge_until:
+				_take_monster_hit(enemy.combat, FieldSlimeKing.Volley.DAMAGE_FRACTION)
 				if closed:
 					return
 		if king.active():
 			return
 	if king and king.leaping():
-		var landed := king.advance(enemy, position_on_map, clock)
+		var landed := king.advance(enemy, cast_feet(enemy), clock)
 		if landed:
 			enemy.route.clear()
 			enemy.repath_at = 0.0
-			if position_on_map.distance_squared_to(king.target) <= FieldSlimeKing.RADIUS ** 2:
-				_take_monster_hit(Game.data.monsters[enemy.kind])
+			for ally: Dictionary in allied_units():
+				if ally.hp > 0 and ally.at.distance_squared_to(king.target) <= FieldSlimeKing.RADIUS ** 2 and _clear_line(king.target, ally.at):
+					_hit_companion(ally, enemy.combat, 1.0)
+			if position_on_map.distance_squared_to(king.target) <= FieldSlimeKing.RADIUS ** 2 and _clear_line(king.target, position_on_map):
+				_take_monster_hit(enemy.combat)
 				if closed:
 					return
 		if king.active():
@@ -1226,6 +1269,10 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	if not chasing:
 		speed *= 0.5
 	var step := speed * delta * (0.7 if status == "동상" else 1.0)
+	if swinging and not threat.alive(key):
+		enemy.humanoid.stop_attack()
+		enemy.erase("swing_key")
+		return
 	if chasing:
 		if technique and visible and technique.try_skill(self, enemy, distance):
 			return
@@ -1241,6 +1288,9 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 			enemy.animal.facing = 1 if goal.x > enemy.at.x else -1
 			return
 		if king and visible and king.try_skill(enemy.at, goal, clock, enemy.hp * 2 <= definition.max):
+			commit_aim(enemy)
+			if king.phase == FieldSlimeKing.Phase.VOLLEY:
+				king.volley.watch(self)
 			enemy.cooldown = 0.0
 			return
 		var stop := FieldHumanoid.STOP_DISTANCE if enemy.has("humanoid") else MonsterAttack.REACH
@@ -1268,7 +1318,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 			enemy.swing_key = key
 		elif swinging and enemy.humanoid.duration == 0:
 			enemy.erase("swing_key")
-		if contact:
+		if contact and threat.alive(key):
 			if enemy.humanoid.ranged:
 				_fire_monster_arrow(enemy)
 				return
@@ -1761,7 +1811,7 @@ func _fire_monster_arrow(actor: Dictionary) -> void:
 		shot.damage = actor.combat.damage
 	else:
 		shot.enemy_kind = actor.kind
-		shot.party_collision = Threat.ordinary(self, actor)
+		shot.party_collision = Threat.ordinary(self, actor) or Threat.boss(self, actor)
 		shot.attacker = actor.combat
 		shot.source = actor
 	shots.append(shot)

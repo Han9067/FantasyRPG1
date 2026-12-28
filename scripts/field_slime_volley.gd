@@ -20,7 +20,8 @@ var started := -INF
 var fired := 0
 var shots: Array[Dictionary] = []
 var origin := Vector2.ZERO
-var previous_player := Vector2.ZERO
+var previous_aim := Vector2.ZERO
+var targets: Array[Dictionary] = []
 var previous_time := 0.0
 static var frames: Array[Texture2D] = []
 
@@ -52,27 +53,38 @@ func begin(feet: Vector2, player: Vector2, now: float) -> void:
 	started = now
 	fired = 0
 	origin = feet.round() + MOUTH
-	previous_player = player + PLAYER_CENTER
+	previous_aim = player + PLAYER_CENTER
 	previous_time = now
 	shots.clear()
+	targets.clear()
 
 
-func _player_at(time: float, current: Vector2, now: float) -> Vector2:
+func watch(field: Control) -> void:
+	targets.assign([{"ally": {}, "last": field.position_on_map + PLAYER_CENTER}])
+	for ally: Dictionary in field.allied_units():
+		if ally.hp > 0:
+			targets.append({"ally": ally, "last": ally.at + PLAYER_CENTER})
+
+
+func _sample(last: Vector2, current: Vector2, time: float, now: float) -> Vector2:
 	if now <= previous_time:
 		return current
-	return previous_player.lerp(current, clampf((time - previous_time) / (now - previous_time), 0, 1))
+	return last.lerp(current, clampf((time - previous_time) / (now - previous_time), 0, 1))
 
 
-# Sample aim once at each scheduled release. Sweep relative to the moving player so
-# a slow browser frame cannot merge two releases or let a shot skip the hit area.
-func advance(player: Vector2, now: float) -> Array[float]:
-	var current := player + PLAYER_CENTER
-	var hits: Array[float] = []
+# Track the original aim independently of interception by any moving ally.
+func advance(goal: Vector2, now: float, field: Control = null) -> Array[Dictionary]:
+	var current := goal + PLAYER_CENTER
+	var hits: Array[Dictionary] = []
+	if targets.is_empty():
+		targets.append({"ally": {}, "last": previous_aim})
+	for target in targets:
+		target.point = (target.ally.at if not target.ally.is_empty() else (field.position_on_map if field else goal)) + PLAYER_CENTER
 	while fired < COUNT:
 		var release := started + WINDUP + fired * INTERVAL
 		if release > now + 0.000001:
 			break
-		var aim := _player_at(release, current, now)
+		var aim := _sample(previous_aim, current, release, now)
 		var direction := origin.direction_to(aim)
 		if direction == Vector2.ZERO:
 			direction = Vector2.RIGHT
@@ -82,19 +94,32 @@ func advance(player: Vector2, now: float) -> Array[float]:
 		var shot := shots[index]
 		var start := maxf(previous_time, shot.start)
 		var end := clampf(now, shot.start, shot.start + LIFETIME)
-		var from: Vector2 = shot.at - _player_at(start, current, now)
+		var before: Vector2 = shot.at
 		shot.at = origin + shot.velocity * (end - shot.start)
-		var to: Vector2 = shot.at - _player_at(end, current, now)
-		var entry := FieldWeapon.bounds_entry(from, to, CONTACT)
-		if entry.is_finite():
+		var nearest := INF
+		var victim := {}
+		for target in targets:
+			if not target.ally.is_empty() and target.ally.hp <= 0:
+				continue
+			var from := before - _sample(target.last, target.point, start, now)
+			var to: Vector2 = shot.at - _sample(target.last, target.point, end, now)
+			var entry := FieldWeapon.bounds_entry(from, to, CONTACT)
+			if not entry.is_finite():
+				continue
 			var fraction := from.distance_to(entry) / maxf(0.000001, from.distance_to(to))
-			hits.append(lerpf(start, end, fraction))
+			if fraction < nearest and (not field or field._clear_line(before, before.lerp(shot.at, fraction))):
+				nearest = fraction
+				victim = target.ally
+		if is_finite(nearest):
+			hits.append({"time": lerpf(start, end, nearest), "ally": victim})
 			shots.remove_at(index)
-		elif now >= shot.start + LIFETIME:
+		elif now >= shot.start + LIFETIME or (field and not field._clear_line(before, shot.at)):
 			shots.remove_at(index)
-	previous_player = current
+	for target in targets:
+		target.last = target.point
+	previous_aim = current
 	previous_time = now
-	hits.sort()
+	hits.sort_custom(func(a, b): return a.time < b.time)
 	return hits
 
 

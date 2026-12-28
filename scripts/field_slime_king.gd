@@ -72,10 +72,11 @@ func try_skill(at: Vector2, player: Vector2, now: float, half_hp: bool) -> bool:
 	return true
 
 
-func advance_volley(player: Vector2, now: float) -> Array[float]:
-	var hits := volley.advance(player, now)
+func advance_volley(goal: Vector2, now: float, field: Control = null) -> Array[Dictionary]:
+	var hits := volley.advance(goal, now, field)
 	# Stay planted until even the last shot would have travelled its full range.
 	if now >= volley.started + Volley.LAST_SHOT + Volley.LIFETIME:
+		volley.targets.clear()
 		phase = Phase.READY
 	return hits
 

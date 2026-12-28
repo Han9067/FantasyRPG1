@@ -48,7 +48,7 @@ func _begin(field: Control, actor: Dictionary, offset: Vector2) -> bool:
 
 func approach(field: Control, actor: Dictionary, distance: float, target := Vector2.INF) -> bool:
 	if not target.is_finite():
-		target = field.position_on_map
+		target = field.target_feet(actor)
 	if field.clock < ready_at or actor.humanoid.duration > 0:
 		return false
 	var regular: bool = actor.kind in REGULAR_FIGHTERS
@@ -67,7 +67,7 @@ func approach(field: Control, actor: Dictionary, distance: float, target := Vect
 func sidestep(field: Control, actor: Dictionary) -> void:
 	if actor.kind in REGULAR_FIGHTERS:
 		return
-	var toward: Vector2 = field.position_on_map - actor.at
+	var toward: Vector2 = field.target_feet(actor) - actor.at
 	if field.clock < ready_at or toward.length() > 100 or randf() >= SIDE_CHANCE:
 		return
 	var side := toward.normalized().orthogonal() * SIDE_DISTANCE
@@ -93,7 +93,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 # Retreat first, then try either side if the route is blocked.
 func make_space(field: Control, actor: Dictionary, target := Vector2.INF) -> bool:
 	if not target.is_finite():
-		target = field.position_on_map
+		target = field.target_feet(actor)
 	if field.clock < ready_at:
 		return false
 	var away: Vector2 = target.direction_to(actor.at)

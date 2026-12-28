@@ -50,7 +50,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 		return false
 	var now: float = field.clock
 	origin = actor.at
-	var player: Vector2 = field.position_on_map
+	var goal: Vector2 = field.target_feet(actor)
 	if gap <= CLOSE_RANGE and now >= bite_ready:
 		phase = Phase.BITE
 		target = origin
@@ -58,7 +58,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 		bite_ready = now + BITE_COOLDOWN
 	elif gap > CLOSE_RANGE and gap <= Charge.MAX_RANGE:
 		if gap >= Charge.MIN_RANGE and now >= charge_ready:
-			target = Charge.endpoint(field, origin, player)
+			target = Charge.endpoint(field, origin, goal)
 			if origin.distance_to(target) + 0.001 >= gap and field._open_segment(origin, target):
 				phase = Phase.CHARGE
 				charge = Charge.new(field, origin, target)
@@ -67,7 +67,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 				charge_ready = now + Charge.COOLDOWN
 		if phase == Phase.READY and gap <= CLAW_RANGE and now >= claws_ready:
 			# Lock the landing point before the warning. Leave space for the two sprites.
-			target = player.move_toward(origin, minf(72.0, gap * 0.35))
+			target = goal.move_toward(origin, minf(72.0, gap * 0.35))
 			if not field._open_segment(origin, target) or not field._passable(target):
 				return false
 			phase = Phase.CLAWS
@@ -78,7 +78,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 		return false
 	started = now
 	hits = 0
-	facing = 1 if player.x > origin.x else -1
+	facing = 1 if goal.x > origin.x else -1
 	actor.route.clear()
 	actor.repath_at = 0.0
 	actor.animal.advance(Vector2.ZERO, 0.0)
@@ -102,11 +102,11 @@ func _victims(field: Control, hit_time: float, deal: bool) -> void:
 			field._wolf_hit({}, scale)
 			if field.closed:
 				return
-	for ally: Dictionary in field.field_companions:
+	for ally: Dictionary in field.allied_units():
 		if ally.hp <= 0 or not _in_area(field, ally.at):
 			continue
 		if phase == Phase.BITE:
-			bite_points.append(field._enemy_bounds(ally).get_center())
+			bite_points.append(field._party_bounds(ally).get_center())
 		if deal:
 			field._wolf_hit(ally, scale)
 

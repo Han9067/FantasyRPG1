@@ -56,11 +56,11 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	var body: Humanoid = actor.humanoid
 	body.walking = false
 	body.motion = 0.0
-	body.facing = -1 if field.position_on_map.x < origin.x else 1
+	body.facing = -1 if field.commit_aim(actor).x < origin.x else 1
 	actor.route.clear()
 	actor.repath_at = 0.0
 	targets.assign([{"ally": {}, "at": field.position_on_map}])
-	for ally: Dictionary in field.field_companions:
+	for ally: Dictionary in field.allied_units():
 		if ally.hp > 0:
 			targets.append({"ally": ally, "at": ally.at})
 	return true
@@ -88,7 +88,7 @@ func _cast(field: Control, actor: Dictionary) -> void:
 		if now < when - AIM_LOCK:
 			break
 		if not radial and directions[fired].is_zero_approx():
-			var aim := origin.direction_to(field.position_on_map)
+			var aim := origin.direction_to(field.cast_feet(actor))
 			directions[fired] = Vector2.RIGHT * body.facing if aim.is_zero_approx() else aim
 		if now < when:
 			break

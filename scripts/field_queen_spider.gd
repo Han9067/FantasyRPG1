@@ -69,7 +69,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	if active() or now < maxf(first_ready, next_attack):
 		return false
 	origin = actor.at
-	aim = origin.direction_to(field.position_on_map)
+	aim = origin.direction_to(field.commit_aim(actor))
 	if aim.is_zero_approx():
 		aim = Vector2(actor.animal.facing, 0)
 	released = 0
@@ -145,7 +145,7 @@ func _plan_wave(field: Control, actor: Dictionary) -> void:
 
 
 func _area_hit(field: Control, at: Vector2, radius: float, when: float) -> void:
-	for ally: Dictionary in [{}] + field.field_companions:
+	for ally: Dictionary in [{}] + field.allied_units():
 		if not ally.is_empty() and ally.hp <= 0:
 			continue
 		var feet: Vector2 = field.position_on_map if ally.is_empty() else ally.at
@@ -172,7 +172,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 		Action.SPIT:
 			if age >= 0:
 				var mouth := origin + Vector2(20 * actor.animal.facing, 0)
-				aim = mouth.direction_to(field.position_on_map)
+				aim = mouth.direction_to(field.cast_feet(actor))
 				if aim.is_zero_approx():
 					aim = Vector2(actor.animal.facing, 0)
 				if field._clear_line(origin, mouth):

@@ -35,11 +35,11 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	if gap > TRIGGER or field.clock < ready_at:
 		return blades.try_skill(field, actor, gap)
 	# Lock the circle under the point of contact, including on a mirrored swing.
-	var facing := -1 if field.position_on_map.x < actor.at.x else 1
+	var facing := -1 if field.target_feet(actor).x < actor.at.x else 1
 	var point: Vector2 = actor.at + Vector2(78 * facing, 3)
 	if point != field._clamp_position(point) or not field._clear_line(actor.at, point):
 		return false
-	if not field._clear_line(point, field.position_on_map):
+	if not field._clear_line(point, field.target_feet(actor)):
 		return false
 	origin = point
 	impact = field.clock + WINDUP
@@ -126,7 +126,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 			return
 		released = true
 		targets.append({}) # The player uses the same wave as living companions.
-		for ally: Dictionary in field.field_companions:
+		for ally: Dictionary in field.allied_units():
 			if ally.hp > 0:
 				targets.append(ally)
 	if not targets.is_empty():

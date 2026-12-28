@@ -31,6 +31,7 @@ func run(suite: SceneTree) -> void:
 	lia = f.party.actors[1]
 	pet = f.field_companions[0]
 	other = f.field_companions[1]
+	_bosses(suite)
 	_scoring(suite)
 	_guard(suite)
 	_protection(suite)
@@ -69,6 +70,120 @@ func _engage(offset: Vector2, kind := "wolf", weapon := "", boss := false) -> Di
 	f.party.orders.contact(f, foe, f.party.orders.epoch)
 	f.threat.review(f, foe)
 	return foe
+
+
+func _bosses(s: SceneTree) -> void:
+	_reset()
+	var p: Dictionary = s.game.player
+	var original_hp: int = p.hp
+	p.hp = s.game.stats().hp
+	var wolf := _engage(Vector2(110, 0), "gray_wolf", "", true)
+	var death := _engage(Vector2(100, 0), "death_knight", "", true)
+	f.threat.record(f, death, lia, 200)
+	f.threat.lock(f, death, "luke", 3.0)
+	s.check(not death.has("pursuit") and not death.has("taunt_until"), "exclude the raid boss")
+	# The same amount of damage would win at full weight but not at 70%.
+	pet.at = START
+	f.threat.record(f, wolf, {}, 30)
+	f.threat.record(f, wolf, pet, 100)
+	for i in 11:
+		f.clock += 0.25
+		f.threat.review(f, wolf)
+	s.check(Threat.current(wolf) == "player" and wolf.pursuit.challenger == "", "pet damage alone is discounted")
+	f.threat.record(f, wolf, pet, 200)
+	for i in 3:
+		f.clock += 0.25
+		f.threat.review(f, wolf)
+	s.check(Threat.current(wolf) == "player" and wolf.pursuit.challenger == "pet:0", "boss needs a sustained lead")
+	f.clock += 0.25
+	f.threat.review(f, wolf)
+	s.check(Threat.current(wolf) == "pet:0", "a participating pet can draw a boss")
+	pet.hp = 32
+	luke.order = Orders.State.ENGAGE
+	luke.hp = 43
+	f.threat.auto_taunt(f)
+	s.check(not wolf.has("taunt_until"), "under half HP guard saves his SP")
+	luke.hp = 44
+	f.clock += 0.25
+	f.threat.auto_taunt(f)
+	s.check(Threat.current(wolf) == "luke" and wolf.has("taunt_until"), "guard rescues a 40% pet with taunt")
+	var until: float = f.clock + 3.0
+	f.provoke(wolf, 3.0)
+	s.check(Threat.current(wolf) == "luke" and wolf.taunt_until == until, "manual cast cannot overwrite boss lock")
+	f.threat.record(f, wolf, lia, 600)
+	f.clock = until
+	f.threat.review(f, wolf)
+	s.check(Threat.current(wolf) == "lia" and not wolf.has("taunt_until") and wolf.pursuit.hits.size() == 2,
+		"boss reevaluates the last six seconds on expiry")
+	f.clock += 4.999
+	f.provoke(wolf, 3.0)
+	s.check(not wolf.has("taunt_until"), "shared five second immunity")
+	f.clock = until + 5
+	f.provoke(wolf, 3.0)
+	s.check(Threat.current(wolf) == "player" and wolf.taunt_until == f.clock + 3, "manual cast at immunity boundary")
+	_reset()
+	var boar := _engage(Vector2(140, 0), "redmane_boar", "", true)
+	other.at = START + Vector2(440, 0)
+	f.threat.record(f, boar, other, 100)
+	for i in 9:
+		if i == 6:
+			f.threat.record(f, boar, other, 10) # Keep the 2s recent-hit bonus through the hold.
+		f.clock += 0.25
+		f.threat.review(f, boar)
+	s.check(Threat.current(boar) == "player", "minimum boss retention")
+	f.clock += 0.25
+	f.threat.review(f, boar)
+	s.check(Threat.current(boar) == Orders._key(other), "NPC-owned pet individually eligible")
+	var rush = boar.animal_skills
+	s.check(rush.try_skill(f, boar, 300) and rush.direction.x > 0, "charge aims at the pet")
+	f.provoke(boar, 3)
+	s.check(rush.direction.x > 0 and f.target_feet(boar) == START, "taunt preserves a committed charge lane")
+	_reset()
+	var queen := _engage(Vector2(80, 0), "queen_spider", "", true)
+	f.threat.lock(f, queen, "luke", 3)
+	var at: Vector2 = f.commit_aim(queen)
+	luke.hp = 0
+	f.clock += 0.1
+	f.threat.review(f, queen)
+	s.check(not queen.has("taunt_until") and Threat.current(queen) == "player" and f.cast_feet(queen) == at,
+		"fallen guard releases pursuit without redirecting the attack")
+	_reset()
+	var king := _engage(Vector2(100, 0), "slime_king", "", true)
+	var maximum: int = luke.hp
+	king.king.begin(king.at, luke.at, f.clock, false)
+	f.clock += 1.26
+	f._tick_enemy(king, 0.01)
+	s.check(luke.hp < maximum and lia.hp == lia.max_hp, "slime landing includes nearby NPCs only")
+	_reset()
+	# A projectile aimed at the player stops on the first ally in its path.
+	var volley := _engage(Vector2(450, 0), "slime_king", "", true)
+	luke.at = START + Vector2(280, 0)
+	other.at = START + Vector2(180, 0)
+	var logic = volley.king
+	f.clock += 1.0
+	s.check(logic.try_skill(volley.at, START, f.clock, false), "volley commits toward the player")
+	logic.volley.watch(f)
+	var stops: Array = logic.advance_volley(START, f.clock + 2.61, f)
+	s.check(stops.size() == 5 and stops.all(func(hit): return is_same(hit.ally, luke)),
+		"all five swept shots stop once on the closest NPC")
+	_reset()
+	var knight := _engage(Vector2(80, 0), "skeleton_knight", "", true)
+	lia.at = START + Vector2(350, 0)
+	luke.at = START + Vector2(20, 0)
+	f.threat.record(f, knight, lia, 100)
+	f.clock += 2.0
+	f.threat.record(f, knight, lia, 1)
+	f.threat.review(f, knight)
+	f.clock += 0.8
+	f.threat.review(f, knight)
+	var blades = knight.technique.blades
+	s.check(Threat.current(knight) == "lia" and blades.try_skill(f, knight, 270), "aimed knight volley tracks an archer")
+	f.provoke(knight, 3)
+	f.clock += 0.8
+	blades.advance(f, knight)
+	s.check(blades.directions[0].x > 0 and f.target_feet(knight) == START, "blade burst retains original aim")
+	p.hp = original_hp
+	f.position_on_map = START
 
 
 func _scoring(s: SceneTree) -> void:
@@ -156,7 +271,7 @@ func _guard(s: SceneTree) -> void:
 	s.check(luke.sp == 80 - f.skills.resource_cost(s.game.data.active.taunt, 4) and luke.get("taunt_ready") == f.clock + 8,
 		"only one SP cost and cooldown per cast")
 	for ignored in [boss, far, protected, stray]:
-		s.check(not ignored.has("taunt_until"), "no boss, distant, protected or idle targets")
+		s.check(not ignored.has("taunt_until"), "no spillover to healthy boss fights, distant, protected or idle targets")
 	f._hit(a, 100, false)
 	f.party.orders.toggle(f)
 	f.clock += 2.9
@@ -175,7 +290,7 @@ func _guard(s: SceneTree) -> void:
 	f.threat.review(f, b)
 	s.check(not b.has("taunt_until") and Threat.current(b) != "luke", "fallen caster releases Taunt immediately")
 	f.provoke(boss, 3.0)
-	s.check(not boss.has("pursuit") and boss.has("taunt_until"), "manual Taunt keeps existing boss behavior")
+	s.check(Threat.current(boss) == "player" and boss.has("taunt_until") and boss.guard_after == f.clock + 8, "player Taunt opens the shared boss immunity window")
 
 
 func _contacts(s: SceneTree) -> void:

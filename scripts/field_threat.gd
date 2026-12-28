@@ -9,6 +9,12 @@ const HOLD := 1.5
 const MARGIN := 20.0
 const CONFIRM := 0.5
 const AUTO_GRACE := 2.0
+const BOSS_MEMORY := 6.0
+const BOSS_HOLD := 2.5
+const BOSS_CONFIRM := 0.75
+const BOSS_GRACE := 5.0
+const PET_WEIGHT := 0.7
+const GUARD_RANGE := 160.0
 
 var units := {PLAYER:{}}
 var next_guard := 0.0
@@ -39,8 +45,17 @@ static func ordinary(field: Control, enemy: Dictionary) -> bool:
 	return not field.testing and not enemy.get("boss", false) and not field.TEST_BOSSES.has(enemy.kind) and not enemy.has("egg")
 
 
+static func boss(field: Control, enemy: Dictionary) -> bool:
+	return not field.raid_test and enemy.kind != "death_knight" and field.TEST_BOSSES.has(enemy.kind)
+
+
+static func can_provoke(field: Control, enemy: Dictionary) -> bool:
+	# Manual and automatic casts spend resources only if at least one target accepts.
+	return not boss(field, enemy) or field.clock >= enemy.get("guard_after", -INF)
+
+
 static func clear(enemy: Dictionary) -> void:
-	for key in ["pursuit", "taunt_until", "guard_after", "swing_key"]:
+	for key in ["pursuit", "taunt_until", "guard_after", "swing_key", "cast_key", "cast_at"]:
 		enemy.erase(key)
 
 
@@ -61,14 +76,18 @@ static func current(enemy: Dictionary) -> String:
 
 
 func record(field: Control, enemy: Dictionary, source: Dictionary, amount: int) -> void:
-	if units.size() == 1 or not ordinary(field, enemy) or enemy.hp <= 0:
+	if units.size() == 1 or enemy.hp <= 0:
+		return
+	var is_boss := boss(field, enemy)
+	if not is_boss and not ordinary(field, enemy):
 		return
 	var key := Orders._key(source)
 	if not alive(key):
 		return
 	var state := _track(enemy, field.clock)
 	# Long-distance hits may precede detection and regular evaluations.
-	while not state.hits.is_empty() and field.clock - state.hits.front().time >= 4.0:
+	var memory := BOSS_MEMORY if is_boss else 4.0
+	while not state.hits.is_empty() and field.clock - state.hits.front().time >= memory:
 		state.hits.pop_front()
 	state.hits.append({"key":key, "time":field.clock, "amount":amount})
 
@@ -84,20 +103,24 @@ static func _switch(enemy: Dictionary, state: Pursuit, key: String, now: float) 
 
 func lock(field: Control, enemy: Dictionary, key: String, duration: float) -> void:
 	var now: float = field.clock
-	if key != PLAYER and (not alive(key) or taunt_level(units[key]) <= 0 or not ordinary(field, enemy)):
+	var is_boss := boss(field, enemy)
+	if not can_provoke(field, enemy):
+		return
+	if key != PLAYER and (not alive(key) or taunt_level(units[key]) <= 0 or not (is_boss or ordinary(field, enemy))):
 		return
 	enemy.taunt_until = now + duration
-	if ordinary(field, enemy):
+	if is_boss or ordinary(field, enemy):
 		var state := _track(enemy, now)
 		_switch(enemy, state, key, now)
-		enemy.guard_after = enemy.taunt_until + AUTO_GRACE
+		enemy.guard_after = enemy.taunt_until + (BOSS_GRACE if is_boss else AUTO_GRACE)
 		state.review = enemy.taunt_until
 	field._engage(enemy)
 
 
 func review(field: Control, enemy: Dictionary) -> void:
 	var now: float = field.clock
-	if not ordinary(field, enemy) or units.size() == 1:
+	var is_boss := boss(field, enemy)
+	if not is_boss and (not ordinary(field, enemy) or (units.size() == 1 and current(enemy) == PLAYER)):
 		if now >= enemy.get("taunt_until", INF):
 			enemy.erase("taunt_until")
 		return
@@ -110,7 +133,10 @@ func review(field: Control, enemy: Dictionary) -> void:
 		if valid and now < enemy.taunt_until:
 			return
 		enemy.erase("taunt_until")
-		enemy.guard_after = now + AUTO_GRACE
+		if not is_boss:
+			enemy.guard_after = now + AUTO_GRACE
+		elif not valid:
+			enemy.guard_after = now + BOSS_GRACE
 		if not valid:
 			enemy.notice_until = -1.0
 	if valid and not locked and now + 0.000001 < state.review:
@@ -126,7 +152,7 @@ func review(field: Control, enemy: Dictionary) -> void:
 	var peak := 1
 	for i in range(state.hits.size() - 1, -1, -1):
 		var hit := state.hits[i]
-		if now - hit.time >= 4.0 or not alive(hit.key):
+		if now - hit.time >= (BOSS_MEMORY if is_boss else 4.0) or not alive(hit.key):
 			state.hits.remove_at(i)
 			continue
 		damage[hit.key] = damage.get(hit.key, 0) + hit.amount
@@ -139,9 +165,16 @@ func review(field: Control, enemy: Dictionary) -> void:
 	for key: String in units:
 		if not alive(key):
 			continue
+		# A passing follower cannot become a new boss target. Retain an existing
+		# target even after damage samples expire, including during a retreat.
+		if is_boss and key != PLAYER and key != state.key and not damage.has(key):
+			continue
 		var at: Vector2 = field.position_on_map if key == PLAYER else units[key].at
 		var distance: float = enemy.at.distance_to(at)
-		var score := 60.0 * float(damage.get(key, 0)) / peak + maxf(0, 20 - distance / 20.0)
+		var points := 60.0 * float(damage.get(key, 0)) / peak
+		if is_boss and key != PLAYER and units[key].kind != "party_member":
+			points *= PET_WEIGHT
+		var score := points + maxf(0, 20 - distance / 20.0)
 		if recent.has(key):
 			score += 20
 		if key == state.key:
@@ -152,7 +185,7 @@ func review(field: Control, enemy: Dictionary) -> void:
 				continue
 			best = score
 			choice = key
-	if not valid:
+	if not valid or (is_boss and locked):
 		_switch(enemy, state, choice, now)
 	elif best < retained + MARGIN:
 		state.challenger = ""
@@ -160,7 +193,9 @@ func review(field: Control, enemy: Dictionary) -> void:
 		if state.challenger != choice:
 			state.challenger = choice
 			state.leading_since = now
-		if now - state.since >= HOLD and now - state.leading_since >= CONFIRM:
+		var hold := BOSS_HOLD if is_boss else HOLD
+		var confirm := BOSS_CONFIRM if is_boss else CONFIRM
+		if now - state.since >= hold and now - state.leading_since >= confirm:
 			_switch(enemy, state, choice, now)
 
 
@@ -184,11 +219,21 @@ static func _eligible(actor: Dictionary, now: float) -> bool:
 	return weapon.get("hands") == 1 and weapon.has("kind") and shield.get("weaponClass") == "방패"
 
 
-func _needs_guard(key: String, foe: Dictionary) -> bool:
+static func _committed(foe: Dictionary) -> bool:
+	# Do not spend an automatic rescue on an attack that already has a target.
+	for part in ["king", "technique", "animal_skills"]:
+		if foe.has(part) and foe[part].active():
+			return true
+	return false
+
+
+func _needs_guard(key: String, foe: Dictionary, is_boss: bool, at: Vector2) -> bool:
 	var hp: float = Game.player.hp if key == PLAYER else units[key].hp
 	var maximum: float = Game.stats().hp if key == PLAYER else units[key].get("max_hp", units[key].combat.get("max", 1))
-	if hp <= maximum * 0.5:
+	if hp <= maximum * (0.4 if is_boss and key != PLAYER else 0.5):
 		return true
+	if is_boss and foe.at.distance_squared_to(at) > GUARD_RANGE * GUARD_RANGE:
+		return false
 	if foe.has("humanoid") and foe.humanoid.ranged:
 		return false
 	if key == PLAYER:
@@ -223,24 +268,32 @@ func auto_taunt(field: Control) -> void:
 		var distance := INF
 		for entry in orders.threats:
 			var foe: Dictionary = entry.enemy
-			if not ordinary(field, foe) or foe.behavior != field.Behavior.CHASE or not Orders._valid(foe, now):
+			if foe.behavior != field.Behavior.CHASE or not Orders._valid(foe, now):
+				continue
+			var is_boss := boss(field, foe)
+			if not is_boss and not ordinary(field, foe):
+				continue
+			if is_boss and (actor.hp < 0.5 * actor.max_hp or _committed(foe)):
 				continue
 			if now < foe.get("guard_after", 0.0) or foe.has("taunt_until"):
 				continue
 			var key := current(foe)
 			if not alive(key) or actor.at.distance_squared_to(foe.at) > skill.radius * skill.radius or not field._clear_line(actor.at, foe.at):
 				continue
-			eligible.append(foe)
+			if not is_boss:
+				eligible.append(foe)
 			if key == actor.id:
 				continue
-			if key == PLAYER:
+			if not is_boss and key == PLAYER:
 				attackers += 1
 				if attackers >= 2:
 					distance = minf(distance, actor.at.distance_squared_to(field.position_on_map))
 					continue
-			if _needs_guard(key, foe):
+			var at: Vector2 = field.position_on_map if key == PLAYER else units[key].at
+			if _needs_guard(key, foe, is_boss, at):
+				if is_boss:
+					eligible.append(foe)
 				protect = true
-				var at: Vector2 = field.position_on_map if key == PLAYER else units[key].at
 				distance = minf(distance, actor.at.distance_squared_to(at))
 		if not protect and attackers < 2:
 			continue
