@@ -658,6 +658,13 @@ func complete(q: Dictionary) -> bool:
 			Game.consume_type(q.item, int(q.origin) if q.type == "supply" else 0)
 		if q.type == "supply":
 			Game.player.marketStock[str(int(q.origin))][q.item] += int(q.count)
+	reward_delivery(q, int(q.gold))
+	return true
+
+
+# Party settlement has already credited the shared portion of a hand-in.
+# All reporting paths use the same non-cash rewards and quest removal.
+func reward_delivery(q: Dictionary, payment: int) -> void:
 	var state := ledger()
 	_remove(state, q.id)
 	state.contribution += q.points
@@ -665,11 +672,10 @@ func complete(q: Dictionary) -> bool:
 	var city := str(int(q.origin))
 	Game.player.cityReputation[city] = mini(99999, int(Game.player.cityReputation.get(city, 0)) + int(q.points))
 	Game.player.fame += q.points
-	Game.player.gold += q.gold
+	Game.player.gold += payment
 	Game.gain_experience(q.xp)
-	Game.record("%s 완료, %d 실링" % [title(q), q.gold])
-	Game.add_activity("guild", "의뢰 완료", title(q), int(q.gold))
-	return true
+	Game.record("%s 완료, %d 실링" % [title(q), payment])
+	Game.add_activity("guild", "의뢰 완료" if payment == int(q.gold) else "납품 개인 보상", title(q), payment)
 
 
 func title(q: Dictionary) -> String:

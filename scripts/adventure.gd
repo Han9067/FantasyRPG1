@@ -79,6 +79,7 @@ const FIXED_POPUP_SIZES := {
 	"inventory": Vector2i(1227, 834),
 	"journal": Vector2i(1140, 800),
 	"companions": CompanionPanel.WINDOW_SIZE,
+	"settlement": CompanionPanel.WINDOW_SIZE,
 	"square": TownSquare.WINDOW_SIZE,
 	"raid_roster": RaidRoster.WINDOW_SIZE,
 	"explore": EXPLORATION_SIZE,
@@ -825,7 +826,7 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 		if popup.gui_get_focus_owner() is LineEdit:
 			return
 		var shortcut := _personal_shortcut(event)
-		if shortcut.is_empty() or section.is_empty() or section.begins_with("raid_") or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party", "npc_invite", "npc_talk", "companion_confirm"]:
+		if shortcut.is_empty() or section.is_empty() or section.begins_with("raid_") or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party", "npc_invite", "npc_talk", "companion_confirm", "settlement", "carrier_bag"]:
 			return
 		popup.set_input_as_handled()
 		if shortcut == popup.get_meta("section"):

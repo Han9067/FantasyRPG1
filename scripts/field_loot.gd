@@ -125,3 +125,55 @@ func _draw() -> void:
 	var bottom := PAD + i * ROW
 	draw_rect(Rect2(PAD, bottom+1, size.x-PAD*2, FOOT-1), Color("#ffcf70") if hovered == i else Color("#eed7ac"))
 	draw_string(FONT, Vector2(PAD, bottom+30), "[Ctrl] 모두 줍기", HORIZONTAL_ALIGNMENT_CENTER, size.x-PAD*2, 22, EDGE)
+
+
+# Show one short, non-interactive receipt for the entire pickup. The next
+# nearby pouch must remain clickable, even when a previous pickup only partly fit.
+class Receipt extends Control:
+	var rows: Array[Dictionary]
+	var title: String
+	var remaining := 0.0
+
+	func _ready() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		set_process(false)
+		hide()
+
+	func present(items: Array[Dictionary], random: bool, panel: Control) -> void:
+		rows = items
+		title = "공동 전리품  ·  " + ("랜덤 획득" if random else "지정 획득")
+		size = Vector2(456, ROW * rows.size() + 52)
+		var bounds: Vector2 = get_parent().size
+		position = Vector2((bounds.x - size.x) / 2, maxf(76, bounds.y * 0.38 - size.y)).round()
+		if panel.visible and get_rect().intersects(panel.get_rect()):
+			var right := panel.position.x + panel.size.x + 8
+			position.x = right if right + size.x <= bounds.x else maxf(0, panel.position.x - size.x - 8)
+		remaining = 2.2
+		show()
+		queue_redraw()
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		remaining -= delta
+		if remaining <= 0:
+			hide()
+			set_process(false)
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), EDGE)
+		draw_rect(Rect2(3, 3, size.x - 6, size.y - 6), Tooltip.IVORY)
+		draw_string(FONT, Vector2(0, 30), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 21, Color("#8e551b"))
+		draw_line(Vector2(16, 42), Vector2(size.x - 16, 42), LINE, 2)
+		for i in rows.size():
+			var entry := rows[i]
+			var y := 46 + i * ROW
+			Items.draw_icon(self, Rect2(12, y, ROW, ROW), entry.type, false)
+			_caption(entry.label, 67, y + 33, 201, EDGE)
+			draw_string(FONT, Vector2(271, y + 33), ">", HORIZONTAL_ALIGNMENT_LEFT, 22, 22, Color("#8e551b"))
+			_caption(entry.carrier + " 가방", 298, y + 33, 144, Color("#22583c"))
+
+	func _caption(value: String, x: int, y: int, width: int, color: Color) -> void:
+		var px := 22
+		while px > 14 and FONT.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+			px -= 1
+		draw_string(FONT, Vector2(x, y), value, HORIZONTAL_ALIGNMENT_CENTER, width, px, color)

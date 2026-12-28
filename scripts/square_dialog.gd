@@ -129,7 +129,9 @@ func invite(npc: Dictionary) -> void:
 	var question := _with_particle(npc.name, "을", "를") + " 동료로 맞이할까요?"
 	square._text(paper, 20, y + 47, 702, 47, question, 26, ui.INK, CENTER)
 	var count := "합류 후  %d / %d명" % [offer.count + 1, Game.social.LIMIT]
-	square._text(paper, 20, y + 107, 290, 56, count, 23, square.SUB, CENTER)
+	square._text(paper, 20, y + 103, 290, 31, count, 22, square.SUB, CENTER)
+	var share := "전리품 점유율  %d%%" % Game.loot.RATES.get(npc.adventurerRank, 8)
+	square._text(paper, 20, y + 135, 290, 31, share, 20, GREEN, CENTER)
 	_button(paper, 313, y + 107, "예", _confirm.bind(popup, npc))
 	_button(paper, 523, y + 107, "아니오", popup.hide, false)
 	ui._fit_service(popup)

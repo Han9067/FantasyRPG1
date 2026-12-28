@@ -78,6 +78,10 @@ func _draw() -> void:
 		draw_style_box(tile, box)
 		if not item.is_empty():
 			_draw_item(box, item)
+			if item.has("shared"):
+				draw_rect(box.grow(-2), Color("#936121"), false, 3)
+				draw_rect(Rect2(box.position + Vector2(3, 3), Vector2(39, 21)), INK)
+				draw_string(FONT, box.position + Vector2(6, 19), "공동", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, PAPER)
 		elif layout == Layout.EQUIPMENT:
 			_text(box, Game.data.slots[index][1])
 
@@ -188,12 +192,16 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		var cell := _cell_at(event.position)
 		if cell.x >= 0:
-			item_selected.emit(_item_at(cell))
+			var item := _item_at(cell)
+			if item.has("shared"):
+				Toast.post("공동 전리품은 귀환 후 동료 탭에서 정산하세요.")
+				return
+			item_selected.emit(item)
 
 
 func _get_drag_data(at: Vector2) -> Variant:
 	var item := _item_at(_cell_at(at))
-	if layout != Layout.BAG or item.is_empty():
+	if layout != Layout.BAG or item.is_empty() or item.has("shared"):
 		return null
 	_clear_hover()
 	var preview := Label.new()

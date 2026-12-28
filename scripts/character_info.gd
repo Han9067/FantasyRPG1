@@ -155,7 +155,8 @@ func _overview(body: VBoxContainer) -> void:
 	pairs.add_theme_constant_override("v_separation", 10)
 	detail.add_child(pairs)
 	var stats := Game.stats()
-	var drop_hint := "몬스터 처치 시 기본 드랍 확률에 비례해 적용됩니다.\n현재 드랍 확률 증가율 %d%%" % floori(stats.dropBonus)
+	var highest := Game.group_discovery(ui.field if ui.path == "field" else null)
+	var drop_hint := "출전 모험가 중 가장 높은 발견력을 적용합니다.\n파티 발견력 %d · 드랍 확률 증가율 %+.1f%%" % [highest, Game.discovery_bonus(highest)]
 	_metric(pairs, "HP", "%d / %d" % [floori(p.hp), stats.hp])
 	_metric(pairs, "치명타 피해", "%d%%" % floori(stats.criticalRate), "치명타가 발생했을 때의 총 피해 배율입니다. 최대 250%")
 	_metric(pairs, "SP", "%d / %d" % [floori(p.sp), stats.sp], "탈진 해제, %d SP" % floori(stats.spExhaustionThreshold))

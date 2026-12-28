@@ -70,6 +70,7 @@ var player: Dictionary = {}
 const PetGrowth := preload("res://scripts/pet_growth.gd")
 const Pets := preload("res://scripts/pet_roster.gd")
 var raid := preload("res://scripts/raid.gd").new()
+var loot := preload("res://scripts/party_loot.gd").new()
 var social := preload("res://scripts/party_social.gd").new()
 var log_entries: Array[String] = []
 var _textures: Dictionary = {}
@@ -544,7 +545,7 @@ func luck_stats(bonuses: Dictionary = _accessory_bonuses(), attributes: Dictiona
 		"criticalChance": clampf(5 + (luck - 5) * 0.5 + bonuses.criticalChance, 0, 30),
 		"criticalRate": clampf(150 + floorf(agility / 4) + bonuses.criticalRate, 100, 250),
 		"discovery": discovery,
-		"dropBonus": minf(50, (discovery - 10) * 0.5),
+		"dropBonus": discovery_bonus(discovery),
 	}
 
 
@@ -714,7 +715,7 @@ func bag_item_at(at: Vector2i) -> Dictionary:
 	for item: Dictionary in player.items:
 		if not item.has("slot") and int(item.x) == at.x and int(item.y) == at.y:
 			return item
-	return {}
+	return loot.cell(at)
 
 
 func can_place(item: Dictionary, at: Vector2i) -> bool:
@@ -739,7 +740,7 @@ func can_move(item: Dictionary, at: Vector2i) -> bool:
 	if can_place(item, at):
 		return true
 	var target := bag_item_at(at)
-	return target.get("type") == item.type and data.items[item.type].category != "equipment" and int(target.get("quantity", 1)) < STACK_LIMIT
+	return not target.has("shared") and target.get("type") == item.type and data.items[item.type].category != "equipment" and int(target.get("quantity", 1)) < STACK_LIMIT
 
 
 func move_item(item: Dictionary, at: Vector2i) -> bool:
@@ -769,7 +770,7 @@ func _new_item(type: String) -> Dictionary:
 
 # Unread events belong to the current save. Character growth is a live condition.
 func has_personal_notice(section: String) -> bool:
-	if section == "companions" and PetGrowth.available():
+	if section == "companions" and (PetGrowth.available() or not loot.pending().is_empty()):
 		return true
 	if section == "character":
 		return player.has_all(["experience", "attributes"]) and int(player.experience) >= level_cost()
@@ -1217,7 +1218,7 @@ func _unit_tenths(type: String) -> int:
 
 
 func _carried_tenths() -> int:
-	var tenths := 0
+	var tenths := loot.shared_weight("player")
 	for item: Dictionary in player.items:
 		tenths += _unit_tenths(item.type) * int(item.get("quantity", 1))
 	return tenths
@@ -1242,7 +1243,7 @@ func bag_failure(type: String) -> String:
 
 
 func _bag_capacity(type: String) -> int:
-	var space := BAG_SIDE * BAG_SIDE * STACK_LIMIT
+	var space := (BAG_SIDE * BAG_SIDE - loot.slot_count()) * STACK_LIMIT
 	for item: Dictionary in player.items:
 		if not item.has("slot"):
 			space -= int(item.get("quantity", 1)) if item.type == type else STACK_LIMIT
@@ -1615,7 +1616,7 @@ func defeat(type: String, mission := "", spawn := -1, equipped := "", region_id 
 	gain_experience(xp)
 	Guild.on_kill(type, mission, spawn, region_id)
 	record("%s 처치, 경험치 +%d" % [data.monsters[type].name, xp])
-	return roll_monster_drops(type, equipped)
+	return roll_monster_drops(type, equipped, adventurers)
 
 
 func drop_percent(base: float, bonus: float) -> float:
@@ -1624,9 +1625,32 @@ func drop_percent(base: float, bonus: float) -> float:
 	return clampf(base * (100.0 + bonus) / 100.0, 0, 95)
 
 
-func roll_monster_drops(type: String, equipped := "") -> Array[String]:
+# One roll per rule uses the best expedition participant, independent of
+# the final hit, pickup destination, pets and party size.
+func party_discovery(adventurers: Array) -> float:
+	var highest: float = luck_stats().discovery
+	for actor: Dictionary in adventurers:
+		highest = maxf(highest, actor.get("combat", {}).get("discovery", 0))
+	return highest
+
+
+func group_discovery(field: Control = null) -> float:
+	if is_instance_valid(field):
+		return party_discovery(field.party.actors)
+	var highest: float = luck_stats().discovery
+	for row: Dictionary in social.member_rows():
+		if not row.npc.is_empty() and player.get("npcResources", {}).get(row.id, {}).get("hp", 1) > 0:
+			highest = maxf(highest, npc_stats(row.npc).discovery)
+	return highest
+
+
+func discovery_bonus(discovery: float) -> float:
+	return minf(50, (discovery - 10) * 0.5)
+
+
+func roll_monster_drops(type: String, equipped := "", adventurers: Array = []) -> Array[String]:
 	var result: Array[String] = []
-	var bonus: float = luck_stats().dropBonus
+	var bonus := discovery_bonus(party_discovery(adventurers))
 	for rule: Dictionary in data.drops.get(type, []):
 		var item: String = rule.type
 		if item == EQUIPPED_DROP:
@@ -1766,6 +1790,7 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 			var item: Dictionary = displaced.pop_front()
 			item.x = at.x
 			item.y = at.y
+			used[at] = true
 	if not displaced.is_empty():
 		return false
 	var old_curve := int(saved.get("skillSchema", 0)) < 3
@@ -1824,7 +1849,7 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 					visits.append(int(id))
 	saved.visits = visits
 	saved.get_or_add("start_city", visits[0])
-	return true
+	return loot.prepare(saved, used)
 
 
 # Player and NPC pets have the same record format. Migrate in place on the
@@ -1920,6 +1945,8 @@ func load_slot(slot: int) -> bool:
 	if not player.has("npcParties"):
 		player.npcParties = NpcParties.new().generate(player.randomNpcs)
 		social.Records.prepare(player, data.npcs)
+	if loot.recipient() not in ["player", "random"] and not social.joined(loot.recipient()):
+		loot.choose("player")
 	player.satiety = clampi(int(saved.get("satiety", MAX_SATIETY)), 0, MAX_SATIETY)
 	player.explorationPoints = clampi(int(saved.get("explorationPoints", 0)), 0, ACTIONS_PER_DAY - 1)
 	player.explorationSeconds = fposmod(maxf(0.0, float(saved.get("explorationSeconds", 0.0))), ACTION_SECONDS)

@@ -152,6 +152,10 @@ func dismiss(index: int, entry: Variant, in_city: bool) -> bool:
 	if not is_same(members[index], entry):
 		return false
 	var row := member_rows()[index]
+	if Game.loot.owes(row.id):
+		return false
+	if Game.loot.recipient() == row.id:
+		Game.loot.choose("player")
 	Game.raid.keep_expired_roster()
 	if not row.npc.is_empty():
 		Game.player.get_or_add("npcCities", {})[row.id] = int(Game.player.city)

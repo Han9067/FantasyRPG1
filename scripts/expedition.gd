@@ -129,6 +129,8 @@ var world_view := Node2D.new()
 var camera := Vector2.ZERO
 var enemies: Array[Dictionary] = []
 var loot: Array[Dictionary] = []
+var trip: Dictionary = {}
+var receipt: FieldLoot.Receipt
 var combat_log := CombatLog.new()
 var quest_hud: QuestHUD
 var party_hud: PartyHUD
@@ -234,6 +236,12 @@ func _ready() -> void:
 	add_child(loot_panel)
 	loot_panel.take_requested.connect(_pickup)
 	_enter_floor(0, false)
+	# The same departure roster and haul survive every floor change.
+	if not testing:
+		trip = Game.loot.begin(region.name, party.actors)
+		if not trip.is_empty():
+			receipt = FieldLoot.Receipt.new()
+			add_child(receipt)
 
 
 # A skill can hold its victims while the victim is aiming back at the boss.
@@ -2239,32 +2247,52 @@ func _pickup(selected := "") -> void:
 	if not selected.is_empty() and (not is_same(displayed, pouch) or not pouch.items.has(selected)):
 		return
 	var received := PackedStringArray()
+	var rows: Array[Dictionary] = []
 	var blocked := ""
 	for type: String in pouch.items.keys():
 		if not selected.is_empty() and selected != type:
 			continue
-		var taken := 0
+		# Resolve every unit before reducing the ground stack. A partial
+		# pickup leaves any excess available after changing the recipient.
+		var amounts := {}
 		while pouch.items[type] > 0:
-			if not Game.add_item(type):
-				blocked = Game.bag_failure(type)
+			var recipient := ""
+			if testing:
+				recipient = "player" if Game.add_item(type) else ""
+			else:
+				recipient = Game.loot.collect(trip, type, party.actors)
+			if recipient.is_empty():
+				blocked = Game.bag_failure(type) if testing else Game.loot.failure
 				break
 			pouch.items[type] -= 1
-			taken += 1
-		if taken > 0:
-			received.append("%s x%d" % [Game.data.items[type].name, taken])
+			amounts[recipient] = amounts.get(recipient, 0) + 1
+		for id: String in amounts:
+			var label := "%s ×%d" % [Game.data.items[type].name, amounts[id]]
+			if receipt:
+				var carrier := ""
+				for member: Dictionary in trip.members:
+					if member.id == id:
+						carrier = member.name
+						break
+				rows.append({"type":type, "label":label, "carrier":carrier})
+				label += " (%s 가방)" % carrier
+			received.append(label)
 		if pouch.items[type] == 0:
 			pouch.items.erase(type)
 	if pouch.items.is_empty():
 		loot.erase(pouch)
+	_refresh_loot()
 	if not received.is_empty():
 		shortcuts.refresh_consumables()
 		if quest_hud:
 			quest_hud.refresh()
 		Game.record("%s 획득" % ", ".join(received))
-		Toast.post(Game.log_entries.front())
+		if receipt:
+			receipt.present(rows, Game.loot.recipient() == "random", loot_panel)
+		else:
+			Toast.post(Game.log_entries.front())
 	if not blocked.is_empty():
 		Toast.post(blocked)
-	_refresh_loot()
 	loot_panel.queue_redraw()
 	world_view.queue_redraw()
 
@@ -2312,10 +2340,10 @@ func _rescue(cause: RescueCause) -> void:
 	else:
 		Game.add_activity("failure", "탐험 실패", "%s에서 구조됨" % region.name)
 	var recovery := "HP, MP, SP가 모두 회복되었습니다. 행동력은 0입니다." if exhausted_on_return else "HP, MP, SP와 행동력이 모두 회복되었습니다."
-	_finish(reason + "\n지나가던 모험가들이 당신을 도시까지 데려다주었습니다.\n" + bag_notice + "\n\n" + recovery)
+	_finish(reason + "\n지나가던 모험가들이 당신을 도시까지 데려다주었습니다.\n" + bag_notice + "\n\n" + recovery, lose_bag)
 
 
-func _finish(rescue_message := "") -> void:
+func _finish(rescue_message := "", lose_bag := false) -> void:
 	if closed:
 		return
 	closed = true
@@ -2327,6 +2355,8 @@ func _finish(rescue_message := "") -> void:
 		if region.type == "던전" and Game.player.hp > 0 and Game.player.actionPoints > 0 and _floor_cleared(int(region.maps) - 1):
 			Guild.on_dungeon_clear(region.id)
 		Game.add_activity("return", "탐험 귀환", "%s에서 복귀" % region.name)
+	if not testing:
+		Game.loot.finish(trip, lose_bag)
 	returned.emit(rescue_message)
 
 

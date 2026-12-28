@@ -1,6 +1,7 @@
 extends "res://scripts/pet_details.gd"
 
 const Profiles := preload("res://scripts/companion_profiles.gd")
+const SettlementPanel := preload("res://scripts/settlement_panel.gd")
 const Dialog := preload("res://scripts/square_dialog.gd")
 const WINDOW_SIZE := Vector2i(1326, 938)
 
@@ -95,7 +96,7 @@ func _party() -> void:
 	var grid := _panel(board, 0, 0, 810, 753, PAPER, DARK)
 	_heading(grid, "파티 구성")
 	_text(grid, 166, 12, 94, 38, "%d / %d" % [members.size(), Game.social.LIMIT], 24, BRASS, CENTER)
-	_line(grid, 268, 31, 524, 2)
+	_loot_controls(grid)
 	for i in Game.social.LIMIT:
 		var x := 16 + 396 * (i % 2)
 		var y := 65 + 343 * int(i / 2)
@@ -164,14 +165,15 @@ func _member_info(p: Panel, hero: Dictionary) -> void:
 		else:
 			_resource(p, 272, "호감도", Game.social.score(hero.id), 100)
 		_gear(p, hero.equipment)
-		var link := _button(p, 20, 584, 420, 57, "", show_pet.bind(selected, 0), "ivory")
+		var link := _button(p, 20, 584, 293, 57, "", show_pet.bind(selected, 0), "ivory")
 		link.name = "MemberPets"
 		link.accessibility_name = "길들인 몬스터 보기"
 		_mark(link, 16, 17, "paw")
-		_text(link, 54, 0, 213, 57, "길들인 몬스터", 22, DARK)
-		_text(link, 267, 0, 104, 57, "%d마리" % hero.pets.size(), 22, GREEN, RIGHT)
+		_text(link, 54, 0, 159, 57, "길들인 몬스터", 21, DARK)
+		_text(link, 193, 0, 64, 57, "%d마리" % hero.pets.size(), 20, GREEN, RIGHT)
+		_button(p, 323, 584, 117, 57, "가방", _open_bag.bind(hero), "ivory").name = "CarrierBag"
 		if not hero.pets.is_empty():
-			_text(link, 380, 0, 36, 57, ">", 24, BRASS, CENTER)
+			_text(link, 259, 0, 29, 57, ">", 22, BRASS, CENTER)
 		else:
 			link.disabled = true
 			link.mouse_default_cursor_shape = CURSOR_ARROW
@@ -315,6 +317,8 @@ func _removal_button(parent: Panel, pet: bool) -> void:
 		53 if pet else 58, "풀어주기" if pet else "헤어지기", _confirm_removal.bind(pet), "danger", 22 if pet else 24)
 	button.name = "ReleasePet" if pet else "DismissMember"
 	button.tooltip_text = Game.social.manage_block(ui.path == "city")
+	if not pet and selected > 0 and Game.loot.owes(members[selected].id):
+		button.tooltip_text = "이 동료가 참여한 탐험의 전리품을 먼저 정산하세요."
 	button.disabled = not button.tooltip_text.is_empty()
 
 
@@ -371,3 +375,120 @@ func _remove(popup: PopupPanel, pet: bool, index: int, entry: Variant) -> void:
 		show_pet(0, index)
 	else:
 		show_member(mini(selected, members.size() - 1))
+
+
+func _loot_controls(grid: Panel) -> void:
+	_text(grid, 278, 6, 157, 51, "물품 획득 설정", 22, SUB)
+	var id := Game.loot.recipient()
+	var who := _button(grid, 435, 9, 217, 46, "", _recipients, "ivory")
+	who.name = "LootRecipient"
+	var label := "랜덤"
+	for person in members:
+		if person.id == id:
+			label = person.name + (" (파티장)" if person.me else "")
+	_text(who, 6, 0, 168, 46, label, 21 if label.length() < 9 else 17, ui.INK, CENTER)
+	_text(who, 176, -1, 32, 46, "▼", 18, BRASS, CENTER)
+	who.accessibility_name = "물품 획득 설정 " + label
+	who.tooltip_text = "다음에 획득하는 물품부터 적용됩니다. 랜덤은 받을 수 있는 모험가 중에서 한 개씩 추첨합니다."
+	var available: bool = ui.path == "city" and not Game.loot.pending().is_empty()
+	var settle := _button(grid, 664, 9, 129, 46, "정산", _settlement, "gold" if available else "normal")
+	settle.name = "Settle"
+	settle.disabled = not available
+	if available:
+		ui._place_notice(settle)
+	else:
+		settle.tooltip_text = "도시에서 공동 전리품을 정산할 수 있습니다."
+
+
+func _recipients() -> void:
+	if has_node("RecipientMenu"):
+		return
+	var overlay := Control.new()
+	overlay.name = "RecipientMenu"
+	_place(self, overlay, 0, 0, 1284, 821)
+	var shield := _target(overlay, Rect2(0, 0, 1284, 821), overlay.queue_free, "닫기")
+	for state in ["hover", "pressed"]:
+		shield.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	var menu := _panel(overlay, 435, 123, 217, 6 + 52 * (members.size() + 1), LIGHT, DARK)
+	for i in members.size() + 1:
+		var random := i == members.size()
+		var id: String = "random" if random else members[i].id
+		var label: String = "랜덤" if random else members[i].name + (" (파티장)" if i == 0 else "")
+		var y := 3 + i * 52
+		if Game.loot.recipient() == id:
+			var active := ColorRect.new()
+			active.color = GOLD
+			_place(menu, active, 3, y, 211, 52)
+		if i:
+			_line(menu, 8, y, 201, 1)
+		if random:
+			_text(menu, 9, y - 1, 35, 52, "?", 27, BRASS, CENTER)
+		else:
+			_mark(menu, 15, y + 15, "person" if i else "crown", BLUE if i else BRASS)
+		var locked: bool = not random and (not members[i].known or members[i].current[0] <= 0)
+		_text(menu, 51, y, 163, 51, label, 22 if label.length() < 9 else 17, SUB if locked else ui.INK)
+		var entry := _target(menu, Rect2(3, y, 211, 52), _choose_carrier.bind(id), label)
+		entry.name = "Pick_" + id
+		entry.disabled = locked
+		if locked:
+			entry.tooltip_text = "물품을 받을 수 없는 동료입니다."
+
+
+func _choose_carrier(id: String) -> void:
+	Game.loot.choose(id)
+	_render()
+
+
+func _settlement() -> void:
+	if ui.path != "city" or Game.loot.pending().is_empty():
+		return
+	var owner_popup := get_window() as PopupPanel
+	var window: PopupPanel = ui._skill_popup(owner_popup, "settlement")
+	var body: Control = ui._service_popup_body(window, "전리품 정산", true)
+	var panel := SettlementPanel.new()
+	body.add_child(panel)
+	panel.setup(ui)
+	var title: Label = window.get_node("Contents").get_child(0).get_child(0)
+	panel.paid.connect(func():
+		title.text = "정산 완료"
+		ui._refresh_world_resources()
+	)
+	window.popup_hide.connect(ui._refresh_service.bind(owner_popup), CONNECT_DEFERRED)
+	ui._fit_service(window)
+
+
+func _open_bag(hero: Dictionary) -> void:
+	var window: PopupPanel = ui._skill_popup(get_window(), "carrier_bag")
+	var body: Control = ui._service_popup_body(window, hero.name + "의 가방", true)
+	var bag := Game.loot.inventory(hero.id)
+	var paper := _panel(body, 0, 0, 764, 551, PAPER, DARK)
+	paper.custom_minimum_size = Vector2(764, 551)
+	Profiles.avatar(paper, hero, 15, 8, 118, 140, 4)
+	_text(paper, 145, 12, 286, 45, "소지금  %s 실링" % ui._guild_number(Game.loot.wallet(hero.id)), 22, DARK)
+	_text(paper, 145, 53, 316, 42, "무게  %.1f / %.1f kg" % [bag.weight / 10.0, hero.combat.capacityKg], 22, SUB)
+	_text(paper, 145, 95, 250, 42, "가방  %d / 64칸" % bag.slots, 21, SUB)
+	var highest := Game.group_discovery(ui.field if ui.path == "field" else null)
+	_text(paper, 430, 12, 310, 45, "개인 발견력  %d" % hero.combat.discovery, 22, DARK, RIGHT)
+	_text(paper, 430, 53, 310, 42, "파티 발견력  %d" % highest, 22, GREEN, RIGHT)
+	_text(paper, 403, 95, 337, 42, "드랍 확률 보정  %+.1f%%" % Game.discovery_bonus(highest), 21, GREEN, RIGHT)
+	_line(paper, 18, 151, 728, 2)
+	var list := ScrollContainer.new()
+	_place(paper, list, 16, 166, 732, 366)
+	var rows := VBoxContainer.new()
+	list.add_child(rows)
+	for category in ["common", "personal"]:
+		var heading := Control.new()
+		heading.custom_minimum_size = Vector2(697, 48)
+		rows.add_child(heading)
+		_heading(heading, "공동 전리품" if category == "common" else "개인 물품", 5)
+		if bag[category].is_empty():
+			_text(heading, 210, 5, 420, 38, "없음", 21, SUB)
+		for type: String in bag[category]:
+			var row := _panel(rows, 0, 0, 690, 66, LIGHT, TRIM)
+			row.custom_minimum_size = Vector2(690, 66)
+			_item(row, 8, 3, 60, type)
+			var count: int = bag[category][type]
+			_text(row, 81, 0, 345, 66, Game.data.items[type].name, 22, DARK)
+			_text(row, 415, 0, 110, 66, "%d개" % count, 22, BRASS, RIGHT)
+			_text(row, 537, 0, 135, 66, "%.1f kg" % (Game._unit_tenths(type) * count / 10.0), 21, SUB, RIGHT)
+	ui._fit_service(window)
