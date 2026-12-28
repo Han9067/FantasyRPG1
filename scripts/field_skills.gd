@@ -96,7 +96,7 @@ func heal_limit(ally: Dictionary) -> int:
 		return int(Game.stats().hp)
 	if ally.has("max_hp"):
 		return int(ally.max_hp)
-	return int(Game.data.monsters[ally.kind].max)
+	return int(ally.combat.max)
 
 
 static func heal_amount(skill: Dictionary, magic_attack: float, level: int) -> int:

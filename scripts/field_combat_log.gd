@@ -55,8 +55,10 @@ func _ready() -> void:
 	bar.value_changed.connect(func(_value): queue_redraw())
 
 
-func attack(target: String, amount: int, companion := false, critical := false) -> void:
-	if companion:
+func attack(target: String, amount: int, companion := false, critical := false, pet_name := "") -> void:
+	if not pet_name.is_empty():
+		_append(Event.ATTACK, "%s · %s에게 " % [pet_name, target], str(amount), " 피해")
+	elif companion:
 		_append(Event.ATTACK, "동료 공격, %s에게 " % target, str(amount), " 피해")
 	else:
 		_append(Event.ATTACK, target + "에게 ", str(amount), " 피해 (치명타)" if critical else " 피해")

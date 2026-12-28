@@ -108,6 +108,8 @@ var party := FieldParty.new()
 var threat := Threat.new()
 var _attack_epoch := 0
 var _source: Dictionary = {}
+var pet_participants := {}
+var pet_greeting := ""
 var original_player: Dictionary
 var original_log: Array[String]
 var floor_index := 0
@@ -1124,6 +1126,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 		threat.review(self, enemy)
 	if enemy.hp <= 0:
 		if not enemy.has("brood_owner") and not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
+			enemy.erase("pet_contacts")
 			enemy.hp = Game.data.monsters[enemy.kind].max
 			enemy.at = enemy.home
 			_reset_behavior(enemy)
@@ -1656,7 +1659,11 @@ func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.
 			rate = luck.criticalRate
 	# Round once, after defense, variance and any direct-hit multipliers.
 	var dealt := maxi(1, floori(base * rate / 100.0))
-	_deal_damage(enemy, dealt, DamageKind.DIRECT, companion, critical)
+	var pet_name := ""
+	if companion and source.has("record"):
+		Game.PetGrowth.contact(self, enemy, source)
+		pet_name = source.get("name", "")
+	_deal_damage(enemy, dealt, DamageKind.DIRECT, companion, critical, pet_name)
 	if not companion or not source.is_empty():
 		threat.record(self, enemy, source, dealt)
 	if not companion:
@@ -1686,12 +1693,12 @@ func _damage_number(enemy: Dictionary, dealt: int, critical: bool, ground_fire: 
 		"color": Color("#ff3030") if critical else Color.WHITE, "outline": Color.BLACK})
 
 
-func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, companion := false, critical := false) -> void:
+func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, companion := false, critical := false, pet_name := "") -> void:
 	if dealt <= 0 or enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return
 	var target: String = "거미알" if enemy.has("egg") else Game.data.monsters[enemy.kind].name
 	if kind != DamageKind.STATUS:
-		combat_log.attack(target, dealt, companion, critical)
+		combat_log.attack(target, dealt, companion, critical, pet_name)
 	enemy.hp -= dealt
 	enemy.hit_until = clock + HIT_FLASH_DURATION
 	last_combat = clock
@@ -1726,7 +1733,10 @@ func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, comp
 			drops = Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1), equipped, region.id)
 			if enemy.boss and region.type == "필드":
 				Guild.on_boss_kill(region.id, enemy.kind)
-		combat_log.kill(target, int(Game.player.experience) - previous_xp)
+		var xp := int(Game.player.experience) - previous_xp
+		if not testing:
+			Game.PetGrowth.reward(enemy, xp)
+		combat_log.kill(target, xp)
 		if not drops.is_empty():
 			loot.append(FieldLoot.drop(enemy.at, drops, clock))
 
@@ -1883,7 +1893,7 @@ func _apply_periodic_damage(state: Dictionary, ally: Dictionary, source: String,
 		elif ally.kind == "party_member":
 			maximum = ally.max_hp
 		else:
-			maximum = Game.data.monsters[ally.kind].max
+			maximum = ally.combat.max
 		state.damage = maxi(1, floori(maximum * 0.01))
 		state.next = clock + FieldSkills.tick_interval(status)
 		if ally.is_empty():
@@ -1926,6 +1936,8 @@ func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, mag
 	if Care.protected(ally, clock):
 		return
 	var damage := _monster_damage(attacker, ally.combat, fraction, magic, element)
+	if ally.has("record"):
+		Game.PetGrowth.contact(self, _source, ally)
 	party.orders.incoming(self, _source, ally)
 	_hurt_companion(ally, damage)
 
@@ -1949,6 +1961,8 @@ func add_field_companion(record: Dictionary, at: Vector2, index: Variant = -1, o
 	var ally := _spawn(record.kind, at, record.get("weapon", ""))
 	if not ally.weapon.is_empty():
 		record.weapon = ally.weapon
+	if record.has("growth"):
+		ally.combat = Game.PetGrowth.stats(record, ally.weapon)
 	ally.roster_index = index
 	ally.owner_id = owner_id
 	ally.name = record.get("name", "")
@@ -1961,6 +1975,17 @@ func add_field_companion(record: Dictionary, at: Vector2, index: Variant = -1, o
 	field_companions.append(ally)
 	threat.register(ally)
 	return ally
+
+
+func apply_pet_growth(pet: Dictionary) -> void:
+	for actor in field_companions:
+		if is_same(actor.get("record"), pet) and actor.hp > 0:
+			actor.combat = Game.PetGrowth.stats(pet, actor.weapon)
+			actor.hp = pet.hp
+			Care.sync(self, actor)
+			party_hud.rebuild(self)
+			_update_hud()
+			return
 
 
 func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) -> void:
@@ -2046,7 +2071,7 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 			bounds = _enemy_bounds(target)
 		var stop_distance := 112.0 if greeting else FieldHumanoid.BOW_RANGE
 		if not party.orders.stationary() and ally.at.distance_to(goal) > stop_distance:
-			var speed := Game.field_walk_speed(Game.data.monsters[ally.kind].attributes.agi)
+			var speed := Game.field_walk_speed(ally.combat.attributes.agi)
 			if greeting:
 				speed = 96.0 if clock < ally.tame_reveal_at - 0.35 else 0.0
 			var step := speed * delta
@@ -2239,6 +2264,7 @@ func _finish(rescue_message := "") -> void:
 	if not testing:
 		party.store_resources()
 	if not testing and rescue_message.is_empty():
+		pet_greeting = Game.PetGrowth.homecoming(pet_participants)
 		if region.type == "던전" and Game.player.hp > 0 and Game.player.actionPoints > 0 and _floor_cleared(int(region.maps) - 1):
 			Guild.on_dungeon_clear(region.id)
 		Game.add_activity("return", "탐험 귀환", "%s에서 복귀" % region.name)
@@ -2788,6 +2814,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		at += _attack_offset(enemy)
 		if enemy.kind == "gray_wolf":
 			at += enemy.animal_skills.offset(clock)
+	if enemy.has("welcome_until") and clock < enemy.welcome_until:
+		at.y -= roundf(absf(sin((enemy.welcome_until - clock) * TAU)) * 8.0)
 	var tint := Color.WHITE
 	match enemy.get("status", {}).get("type", ""):
 		"동상": tint = Color("#8bcfff")

@@ -170,6 +170,7 @@ func release_pet(index: int, entry: Dictionary, in_city: bool) -> bool:
 		return false
 	Game.raid.keep_expired_roster()
 	roster.remove_at(index)
+	Game.personal_notice_changed.emit("companions")
 	var kind: Dictionary = Game.data.monsters.get(entry.get("kind", ""), {})
 	var name: String = entry.get("name", kind.get("name", "몬스터"))
 	Game.add_activity("explore", "몬스터 풀어주기", "%s · %s" % [Game.city(Game.player.city).name, name])

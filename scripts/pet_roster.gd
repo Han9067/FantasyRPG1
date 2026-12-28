@@ -26,7 +26,7 @@ static func prepare(saved: Dictionary, migrate := false) -> void:
 static func restore(pet: Dictionary) -> void:
 	var kind: String = pet.get("kind", "")
 	if Game.data.monsters.has(kind):
-		pet.hp = int(Game.data.monsters[kind].max)
+		pet.hp = Game.PetGrowth.maximum(pet)
 
 
 static func capture(record: Dictionary) -> void:
@@ -43,5 +43,7 @@ static func lose(owner: String, id: int) -> bool:
 		if owner == "player":
 			Game.raid.remove_pet(i)
 		pets.remove_at(i)
+		if owner == "player":
+			Game.personal_notice_changed.emit("companions")
 		return true
 	return false

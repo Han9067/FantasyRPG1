@@ -2287,18 +2287,22 @@ func _enter_field(region: Dictionary) -> void:
 	screen.add_child(field)
 	field.shortcuts.menu_requested.connect(_service_popup)
 	# The field uses a fixed-width TextureButton with a hand-drawn caption.
-	var button: TextureButton = field.shortcuts.buttons.character
-	var notice := _texture_rect(button, NOTICE_ICON, NOTICE_ICON.get_size())
-	notice.size = NOTICE_ICON.get_size()
-	notice.position = Vector2(button.size.x - notice.size.x - 5, (button.size.y - notice.size.y) / 2)
-	personal_notices["character"] = notice
-	_refresh_personal_notice("character")
+	for section: String in ["character", "companions"]:
+		var button: TextureButton = field.shortcuts.buttons[section]
+		var notice := _texture_rect(button, NOTICE_ICON, NOTICE_ICON.get_size())
+		notice.size = NOTICE_ICON.get_size()
+		notice.position = Vector2(button.size.x - notice.size.x - 5, (button.size.y - notice.size.y) / 2)
+		personal_notices[section] = notice
+		_refresh_personal_notice(section)
 	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _field_returned(rescue_message: String) -> void:
+	var greeting: String = field.pet_greeting if field else ""
 	await _transition(_resume_world)
 	if rescue_message.is_empty():
+		if not greeting.is_empty():
+			Toast.post(greeting + " · 반가워하며 곁으로 달려옵니다.")
 		return
 	var popup := _modal("rescue")
 	_modal_scrim(screen, popup)

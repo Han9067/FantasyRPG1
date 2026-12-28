@@ -1,4 +1,4 @@
-extends "res://scripts/companion_art.gd"
+extends "res://scripts/pet_details.gd"
 
 const Profiles := preload("res://scripts/companion_profiles.gd")
 const Dialog := preload("res://scripts/square_dialog.gd")
@@ -15,6 +15,7 @@ var board: Control
 
 func setup(adventure: Control) -> void:
 	ui = adventure
+	pet_changed.connect(_render)
 	name = "CompanionPanel"
 	texture_filter = TEXTURE_FILTER_NEAREST
 	custom_minimum_size = Vector2(1284, 821)
@@ -73,6 +74,8 @@ func _render() -> void:
 		_mark(button, x, 16, "paw" if pet else "person", foreground)
 		var caption := _text(button, x + 38, 0, 146, 55, "몬스터" if pet else "파티", 27, foreground)
 		button.accessibility_name = caption.text
+		if pet and Growth.available():
+			_pet_dot(button, 388, 18)
 	board = Control.new()
 	_place(self, board, 0, 68, 1284, 753)
 	var details := _panel(board, 824, 0, 460, 753, PAPER, DARK)
@@ -262,10 +265,12 @@ func _pet_page(parent: Panel, who: int, pad: int) -> void:
 		var species: Dictionary = Game.data.monsters.get(pet.get("kind", ""), {})
 		var caption := _pet_name(pet)
 		var level := "Lv.%d" % pet.get("level", species.get("level", 0))
+		if mine and Growth.ready(pet):
+			_pet_dot(row,211,16)
 		if mine:
 			_pet_art(row, pet, 5, 6, 240, 139, 2)
 			_line(row, 14, 147, 222, 2)
-			_text(row, 12, 150, 148, 45, caption, 20 if caption.length() > 5 else 24, ui.INK)
+			_text(row, 12, 150, 148, 45, caption, 18 if caption.length() > 7 else (20 if caption.length() > 5 else 24), ui.INK)
 			_text(row, 160, 151, 78, 44, level, 20, SUB, RIGHT)
 		else:
 			var text_x := 106 if pages == 1 else 78
@@ -285,32 +290,12 @@ func _pet_info(p: Panel, pet: Dictionary) -> void:
 	_heading(p, "몬스터 정보")
 	_line(p, 205, 32, 73, 2)
 	_tag(p, 292, 14, 148, "내 몬스터" if hero.me else "동료 몬스터", hero.me)
-	var photo := _panel(p, 20, 66, 187, 174, PALE, TRIM)
-	_pet_art(photo, pet, 4, 3, 179, 168, 2)
-	var caption := _pet_name(pet)
-	_text(p, 223, 76, 221, 52, caption, 25 if caption.length() > 5 else 32, ui.INK)
-	var kind: String = pet.get("kind", "")
-	if Game.data.monsters.has(kind):
-		var weapon: String = pet.get("weapon", "")
-		var stats := Game.monster_stats(kind, weapon if Game.data.items.has(weapon) else "")
-		_text(p, 224, 129, 215, 40, "Lv.%d" % pet.get("level", stats.level), 24, SUB)
-		_line(p, 224, 177, 207, 2)
-		_text(p, 224, 184, 212, 42, "%s  ·  %s등급" % [stats.monsterType, stats.grade], 22, SUB)
-		var health: float = pet.get("hp", stats.max)
+	if Game.data.monsters.has(pet.get("kind", "")):
+		var health: float = pet.get("hp", Growth.maximum(pet))
 		if ui.path == "field":
 			var key: Variant = ui.field.FieldParty.pet_key(hero.id, pet_index) if ui.field.testing else ui.field.party.slot(hero.id, pet)
 			health = ui.field.companion_hp.get(key, health)
-		_resource(p, 256, "체력", clampi(floori(health), 0, int(stats.max)), int(stats.max))
-		_heading(p, "능력치", 342)
-		_line(p, 145, 361, 290, 2)
-		var traits := _panel(p, 20, 392, 420, 218, LIGHT, TRIM)
-		var values := ["%d" % stats.damage, "%d" % stats.defense, "%d" % stats.magicDefense, str(stats.attackInterval) + "초"]
-		for i in 4:
-			var y := 6 + 51 * i
-			_text(traits, 22, y, 215, 52, ["공격력", "방어력", "마법 방어력", "공격 간격"][i], 23, SUB)
-			_text(traits, 223, y, 175, 52, values[i], 24, ui.INK, RIGHT)
-			if i < 3:
-				_line(traits, 20, y + 50, 380, 2)
+		_growth_info(p,pet,hero.me,_pet_name(pet),health)
 	else:
 		_text(p, 0, 326, 460, 60, "몬스터 정보를 찾을 수 없습니다.", 22, SUB, CENTER)
 	var owner_box := _panel(p, 20, 626, 420, 106, PALE, TRIM)

@@ -67,6 +67,7 @@ var weapon_sprites: Dictionary = {}
 var combat_passives: Dictionary = {}
 var data: Dictionary
 var player: Dictionary = {}
+const PetGrowth := preload("res://scripts/pet_growth.gd")
 const Pets := preload("res://scripts/pet_roster.gd")
 var raid := preload("res://scripts/raid.gd").new()
 var social := preload("res://scripts/party_social.gd").new()
@@ -768,13 +769,15 @@ func _new_item(type: String) -> Dictionary:
 
 # Unread events belong to the current save. Character growth is a live condition.
 func has_personal_notice(section: String) -> bool:
+	if section == "companions" and PetGrowth.available():
+		return true
 	if section == "character":
 		return player.has_all(["experience", "attributes"]) and int(player.experience) >= level_cost()
 	return player.get("unread", {}).has(section)
 
 
 func mark_unread(section: String) -> void:
-	if not has_personal_notice(section):
+	if not player.get("unread", {}).has(section) and section != "character":
 		player.get_or_add("unread", {})[section] = true
 		personal_notice_changed.emit(section)
 
@@ -1832,7 +1835,9 @@ func _prepare_pets(pets: Array) -> bool:
 			if pet.get("name") == "거대 정예 거미":
 				pet.name = data.monsters[kind].name
 		if data.monsters.has(kind):
-			var maximum: float = data.monsters[kind].max
+			if not PetGrowth.valid_save(pet):
+				return false
+			var maximum: float = PetGrowth.maximum(pet)
 			pet.hp = floori(clampf(pet.get("hp", maximum), 0.0, maximum))
 	return true
 

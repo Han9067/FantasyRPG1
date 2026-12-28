@@ -96,6 +96,8 @@ func _add_pets(field: Control, owner: String, previous: Dictionary) -> void:
 		# Recreate only map-bound components. Status deadlines use the same
 		# expedition clock. Old targets, swings and projectiles stay behind.
 		var old: Dictionary = previous.get(key, {})
+		if owner == "player" and not field.testing and field.clock < 0.1 and Game.PetGrowth.stage(record) >= 1:
+			ally.welcome_until = field.clock + 1.0
 		for prop: String in PET_STATE:
 			if old.has(prop):
 				ally[prop] = old[prop]
