@@ -162,7 +162,7 @@ func run() -> void:
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
-	check(book_ids.size() == 24, "distinct skill books retain individual IDs")
+	check(book_ids.size() == 25, "distinct skill books retain individual IDs")
 	test_city_markets()
 	test_market_trades()
 	test_market_restock()
@@ -318,6 +318,7 @@ func run() -> void:
 	await load("res://tests/party_social.gd").new().run(self)
 	load("res://tests/skillbooks.gd").new().run(self)
 	load("res://tests/field_party.gd").new().run(self)
+	load("res://tests/healing.gd").new().run(self)
 	await test_city_ui_reuse()
 	await test_inn()
 	await test_scrim_clicks()

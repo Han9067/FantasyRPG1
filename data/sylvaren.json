@@ -28956,6 +28956,24 @@
       "category": "material",
       "itemSheet": true
     },
+    "book_heal": {
+      "weight": 0.5,
+      "name": "스킬북 : 회복",
+      "englishName": "Skill Book: Heal",
+      "itemClass": "책",
+      "grade": "F",
+      "price": 3000,
+      "craftValue": 0,
+      "effect": "회복 스킬 획득",
+      "saleLocation": "서점",
+      "saleCity": "0",
+      "preferredLocation": "서점",
+      "description": "스킬북 : 회복",
+      "itemSheet": true,
+      "category": "consumable",
+      "useEffect": "learnSkill",
+      "learnSkill": "heal"
+    },
     "book_taming": {
       "weight": 0.5,
       "name": "스킬북 : 길들이기",
@@ -33589,6 +33607,26 @@
       "statusEffect": "동상",
       "statusChance": 0.55,
       "castDistance": 448
+    },
+    "heal": {
+      "id": "heal",
+      "name": "회복",
+      "englishName": "Heal",
+      "category": "마법",
+      "school": "일반 마법",
+      "grade": "F",
+      "castType": "target",
+      "castDistance": 320,
+      "resource": "mp",
+      "cost": 20,
+      "additionalCost": 0.25,
+      "cooldown": 4,
+      "baseRecovery": 20,
+      "healingRatio": 0.8,
+      "multiplier": 0,
+      "additionalDamage": 0.02,
+      "description": "자신이나 5타일 안의 아군 한 명을 선택해 HP를 회복합니다. 마법 공격력과 스킬 레벨에 따라 회복량이 증가합니다.",
+      "icon": "assets/skills/heal.png"
     },
     "taming": {
       "id": "taming",

@@ -2215,6 +2215,7 @@ func _draw_world() -> void:
 			entity.king.draw_ground(world_view, entity.at, clock)
 	action_fx.draw_dash(world_view, clock)
 	skills.draw_ground()
+	skills.healing.draw_ground(world_view, position_on_map)
 	if grassland:
 		grassland.sort_with_bushes(order, visible_area)
 	else:
@@ -2264,6 +2265,7 @@ func _draw_world() -> void:
 	if raid_test or not party.actors.is_empty():
 		RaidSigns.draw_player(world_view, position_on_map.round())
 	skills.draw()
+	skills.healing.draw_front(world_view, position_on_map)
 	action_fx.draw_arrows(world_view, shots, clock)
 	action_fx.draw_sparks(world_view, clock)
 	for shot in venom_shots:
@@ -2309,7 +2311,7 @@ func _draw_adventurer() -> void:
 	var dual := Game.dual_wielding()
 	_draw_field_weapons(false, tint, lift, dual)
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
-	var lean := Vector2.ZERO
+	var lean := -Vector2.ONE * skills.healing.gesture
 	if attack_duration > 0:
 		var phase := attack_elapsed / attack_duration
 		if attack_kind == "unarmed":
@@ -2363,6 +2365,8 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		if active and attack_kind == "unarmed":
 			if foreground:
 				var fist := _jab_palm() + lift
+				if skills.healing.gesture > 0:
+					skills.healing.caster_point = fist
 				if attack_elapsed >= 0.099 and attack_elapsed < 0.148:
 					FieldActionFx.draw_jab_streaks(world_view, fist, attack_direction)
 				_draw_free_hand(fist, false, tint)
@@ -2395,6 +2399,12 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":
 			if foreground == in_front:
+				if not offhand and skills.healing.gesture > 0:
+					if sprite.get("family") == "two_staff" and attack_duration <= 0:
+						pose = skills.healing.staff_pose(pose, facing, OBJECT_SCALE)
+						skills.healing.caster_point = pose * (Vector2.UP * (FieldWeapon.blade_length(image, sprite) - 2))
+					else:
+						skills.healing.caster_point = pose.origin
 				if active and not ranged:
 					var length := FieldWeapon.blade_length(image, sprite)
 					FieldWeapon.draw_trail(world_view, pose, center, aim, facing, offhand, phase, length, thrust, swing)
@@ -2412,6 +2422,9 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		elif not active and foreground:
 			var body := _field_body_transform(position_on_map.round() + lift)
 			var palm := AdventurerPreview.free_palm(offhand, int(locomotion_time), walking)
+			if not offhand and skills.healing.gesture > 0:
+				palm += Vector2(-2, -4) * skills.healing.gesture
+				skills.healing.caster_point = body * palm
 			_draw_free_hand(body * palm, offhand, tint)
 		if two_handed:
 			break

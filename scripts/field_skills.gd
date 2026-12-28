@@ -20,6 +20,7 @@ var dash_direction := Vector2.ZERO
 var visuals: Array[Dictionary] = []
 var scheduled: Array[Dictionary] = []
 var ground_fire := GroundFire.new()
+var healing := preload("res://scripts/field_heal_fx.gd").new()
 var missiles: Array[Dictionary] = []
 
 
@@ -36,6 +37,7 @@ func reset() -> void:
 	scheduled.clear()
 	missiles.clear()
 	ground_fire.points.clear()
+	healing.reset()
 
 
 func cursor() -> Vector2:
@@ -55,6 +57,53 @@ func target_at(point: Vector2, reach: float) -> Dictionary:
 			if selected.is_empty() or selected.at.y < enemy.at.y:
 				selected = enemy
 	return selected
+
+
+# Resolve the same ally for the targeting ring, a confirmed click and a
+# wheel cast. Return the live actor, never an NPC template or a saved pet.
+func heal_target_at(point: Vector2, reach: float) -> Dictionary:
+	var origin: Vector2 = field.position_on_map
+	var chosen := {}
+	var front := -INF
+	if field._player_body_bounds().grow(5).has_point(point):
+		chosen = Game.player
+		front = origin.y
+	for group: Array in [field.party.actors, field.field_companions]:
+		for ally: Dictionary in group:
+			var feet: Vector2 = ally.at
+			if ally.hp <= 0 or feet.y <= front or feet.distance_squared_to(origin) > reach * reach:
+				continue
+			var box: Rect2 = Rect2(feet - Vector2(24, 52), Vector2(48, 52)) if ally.has("max_hp") else field._enemy_bounds(ally)
+			if box.grow(5).has_point(point) and field._clear_line(origin, feet):
+				chosen = ally
+				front = feet.y
+	return chosen
+
+
+func heal_limit(ally: Dictionary) -> int:
+	if is_same(ally, Game.player):
+		return int(Game.stats().hp)
+	if ally.has("max_hp"):
+		return int(ally.max_hp)
+	return int(Game.data.monsters[ally.kind].max)
+
+
+static func heal_amount(skill: Dictionary, magic_attack: float, level: int) -> int:
+	var base: float = skill.baseRecovery + skill.healingRatio * magic_attack
+	return floori(base * (1.0 + skill.additionalDamage * level) + 1e-8)
+
+
+func _heal(ally: Dictionary, amount: int) -> void:
+	var self_cast := is_same(ally, Game.player)
+	ally.hp += amount
+	if not self_cast:
+		field._track_aim(ally.at)
+		if ally.has("roster_index"):
+			field.companion_hp[ally.roster_index] = ally.hp
+	field.attack_held = false
+	field.attack_duration = 0.0
+	field.pending_offhand = {}
+	healing.begin(field.clock, {} if self_cast else ally, amount)
 
 
 func equipped_slot(kind: String) -> String:
@@ -90,7 +139,7 @@ func select(id: String, from_button: bool) -> void:
 		field.attack_held = false
 		field.attack_duration = 0
 		field.pending_offhand = {}
-		Toast.post("%s, 지점을 클릭하세요" % Game.data.active[id].name)
+		Toast.post("자신이나 회복할 동료를 클릭하세요." if id == "heal" else "%s, 지점을 클릭하세요" % Game.data.active[id].name)
 	else:
 		cast(id, cursor())
 
@@ -107,7 +156,17 @@ func cast(id: String, point: Vector2) -> bool:
 			Toast.post("방향키 또는 WASD를 누른 채 질주하세요.")
 			return false
 	var selected := {}
-	if skill.castType == "target":
+	var missing := 0
+	if id == "heal":
+		selected = heal_target_at(point, skill.castDistance)
+		if selected.is_empty():
+			Toast.post("사거리와 시야 안에 있는 자신이나 동료를 선택하세요.")
+			return false
+		missing = heal_limit(selected) - int(selected.hp)
+		if missing <= 0:
+			Toast.post("이미 HP가 가득 찼습니다.")
+			return false
+	elif skill.castType == "target":
 		selected = target_at(point, skill.castDistance)
 		if selected.is_empty():
 			Toast.post("사거리 안의 대상을 클릭하세요.")
@@ -137,7 +196,7 @@ func cast(id: String, point: Vector2) -> bool:
 		weapon_slot = equipped_slot(skill.requiredWeapon)
 		var power := Game.attack_power(stats, weapon_slot)
 		damage = maxf(1, power * (skill.multiplier + level * skill.additionalDamage))
-	elif skill.category == "마법":
+	elif skill.category == "마법" and id != "heal":
 		damage = magic_power(skill, stats.magicAttack, level, Game.passive_percent(school))
 	Game.player[skill.resource] -= cost
 	if skill.resource == "sp" and Game.player.sp <= 0:
@@ -170,6 +229,8 @@ func cast(id: String, point: Vector2) -> bool:
 			field.attack_held = false
 			field.attack_duration = 0
 			field.pending_offhand = {}
+		"heal":
+			_heal(selected, mini(missing, heal_amount(skill, stats.magicAttack, level)))
 		"taming":
 			tame(selected, level)
 		"flamethrowing":
@@ -355,6 +416,7 @@ func emit(skill: Dictionary, point: Vector2, damage: float) -> void:
 
 
 func advance(delta: float) -> void:
+	healing.advance(field.clock)
 	for i in range(missiles.size() - 1, -1, -1):
 		if advance_missile(missiles[i], delta):
 			missiles.remove_at(i)
@@ -576,6 +638,14 @@ func lightning_frame(fx: Dictionary) -> int:
 
 func draw_ground() -> void:
 	ground_fire.draw(field.world_view, field.clock, true)
+	if aiming == "heal":
+		var ally := heal_target_at(cursor(), Game.data.active.heal.castDistance)
+		if not ally.is_empty():
+			var feet: Vector2 = field.position_on_map if is_same(ally, Game.player) else ally.at
+			var view: Node2D = field.world_view
+			view.draw_set_transform(feet.round(), 0.0, Vector2(1.0, 0.4))
+			view.draw_arc(Vector2.ZERO, 43, 0.0, TAU, 48, Color("#8affaa"), 3)
+			view.draw_set_transform(Vector2.ZERO)
 	for fx: Dictionary in visuals:
 		if fx.id == "firestorm":
 			draw_great_flame(fx, Game.data.active.firestorm.groundSheet)
@@ -782,7 +852,7 @@ func draw_aim(skill: Dictionary) -> void:
 	if skill.castType == "area" and point.distance_to(field.position_on_map) <= reach and field._clear_line(field.position_on_map, point):
 		field.world_view.draw_circle(point, skill.radius, Color("#4caf5040"))
 		field.world_view.draw_arc(point, skill.radius, 0, TAU, 48, Color("#72d572cc"), 2)
-	elif skill.castType == "target":
+	elif skill.castType == "target" and skill.id != "heal":
 		var target := target_at(point, reach)
 		if not target.is_empty():
 			var bounds: Rect2 = field._enemy_bounds(target)

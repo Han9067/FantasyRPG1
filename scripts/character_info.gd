@@ -288,6 +288,8 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	var tip: String = skill.description
 	if active:
 		tip = "소모 %s %d, 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown), tip]
+		if skill.id == "heal":
+			tip += "\n현재 최대 회복량 %d HP" % FieldSkills.heal_amount(skill, Game.stats().magicAttack, level)
 		if skill.id == "dash":
 			tip = "전용 단축키, 이동 중 Space\n" + tip
 			card.pressed.connect(func(): Toast.post("질주는 이동 중 Space로 사용합니다."))
