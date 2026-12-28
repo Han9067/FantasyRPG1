@@ -624,6 +624,14 @@ func test_roster_migration() -> void:
 			previous.randomNpcs[index].id = "adventurer_%03d" % (index + 1)
 			previous.randomNpcs[index].city = city + 1
 			index += 1
+	# Older builds rolled all eight eyes on every head. Preserve the face itself.
+	for i in 4:
+		previous.randomNpcs[i].gender = "여" if i < 2 else "남"
+		previous.randomNpcs[i].appearance.hair = 1
+		previous.randomNpcs[i].appearance.skin = 6 + i % 2
+		previous.randomNpcs[i].appearance.eye = 8
+	previous.randomNpcs[4].appearance.skin = 5
+	previous.randomNpcs[4].appearance.eye = 8
 	var v2 := ConfigFile.new()
 	var text := Marshalls.variant_to_base64({"player":previous, "journal":["이전 모험 기록"]})
 	v2.set_value("slot_1", "version", 2)
@@ -632,7 +640,10 @@ func test_roster_migration() -> void:
 	check(v2.save(path) == OK and game.load_slot(1), "read v2 slot with 100 residents")
 	var original := FileAccess.get_file_as_string(path)
 	var expanded: Array = game.player.randomNpcs
-	check(expanded.size() == 500 and expanded.slice(0, 100) == previous.randomNpcs, "preserve existing IDs, cities, stats, appearance and equipment")
+	var expected: Array = previous.randomNpcs.duplicate(true)
+	for i in 4:
+		expected[i].appearance.eye = 1
+	check(expanded.size() == 500 and expanded.slice(0, 100) == expected, "old residents keep every field except incompatible eyes on f6/f7/m6/m7")
 	test_npc_parties()
 	var parties: Array = game.player.npcParties.duplicate(true)
 	check(game.load_slot(1) and game.player.randomNpcs == expanded and FileAccess.get_file_as_string(path) == original,
@@ -724,6 +735,10 @@ func test_slot_recovery() -> void:
 
 
 func test_generated_adventurers() -> void:
+	var weights := [0, 0, 0, 0, 0, 0, 0]
+	for roll in range(1, 101):
+		weights[game.AdventurerRoster._head_for_roll(roll) - 1] += 1
+	check(weights == [26, 26, 26, 10, 10, 1, 1], "generated head probabilities across every roll")
 	var ranks := {}
 	var ids := {}
 	var names := {game.player.name.to_lower():true}
@@ -736,6 +751,7 @@ func test_generated_adventurers() -> void:
 		names[npc.english.to_lower()] = true
 	var portrait = adventure.AdventurerPreview.new()
 	for npc: Dictionary in game.player.randomNpcs:
+		check(npc.appearance.skin < 6 or npc.appearance.eye == 1, "generated rare head uses eyes 1 " + npc.id)
 		ranks[npc.adventurerRank] = ranks.get(npc.adventurerRank, 0) + 1
 		var total := 0
 		for attribute: Array in game.data.attributes:

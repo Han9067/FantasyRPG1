@@ -1675,6 +1675,9 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 		_resolve_practice(id, progress)
 	saved.skillSchema = 3
 	_migrate_weapon_skills(saved)
+	# Old residents keep their original heads. Only correct incompatible eye layers.
+	for npc: Dictionary in saved.get("randomNpcs", []):
+		AdventurerRoster.apply_eye_rule(npc.appearance)
 	# The former elite cave spawn is now the blade spider.
 	for ally: Variant in saved.companions:
 		if not ally is Dictionary or (ally.has("hp") and not _number(ally.hp)):

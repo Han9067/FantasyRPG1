@@ -19,6 +19,8 @@ const CITY_RANKS := {
 const LEVEL_MIN := [10, 40, 80, 120, 160, 220, 280]
 const FAME_MIN := [0, 200, 400, 1000, 4000, 12000, 30000]
 const GOLD_MIN := [150, 800, 2500, 5000, 12000, 30000, 80000]
+# Percentages for f1..f7 and m1..m7, independent of gender and rank.
+const HEAD_WEIGHTS := [26, 26, 26, 10, 10, 1, 1]
 const HELMET_CHANCE := [10, 25, 40, 50, 60, 70]
 const PERSONALITIES := ["활발함", "내성적", "친절함", "까칠함", "거만함", "신중함", "다혈질"]
 const ROLES := {"sword":"검사", "axe":"도끼 전사", "mace":"둔기 전사", "spear":"창병",
@@ -189,9 +191,29 @@ func _person(city: int, rank: int, serial: int) -> Dictionary:
 		"status":"준귀족" if rank >= 4 and rng.randf() < 0.3 else "평민",
 		"origin":origin, "city":city, "adventurerRank":RANKS[rank], "grade":RANKS[rank],
 		"level":level, "attributes":stats, "equipment":gear, "skills":[], "hideHelmet":false,
-		"appearance":{"skin":rng.randi_range(1, 7), "eye":rng.randi_range(1, 8),
-			"hair":rng.randi_range(1, 10 if gender == "여" else 17), "color":rng.randi_range(0, game.HAIR_COLORS.size() - 1)},
+		"appearance":_appearance(gender),
 	}
+
+
+static func _head_for_roll(roll: int) -> int:
+	for i in HEAD_WEIGHTS.size():
+		roll -= HEAD_WEIGHTS[i]
+		if roll <= 0:
+			return i + 1
+	return HEAD_WEIGHTS.size()
+
+
+static func apply_eye_rule(look: Dictionary) -> void:
+	if look.skin in [6, 7]:
+		look.eye = 1
+
+
+func _appearance(gender: String) -> Dictionary:
+	# Keep the same draw order even when the head determines the eyes.
+	var look := {"skin":_head_for_roll(rng.randi_range(1, 100)), "eye":rng.randi_range(1, 8),
+		"hair":rng.randi_range(1, 10 if gender == "여" else 17), "color":rng.randi_range(0, game.HAIR_COLORS.size() - 1)}
+	apply_eye_rule(look)
+	return look
 
 
 func _stats(role: String, level: int) -> Dictionary:
