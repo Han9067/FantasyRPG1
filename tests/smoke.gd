@@ -505,11 +505,27 @@ func test_raid() -> void:
 	adventure.show_city("guild")
 	popup = adventure._top_modal()
 	check(popup.get_meta("section") == "raid_depart", "guild visit presents departure first")
-	popup.hide()
-	check(raid.depart(), "accept departure")
+	var depart: Button = popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "예")[0]
+	depart.pressed.emit()
+	await process_frame # Popup actions run deferred.
+	while adventure.fading:
+		await process_frame
+	await check_raid_field(ids)
 	game._advance_days(61)
 	check(raid.state.status == "standby" and raid.state.npcs == ids and raid.notice() == "", "standby cannot expire")
 	check(game.save_slot(2) == OK and game.load_slot(2) and raid.state.status == "standby", "restore frozen raid")
+	check(raid.can_enter(), "pre-map standby save can enter")
+	game.player.city = 1 if city != 1 else 2
+	check(not raid.can_enter(), "re-entry limited to host city")
+	game.player.city = city
+	adventure.enter_raid()
+	while adventure.fading:
+		await process_frame
+	check(adventure.field.company.actors.size() == ids.size(), "same roster after load")
+	adventure.field._hurt_player(999999)
+	while adventure.fading:
+		await process_frame
+	check(adventure.path == "city" and game.player.hp > 0 and raid.can_enter(), "test defeat restores player and standby")
 	raid.reset()
 	check(raid.start(), "reset frees test contract")
 	while raid.recruit():
@@ -521,6 +537,14 @@ func test_raid() -> void:
 	check(raid.join() and raid.count() == recruited + 4 and raid.participants()[0].is_player, "late player party fits without displacing NPCs")
 	check(raid.valid(game.player) and raid.participants()[3].actor.hp == 4, "same-name pets keep distinct identities")
 	raid.acknowledge("ready")
+	var pending: Dictionary = game.player.raid.duplicate(true)
+	check(raid.depart(), "late registration can depart")
+	adventure._enter_field(adventure.Expedition.RAID_TEST)
+	var trial = adventure.field
+	check(trial.field_companions.is_empty() and trial.company.actors.size() == recruited + 3, "registered companions only, no duplicates")
+	check(trial.company.actors[1].has("beast") and trial.company.actors[2].has("beast"), "registered wolves both drawn")
+	adventure.show_city()
+	game.player.raid = pending
 	var today: int = game.player.elapsedDays
 	raid.shorten(10)
 	check(raid.notice() == "warning" and raid.misses_deadline(10), "warn before a long rest")
@@ -541,6 +565,39 @@ func test_raid() -> void:
 	game.log_entries.assign(history)
 	adventure.show_city()
 	await process_frame
+
+
+func check_raid_field(ids: Array) -> void:
+	var field = adventure.field
+	check(adventure.path == "field" and field.testing and field.raid_test and field.exits.visible, "accept opens the returnable raid arena")
+	check(field.meadow.get_size() * 2 == field.world_size and field.world_size == Vector2(2304, 1280), "2x B3 chamber")
+	check(field.company.actors.map(func(a): return a.member.actor.id) == ids, "exact registered NPCs")
+	var boss: Dictionary = field.enemies[0]
+	field._summon_test_boss("slime_king")
+	check(field.enemies.size() == 1 and boss.kind == "death_knight" and boss.boss, "one death knight, no test summons")
+	check(boss.at == Vector2(1152, 404) and field.position_on_map.y >= 860, "opposing deployments")
+	field.position_on_map = Vector2(1152, 1120)
+	field.skills.dash_direction = Vector2.DOWN
+	field.skills.dash_left = 140
+	field.skills.advance_dash(1.0)
+	check(field.position_on_map.y < 1196 and field.skills.dash_left == 0, "actual dash stops before the south corridor")
+	field.position_on_map = Vector2(292, 336)
+	field._set_destination(Vector2(292, 516))
+	check(not field.waypoints.is_empty(), "player click routes around the brazier")
+	var first: Vector2 = field.company.actors[0].at
+	for frame in 60:
+		field._process(1.0 / 30)
+	check(boss.at == boss.home and field.company.actors[0].at != first, "opening grace and NPC movement")
+	for actor in field.company.actors:
+		check(field._passable(actor.at), "NPC stays on walkable ground")
+	var original: Dictionary = field.original_player
+	var gold: int = original.gold
+	game.player.gold += 100
+	field._deal_damage(boss, 100000)
+	field._return_to_city()
+	while adventure.fading:
+		await process_frame
+	check(is_same(game.player, original) and game.player.gold == gold and game.raid.can_enter(), "return restores the original journey")
 
 
 func test_roster_migration() -> void:

@@ -134,6 +134,11 @@ func _expire(observer: int) -> void:
 		Game.record("레이드 테스트 실패 · %s · 개인 불이익 미적용" % TITLE)
 
 
+# Re-use the original standby snapshot, including saves from before RAID 09.
+func can_enter() -> bool:
+	return local() and state.status == "standby" and state.joined and count() >= MINIMUM
+
+
 func depart() -> bool:
 	if not departure_due():
 		return false

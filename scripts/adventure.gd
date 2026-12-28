@@ -1370,7 +1370,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 		popup.theme.set_font_size("font_size", "Button", 33)
 	elif section in ["inn", "explore", "square", "guild", "guild_registration", "guild_board"]:
 		layout = LARGE_LAYOUT
-	elif section in ["rescue", "unarmed", "raid_alert", "raid_depart", "raid_hold"]:
+	elif section in ["rescue", "unarmed", "raid_alert", "raid_depart"]:
 		layout = DIALOG_LAYOUT
 		popup.theme.set_constant("separation", "VBoxContainer", 11)
 		popup.theme.set_constant("separation", "HBoxContainer", 11)
@@ -1489,7 +1489,7 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 		"raid_board":
 			raid_ui.board(_service_popup_body(popup, "특수 퀘스트", true), popup)
 			return
-		"raid_alert", "raid_depart", "raid_hold":
+		"raid_alert", "raid_depart":
 			raid_ui.dialog(popup, section)
 			return
 	if section in ["journal", "companions"]:
@@ -2279,9 +2279,15 @@ func _warn_unarmed(region: Dictionary) -> void:
 	cancel.grab_focus()
 
 
+func enter_raid() -> void:
+	if path == "city" and Game.raid.can_enter():
+		Toast.hide()
+		_transition(_enter_field.bind(Expedition.RAID_TEST))
+
+
 func _enter_field(region: Dictionary) -> void:
 	_clear("field")
-	if region.id != Expedition.BOSS_TEST.id:
+	if region.id not in [Expedition.BOSS_TEST.id, Expedition.RAID_TEST.id]:
 		var name_text: String = region.name
 		var final_consonant := (name_text.unicode_at(name_text.length() - 1) - 0xac00) % 28
 		var suffix := "로 이동" if final_consonant in [0, 8] else "으로 이동"

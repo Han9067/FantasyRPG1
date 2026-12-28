@@ -121,8 +121,8 @@ func board(body: VBoxContainer, popup: PopupPanel) -> void:
 		_line(info, "출발 기한이 지나 토벌이 종료되었습니다.", 25, RED)
 		_line(info, "레이드 테스트에서 초기화할 수 있습니다.")
 	elif raid.state.status == "standby":
-		_line(info, "출발 준비가 끝났습니다.", 25, GREEN)
-		_line(info, "전투 구현 전까지 기한이 정지됩니다.")
+		_line(info, "푸른 봉인실에서 전장 배치를 시험할 수 있습니다.", 25, GREEN)
+		_line(info, "귀환하면 명단은 유지되고 소모품과 체력은 복구됩니다.", 22)
 	else:
 		_line(info, "모험가들과 함께 죽음의 기사를 처치하세요.", 25, ui.INK)
 		_line(info, "참여 등급 제한 없음  ·  신청 후 취소 불가", 22)
@@ -131,6 +131,9 @@ func board(body: VBoxContainer, popup: PopupPanel) -> void:
 		_line(info, "테스트 중에는 보상과 불이익이 적용되지 않습니다.", 20)
 	var actions: HBoxContainer = ui._row(body)
 	_action(actions, "참여 모험가 목록", ui._service_popup.bind("raid_roster", popup))
+	if raid.can_enter():
+		_action(actions, "전장 입장", ui.enter_raid, true)
+		return
 	var caption := "참여 신청"
 	if raid.state.joined:
 		caption = "참여 중"
@@ -154,7 +157,9 @@ func controls(body: VBoxContainer, popup: PopupPanel) -> void:
 	body.custom_minimum_size.x = 680
 	_summary(body)
 	var hint := "%s 길드의 특수 퀘스트에서 참여를 신청하세요." % raid.city_name()
-	if not raid.active():
+	if raid.state.status == "standby":
+		hint = "같은 명단으로 푸른 봉인실에 다시 입장할 수 있습니다." if raid.local() else "%s에서 전장에 입장할 수 있습니다." % raid.city_name()
+	elif not raid.active():
 		hint = "다시 시험하려면 레이드를 초기화하세요."
 	elif raid.state.joined:
 		hint = "%s 길드에서 출발할 수 있습니다." % raid.city_name() if raid.ready() else "최소 인원이 모이면 출발 준비를 알려드립니다."
@@ -172,7 +177,9 @@ func controls(body: VBoxContainer, popup: PopupPanel) -> void:
 	ui._separator(body)
 	row = ui._row(body)
 	_action(row, "레이드 초기화", _test_action.bind(popup, "reset"))
-	_action(row, "확인", popup.hide, true)
+	if raid.can_enter():
+		_action(row, "전장 입장", ui.enter_raid, true)
+	_action(row, "확인", popup.hide, not raid.can_enter())
 
 
 func _test_action(popup: PopupPanel, action: String, days := 0) -> void:
@@ -214,11 +221,8 @@ func dialog(popup: PopupPanel, section: String) -> void:
 			message = "%s 길드의 토벌 기한이 지났습니다.\n테스트 중에는 불이익이 적용되지 않습니다." % raid.city_name()
 			extra = raid.PENALTY_PREVIEW
 		"raid_depart":
-			message = "죽음의 기사 토벌을 위해 모험가들이 모였습니다.\n지금 출발하시겠습니까?"
-		"raid_hold":
-			title = "레이드 출발 대기"
-			message = "죽음의 기사 토벌 준비가 완료되었습니다.\n레이드 전투는 준비 중입니다."
-			extra = "명단은 유지되며 출발 기한은 정지됩니다."
+			message = "푸른 봉인실로 출발하시겠습니까?\n전장 시험 중에는 보상과 불이익이 없습니다."
+			extra = "참여 %d명   ·   남은 기한 %d일   ·   귀환 시 체력과 소모품 복구" % [raid.count(), raid.remaining()]
 	if section == "raid_alert":
 		popup.popup_hide.connect(raid.acknowledge.bind(kind))
 	popup.set_meta("dismiss_on_scrim", false)
@@ -236,8 +240,7 @@ func dialog(popup: PopupPanel, section: String) -> void:
 	if section == "raid_depart":
 		_action(actions, "예", func():
 			if popup.visible and Game.raid.depart():
-				popup.hide()
-				ui._service_popup("raid_hold")
+				ui.enter_raid()
 		, true)
 		_action(actions, "아니오", func():
 			if popup.visible:

@@ -15,6 +15,15 @@ const BOSS_TEST := {
 	"id": "boss_test", "name": "보스 테스트", "type": "테스트", "maps": 1, "terrain": "grassland",
 	"floors": [{"width": 1800, "height": 1800, "monsters": [], "trees": [], "walls": [], "no_respawn": true}]
 }
+const RaidArena := preload("res://scripts/raid_arena.gd")
+const RaidCompany := preload("res://scripts/raid_company.gd")
+const RaidSigns := preload("res://scripts/raid_signs.gd")
+const RAID_TEST := {
+	"id": "death_knight_raid", "name": "죽음의 기사 · 푸른 봉인실", "type": "테스트", "maps": 1,
+	"floors": [{"width": RaidArena.SIZE.x, "height": RaidArena.SIZE.y, "trees": [], "walls": [],
+		"monsters": [{"kind": "death_knight", "boss": true, "x": RaidArena.BOSS.x, "y": RaidArena.BOSS.y}],
+		"no_respawn": true}]
+}
 const TEST_BOSSES := {
 	"slime_king": "대왕슬라임", "hobgoblin": "홉고블린", "gray_wolf": "붉은 늑대", "bandit_leader": "도적 두목",
 	"redmane_boar": "흰색 갈기", "skeleton_knight": "해골 기사",
@@ -90,6 +99,8 @@ const SLOT_COUNT := 10
 
 var region: Dictionary
 var testing := false
+var raid_test := false
+var company: RaidCompany
 var original_player: Dictionary
 var original_log: Array[String]
 var floor_index := 0
@@ -181,7 +192,8 @@ func _ready() -> void:
 	if region.has("bossPool"):
 		region_boss = region.bossPool.pick_random()
 		dominant_species = Game.data.monsters[region_boss].baseKind
-	testing = region.id == BOSS_TEST.id
+	raid_test = region.id == RAID_TEST.id
+	testing = raid_test or region.id == BOSS_TEST.id
 	if testing:
 		# Keep normal combat, equipment and skill behavior on an expendable copy.
 		original_player = Game.player
@@ -189,7 +201,9 @@ func _ready() -> void:
 		Game.player = original_player.duplicate(true)
 		Game.log_entries = original_log.duplicate()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if region.floors[0].has("outpost"):
+	if raid_test:
+		meadow = load("res://assets/terrain/blue_seal.png")
+	elif region.floors[0].has("outpost"):
 		meadow = Game.texture("assets/terrain/%s.png" % region.floors[0].outpost)
 	elif region.get("terrain") == "grassland":
 		if not testing and region.id != "madris_grassland":
@@ -218,7 +232,7 @@ func _exit_tree() -> void:
 
 
 func _summon_test_boss(kind: String) -> void:
-	if not testing or closed or not TEST_BOSSES.has(kind):
+	if not testing or raid_test or closed or not TEST_BOSSES.has(kind):
 		return
 	# Repeated tests can share the arena without retaining defeated bosses.
 	for i in range(enemies.size() - 1, -1, -1):
@@ -246,7 +260,7 @@ func _hud() -> void:
 	add_child(combat_log)
 	add_child(status_cards)
 	status_cards.setup(combat_log)
-	if testing:
+	if testing and not raid_test:
 		var heading := VBoxContainer.new()
 		heading.position = Vector2(16, 10)
 		resized.connect(func(): heading.position.x = 16 + maxf(0, (size.x - world_size.x * CAMERA_ZOOM) / 2))
@@ -309,7 +323,7 @@ func _hud() -> void:
 	_add_meter(pair, "actionPoints", "행동력", Color("#ab7d3f"))
 	_add_meter(pair, "satiety", "포만감", Color("#63955a"))
 	add_child(food_hud)
-	food_hud.setup(resources.satiety.meter, not testing, true)
+	food_hud.setup(resources.satiety.meter, raid_test or not testing, true)
 	_update_hud()
 
 
@@ -486,7 +500,7 @@ func _enter_floor(index: int, right: bool) -> void:
 		for cell in grassland_tiles.size():
 			grassland_tiles[cell] = terrain_rng.randi_range(0, last_variant)
 	position_on_map = Vector2(world_size.x - 145 if right else 145, world_size.y / 2)
-	if testing:
+	if testing and not raid_test:
 		position_on_map.x = 112
 	navigation = null
 	enemy_navigation = null
@@ -496,7 +510,10 @@ func _enter_floor(index: int, right: bool) -> void:
 	grassland = null
 	if not floor_data.trees.is_empty():
 		tree_art = Game.texture("assets/field-trees.png")
-	if not meadow_layouts.is_empty():
+	if raid_test:
+		obstacles = RaidArena.new()
+		navigation = obstacles.movement
+	elif not meadow_layouts.is_empty():
 		grassland = Meadow.new(meadow_layouts[index], world_size, index == 1)
 		grassland_tiles = grassland.tiles
 		meadow = grassland.ground
@@ -536,11 +553,18 @@ func _enter_floor(index: int, right: bool) -> void:
 			enemies.append(enemy)
 
 	field_companions.clear()
-	var roster: Array = Game.player.get("companions", [])
-	for slot in roster.size():
-		var record: Dictionary = roster[slot]
-		if Game.data.monsters.has(record.kind) and companion_hp.get(slot, record.hp) > 0:
-			add_field_companion(record, position_on_map, slot)
+	if raid_test:
+		# The sign-up list already includes registered followers, in party order.
+		var participants := Game.raid.participants()
+		var slots := RaidArena.formation(participants.size())
+		position_on_map = slots[0]
+		company = RaidCompany.new(self, participants, slots)
+	else:
+		var roster: Array = Game.player.get("companions", [])
+		for slot in roster.size():
+			var record: Dictionary = roster[slot]
+			if Game.data.monsters.has(record.kind) and companion_hp.get(slot, record.hp) > 0:
+				add_field_companion(record, position_on_map, slot)
 	_separate_monsters()
 	title_label.text = "%s %d층" % [region.name, index + 1] if floor_data.has("cave") else region.name
 	exits.visible = _is_exit()
@@ -642,7 +666,10 @@ func _process(delta: float) -> void:
 	if closed:
 		return
 	skills.advance(delta)
-	_tick_companions(delta, stats.walkSpeed)
+	if company:
+		company.advance(self, delta)
+	else:
+		_tick_companions(delta, stats.walkSpeed)
 	_separate_monsters()
 	recovery_clock += delta
 	if recovery_clock >= 1.0:
@@ -1047,6 +1074,9 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 			if enemy.has("animal"):
 				enemy.animal = FieldAnimal.new(enemy.kind)
 		return
+	if raid_test and clock < 3.0:
+		enemy.humanoid.advance(enemy.at, enemy.at, Rect2(), false, delta)
+		return
 	if enemy.has("egg"):
 		Queen.Brood.tick_egg(self, enemy)
 		return
@@ -1155,7 +1185,7 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 		elif enemy.kind != "queen_spider" and not enemy.has("humanoid") and enemy.cooldown == 0:
 			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
 			enemy.strike = MonsterAttack.new(enemy, position_on_map, _player_body_bounds().get_center(), clock)
-	else:
+	elif not raid_test:
 		_patrol(enemy, step, delta)
 
 	if enemy.has("animal"):
@@ -1942,7 +1972,7 @@ func _city_exit_area() -> Rect2:
 
 
 func _is_exit() -> bool:
-	return floor_index == 0 and _city_exit_area().has_point(position_on_map)
+	return raid_test or (floor_index == 0 and _city_exit_area().has_point(position_on_map))
 
 
 func _return_to_city() -> void:
@@ -1956,7 +1986,7 @@ func _rescue(cause: RescueCause) -> void:
 	if closed:
 		return
 	if testing:
-		Toast.post("보스 테스트를 마치고 도시로 돌아왔습니다.")
+		Toast.post("레이드 전장 시험을 마치고 도시로 돌아왔습니다." if raid_test else "보스 테스트를 마치고 도시로 돌아왔습니다.")
 		_finish()
 		return
 	var lose_bag: bool = cause == RescueCause.EXHAUSTION or Game.player.difficulty == Game.IRONMAN
@@ -2121,7 +2151,7 @@ func _draw_world() -> void:
 	var visible_area := Rect2(camera, size / CAMERA_ZOOM)
 	_draw_terrain(visible_area)
 	# The spider cave already has stairs painted at its active exits.
-	if not floor_data.has("cave"):
+	if not raid_test and not floor_data.has("cave"):
 		if floor_index == 0:
 			world_view.draw_rect(_city_exit_area(), Color("#d4bc7468"))
 		else:
@@ -2142,6 +2172,10 @@ func _draw_world() -> void:
 	for ally in field_companions:
 		if ally.hp > 0 or ally.hit_until > clock:
 			order.append(ally)
+	if company:
+		for actor in company.actors:
+			if visible_area.grow(128).has_point(actor.at):
+				order.append(actor)
 	order.append({"at": position_on_map, "kind": ""})
 	var actor_positions := PackedVector2Array()
 	if forest:
@@ -2151,6 +2185,11 @@ func _draw_world() -> void:
 			if visible_area.intersects(tree.dst):
 				order.append(tree)
 	for entity: Dictionary in order:
+		if entity.kind == "raid_member":
+			company.draw_shadow(world_view, entity)
+			continue
+		if raid_test and entity.kind == "death_knight" and entity.hp > 0:
+			RaidSigns.draw_aura(world_view, entity.at.round(), clock)
 		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			AdventurerPreview.draw_ground_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
 		elif entity.has("humanoid") and entity.humanoid.ground_shadow:
@@ -2175,6 +2214,8 @@ func _draw_world() -> void:
 	for entity: Dictionary in order:
 		if grassland and entity.kind in Meadow.PROPS:
 			grassland.draw_prop(world_view, entity, grassland.bush_opacity(entity, meadow_bodies))
+		elif entity.kind == "raid_member":
+			company.draw_body(world_view, entity, clock)
 		elif entity.kind == "tree" and forest:
 			forest.draw_tree(world_view, entity, actor_positions)
 		elif entity.kind == "tree":
@@ -2207,6 +2248,8 @@ func _draw_world() -> void:
 			enemy.technique.draw_front(world_view, clock)
 		if enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY:
 			enemy.king.volley.draw_shots(world_view)
+	if raid_test:
+		RaidSigns.draw_player(world_view, position_on_map.round())
 	skills.draw()
 	action_fx.draw_arrows(world_view, shots, clock)
 	action_fx.draw_sparks(world_view, clock)
