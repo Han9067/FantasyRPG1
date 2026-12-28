@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Arc length along actual player steps, never the weapon/cursor facing.
+const Orders := preload("res://scripts/party_orders.gd")
 const SAMPLE := 8.0
 const STOP := 12.0
 const BODY_GAP := 54.0
@@ -226,7 +227,7 @@ func _progress(actor: Dictionary) -> void:
 func _rejoin(field: Control, actor: Dictionary) -> bool:
 	# Rescue is strictly off camera and out of combat, including attacks that
 	# have not done damage yet. Do not jump a follower through a visible wall.
-	if field.clock - field.last_combat < 4 or field.clock - field.last_attack < 2:
+	if field.clock - actor.get("last_combat", -INF) < 4 or field.clock - field.last_combat < 4 or field.clock - field.last_attack < 2:
 		return false
 	var visible := Rect2(field.camera, field.size / field.CAMERA_ZOOM).grow(96)
 	if visible.has_point(actor.at) or actor.has("strike") or actor.get("stun_until", 0.0) > field.clock:
@@ -268,8 +269,17 @@ func _recover_path(field: Control, actor: Dictionary, delta: float) -> Vector2:
 	return actor.goal
 
 
+static func return_factor(distance: float) -> float:
+	if distance >= 512: return 1.6
+	if distance > 384: return 1.45
+	if distance > 256: return 1.3
+	if distance > 160: return 1.15
+	return 1.0
+
+
 func follow(field: Control, actor: Dictionary, walk_speed: float, delta: float, fighting := false) -> void:
 	var distance: float = actor.at.distance_to(actor.goal)
+	var returning: bool = actor.get("order") in [Orders.State.WITHDRAW, Orders.State.REGROUP]
 	# When a long file runs out of corridor, let the tail rest beside the
 	# queue. The very next player step gives everyone a fresh destination.
 	if _idle >= 0.6 and distance <= 160 and (distance <= STOP or actor.get("blocked_time", 0.0) >= 0.6):
@@ -289,9 +299,15 @@ func follow(field: Control, actor: Dictionary, walk_speed: float, delta: float, 
 		var destination := _recover_path(field, actor, delta)
 		# Catch-up is free formation movement. It must never boost combat movement.
 		var speed := walk_speed if fighting else walk_speed * (1.5 if field.running else 1.0) * speed_factor(distance)
+		if returning:
+			speed = walk_speed * (1.5 if field.running else 1.0) * return_factor(actor.at.distance_to(_head))
 		field._pursue_point(actor, destination, speed * delta)
 	else:
 		_progress(actor)
+	yield_space(field, actor)
+
+
+func yield_space(field: Control, actor: Dictionary) -> void:
 	# Yield to the player first, then those ahead. Use the same collision
 	# checks as walking and never displace the player.
 	_yield_to(field, actor, _head, BODY_GAP)

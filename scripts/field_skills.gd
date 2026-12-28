@@ -213,6 +213,8 @@ func cast(id: String, point: Vector2) -> bool:
 	if skill.resource == "sp" and Game.player.sp <= 0:
 		Game.player.spRecovering = true
 	field.cooldowns[id] = float(skill.cooldown)
+	if id not in ["return", "meditation", "dash", "heal", "taming"]:
+		field.party.orders.offensive_input(field.clock)
 	Toast.post(skill.name)
 	if school != "":
 		Game.practice(school, 1)
@@ -258,6 +260,7 @@ func cast(id: String, point: Vector2) -> bool:
 			fx.origin = origin
 			fx.damage = damage
 			fx.front = 0.0
+			fx.epoch = field.party.orders.epoch
 			fx.struck = []
 		"double_slash", "chop", "smash":
 			var duration: float = skill.get("effectDuration", 350) / 1000.0
@@ -269,13 +272,13 @@ func cast(id: String, point: Vector2) -> bool:
 				effect(id, point, duration)
 				# Both cuts use the same targets, even if they move between impacts.
 				for cut in 2:
-					scheduled.append({"id": id, "targets": targets, "damage": damage, "practice": practice,
+					scheduled.append({"id": id, "epoch":field.party.orders.epoch, "targets": targets, "damage": damage, "practice": practice,
 						"cut": cut, "due": field.clock + 0.07 + cut * 0.10})
 			else:
 				# Roll each target's status independently at the weapon's contact frame.
 				var swing = field.swing
 				var impact: float = duration * (swing.start + swing.end) / 2.0 if swing else 0.08
-				scheduled.append({"id": id, "targets": targets, "damage": damage, "practice": practice, "due": field.clock + impact})
+				scheduled.append({"id": id, "epoch":field.party.orders.epoch, "targets": targets, "damage": damage, "practice": practice, "due": field.clock + impact})
 		"chain_lightning":
 			var struck: Array[Dictionary] = []
 			var enemy := selected
@@ -307,14 +310,14 @@ func cast(id: String, point: Vector2) -> bool:
 				"projectile":
 					emit(skill, point, damage)
 					for i in range(1, int(skill.get("burstCount", 1))):
-						scheduled.append({"id": id, "damage": damage, "due": field.clock + i * skill.burstInterval})
+						scheduled.append({"id": id, "epoch":field.party.orders.epoch, "damage": damage, "due": field.clock + i * skill.burstInterval})
 				"area":
 					var fx := effect(id, point, skill.get("effectDuration", 480) / 1000.0)
 					fx.from = field._weapon_center()
 					if id == "firestorm":
 						ground_fire.ignite(field, point, skill.radius)
 					if skill.has("impactDelay"):
-						scheduled.append({"id": id, "point": point, "damage": damage, "due": field.clock + skill.impactDelay / 1000.0})
+						scheduled.append({"id": id, "epoch":field.party.orders.epoch, "point": point, "damage": damage, "due": field.clock + skill.impactDelay / 1000.0})
 					else:
 						area_hit(skill, point, damage)
 	return true
@@ -379,7 +382,7 @@ func advance_breath(fx: Dictionary) -> void:
 			box.end, Vector2(box.position.x, box.end.y)])
 		if not Geometry2D.intersect_polygons(slice, body).is_empty() and field._clear_line(fx.origin, enemy.at):
 			fx.struck.append(enemy)
-			hit(enemy, skill, fx.damage)
+			hit(enemy, skill, fx.damage, -1, {}, fx.epoch)
 
 
 # The X axis runs from the near edge to the far edge. Test all four separating axes.
@@ -408,13 +411,13 @@ func advance_dash(delta: float) -> void:
 		remaining -= step
 
 
-func area_hit(skill: Dictionary, point: Vector2, damage: float) -> void:
+func area_hit(skill: Dictionary, point: Vector2, damage: float, launched := -1) -> void:
 	for enemy: Dictionary in field.enemies:
 		if enemy.hp > 0 and point.distance_to(enemy.at) <= skill.radius and field._clear_line(point, enemy.at):
-			hit(enemy, skill, damage)
+			hit(enemy, skill, damage, -1, {}, launched)
 
 
-func emit(skill: Dictionary, point: Vector2, damage: float) -> void:
+func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1) -> void:
 	var origin: Vector2 = field._weapon_center()
 	var count := int(skill.get("pellets", 1))
 	var aim := direction(origin, point)
@@ -429,7 +432,7 @@ func emit(skill: Dictionary, point: Vector2, damage: float) -> void:
 		flash.angle = aim.angle() if count > 1 or skill.id == "magic_arrow" else 0.0
 	for i in count:
 		var offset := (float(i) / (count - 1) - 0.5) * float(skill.spread) if count > 1 else 0.0
-		missiles.append({"id": skill.id, "at": origin, "ray": aim.rotated(offset), "launch": launch,
+		missiles.append({"epoch":field.party.orders.epoch if launched < 0 else launched, "id": skill.id, "at": origin, "ray": aim.rotated(offset), "launch": launch,
 			"damage": damage, "remaining": float(skill.range), "age": 0.0, "struck": []})
 
 
@@ -448,11 +451,11 @@ func advance(delta: float) -> void:
 		if event.has("targets"):
 			for target: Dictionary in event.targets:
 				if target.hp > 0 and target in field.enemies:
-					hit(target, skill, event.damage, event.get("cut", -1), event.practice)
+					hit(target, skill, event.damage, event.get("cut", -1), event.practice, event.epoch)
 		elif event.has("point"):
-			area_hit(skill, event.point, event.damage)
+			area_hit(skill, event.point, event.damage, event.epoch)
 		else:
-			emit(skill, cursor(), event.damage)
+			emit(skill, cursor(), event.damage, event.epoch)
 	for i in range(visuals.size() - 1, -1, -1):
 		if visuals[i].id == "taming":
 			var fx := visuals[i]
@@ -492,7 +495,7 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 		if not overlaps(sweep, Vector2(distance + width, height), bounds) or not field._clear_line(previous, bounds.get_center()):
 			continue
 		if skill.get("piercing", false):
-			hit(enemy, skill, shot.damage)
+			hit(enemy, skill, shot.damage, -1, {}, shot.epoch)
 			shot.struck.append(enemy)
 		else:
 			var along := (bounds.get_center() - previous).dot(shot.ray)
@@ -509,7 +512,7 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 			impact.sheet = skill.impactSheet
 			if skill.id == "magic_arrow":
 				impact.angle = shot.ray.angle()
-		hit(nearest, skill, shot.damage)
+		hit(nearest, skill, shot.damage, -1, {}, shot.epoch)
 		return true
 	var blocked: bool = not field._clear_line(previous, shot.at)
 	if skill.id == "magic_arrow" and (blocked or shot.remaining <= 0):
@@ -524,9 +527,9 @@ func finish_arrow(shot: Dictionary, contact: Vector2) -> void:
 	tail.ray = shot.ray
 
 
-func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practice: Dictionary = {}) -> void:
+func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practice: Dictionary = {}, launched := -1) -> void:
 	var element: String = Game.MAGIC_ELEMENTS.get(str(skill.get("school", "")).trim_suffix(" 마법"), "normal")
-	var impact: Dictionary = field._direct_hit(enemy, damage, skill.category == "마법", 1.0, false, element)
+	var impact: Dictionary = field._direct_hit(enemy, damage, skill.category == "마법", 1.0, false, element, {}, launched)
 	if impact.is_empty():
 		return
 	if not practice.is_empty() and not practice.earned:
@@ -590,6 +593,7 @@ func tick_status(enemy: Dictionary) -> void:
 
 
 func tame(enemy: Dictionary, level: int) -> void:
+	field.party.orders.protect(field, enemy)
 	var monster: Dictionary = Game.data.monsters[enemy.kind]
 	var ratio: float = 100.0 * float(enemy.hp) / monster.max
 	var bonus := 20 if ratio <= 10 else (10 if ratio <= 25 else (0 if ratio <= 50 else (-10 if ratio <= 75 else -20)))

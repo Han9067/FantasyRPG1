@@ -36,6 +36,8 @@ func _timed(rows: Array[Dictionary], title: String, remaining: float, duration: 
 func refresh(field: Control, tired: bool) -> void:
 	# Read the combat clock so cards pause, refresh and expire with the effects.
 	var rows: Array[Dictionary] = []
+	if field.party.orders.rally:
+		rows.append({"title":"집결 중", "bar":0, "buff":false, "command":true})
 	var condition := Game.satiety_status()
 	if condition != Game.FED:
 		rows.append({"title": condition.name, "bar": 0, "buff": false})
@@ -63,7 +65,7 @@ func _draw_cards() -> void:
 	for index in cards.size():
 		var card := cards[index]
 		var y := -HEIGHT - (HEIGHT + GAP) * index
-		var bg := BUFF if card.buff else DEBUFF
+		var bg := Color("#305e99") if card.has("command") else (BUFF if card.buff else DEBUFF)
 		var box := Rect2(0, y, WIDTH, HEIGHT)
 		_slab(box, 3, INK)
 		_slab(box.grow(-2), 2, Color("#d5ab6e"))

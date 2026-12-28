@@ -8,6 +8,7 @@ const RANGE_PX := 460.0
 const HEIGHT := Vector2.UP * 20
 const RADIUS := 22.0
 
+var source: Dictionary = {}
 var speed := SPEED
 var reach := RANGE_PX
 var hit_radius := RADIUS

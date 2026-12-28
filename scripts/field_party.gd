@@ -4,10 +4,12 @@ extends RefCounted
 # state are ever written to the permanent roster or shared NPC templates.
 const Preview := preload("res://scripts/adventurer_preview.gd")
 const Profiles := preload("res://scripts/companion_profiles.gd")
+const Orders := preload("res://scripts/party_orders.gd")
 const Formation := preload("res://scripts/party_formation.gd")
 const PET_STATE := ["hp", "sp", "mp", "cooldown", "stun_until", "poison", "bleed"]
 
 var actors: Array[Dictionary] = []
+var orders := Orders.new()
 var formation := Formation.new()
 var column: float:
 	get: return formation.column
@@ -33,6 +35,7 @@ func _assemble() -> void:
 		actors.append({"id": row.id, "kind": "party_member", "look": preview.appearance,
 			"skills": npc.get("skills", []).duplicate(true),
 			"second": preview.offhand_weapon, "motion": float(actors.size()), "walking": false,
+			"ranged":stats.combat.attacks[0].kind in ["bow", "staff"],
 			"combat":stats.combat, "last_attack":-INF, "last_combat":-INF, "next_attack":0.0, "hand":0,
 			"hp":stats.current[0], "sp":stats.stamina, "mp":stats.current[2], "max_hp":stats.maxima[0],
 			"spRecovering":stats.stamina <= 0})
@@ -58,6 +61,7 @@ func enter(field: Control, right: bool) -> void:
 	for actor in actors:
 		if actor.hp > 0:
 			_add_pets(field, actor.id, previous)
+	orders.enter(actors)
 	formation.place(field, actors, right)
 
 
@@ -108,19 +112,39 @@ func advance(field: Control, delta: float, speed: float) -> void:
 	if actors.is_empty() and field.field_companions.is_empty():
 		return
 	formation.advance(field, actors, delta)
+	orders.advance(field)
 	for actor in actors:
 		if actor.hp <= 0:
 			continue
 		Game.recover_stamina(actor, actor.combat, field.clock - actor.last_attack, delta)
 		var before: Vector2 = actor.at
 		if field.clock >= actor.get("stun_until", 0.0):
-			var fighting: bool = field.clock - actor.last_combat <= Game.COMBAT_RECOVERY_DELAY
-			formation.follow(field, actor, actor.combat.walkSpeed if fighting else speed, delta, fighting)
+			if actor.has("focus"):
+				_approach(field, actor, delta)
+			else:
+				var fighting: bool = actor.order not in [Orders.State.WITHDRAW, Orders.State.REGROUP] and field.clock - actor.last_combat <= Game.COMBAT_RECOVERY_DELAY
+				formation.follow(field, actor, actor.combat.walkSpeed if fighting else speed, delta, fighting)
 		var moved: Vector2 = actor.at - before
 		actor.walking = moved.length_squared() > 0.01
 		if absf(moved.x) > 0.1:
 			actor.facing = -1 if moved.x > 0 else 1
 		actor.motion = fmod(actor.motion + (moved.length() / 12.5 if actor.walking else delta * 6), 4.0)
+
+
+# Stage within reach. Weapon contact, attack slots and ranged casting are
+# separate controllers (PARTY 12/13), not guessed damage based on distance.
+func _approach(field: Control, actor: Dictionary, delta: float) -> void:
+	var target: Vector2 = actor.focus.at
+	var reach := 260.0 if actor.ranged else 72.0
+	var gap: float = actor.at.distance_to(target)
+	if absf(target.x - actor.at.x) >= 1:
+		actor.facing = 1 if actor.at.x < target.x else -1
+	var step: float = actor.combat.walkSpeed * delta
+	if not field._open_segment(actor.at, target):
+		field._pursue_point(actor, target, step)
+	elif gap > reach:
+		field._pursue_point(actor, target, minf(step, gap - reach))
+	formation.yield_space(field, actor)
 
 
 func visible_members(order: Array[Dictionary], view: Rect2) -> void:

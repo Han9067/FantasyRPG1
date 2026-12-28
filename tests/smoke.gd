@@ -319,6 +319,7 @@ func run() -> void:
 	load("res://tests/skillbooks.gd").new().run(self)
 	load("res://tests/field_party.gd").new().run(self)
 	load("res://tests/party_combat.gd").new().run(self)
+	load("res://tests/party_orders.gd").new().run(self)
 	load("res://tests/healing.gd").new().run(self)
 	load("res://tests/taunt.gd").new().run(self)
 	await test_city_ui_reuse()
@@ -4809,6 +4810,9 @@ func check_monster_equipment(field: Control, at: Vector2) -> void:
 	field.add_field_companion({"kind":"goblin", "hp":50, "weapon":"bow"}, at)
 	var before: int = game.player.hp
 	field._tick_companions(0.0)
+	check(field.shots.is_empty() and field.field_companions[0].humanoid.duration == 0, "passive archers wait for engagement")
+	field.provoke(target, 3.0)
+	field._tick_companions(0.0)
 	field._tick_companions(field.FieldHumanoid.DRAW_TIME + 0.01)
 	check(field.shots.size() == 1 and field.shots[0].get("companion", false) and target.hp == 28, "tamed goblin fires at range without immediate damage")
 	field._tick_shots(0.5)
@@ -4972,6 +4976,9 @@ func test_monster_attacks() -> void:
 	var foe: Dictionary = field._spawn("slime_king", origin + Vector2(30, 0))
 	field.enemies.append(foe)
 	field.add_field_companion({"kind": "wolf", "hp": 50}, origin)
+	field._tick_companions(0)
+	check(not field.field_companions[0].has("strike"), "watching wolf does not pull enemies")
+	field.provoke(foe, 3.0)
 	field._tick_companions(0)
 	var hp: float = foe.hp
 	field.clock += 0.12

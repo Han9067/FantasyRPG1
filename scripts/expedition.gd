@@ -102,6 +102,8 @@ var testing := false
 var raid_test := false
 var company: RaidCompany
 var party := FieldParty.new()
+var _attack_epoch := 0
+var _source: Dictionary = {}
 var original_player: Dictionary
 var original_log: Array[String]
 var floor_index := 0
@@ -462,6 +464,8 @@ func _enter_floor(index: int, right: bool) -> void:
 		# Discard pending telegraphs before this floor is cached.
 		for actor: Dictionary in enemies:
 			actor.erase("strike")
+			actor.erase("party_protected_until")
+			actor.erase("party_protected_epoch")
 			if actor.has("humanoid"):
 				actor.humanoid.stop_attack()
 			if actor.has("dash") or actor.has("animal_skills"):
@@ -629,7 +633,9 @@ func _process(delta: float) -> void:
 	# Sample after satiety changes. Share only speed and resource stats for this tick.
 	# Attacks and incoming hits still recalculate power/defense after passive gains.
 	var stats := Game.stats()
+	var dashing := skills.dash_left > 0
 	_move_adventurer(movement, Input.is_key_pressed(KEY_SHIFT), delta, stats)
+	party.orders.moved(self, previous, delta, dashing)
 	_update_camera()
 	if absf(position_on_map.y - world_size.y / 2) < 96:
 		if position_on_map.x < 54 and floor_index > 0:
@@ -943,6 +949,8 @@ func _reset_behavior(enemy: Dictionary) -> void:
 	enemy.destination = enemy.home
 	enemy.notice_until = -1.0
 	enemy.erase("taunt_until")
+	enemy.erase("party_protected_until")
+	enemy.erase("party_protected_epoch")
 	enemy.route = PackedVector2Array()
 	enemy.repath_at = 0.0
 	enemy.route_goal = enemy.home
@@ -1077,10 +1085,22 @@ func _engage(enemy: Dictionary) -> void:
 func provoke(enemy: Dictionary, duration: float) -> void:
 	# A separate deadline preserves poison, stun and committed boss attacks.
 	enemy.taunt_until = clock + duration
+	party.orders.contact(self, enemy, party.orders.epoch)
 	_engage(enemy)
 
 
 func _tick_enemy(enemy: Dictionary, delta: float) -> void:
+	# Skills can use shared species data for damage. Keep the actual attacker
+	# separate so two enemies of the same species cannot share retaliation.
+	_source = enemy
+	var first_shot := venom_shots.size()
+	_advance_enemy(enemy, delta)
+	for i in range(first_shot, venom_shots.size()):
+		venom_shots[i].source = enemy
+	_source = {}
+
+
+func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	skills.tick_status(enemy)
 	if enemy.has("taunt_until") and clock >= enemy.taunt_until:
 		enemy.erase("taunt_until")
@@ -1295,6 +1315,7 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := 
 		if id != "" and clock >= next_defense_practice.get(id, 0.0):
 			Game.practice(id, 1)
 			next_defense_practice[id] = clock + 0.5
+	party.orders.incoming(self, _source, {})
 	combat_log.hit(definition.name, taken)
 	_hurt_player(taken)
 	return true
@@ -1371,6 +1392,8 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	if kind == "bow" and not Game.consume_arrow():
 		Toast.post("화살이 없습니다. 대장간에서 구입하세요.")
 		return false
+	party.orders.offensive_input(clock)
+	_attack_epoch = party.orders.epoch
 	var aim_at := screen_to_world(get_local_mouse_position())
 	if auto_target:
 		var target := _nearest(position_on_map, 600.0 if kind == "bow" else 125.0)
@@ -1481,7 +1504,7 @@ func _resolve_jab() -> void:
 		if distance < origin.distance_squared_to(nearest) or (contact == nearest and delta.length_squared() < position_on_map.distance_squared_to(target.at)):
 			nearest = contact
 			target = enemy
-	if not target.is_empty() and _hit(target, attack_damage, false) > 0:
+	if not target.is_empty() and _hit(target, attack_damage, false, 1.0, false, _attack_epoch) > 0:
 		action_fx.jab_hit(nearest + attack_direction * (3 * OBJECT_SCALE), attack_direction, clock)
 		jab_audio.stream = JAB_HIT_SOUND
 		jab_audio.play()
@@ -1507,7 +1530,7 @@ func _sweep_melee(previous: float, phase: float) -> void:
 				var multiplier := 1.0
 				if attack_kind == "polearm" and FieldWeapon.polearm_tip_hit(transform.origin, tip, bounds, contact):
 					multiplier = FieldWeapon.POLEARM_TIP_MULTIPLIER
-				var dealt := _hit(enemy, attack_damage, false, multiplier)
+				var dealt := _hit(enemy, attack_damage, false, multiplier, false, _attack_epoch)
 				if dealt > 0 and enemy.hp > 0 and attack_stun_chance > 0 and randf() < attack_stun_chance:
 					skills.apply_status(enemy, "기절", dealt)
 				if dealt > 0 and not practiced_swing:
@@ -1548,8 +1571,8 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 	return body * Rect2(-10, -25, 20, 25)
 
 
-func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false) -> int:
-	return _direct_hit(enemy, damage, magic, multiplier, companion).get("damage", 0)
+func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false, launched := -1) -> int:
+	return _direct_hit(enemy, damage, magic, multiplier, companion, "normal", {}, launched).get("damage", 0)
 
 
 # Contact is decided by the caller. NPCs use their own crit and weapon effects;
@@ -1565,7 +1588,7 @@ func npc_weapon_hit(actor: Dictionary, enemy: Dictionary, attack: Dictionary, ti
 
 
 func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false,
-		element := "normal", caster: Dictionary = {}) -> Dictionary:
+		element := "normal", caster: Dictionary = {}, launched := -1) -> Dictionary:
 	if enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return {}
 	var defense := float(enemy.combat.get("magicDefense" if magic else "defense", 0))
@@ -1583,6 +1606,8 @@ func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.
 	# Round once, after defense, variance and any direct-hit multipliers.
 	var dealt := maxi(1, floori(base * rate / 100.0))
 	_deal_damage(enemy, dealt, DamageKind.DIRECT, companion, critical)
+	if not companion:
+		party.orders.contact(self, enemy, party.orders.epoch if launched < 0 else launched)
 	return {"damage": dealt, "base": maxi(1, floori(base)), "critical": critical}
 
 
@@ -1657,7 +1682,7 @@ func _release_arrow() -> void:
 	var origin := _weapon_center() + aim_direction * FieldWeapon.BOW_ORBIT_RADIUS
 	if _clear_line(_weapon_center(), origin):
 		action_fx.fired_at = clock
-		shots.append({"at": origin, "origin": origin, "direction": aim_direction, "damage": attack_damage, "left": 600.0})
+		shots.append({"at": origin, "origin": origin, "direction": aim_direction, "damage": attack_damage, "left": 600.0, "epoch":_attack_epoch})
 
 
 func _fire_monster_arrow(actor: Dictionary) -> void:
@@ -1668,16 +1693,20 @@ func _fire_monster_arrow(actor: Dictionary) -> void:
 	var shot := {"at":origin, "origin":origin, "launch":center, "direction":archer.aim, "left":600.0}
 	if actor.get("companion", false):
 		shot.companion = true
+		shot.epoch = party.orders.epoch
 		shot.damage = actor.combat.damage
 	else:
 		shot.enemy_kind = actor.kind
 		shot.attacker = actor.combat
+		shot.source = actor
 	shots.append(shot)
 
 
 func _tick_venom() -> void:
 	for i in range(venom_shots.size() - 1, -1, -1):
+		_source = venom_shots[i].source
 		var alive := venom_shots[i].advance(self)
+		_source = {}
 		if closed:
 			return
 		if not alive:
@@ -1698,7 +1727,9 @@ func _tick_shots(delta: float) -> void:
 				shots.remove_at(index)
 				if clock >= skills.dodge_until:
 					action_fx.impact(entry, shot.direction, shot.origin.distance_to(entry), clock)
+					_source = shot.get("source", {})
 					_take_monster_hit(shot.attacker)
+					_source = {}
 					if closed:
 						return
 			elif shot.left <= 0 or not _clear_line(previous, shot.at):
@@ -1722,7 +1753,11 @@ func _tick_shots(delta: float) -> void:
 		if not target.is_empty():
 			action_fx.impact(contact, shot.direction, shot.origin.distance_to(contact), clock)
 			var companion: bool = shot.get("companion", false)
-			if _hit(target, shot.damage, false, 1.0, companion) > 0 and not companion:
+			var launched: int = shot.get("epoch", party.orders.epoch)
+			if companion and not party.orders.can_hit(target, clock, launched):
+				shots.remove_at(index)
+				continue
+			if _hit(target, shot.damage, false, 1.0, companion, launched) > 0 and not companion:
 				Game.practice("bow", 1)
 		if not target.is_empty() or shot.left <= 0 or not _clear_line(previous, shot.at):
 			shots.remove_at(index)
@@ -1799,6 +1834,7 @@ func _tick_periodic_damage(state: Dictionary, ally: Dictionary, status: String) 
 
 func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, magic := false, element := "normal") -> void:
 	var damage := _monster_damage(attacker, ally.combat, fraction, magic, element)
+	party.orders.incoming(self, _source, ally)
 	_hurt_companion(ally, damage)
 
 
@@ -1850,9 +1886,9 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 		var bounds := Rect2()
 		var ranged: bool = ally.has("humanoid") and ally.humanoid.ranged
 		var reach := FieldHumanoid.BOW_RANGE if ranged else FieldHumanoid.ATTACK_DISTANCE
-		var target := _nearest(ally.at, reach if ranged else 145.0)
+		var target: Dictionary = ally.get("focus", {})
 		var goal := position_on_map
-		var in_combat := not target.is_empty() and position_on_map.distance_to(ally.at) < 240 and _clear_line(ally.at, target.at)
+		var in_combat := not target.is_empty()
 		# Approach briefly, then keep the hearts clear of the player before joining formation.
 		var greeting: bool = not in_combat and clock < ally.get("tame_reveal_at", -INF) + FieldSkills.TamingFx.FOLLOW_DELAY
 		if not in_combat and not greeting:
@@ -1864,6 +1900,15 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 			continue
 		if in_combat:
 			goal = target.at
+			if not _open_segment(ally.at, goal):
+				var speed := Game.field_walk_speed(ally.combat.attributes.agi)
+				_pursue_point(ally, goal, speed * delta)
+				if ally.has("animal"):
+					ally.animal.advance(ally.at - before, delta)
+				elif ally.has("humanoid"):
+					ally.humanoid.stop_attack()
+					ally.humanoid.advance(before, ally.at, Rect2(), false, delta)
+				continue
 			if ally.has("humanoid"):
 				bounds = _enemy_bounds(target)
 			elif ally.at.distance_to(goal) < MonsterAttack.REACH and ally.cooldown <= 0:
@@ -2114,6 +2159,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if closed or not event.pressed or event.is_echo():
 		return
 	match event.physical_keycode:
+		KEY_G:
+			if not raid_test and (not party.actors.is_empty() or not field_companions.is_empty()):
+				party.orders.toggle(self)
+				status_cards.refresh(self, exhausted())
+				accept_event()
 		KEY_SPACE: _dash()
 		KEY_CTRL: _pickup()
 		KEY_Q: shortcuts.use_potion("Q")
@@ -2277,7 +2327,7 @@ func _draw_world() -> void:
 				_draw_enemy(entity)
 			entity.king.draw_front(world_view, clock)
 		# Foliage can cover a body but should never hide its combat indicators.
-		if grassland and entity.has("combat"):
+		if grassland and entity.has("combat") and entity.kind != "party_member":
 			_draw_enemy_indicators(entity)
 	# A shot can still be on screen while the mouth is outside the camera.
 	for enemy: Dictionary in enemies:
