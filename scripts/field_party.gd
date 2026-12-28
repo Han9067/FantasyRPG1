@@ -32,7 +32,7 @@ func _assemble() -> void:
 		if stats.current[0] <= 0:
 			continue
 		preview.use_npc(npc)
-		actors.append({"id": row.id, "kind": "party_member", "look": preview.appearance,
+		actors.append({"id": row.id, "name": npc.name, "kind": "party_member", "look": preview.appearance,
 			"skills": npc.get("skills", []).duplicate(true),
 			"second": preview.offhand_weapon, "motion": float(actors.size()), "walking": false,
 			"ranged":stats.combat.attacks[0].kind in ["bow", "staff"],

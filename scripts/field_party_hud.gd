@@ -1,0 +1,165 @@
+extends Control
+
+const Preview := preload("res://scripts/adventurer_preview.gd")
+const Weapon := preload("res://scripts/field_weapon.gd")
+const FONT := preload("res://assets/fonts/game_font.tres")
+const STEP := 65
+const GAP := 12
+const FACE := Rect2(4, 4, 24, 24)
+const INK := Color("#291b15")
+
+var rows: Array[Dictionary] = []
+var members := 0
+var scroll := VScrollBar.new()
+var _pet_count := -1
+var _available := -1
+
+
+func _ready() -> void:
+	name = "PartyHealth"
+	position = Vector2(16, 82)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	texture_filter = TEXTURE_FILTER_NEAREST
+	scroll.focus_mode = FOCUS_NONE
+	scroll.mouse_force_pass_scroll_events = false
+	scroll.step = 1
+	scroll.value_changed.connect(func(_value): queue_redraw())
+	add_child(scroll)
+	scroll.hide()
+	hide()
+
+
+# Bind to the live expedition actors. Floor changes replace even same-species
+# pets, so identity and owner matter more than the displayed name.
+func rebuild(field: Control) -> void:
+	rows.clear()
+	for actor: Dictionary in field.party.actors:
+		var layers: Array[Texture2D] = []
+		for path in Preview._body_layers(actor.look, 1):
+			layers.append(Game.texture(Preview.ROOT + path + ".png"))
+		_append(actor, actor.name, actor.max_hp, layers, FACE)
+	members = rows.size()
+	for pet: Dictionary in field.field_companions:
+		if pet.get("owner_id", "") == "player":
+			_append_pet(field, pet)
+	_pet_count = field.field_companions.size()
+	_available = -1
+	visible = not rows.is_empty()
+	queue_redraw()
+
+
+func _append_pet(field: Control, pet: Dictionary) -> void:
+	var layers: Array[Texture2D] = []
+	var crop := FACE
+	if pet.has("humanoid"):
+		var rig = pet.humanoid
+		layers.append(rig.frames[0])
+		# Smaller bodies (e.g. the 20×22 goblin) use a different sprite origin.
+		crop.position = ((layers[0].get_size() - FACE.size) * 0.5).floor()
+		if pet.kind == "orc":
+			crop.position.y = 1
+		if rig.look.has("head") and rig.look.has("helmet"):
+			layers.append(Game.texture(Preview.ROOT + "Helmet/" + rig.look.helmet + ".png"))
+	else:
+		var art: Texture2D = pet.animal.frames[0] if pet.has("animal") else field._enemy_texture(pet, true)
+		if art:
+			layers.append(art)
+			var bounds := Weapon.visible_rect(art)
+			# Side-facing animals look left. Center the eyes for frontal sprites.
+			var origin := (bounds.get_center() - FACE.size * 0.5).floor()
+			if pet.kind in ["wolf", "gray_wolf", "boar", "redmane_boar"]:
+				origin.x = bounds.position.x
+			elif pet.kind.ends_with("_spider"):
+				origin += Vector2(-4, 3)
+			crop = Rect2(origin, FACE.size)
+	var caption: String = pet.get("name", "")
+	_append(pet, caption if caption else pet.combat.name, pet.combat.max, layers, crop)
+
+
+func _append(actor: Dictionary, title: String, maximum: int, layers: Array[Texture2D], crop: Rect2) -> void:
+	var px := 19
+	var hp_px := 16 if maximum < 1000 else 14
+	var hp_width := FONT.get_string_size("%d / %d" % [maximum, maximum], HORIZONTAL_ALIGNMENT_LEFT, -1, hp_px).x
+	var width := mini(90, 236 - 69 - 7 - ceili(hp_width))
+	while px > 12 and FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+		px -= 1
+	rows.append({"actor":actor, "title":title, "px":px, "width":width, "hp_px":hp_px, "layers":layers, "crop":crop,
+		"maximum":maxi(1, maximum), "hp":-1})
+
+
+func refresh(field: Control) -> void:
+	if _pet_count != field.field_companions.size():
+		rebuild(field)
+	if rows.is_empty():
+		return
+	# Keep the NPCs pinned. Only long pet lists need a scrollbar. Reserve
+	# enough room above the combat log for the current stack of status cards.
+	var cards = field.status_cards
+	var bottom: int = int(field.combat_log.position.y) - 12 - cards.cards.size() * (cards.HEIGHT + cards.GAP)
+	var offset := members * STEP + (GAP if members else 0)
+	var available := maxi(1, floori((bottom - position.y - offset) / STEP))
+	if available != _available:
+		_available = available
+		var count := rows.size() - members
+		scroll.position = Vector2(250, offset)
+		scroll.size = Vector2(12, available * STEP - 5)
+		scroll.max_value = count
+		scroll.page = mini(available, count)
+		scroll.visible = available < count
+		scroll.value = minf(scroll.value, maxf(0, count - available))
+		queue_redraw()
+	for row in rows:
+		var current := clampi(floori(row.actor.hp), 0, row.maximum)
+		if row.hp != current:
+			row.hp = current
+			queue_redraw()
+
+
+func _slab(x: int, y: int, w: int, h: int, color: Color) -> void:
+	draw_rect(Rect2(x + 3, y, w - 6, h), color)
+	draw_rect(Rect2(x, y + 3, w, h - 6), color)
+
+
+func _label(at: Vector2, text: String, align: HorizontalAlignment, width: int, px: int, color: Color) -> void:
+	draw_string_outline(FONT, at, text, align, width, px, 4, Color("#211510"))
+	draw_string(FONT, at, text, align, width, px, color)
+
+
+func _draw() -> void:
+	for i in members:
+		_row(rows[i], i * STEP, false)
+	var first := members + int(scroll.value)
+	for i in mini(_available, rows.size() - first):
+		_row(rows[first + i], (members + i) * STEP + (GAP if members else 0), true)
+
+
+func _row(row: Dictionary, y: int, pet: bool) -> void:
+	_slab(43, y + 6, 203, 50, Color("#211810cf"))
+	draw_rect(Rect2(57, y + 7, 185, 1), Color("#996b45"))
+	draw_rect(Rect2(57, y + 54, 185, 1), Color("#664632"))
+	_slab(0, y + 2, 60, 60, Color("#221611a0"))
+	_slab(0, y, 60, 60, INK)
+	_slab(2, y + 2, 56, 56, Color("#b6c69a") if pet else Color("#e5b978"))
+	_slab(4, y + 4, 52, 52, Color("#583d2c"))
+	var frame := Rect2(6, y + 6, 48, 48)
+	draw_rect(frame, Color("#ccceaa") if pet else Color("#edd3a4"))
+	draw_rect(Rect2(6, y + 6, 48, 4), Color("#b2b887") if pet else Color("#d0b284"))
+	draw_rect(Rect2(6, y + 46, 48, 8), Color("#b6bf97") if pet else Color("#dec092"))
+	for tex: Texture2D in row.layers:
+		if tex:
+			draw_texture_rect_region(tex, frame, row.crop)
+	if row.layers.is_empty():
+		_label(Vector2(6, y + 39), "?", HORIZONTAL_ALIGNMENT_CENTER, 48, 25, Color.WHITE)
+	_label(Vector2(69, y + 27), row.title, HORIZONTAL_ALIGNMENT_LEFT, row.width, row.px,
+		Color("#e2f0c9") if pet else Color("#fff1cf"))
+	_label(Vector2(142, y + 27), "%d / %d" % [row.hp, row.maximum], HORIZONTAL_ALIGNMENT_RIGHT,
+		94, row.hp_px, Color("#fff4de"))
+	draw_rect(Rect2(68, y + 33, 168, 15), Color("#150f0e"))
+	draw_rect(Rect2(69, y + 34, 166, 13), Color("#ccaa70"))
+	draw_rect(Rect2(70, y + 35, 164, 11), Color("#402322"))
+	if row.hp > 0:
+		var filled := maxi(1, floori(162.0 * row.hp / row.maximum))
+		draw_rect(Rect2(71, y + 36, filled, 9), Color("#a12f2c"))
+		draw_rect(Rect2(71, y + 36, filled, 7), Color("#d94a40"))
+		draw_rect(Rect2(71, y + 36, filled, 2), Color("#fb8a65"))
+		draw_rect(Rect2(70 + filled, y + 36, 1, 9), Color("#ffc187"))

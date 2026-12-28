@@ -1,0 +1,77 @@
+extends RefCounted
+
+
+func run(suite: SceneTree) -> void:
+	var game: Node = suite.game
+	var original: Dictionary = game.player
+	var journal: Array = game.log_entries.duplicate()
+	game.player = original.duplicate(true)
+	var p: Dictionary = game.player
+	p.party = {"members":["루크", "리아", "실버스텔라"]}
+	p.erase("npcResources")
+	p.companions = [{"kind":"wolf", "hp":70}, {"kind":"wolf", "hp":40, "name":"별이"}]
+	p.npcCompanions = {"luke":[{"kind":"boar", "hp":67}]}
+	var field := _enter(suite)
+	var hud: Control = field.party_hud
+	suite.check(hud.visible and hud.members == 3 and hud.rows.size() == 5 and field.field_companions.size() == 3,
+		"calendar roster omits player and NPC-owned pets")
+	suite.check(hud.rows[0].title == "루크" and hud.rows[3].title == "늑대" and hud.rows[4].title == "별이"
+		and not hud.scroll.visible, "party and named pets keep their roster order")
+	var npc: Dictionary = field.party.actors[0]
+	var pet: Dictionary = field.field_companions[0]
+	field._hurt_companion(npc, 7)
+	field._hurt_companion(pet, 5)
+	field._update_hud()
+	suite.check([hud.rows[0].hp, hud.rows[0].maximum, hud.rows[3].hp, hud.rows[3].maximum, hud.rows[4].hp]
+		== [81, 88, 65, 80, 40], "damage and maximum HP are individual even for identical species")
+	field.skills._heal(npc, 3)
+	field.skills._heal(pet, 4)
+	field._update_hud()
+	suite.check(hud.rows[0].hp == 84 and hud.rows[3].hp == 69, "healing updates both gauges")
+	field._enter_floor(1, false)
+	suite.check(is_same(hud.rows[3].actor, field.field_companions[0]) and not is_same(hud.rows[3].actor, pet)
+		and hud.rows[3].hp == 69, "floor change rebinds new actors without resetting their HP")
+	p.attributes.cha = 200
+	var slime: Dictionary = field._spawn("slime", field.position_on_map + Vector2(43, 0))
+	field.enemies.append(slime)
+	field.skills.tame(slime, 0)
+	field._update_hud()
+	suite.check(hud.rows.size() == 6 and hud.rows.back().actor.kind == "slime", "taming appends a new portrait")
+	for i in 12:
+		field.add_field_companion({"kind":"boar", "hp":123}, field.position_on_map, 20 + i)
+	field._update_hud()
+	hud.scroll.value = hud.scroll.max_value
+	suite.check(hud.scroll.visible and hud.scroll.value > 0 and hud.scroll.value + hud.scroll.page == 15
+		and is_same(hud.rows[0].actor, npc), "only pets scroll when the list is long")
+	suite.check(hud.position.y + hud.scroll.position.y + hud.scroll.size.y < field.combat_log.position.y,
+		"pet list stops above the combat log")
+	var previous_page: float = hud.scroll.page
+	field.party.orders.toggle(field)
+	field.player_stun_until = field.clock + 2.0
+	field.player_stun_duration = 2.0
+	field._update_hud()
+	suite.check(hud.scroll.page < previous_page and hud.scroll.value + hud.scroll.page <= 15,
+		"status cards shrink the visible pet rows")
+	field.free()
+	p.party = {"members":[]}
+	p.companions = []
+	p.npcCompanions = {}
+	field = _enter(suite)
+	suite.check(not field.party_hud.visible, "solo exploration has no empty roster")
+	field.add_field_companion({"kind":"goblin", "hp":28}, field.position_on_map, 0)
+	field._update_hud()
+	suite.check(field.party_hud.visible and field.party_hud.members == 0 and field.party_hud.rows.size() == 1,
+		"own pet can appear alone")
+	field.free()
+	game.player = original
+	game.log_entries.assign(journal)
+
+
+func _enter(suite: SceneTree) -> Control:
+	var field: Control = load("res://scripts/expedition.gd").new()
+	field.size = Vector2(1920, 1080)
+	field.region = suite.game.data.regions.filter(func(r): return r.id == "grassland")[0]
+	suite.root.add_child(field)
+	field.set_process(false)
+	field.enemies.clear()
+	return field

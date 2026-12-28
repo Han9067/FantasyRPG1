@@ -8,6 +8,7 @@ enum DamageKind { DIRECT, GROUND_FIRE, STATUS }
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
 const CombatLog := preload("res://scripts/field_combat_log.gd")
 const QuestHUD := preload("res://scripts/field_quest_hud.gd")
+const PartyHUD := preload("res://scripts/field_party_hud.gd")
 const FieldLoot := preload("res://scripts/field_loot.gd")
 const FieldActionFx := preload("res://scripts/field_action_fx.gd")
 # A direct city shortcut, never part of the normal expedition or journal lists.
@@ -125,6 +126,7 @@ var enemies: Array[Dictionary] = []
 var loot: Array[Dictionary] = []
 var combat_log := CombatLog.new()
 var quest_hud: QuestHUD
+var party_hud: PartyHUD
 var status_cards := preload("res://scripts/field_status_cards.gd").new()
 var loot_panel := FieldLoot.new()
 var shots: Array[Dictionary] = []
@@ -284,6 +286,9 @@ func _hud() -> void:
 		title_label.position = Vector2(294, 22)
 		quest_hud = QuestHUD.new()
 		add_child(quest_hud)
+		if not testing:
+			party_hud = PartyHUD.new()
+			add_child(party_hud)
 	exits = _button(self, "도시 귀환", _return_to_city)
 	var exit_size := exits.get_combined_minimum_size() + Vector2(12, 12)
 	exits.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -573,6 +578,9 @@ func _enter_floor(index: int, right: bool) -> void:
 		company = RaidCompany.new(self, participants, slots)
 	else:
 		party.enter(self, right)
+		if party_hud:
+			party_hud.rebuild(self)
+			party_hud.refresh(self)
 	_separate_monsters()
 	title_label.text = "%s %d층" % [region.name, index + 1] if floor_data.has("cave") else region.name
 	exits.visible = _is_exit()
@@ -1858,6 +1866,7 @@ func add_field_companion(record: Dictionary, at: Vector2, index: Variant = -1, o
 		record.weapon = ally.weapon
 	ally.roster_index = index
 	ally.owner_id = owner_id
+	ally.name = record.get("name", "")
 	ally.hp = companion_hp.get(index, record.hp)
 	ally.companion = true
 	field_companions.append(ally)
@@ -1979,6 +1988,8 @@ func _update_hud(maximum: Dictionary = Game.stats()) -> void:
 	_update_dash_slot(tired)
 	food_hud.refresh()
 	status_cards.refresh(self, tired)
+	if party_hud:
+		party_hud.refresh(self)
 	for key: String in resources:
 		var entry: Dictionary = resources[key]
 		var meter: ProgressBar = entry.meter
