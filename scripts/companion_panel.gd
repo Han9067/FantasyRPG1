@@ -140,7 +140,10 @@ func _member_card(card: Panel, index: int) -> void:
 func _member_info(p: Panel, hero: Dictionary) -> void:
 	_heading(p, "모험가 정보" if hero.me else "동료 정보")
 	_line(p, 200, 32, 115, 2)
-	_tag(p, 332, 14, 106, "파티장" if hero.me else "파티원", hero.me)
+	var role := "파티장" if hero.me else "파티원"
+	if hero.known and not hero.me and hero.current[0] == 0:
+		role = "전투 불능"
+	_tag(p, 332, 14, 106, role, hero.me)
 	var photo := _panel(p, 20, 66, 186, 168, PALE, TRIM)
 	Profiles.avatar(photo, hero, 4, 0, 178, 168, 4)
 	_text(p, 226, 59, 211, 55, hero.name, 32, ui.INK)
@@ -295,7 +298,7 @@ func _pet_info(p: Panel, pet: Dictionary) -> void:
 		_text(p, 224, 184, 212, 42, "%s  ·  %s등급" % [stats.monsterType, stats.grade], 22, SUB)
 		var health: float = pet.get("hp", stats.max)
 		if ui.path == "field":
-			var key: Variant = ui.field.FieldParty.pet_key(hero.id, pet_index)
+			var key: Variant = ui.field.FieldParty.pet_key(hero.id, pet_index) if ui.field.testing else ui.field.party.slot(hero.id, pet)
 			health = ui.field.companion_hp.get(key, health)
 		_resource(p, 256, "체력", clampi(floori(health), 0, int(stats.max)), int(stats.max))
 		_heading(p, "능력치", 342)

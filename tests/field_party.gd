@@ -12,7 +12,7 @@ func run(suite: SceneTree) -> void:
 	p.party = {"members":["루크", {"id":"theoreon", "name":"디오렌"}, {"id":"silverstella", "name":"실버스텔라"}]}
 	p.companions = [{"kind":"wolf", "hp":67}]
 	p.npcCompanions = {"luke":[{"kind":"wolf", "hp":55}]}
-	var roster: Array = [p.party, p.companions, p.npcCompanions].duplicate(true)
+	var members: Dictionary = p.party.duplicate(true)
 	var field: Control = load("res://scripts/expedition.gd").new()
 	field.region = game.data.regions.filter(func(r): return r.id == "grassland")[0]
 	field.size = Vector2(1920, 1080)
@@ -48,7 +48,7 @@ func run(suite: SceneTree) -> void:
 	_transfer(suite, field)
 	field._finish()
 	field.free()
-	suite.check([p.party, p.companions, p.npcCompanions] == roster, "field state never replaces ownership")
+	suite.check(p.party == members and p.companions.is_empty() and p.npcCompanions.luke.is_empty(), "fallen pets are gone from both rosters, human members stay")
 	game.player = original
 	game.log_entries.assign(journal)
 

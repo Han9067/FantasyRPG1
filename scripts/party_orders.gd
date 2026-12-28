@@ -326,6 +326,9 @@ func advance(field: Control) -> void:
 		for actor: Dictionary in group:
 			if actor.hp <= 0:
 				continue
+			if actor.get("retreating", false) or now < actor.get("safe_until", -INF):
+				_assign(actor, State.FOLLOW)
+				continue
 			var distance := player.distance_to(actor.at)
 			var prior: int = actor.get("order", State.FOLLOW)
 			var returning: bool = prior in [State.WITHDRAW, State.REGROUP] and actor.at.distance_to(actor.goal) > 36 and not (_explicit and distance <= RANGED)

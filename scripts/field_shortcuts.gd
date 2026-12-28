@@ -71,6 +71,8 @@ func refresh_consumables() -> void:
 		button.disabled = count == 0
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
 		button.tooltip_text = "" if id.is_empty() else "%s, %d개" % [Game.data.items[id].name, count]
+		if Game.is_potion(id) and Game.data.items[id].get("heal") == "hp":
+			button.tooltip_text += "\nShift + %s  동료에게 주기" % key.to_upper()
 		if button.disabled:
 			flashes.erase(key)
 		button.queue_redraw()

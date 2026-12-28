@@ -67,6 +67,7 @@ var weapon_sprites: Dictionary = {}
 var combat_passives: Dictionary = {}
 var data: Dictionary
 var player: Dictionary = {}
+const Pets := preload("res://scripts/pet_roster.gd")
 var raid := preload("res://scripts/raid.gd").new()
 var social := preload("res://scripts/party_social.gd").new()
 var log_entries: Array[String] = []
@@ -651,6 +652,17 @@ func quantity(type: String, exclude_city := 0) -> int:
 
 func is_potion(type: String) -> bool:
 	return data.items.get(type, {}).get("itemClass") == "물약"
+
+
+func take_health_potion(type: String) -> int:
+	if not is_potion(type) or data.items[type].heal != "hp" or consumable_remaining(type) > 0:
+		return 0
+	for item: Dictionary in player.items:
+		if item.type == type and not item.has("slot") and int(item.get("quantity", 1)) > 0:
+			player.get_or_add("potionCooldowns", {})["hp"] = POTION_COOLDOWN
+			_consume_one(item)
+			return int(data.items[type].amount)
+	return 0
 
 
 func is_quick_consumable(type: String) -> bool:
@@ -1413,6 +1425,10 @@ func rest(days: int) -> bool:
 	for row in social.member_rows():
 		if not row.npc.is_empty() and not row.npc.get("dead", false) and row.npc.get("alive", true):
 			store_npc_resources(row.id, npc_stats(row.npc))
+			for pet: Dictionary in social.pets(row.id):
+				Pets.restore(pet)
+	for pet: Dictionary in social.pets():
+		Pets.restore(pet)
 	record("여관에서 %d일 쉬었습니다." % days)
 	add_activity("inn", "여관에서 %d일 휴식" % days, "행동력 %d 회복" % (player.actionPoints - before), -days * INN_DAILY_COST)
 	return true
@@ -1772,6 +1788,9 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 	for pets: Variant in saved.get("npcCompanions", {}).values():
 		if not pets is Array or not _prepare_pets(pets):
 			return false
+	if saved.has("nextPetId") and not saved.nextPetId is int:
+		return false
+	Pets.prepare(saved, true)
 	saved.get("unread", {}).erase("inventory")  # Legacy 0.0.104 pickup notice.
 	if saved.has("appearance"):
 		if not saved.appearance is Dictionary:
@@ -1814,7 +1833,7 @@ func _prepare_pets(pets: Array) -> bool:
 				pet.name = data.monsters[kind].name
 		if data.monsters.has(kind):
 			var maximum: float = data.monsters[kind].max
-			pet.hp = clampf(pet.get("hp", maximum), 0.0, maximum)
+			pet.hp = floori(clampf(pet.get("hp", maximum), 0.0, maximum))
 	return true
 
 

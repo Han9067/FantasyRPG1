@@ -9,7 +9,7 @@ const Formation := preload("res://scripts/party_formation.gd")
 const Melee := preload("res://scripts/party_melee.gd")
 const Ranged := preload("res://scripts/party_ranged.gd")
 const Positions := preload("res://scripts/party_positions.gd")
-const PET_STATE := ["hp", "sp", "mp", "cooldown", "stun_until", "poison", "bleed"]
+const PET_STATE := ["hp", "sp", "mp", "cooldown", "stun_until", "poison", "bleed", "safe_until", "regen_at", "retreating"]
 
 var actors: Array[Dictionary] = []
 var orders := Orders.new()
@@ -17,6 +17,17 @@ var formation := Formation.new()
 var column: float:
 	get: return formation.column
 var _started := false
+var _slots := {}
+var _next_slot := {}
+
+# Keep transient threat and HP keys stable within a single expedition.
+func slot(owner: String, record: Dictionary) -> Variant:
+	var id: int = record.petId
+	if not _slots.has(id):
+		var ordinal: int = _next_slot.get(owner, 0)
+		_slots[id] = pet_key(owner, ordinal)
+		_next_slot[owner] = ordinal + 1
+	return _slots[id]
 
 
 func _assemble() -> void:
@@ -58,6 +69,7 @@ static func pet_key(owner: String, index: int) -> Variant:
 
 func enter(field: Control, right: bool) -> void:
 	if not _started and not field.testing:
+		Game.Pets.prepare(Game.player)
 		_assemble()
 	_started = true
 	var previous := {}
@@ -67,8 +79,8 @@ func enter(field: Control, right: bool) -> void:
 	field.field_companions.clear()
 	_add_pets(field, "player", previous)
 	for actor in actors:
-		if actor.hp > 0:
-			_add_pets(field, actor.id, previous)
+		_add_pets(field, actor.id, previous)
+		actor.erase("fallen_here")
 	orders.enter(actors)
 	formation.place(field, actors, right)
 
@@ -77,7 +89,7 @@ func _add_pets(field: Control, owner: String, previous: Dictionary) -> void:
 	var pets := Game.social.pets(owner)
 	for index in pets.size():
 		var record: Dictionary = pets[index]
-		var key: Variant = pet_key(owner, index)
+		var key: Variant = pet_key(owner, index) if field.testing else slot(owner, record)
 		if not Game.data.monsters.has(record.kind) or field.companion_hp.get(key, record.hp) <= 0:
 			continue
 		var ally: Dictionary = field.add_field_companion(record, field.position_on_map, key, owner)
@@ -152,7 +164,7 @@ func advance(field: Control, delta: float, speed: float) -> void:
 
 func visible_members(order: Array[Dictionary], view: Rect2) -> void:
 	for actor in actors:
-		if actor.hp > 0 and view.has_point(actor.at):
+		if (actor.hp > 0 or actor.has("fallen_here")) and view.has_point(actor.at):
 			order.append(actor)
 
 

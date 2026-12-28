@@ -8,6 +8,7 @@ enum DamageKind { DIRECT, GROUND_FIRE, STATUS }
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
 const CombatLog := preload("res://scripts/field_combat_log.gd")
 const QuestHUD := preload("res://scripts/field_quest_hud.gd")
+const Care := preload("res://scripts/party_care.gd")
 const PartyHUD := preload("res://scripts/field_party_hud.gd")
 const FieldLoot := preload("res://scripts/field_loot.gd")
 const FieldActionFx := preload("res://scripts/field_action_fx.gd")
@@ -721,7 +722,7 @@ func exhausted(threshold := -1.0) -> bool:
 
 
 func stun_party_member(ally: Dictionary, until: float) -> void:
-	if until <= clock:
+	if until <= clock or (not ally.is_empty() and Care.protected(ally, clock)):
 		return
 	if not ally.is_empty():
 		ally.stun_until = maxf(ally.get("stun_until", 0.0), until)
@@ -1860,11 +1861,15 @@ func _wolf_hit(ally: Dictionary, fraction: float) -> void:
 
 
 func _apply_bleed(ally: Dictionary, source: String) -> void:
+	if not ally.is_empty() and Care.protected(ally, clock):
+		return
 	var bleed: Dictionary = player_bleed if ally.is_empty() else ally.get_or_add("bleed", {})
 	_apply_periodic_damage(bleed, ally, source, "출혈")
 
 
 func _apply_poison(ally: Dictionary, source: String) -> void:
+	if not ally.is_empty() and Care.protected(ally, clock):
+		return
 	var poison: Dictionary = player_poison if ally.is_empty() else ally.get_or_add("poison", {})
 	_apply_periodic_damage(poison, ally, source, "중독")
 
@@ -1918,25 +1923,26 @@ func _tick_periodic_damage(state: Dictionary, ally: Dictionary, status: String) 
 
 
 func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, magic := false, element := "normal") -> void:
+	if Care.protected(ally, clock):
+		return
 	var damage := _monster_damage(attacker, ally.combat, fraction, magic, element)
 	party.orders.incoming(self, _source, ally)
 	_hurt_companion(ally, damage)
 
 
 func _hurt_companion(ally: Dictionary, damage: int) -> void:
+	if Care.protected(ally, clock) or damage <= 0:
+		return
 	ally.hp = maxi(0, int(ally.hp) - damage)
 	ally.hit_until = clock + HIT_FLASH_DURATION
-	if ally.hp <= 0:
-		FieldParty.Positions.clear(ally)
 	if ally.kind == "party_member":
 		ally.last_combat = clock
-		return
-	var key: Variant = ally.get("roster_index", -1)
-	if key is String or (key is int and key >= 0):
-		companion_hp[key] = ally.hp
+	else:
+		Care.engaged(ally, clock)
+		Care.sync(self, ally)
 	if ally.hp == 0:
-		ally.erase("strike")
-		Toast.post("%s 동료가 쓰러졌습니다." % Game.data.monsters[ally.kind].name)
+		FieldParty.Positions.clear(ally)
+		Care.fall(self, ally)
 
 
 func add_field_companion(record: Dictionary, at: Vector2, index: Variant = -1, owner_id := "player") -> Dictionary:
@@ -1948,6 +1954,10 @@ func add_field_companion(record: Dictionary, at: Vector2, index: Variant = -1, o
 	ally.name = record.get("name", "")
 	ally.hp = companion_hp.get(index, record.hp)
 	ally.companion = true
+	if record.has("petId") and not testing:
+		ally.record = record
+	Care.engaged(ally, clock)
+	Care.update_retreat(ally)
 	field_companions.append(ally)
 	threat.register(ally)
 	return ally
@@ -1959,6 +1969,13 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 			_tick_periodic_damage(npc.bleed, npc, "출혈")
 		if npc.has("poison") and npc.hp > 0:
 			_tick_periodic_damage(npc.poison, npc, "중독")
+	for i in range(field_companions.size() - 1, -1, -1):
+		var pet := field_companions[i]
+		if pet.hp <= 0 and clock >= pet.get("fades_at", INF):
+			threat.units.erase(FieldParty.Orders._key(pet))
+			field_companions.remove_at(i)
+			if party_hud:
+				party_hud.rebuild(self)
 	party.advance(self, delta, walk_speed)
 	for ally in field_companions:
 		if ally.has("bleed") and ally.hp > 0:
@@ -1967,13 +1984,22 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 			_tick_periodic_damage(ally.poison, ally, "중독")
 		if ally.hp <= 0:
 			continue
+		Care.regenerate(self, ally)
 		ally.cooldown = maxf(0, ally.cooldown - delta)
-		if clock < ally.get("stun_until", 0.0) or (party.orders.stationary() and not ally.has("focus")):
+		var retreat: bool = ally.get("retreating", false)
+		if retreat and ally.has("focus"):
+			FieldParty.Orders._assign(ally, FieldParty.Orders.State.FOLLOW)
+		var stay := party.orders.stationary() and (not retreat or party.orders.command == FieldParty.Orders.Command.STOP)
+		if clock < ally.get("stun_until", 0.0) or (stay and not ally.has("focus")):
 			if ally.has("animal"):
 				ally.animal.advance(Vector2.ZERO, delta)
 			elif ally.has("humanoid"):
 				ally.humanoid.advance(ally.at, ally.at, Rect2(), false, delta)
 			continue
+		if retreat:
+			ally.erase("strike")
+			if ally.has("humanoid"):
+				ally.humanoid.stop_attack()
 		if _advance_strike(ally, delta):
 			continue
 		var before: Vector2 = ally.at
@@ -1982,10 +2008,15 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 		var target: Dictionary = ally.get("focus", {})
 		var goal := position_on_map
 		var in_combat := not target.is_empty()
+		if in_combat and (ally.has("strike") or (ally.has("humanoid") and ally.humanoid.duration > 0)):
+			Care.engaged(ally, clock)
 		# Approach briefly, then keep the hearts clear of the player before joining formation.
 		var greeting: bool = not in_combat and clock < ally.get("tame_reveal_at", -INF) + FieldSkills.TamingFx.FOLLOW_DELAY
 		if not in_combat and not greeting:
-			party.formation.follow(self, ally, walk_speed, delta)
+			if retreat:
+				Care.retreat_to_owner(self, ally, walk_speed, delta)
+			else:
+				party.formation.follow(self, ally, walk_speed, delta)
 			if ally.has("animal"):
 				ally.animal.advance(ally.at - before, delta)
 			elif ally.has("humanoid"):
@@ -2028,6 +2059,7 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 		if ally.has("animal"):
 			ally.animal.advance(ally.at - before, delta)
 		elif ally.has("humanoid") and ally.humanoid.advance(before, ally.at, bounds, in_combat and ally.at.distance_to(goal) <= FieldHumanoid.BOW_RANGE, delta):
+			Care.engaged(ally, clock)
 			_fire_monster_arrow(ally)
 
 
@@ -2046,6 +2078,7 @@ func _pet_melee(ally: Dictionary, target: Dictionary, delta: float) -> void:
 			_hit(target, ally.combat.damage, false, 1.0, true, -1, ally)
 	else:
 		if ready and ally.cooldown <= 0:
+			Care.engaged(ally, clock)
 			ally.cooldown = ally.combat.attackInterval
 			ally.strike = MonsterAttack.new(ally, target.at, _enemy_bounds(target).get_center(), clock, target)
 		if ally.has("animal"):
@@ -2227,13 +2260,37 @@ func _input(event: InputEvent) -> void:
 		attack_held = false
 
 
-func _cast_wheel_skill(point: Vector2) -> void:
+func _offer_potion(key: String) -> void:
+	var type: String = Game.player.potionSlots.get(key, "")
+	if type.is_empty() or Game.quantity(type) <= 0 or clock < player_stun_until:
+		return
+	if not Game.is_potion(type) or Game.data.items[type].heal != "hp":
+		Toast.post("동료에게는 체력 물약만 줄 수 있습니다.")
+		return
+	if Game.consumable_remaining(type) > 0:
+		return
+	attack_held = false
+	skills.held_slot = -1
+	skills.aiming = "give:" + key
+	Toast.post("체력 물약을 줄 동료나 초상화를 클릭하세요.")
+
+
+func _target_action(id: String, point: Vector2) -> bool:
+	var portrait: Dictionary = party_hud.actor_at(point) if party_hud else {}
+	if id.begins_with("give:"):
+		if portrait.is_empty():
+			portrait = skills.heal_target_at(screen_to_world(point), Care.GIVE_RANGE)
+		return Care.give(self, id.trim_prefix("give:"), portrait)
+	return skills.cast(id, screen_to_world(point), portrait)
+
+
+func _cast_wheel_skill(point: Vector2, portrait: Dictionary = {}) -> void:
 	var id := _slot_skill(shortcuts.wheel_index)
 	if id.is_empty():
 		Toast.post("이 슬롯에 등록된 스킬이 없습니다.")
 		shortcuts.flash_skill(false)
 		return
-	shortcuts.flash_skill(skills.cast(id, point))
+	shortcuts.flash_skill(skills.cast(id, point, portrait))
 	_update_cooldown_slots()
 
 
@@ -2250,7 +2307,7 @@ func _gui_input(event: InputEvent) -> void:
 			skills.aiming = ""
 
 			if event.button_index == MOUSE_BUTTON_LEFT:
-				skills.cast(selected, screen_to_world(event.position))
+				_target_action(selected, event.position)
 			accept_event()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -2261,7 +2318,7 @@ func _gui_input(event: InputEvent) -> void:
 				attack_held = true
 				_basic_attack()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_cast_wheel_skill(screen_to_world(event.position))
+			_cast_wheel_skill(screen_to_world(event.position), party_hud.actor_at(event.position) if party_hud else {})
 			accept_event()
 
 
@@ -2285,8 +2342,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE: _dash()
 		KEY_CTRL: _pickup()
 		KEY_F1, KEY_F2, KEY_F3, KEY_F4:
-			if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed and not event.shift_pressed:
-				shortcuts.use_consumable(Game.CONSUMABLE_KEYS[event.physical_keycode - KEY_F1])
+			if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+				var key: String = Game.CONSUMABLE_KEYS[event.physical_keycode - KEY_F1]
+				if event.shift_pressed:
+					_offer_potion(key)
+				else:
+					if skills.aiming.begins_with("give:"):
+						skills.aiming = ""
+					shortcuts.use_consumable(key)
 				accept_event()
 		KEY_ESCAPE:
 			if not skills.aiming.is_empty():
@@ -2374,7 +2437,7 @@ func _draw_world() -> void:
 		if visible_area.grow(120 * OBJECT_SCALE).has_point(at):
 			order.append({"at": at, "kind": "tree", "style": tree.style})
 	for ally in field_companions:
-		if ally.hp > 0 or ally.hit_until > clock:
+		if ally.hp > 0 or ally.get("fades_at", ally.hit_until) > clock:
 			order.append(ally)
 	if company:
 		for actor in company.actors:
@@ -2422,6 +2485,9 @@ func _draw_world() -> void:
 		if grassland and entity.kind in Meadow.PROPS:
 			grassland.draw_prop(world_view, entity, grassland.bush_opacity(entity, meadow_bodies))
 		elif entity.kind in ["raid_member", "party_member"]:
+			if entity.has("fallen_here"):
+				RaidCompany.draw_fallen(world_view, entity)
+				continue
 			if entity.has("shooter") and entity.shooter.aiming and entity.has("focus"):
 				entity.shooter.draw(world_view, entity, clock)
 			elif entity.has("melee") and entity.melee.aiming(entity, clock):
@@ -2732,6 +2798,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if not enemy.has("companion") and clock >= reveal and clock < reveal + 0.15:
 		tint = Color("#ffc7a3")
 	tint = _hit_tint(enemy.hit_until, tint)
+	if enemy.has("fades_at"):
+		tint.a = clampf((enemy.fades_at - clock) / Care.FADE, 0, 1)
 	if enemy.has("egg"):
 		Queen.Brood.draw(world_view, enemy, clock, tint)
 		return

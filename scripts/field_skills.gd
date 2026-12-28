@@ -63,6 +63,15 @@ func target_at(point: Vector2, reach: float) -> Dictionary:
 
 # Resolve the same ally for the targeting ring, a confirmed click and a
 # wheel cast. Return the live actor, never an NPC template or a saved pet.
+func reachable(ally: Dictionary, reach: float) -> bool:
+	if ally.is_empty() or ally.hp <= 0:
+		return false
+	if is_same(ally, Game.player):
+		return true
+	var origin: Vector2 = field.position_on_map
+	return origin.distance_squared_to(ally.at) <= reach * reach and field._clear_line(origin, ally.at)
+
+
 func heal_target_at(point: Vector2, reach: float) -> Dictionary:
 	var origin: Vector2 = field.position_on_map
 	var chosen := {}
@@ -101,7 +110,7 @@ func _heal(ally: Dictionary, amount: int) -> void:
 	if not self_cast:
 		field._track_aim(ally.at)
 		if ally.has("roster_index"):
-			field.companion_hp[ally.roster_index] = ally.hp
+			field.Care.sync(field, ally)
 	field.attack_held = false
 	field.attack_duration = 0.0
 	field.pending_offhand = {}
@@ -146,7 +155,7 @@ func select(id: String, from_button: bool) -> void:
 		cast(id, cursor())
 
 
-func cast(id: String, point: Vector2) -> bool:
+func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	if not can_use(id):
 		return false
 	var skill: Dictionary = Game.data.active[id]
@@ -169,8 +178,8 @@ func cast(id: String, point: Vector2) -> bool:
 			Toast.post("주변에 도발할 적이 없습니다.")
 			return false
 	elif id == "heal":
-		selected = heal_target_at(point, skill.castDistance)
-		if selected.is_empty():
+		selected = portrait if not portrait.is_empty() else heal_target_at(point, skill.castDistance)
+		if not reachable(selected, skill.castDistance):
 			Toast.post("사거리와 시야 안에 있는 자신이나 동료를 선택하세요.")
 			return false
 		missing = heal_limit(selected) - int(selected.hp)
@@ -624,10 +633,13 @@ func tame(enemy: Dictionary, level: int) -> void:
 	var record := {"kind": enemy.kind, "name": monster.name, "hp": enemy.hp, "level": monster.level, "experience": 0}
 	if not enemy.weapon.is_empty():
 		record.weapon = enemy.weapon
-	Game.player.get_or_add("companions", []).append(record)
+	record.hp = maxi(record.hp, ceili(monster.max * 0.5))
+	Game.Pets.capture(record)
 	Game.mark_unread("companions")
 	field.enemies.erase(enemy)
-	fx.target = field.add_field_companion(record, enemy.at, Game.player.companions.size() - 1)
+	var key: Variant = Game.player.companions.size() - 1 if field.testing else field.party.slot("player", record)
+	fx.target = field.add_field_companion(record, enemy.at, key)
+	fx.target.safe_until = field.clock + 3.0
 	fx.target.tame_reveal_at = field.clock + TamingFx.REVEAL
 	fx.message = "%s 길들이기에 성공했습니다." % monster.name
 
@@ -674,9 +686,12 @@ func lightning_frame(fx: Dictionary) -> int:
 
 func draw_ground() -> void:
 	ground_fire.draw(field.world_view, field.clock, true)
-	if aiming == "heal":
-		var ally := heal_target_at(cursor(), Game.data.active.heal.castDistance)
-		if not ally.is_empty():
+	if aiming == "heal" or aiming.begins_with("give:"):
+		var reach: float = field.Care.GIVE_RANGE if aiming != "heal" else Game.data.active.heal.castDistance
+		var ally: Dictionary = field.party_hud.actor_at(field.get_local_mouse_position()) if field.party_hud else {}
+		if ally.is_empty():
+			ally = heal_target_at(cursor(), reach)
+		if reachable(ally, reach) and (aiming == "heal" or not is_same(ally, Game.player)):
 			var feet: Vector2 = field.position_on_map if is_same(ally, Game.player) else ally.at
 			var view: Node2D = field.world_view
 			view.draw_set_transform(feet.round(), 0.0, Vector2(1.0, 0.4))
@@ -803,7 +818,9 @@ func draw() -> void:
 			draw_sheet(skill.sheet, frame, shot.at, shot.ray.angle(), Vector2(0.5, 0.5), frames)
 	for fx: Dictionary in visuals:
 		draw_effect(fx)
-	if aiming != "":
+	if aiming.begins_with("give:"):
+		field.world_view.draw_arc(field.position_on_map, field.Care.GIVE_RANGE, 0, TAU, 64, Color("#a7fcbeaa"), 2)
+	elif aiming != "":
 		draw_aim(Game.data.active[aiming])
 
 

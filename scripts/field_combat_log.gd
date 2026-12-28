@@ -66,6 +66,10 @@ func hit(source: String, amount: int) -> void:
 	_append(Event.HIT, source + "에게 ", str(amount), " 피해를 받았습니다.")
 
 
+func fallen(caption: String, pet: bool) -> void:
+	_append(Event.HIT, caption + " · ", "사망" if pet else "전투 불능", "")
+
+
 func affliction(status: String, source := "") -> void:
 	var suffix := " 상태가 되었습니다."
 	if not source.is_empty():

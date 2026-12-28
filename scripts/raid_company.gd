@@ -126,6 +126,14 @@ static func draw_shadow(canvas: CanvasItem, actor: Dictionary) -> void:
 		Hero.draw_ground_shadow(canvas, at + Vector2.DOWN * SCALE, SCALE)
 
 
+static func draw_fallen(canvas: CanvasItem, actor: Dictionary) -> void:
+	var at: Vector2 = actor.at.round() + Vector2(-24 * actor.facing, -4)
+	var pose := Transform2D(PI * actor.facing / 2, Vector2(actor.facing, 1) * SCALE, 0, at)
+	canvas.draw_set_transform_matrix(pose.translated_local(-Hero.FEET))
+	Hero.draw_body(canvas, actor.look, 0, false, Color("#aa9c92cc"), Vector2.ZERO)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
 static func draw_body(canvas: CanvasItem, actor: Dictionary, clock: float) -> void:
 	var at: Vector2 = actor.at.round()
 	if actor.has("beast"):

@@ -153,9 +153,32 @@ func refresh(field: Control) -> void:
 		queue_redraw()
 	for row in rows:
 		var current := clampi(floori(row.actor.hp), 0, row.maximum)
-		if row.hp != current:
+		var retreating: bool = row.actor.get("retreating", false)
+		if row.hp != current or row.get("retreating", false) != retreating:
+			if current == 0 and row.hp != 0:
+				for i in row.layers.size():
+					if row.layers[i]:
+						row.layers[i] = field.shortcuts._gray(row.layers[i])
+			row.retreating = retreating
 			row.hp = current
 			queue_redraw()
+
+
+# Accept a targeting click only on the visible row, never the scrollbar or command buttons.
+func actor_at(point: Vector2) -> Dictionary:
+	var p := point - position
+	if not visible or p.x < 0 or p.x >= 246 or p.y < 0:
+		return {}
+	var offset := members * STEP
+	var i := floori(p.y / STEP)
+	if i >= members:
+		p.y -= offset + (GAP if members > 0 else 0)
+		if p.y < 0 or p.y >= _available * STEP:
+			return {}
+		i = members + int(scroll.value) + floori(p.y / STEP)
+	if i >= rows.size() or int(p.y) % STEP >= 60:
+		return {}
+	return rows[i].actor
 
 
 func _slab(x: int, y: int, w: int, h: int, color: Color) -> void:
@@ -182,10 +205,15 @@ func _row(row: Dictionary, y: int, pet: bool) -> void:
 	draw_rect(Rect2(57, y + 54, 185, 1), Color("#664632"))
 	_slab(0, y + 2, 60, 60, Color("#221611a0"))
 	_slab(0, y, 60, 60, INK)
-	_slab(2, y + 2, 56, 56, Color("#b6c69a") if pet else Color("#e5b978"))
+	var trim := Color("#b6c69a") if pet else Color("#e5b978")
+	if row.hp == 0:
+		trim = Color("#9e9792")
+	elif pet and row.hp * 2 <= row.maximum:
+		trim = Color("#ff644e") if row.hp * 10 <= row.maximum * 3 else Color("#ffba49")
+	_slab(2, y + 2, 56, 56, trim)
 	_slab(4, y + 4, 52, 52, Color("#583d2c"))
 	var frame := Rect2(6, y + 6, 48, 48)
-	draw_rect(frame, Color("#ccceaa") if pet else Color("#edd3a4"))
+	draw_rect(frame, Color("#817d79") if row.hp == 0 else (Color("#ccceaa") if pet else Color("#edd3a4")))
 	draw_rect(Rect2(6, y + 6, 48, 4), Color("#b2b887") if pet else Color("#d0b284"))
 	draw_rect(Rect2(6, y + 46, 48, 8), Color("#b6bf97") if pet else Color("#dec092"))
 	for tex: Texture2D in row.layers:
@@ -200,9 +228,13 @@ func _row(row: Dictionary, y: int, pet: bool) -> void:
 	draw_rect(Rect2(68, y + 33, 168, 15), Color("#150f0e"))
 	draw_rect(Rect2(69, y + 34, 166, 13), Color("#ccaa70"))
 	draw_rect(Rect2(70, y + 35, 164, 11), Color("#402322"))
-	if row.hp > 0:
-		var filled := maxi(1, floori(162.0 * row.hp / row.maximum))
-		draw_rect(Rect2(71, y + 36, filled, 9), Color("#a12f2c"))
-		draw_rect(Rect2(71, y + 36, filled, 7), Color("#d94a40"))
-		draw_rect(Rect2(71, y + 36, filled, 2), Color("#fb8a65"))
-		draw_rect(Rect2(70 + filled, y + 36, 1, 9), Color("#ffc187"))
+	if row.hp == 0:
+		_label(Vector2(69, y + 47), "사망" if pet else "전투 불능", HORIZONTAL_ALIGNMENT_CENTER, 164, 16, Color("#ffcebd"))
+		return
+	if row.get("retreating", false):
+		_label(Vector2(3, y + 57), "위험", HORIZONTAL_ALIGNMENT_CENTER, 54, 16, Color("#ffce8e"))
+	var filled := maxi(1, floori(162.0 * row.hp / row.maximum))
+	draw_rect(Rect2(71, y + 36, filled, 9), Color("#a12f2c"))
+	draw_rect(Rect2(71, y + 36, filled, 7), Color("#d94a40"))
+	draw_rect(Rect2(71, y + 36, filled, 2), Color("#fb8a65"))
+	draw_rect(Rect2(70 + filled, y + 36, 1, 9), Color("#ffc187"))

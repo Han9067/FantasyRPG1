@@ -199,6 +199,27 @@ func keep_expired_roster() -> void:
 				"weapon":actor.get("weapon", "")}
 
 
+# Enrollment uses slot numbers. Never let a survivor inherit a dead pet's place.
+func remove_pet(index: int) -> void:
+	if not state.get("joined", false):
+		return
+	if state.status == "expired":
+		keep_expired_roster()
+		return
+	for i in range(state.allies.size() - 1, -1, -1):
+		var id: String = state.allies[i]
+		if not id.begins_with("pet:"):
+			continue
+		var slot := int(id.trim_prefix("pet:"))
+		if slot == index:
+			state.allies.remove_at(i)
+		elif slot > index:
+			state.allies[i] = "pet:%d" % (slot - 1)
+	if count() < MINIMUM:
+		state.announced = false
+		state.status = "open"
+
+
 func _valid_archive(r: Dictionary) -> bool:
 	if not r.has("archivedSlots"):
 		return true
