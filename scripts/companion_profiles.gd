@@ -40,6 +40,7 @@ static func profile(row: Dictionary = {}, live: Dictionary = {}) -> Dictionary:
 		"name":actor.get("name", row.get("name", "동료")), "npc":row.get("npc", {}),
 		"level":Game.level() if me else int(actor.get("level", 0)), "age":int(actor.get("age", 0)),
 		"personality":actor.get("personality", ""), "adventurerRank":actor.get("adventurerRank", ""),
+		"experience":int(actor.experience) if me else int(Game.player.get("npcExperience", {}).get(row.id, 0)),
 		"combat":stats, "stamina":stamina, "equipment":gear, "current":current, "maxima":maxima,
 	}
 

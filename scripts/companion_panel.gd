@@ -157,10 +157,12 @@ func _member_info(p: Panel, hero: Dictionary) -> void:
 		_text(p, 226, 160, 210, 40, grade, 23, BLUE)
 		var age := "%d세" % hero.age
 		_text(p, 226, 195, 210, 40, age if hero.me else age + " · " + hero.personality, 22, SUB)
+		_text(p, 24, 236, 128, 34, "경험치", 21, SUB)
+		_text(p, 158, 236, 278, 34, str(hero.experience), 22, ui.INK, RIGHT).name = "MemberExperience"
 		if hero.me:
-			_resource(p, 249, "체력", hero.current[0], hero.maxima[0])
+			_resource(p, 272, "체력", hero.current[0], hero.maxima[0])
 		else:
-			_resource(p, 249, "호감도", Game.social.score(hero.id), 100)
+			_resource(p, 272, "호감도", Game.social.score(hero.id), 100)
 		_gear(p, hero.equipment)
 		var link := _button(p, 20, 584, 420, 57, "", show_pet.bind(selected, 0), "ivory")
 		link.name = "MemberPets"
@@ -186,12 +188,12 @@ func _member_info(p: Panel, hero: Dictionary) -> void:
 
 
 func _gear(p: Panel, gear: Dictionary) -> void:
-	_heading(p, "주요 장비", 329)
-	_line(p, 170, 348, 267, 2)
+	_heading(p, "주요 장비", 345)
+	_line(p, 170, 364, 267, 2)
 	var offhand: bool = gear.has("right") and gear.right != "arrow"
 	for i in 3:
 		var key: String = gear.get(["left", "right" if offhand else "head", "body"][i], "")
-		var y := 384 + i * 64
+		var y := 392 + i * 62
 		var icon := _panel(p, 20, y, 56, 56, PALE, TRIM)
 		_item(icon, 1, 1, 54, key)
 		_text(p, 95, y, 95, 56, ["무기 1", "무기 2" if offhand else "투구", "갑옷"][i], 21, SUB)

@@ -132,6 +132,7 @@ var loot: Array[Dictionary] = []
 var combat_log := CombatLog.new()
 var quest_hud: QuestHUD
 var party_hud: PartyHUD
+var boss_targets := preload("res://scripts/field_boss_targets.gd").new()
 var status_cards := preload("res://scripts/field_status_cards.gd").new()
 var loot_panel := FieldLoot.new()
 var shots: Array[Dictionary] = []
@@ -350,6 +351,11 @@ func _hud() -> void:
 	column.add_child(pair)
 	_add_meter(pair, "actionPoints", "행동력", Color("#ab7d3f"))
 	_add_meter(pair, "satiety", "포만감", Color("#63955a"))
+	add_child(boss_targets)
+	# Container layout and pet scrolling can finish after the combat tick.
+	resources.hp.meter.item_rect_changed.connect(boss_targets.refresh.bind(self))
+	if party_hud:
+		party_hud.scroll.value_changed.connect(boss_targets.refresh.bind(self).unbind(1))
 	add_child(food_hud)
 	food_hud.setup(resources.satiety.meter, raid_test or not testing, true)
 	_update_hud()
@@ -604,6 +610,7 @@ func _enter_floor(index: int, right: bool) -> void:
 		if party_hud:
 			party_hud.rebuild(self)
 			party_hud.refresh(self)
+	boss_targets.refresh(self)
 	_separate_monsters()
 	title_label.text = "%s %d층" % [region.name, index + 1] if floor_data.has("cave") else region.name
 	exits.visible = _is_exit()
@@ -1780,7 +1787,8 @@ func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, comp
 			drops = Game.roll_monster_drops(enemy.kind, equipped)
 		else:
 			enemy.respawn = clock + 20
-			drops = Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1), equipped, region.id)
+			drops = Game.defeat(enemy.kind, region.get("mission", ""), enemy.get("spawn_index", -1),
+				equipped, region.id, party.actors)
 			if enemy.boss and region.type == "필드":
 				Guild.on_boss_kill(region.id, enemy.kind)
 		var xp := int(Game.player.experience) - previous_xp
@@ -2197,6 +2205,7 @@ func _update_hud(maximum: Dictionary = Game.stats()) -> void:
 	status_cards.refresh(self, tired)
 	if party_hud:
 		party_hud.refresh(self)
+	boss_targets.refresh(self)
 	for key: String in resources:
 		var entry: Dictionary = resources[key]
 		var meter: ProgressBar = entry.meter

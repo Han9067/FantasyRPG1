@@ -164,6 +164,24 @@ func refresh(field: Control) -> void:
 			queue_redraw()
 
 
+# Only visible portraits get a marker. Pets can have identical names and
+# creatures owned by other adventurers never have a row in this HUD.
+func target_center(actor: Dictionary) -> Vector2:
+	if not visible:
+		return Vector2.ZERO
+	for i in rows.size():
+		if not is_same(rows[i].actor, actor):
+			continue
+		if i < members:
+			return position + Vector2(270, i * STEP + 30)
+		var index := i - members - int(scroll.value)
+		if index < 0 or index >= _available:
+			return Vector2.ZERO
+		var x := 286 if scroll.visible else 270
+		return position + Vector2(x, (members + index) * STEP + (GAP if members else 0) + 30)
+	return Vector2.ZERO
+
+
 # Accept a targeting click only on the visible row, never the scrollbar or command buttons.
 func actor_at(point: Vector2) -> Dictionary:
 	var p := point - position

@@ -1603,8 +1603,15 @@ func sync_monster_drops(rows: Dictionary) -> void:
 				data.drops.get_or_add(kind, []).append({"type":type, "percent":rate.to_float()})
 
 
-func defeat(type: String, mission := "", spawn := -1, equipped := "", region_id := "") -> Array[String]:
+func defeat(type: String, mission := "", spawn := -1, equipped := "", region_id := "",
+		adventurers: Array[Dictionary] = []) -> Array[String]:
 	var xp := kill_xp(type)
+	# FieldParty assembles one actor per participant. Orders, distance, knockout
+	# and the final blow do not change anyone's share of this kill.
+	if not adventurers.is_empty():
+		var earned: Dictionary = player.get_or_add("npcExperience", {})
+		for actor in adventurers:
+			earned[actor.id] = int(earned.get(actor.id, 0)) + xp
 	gain_experience(xp)
 	Guild.on_kill(type, mission, spawn, region_id)
 	record("%s 처치, 경험치 +%d" % [data.monsters[type].name, xp])
