@@ -16,6 +16,7 @@ const BOSS_TEST := {
 	"floors": [{"width": 1800, "height": 1800, "monsters": [], "trees": [], "walls": [], "no_respawn": true}]
 }
 const RaidArena := preload("res://scripts/raid_arena.gd")
+const FieldParty := preload("res://scripts/field_party.gd")
 const RaidCompany := preload("res://scripts/raid_company.gd")
 const RaidSigns := preload("res://scripts/raid_signs.gd")
 const RAID_TEST := {
@@ -101,6 +102,7 @@ var region: Dictionary
 var testing := false
 var raid_test := false
 var company: RaidCompany
+var party := FieldParty.new()
 var original_player: Dictionary
 var original_log: Array[String]
 var floor_index := 0
@@ -473,16 +475,23 @@ func _enter_floor(index: int, right: bool) -> void:
 	attack_held = false
 	attack_duration = 0.0
 	pending_offhand = {}
+	var transferring := index != floor_index and not floor_data.is_empty()
 	floor_index = index
 	enemies = []
 	loot = []
+	# Projectiles and knock-up coordinates belong to a floor. Timed effects
+	# belong to the expedition and use the uninterrupted field clock.
+	var dodge_until := skills.dodge_until
 	skills.reset()
-	player_bleed.clear()
-	player_poison.clear()
+	if transferring:
+		skills.dodge_until = dodge_until
+	else:
+		player_bleed.clear()
+		player_poison.clear()
+		player_stun_until = 0.0
+		player_stun_duration = 0.0
 	venom_shots.clear()
 	player_lift.clear()
-	player_stun_until = 0.0
-	player_stun_duration = 0.0
 	status_cards.refresh(self, exhausted())
 	action_fx.reset()
 	shots.clear()
@@ -552,19 +561,15 @@ func _enter_floor(index: int, right: bool) -> void:
 			enemy.spawn_index = spawn.get("spawn", -1)
 			enemies.append(enemy)
 
-	field_companions.clear()
 	if raid_test:
+		field_companions.clear()
 		# The sign-up list already includes registered followers, in party order.
 		var participants := Game.raid.participants()
 		var slots := RaidArena.formation(participants.size())
 		position_on_map = slots[0]
 		company = RaidCompany.new(self, participants, slots)
 	else:
-		var roster: Array = Game.player.get("companions", [])
-		for slot in roster.size():
-			var record: Dictionary = roster[slot]
-			if Game.data.monsters.has(record.kind) and companion_hp.get(slot, record.hp) > 0:
-				add_field_companion(record, position_on_map, slot)
+		party.enter(self, right)
 	_separate_monsters()
 	title_label.text = "%s %d층" % [region.name, index + 1] if floor_data.has("cave") else region.name
 	exits.visible = _is_exit()
@@ -1779,18 +1784,20 @@ func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, mag
 func _hurt_companion(ally: Dictionary, damage: int) -> void:
 	ally.hp = maxi(0, int(ally.hp) - damage)
 	ally.hit_until = clock + HIT_FLASH_DURATION
-	if ally.get("roster_index", -1) >= 0:
-		companion_hp[ally.roster_index] = ally.hp
+	var key: Variant = ally.get("roster_index", -1)
+	if key is String or (key is int and key >= 0):
+		companion_hp[key] = ally.hp
 	if ally.hp == 0:
 		ally.erase("strike")
 		Toast.post("%s 동료가 쓰러졌습니다." % Game.data.monsters[ally.kind].name)
 
 
-func add_field_companion(record: Dictionary, at: Vector2, index := -1) -> Dictionary:
+func add_field_companion(record: Dictionary, at: Vector2, index: Variant = -1, owner_id := "player") -> Dictionary:
 	var ally := _spawn(record.kind, at, record.get("weapon", ""))
 	if not ally.weapon.is_empty():
 		record.weapon = ally.weapon
 	ally.roster_index = index
+	ally.owner_id = owner_id
 	ally.hp = companion_hp.get(index, record.hp)
 	ally.companion = true
 	field_companions.append(ally)
@@ -1798,8 +1805,8 @@ func add_field_companion(record: Dictionary, at: Vector2, index := -1) -> Dictio
 
 
 func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) -> void:
-	for index in field_companions.size():
-		var ally := field_companions[index]
+	party.advance(self, delta, walk_speed)
+	for ally in field_companions:
 		if ally.has("bleed") and ally.hp > 0:
 			_tick_periodic_damage(ally.bleed, ally, "출혈")
 		if ally.has("poison") and ally.hp > 0:
@@ -1820,12 +1827,17 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 		var ranged: bool = ally.has("humanoid") and ally.humanoid.ranged
 		var reach := FieldHumanoid.BOW_RANGE if ranged else FieldHumanoid.ATTACK_DISTANCE
 		var target := _nearest(ally.at, reach if ranged else 145.0)
-		var goal := position_on_map + Vector2(-facing * (64 + index * 48), 0)
+		var goal := position_on_map
 		var in_combat := not target.is_empty() and position_on_map.distance_to(ally.at) < 240 and _clear_line(ally.at, target.at)
 		# Approach briefly, then keep the hearts clear of the player before joining formation.
 		var greeting: bool = not in_combat and clock < ally.get("tame_reveal_at", -INF) + FieldSkills.TamingFx.FOLLOW_DELAY
-		if greeting:
-			goal = position_on_map
+		if not in_combat and not greeting:
+			party.formation.follow(self, ally, walk_speed, delta)
+			if ally.has("animal"):
+				ally.animal.advance(ally.at - before, delta)
+			elif ally.has("humanoid"):
+				ally.humanoid.advance(before, ally.at, Rect2(), false, delta)
+			continue
 		if in_combat:
 			goal = target.at
 			if ally.has("humanoid"):
@@ -1842,14 +1854,10 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 			stop_distance = reach
 		if greeting:
 			stop_distance = 112.0
-		if (outpost or obstacles) and not in_combat and not _open_segment(position_on_map, goal):
-			goal = position_on_map
 		if ally.at.distance_to(goal) > stop_distance:
 			var speed := Game.field_walk_speed(Game.data.monsters[ally.kind].attributes.agi)
 			if greeting:
 				speed = 96.0 if clock < ally.tame_reveal_at - 0.35 else 0.0
-			elif not in_combat and ally.at.distance_to(goal) > 100:
-				speed = maxf(speed, walk_speed * 1.6)
 			var step := speed * delta
 			if ally.has("humanoid") and bounds.has_area():
 				step = minf(step, ally.at.distance_to(goal) - stop_distance)
@@ -2176,6 +2184,7 @@ func _draw_world() -> void:
 		for actor in company.actors:
 			if visible_area.grow(128).has_point(actor.at):
 				order.append(actor)
+	party.visible_members(order, visible_area.grow(128))
 	order.append({"at": position_on_map, "kind": ""})
 	var actor_positions := PackedVector2Array()
 	if forest:
@@ -2185,8 +2194,8 @@ func _draw_world() -> void:
 			if visible_area.intersects(tree.dst):
 				order.append(tree)
 	for entity: Dictionary in order:
-		if entity.kind == "raid_member":
-			company.draw_shadow(world_view, entity)
+		if entity.kind in ["raid_member", "party_member"]:
+			RaidCompany.draw_shadow(world_view, entity)
 			continue
 		if raid_test and entity.kind == "death_knight" and entity.hp > 0:
 			RaidSigns.draw_aura(world_view, entity.at.round(), clock)
@@ -2214,8 +2223,12 @@ func _draw_world() -> void:
 	for entity: Dictionary in order:
 		if grassland and entity.kind in Meadow.PROPS:
 			grassland.draw_prop(world_view, entity, grassland.bush_opacity(entity, meadow_bodies))
-		elif entity.kind == "raid_member":
-			company.draw_body(world_view, entity, clock)
+		elif entity.kind in ["raid_member", "party_member"]:
+			RaidCompany.draw_body(world_view, entity, clock)
+			if entity.kind == "party_member":
+				FieldParty.draw_health(world_view, entity)
+				if grassland:
+					meadow_bodies.append(Rect2(entity.at - Vector2(24, 52), Vector2(48, 52)))
 		elif entity.kind == "tree" and forest:
 			forest.draw_tree(world_view, entity, actor_positions)
 		elif entity.kind == "tree":
@@ -2236,7 +2249,7 @@ func _draw_world() -> void:
 				_draw_enemy(entity)
 			entity.king.draw_front(world_view, clock)
 		# Foliage can cover a body but should never hide its combat indicators.
-		if grassland and entity.has("hp"):
+		if grassland and entity.has("combat"):
 			_draw_enemy_indicators(entity)
 	# A shot can still be on screen while the mouth is outside the camera.
 	for enemy: Dictionary in enemies:
@@ -2248,7 +2261,7 @@ func _draw_world() -> void:
 			enemy.technique.draw_front(world_view, clock)
 		if enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY:
 			enemy.king.volley.draw_shots(world_view)
-	if raid_test:
+	if raid_test or not party.actors.is_empty():
 		RaidSigns.draw_player(world_view, position_on_map.round())
 	skills.draw()
 	action_fx.draw_arrows(world_view, shots, clock)
@@ -2543,7 +2556,7 @@ func _draw_enemy_indicators(enemy: Dictionary) -> void:
 	var top := _enemy_health_bar_anchor(enemy)
 	world_view.draw_set_transform(top, 0, Vector2.ONE / CAMERA_ZOOM)
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width, 5)), Color("#15251f"))
-	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#d17463"))
+	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#8deaaf") if enemy.get("companion", false) else Color("#d17463"))
 	# Auxiliary text stays below the bar so status changes never move it.
 	var tag: String = "동료" if enemy.has("companion") and clock >= reveal else enemy.get("status", {}).get("type", "")
 	if not tag.is_empty():

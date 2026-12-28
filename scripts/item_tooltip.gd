@@ -97,6 +97,8 @@ func describe(item: Dictionary, merchant: String, stock: bool) -> void:
 	var prose := str(info.get("description", "")).strip_edges()
 	if prose in ["", "없음", "0"] or prose.replace(" ", "") == title.replace(" ", ""):
 		prose = FALLBACKS.get(item.type, "")
+	if Game.is_pending_skillbook(info):
+		prose = Game.BOOK_PENDING_MESSAGE
 	description = _wrap(prose)
 	_quote(info, item, merchant, stock)
 	var height := HEADER + 78 + description.size() * LINE_HEIGHT

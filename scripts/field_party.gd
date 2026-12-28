@@ -1,0 +1,103 @@
+extends RefCounted
+
+# The expedition owns this roster. No world coordinates, timers or animation
+# state are ever written to the permanent roster or shared NPC templates.
+const Preview := preload("res://scripts/adventurer_preview.gd")
+const Profiles := preload("res://scripts/companion_profiles.gd")
+const Formation := preload("res://scripts/party_formation.gd")
+const PET_STATE := ["hp", "sp", "mp", "cooldown", "stun_until", "poison", "bleed"]
+
+var actors: Array[Dictionary] = []
+var formation := Formation.new()
+var column: float:
+	get: return formation.column
+var _started := false
+
+
+func _assemble() -> void:
+	var seen := {}
+	var preview := Preview.new()
+	for row in Game.social.member_rows():
+		# Name-only saves still resolve through member_rows. An unresolvable
+		# person keeps their original slot in town but has no invented loadout.
+		if row.npc.is_empty() or seen.has(row.id):
+			continue
+		seen[row.id] = true
+		var npc: Dictionary = row.npc
+		if npc.get("dead", false) or not npc.get("alive", true):
+			continue
+		var stats := Profiles.profile(row)
+		if stats.current[0] <= 0:
+			continue
+		preview.use_npc(npc)
+		actors.append({"id": row.id, "kind": "party_member", "look": preview.appearance,
+			"second": preview.offhand_weapon, "motion": float(actors.size()), "walking": false,
+			"hp": stats.current[0], "sp": stats.current[1], "mp": stats.current[2], "max_hp": stats.maxima[0]})
+	preview.free()
+
+
+# Player indices must stay numeric for old journeys and the companion window.
+# Pet names and species are not unique, even within a single owner's group.
+static func pet_key(owner: String, index: int) -> Variant:
+	return index if owner == "player" else "%s:%d" % [owner, index]
+
+
+func enter(field: Control, right: bool) -> void:
+	if not _started and not field.testing:
+		_assemble()
+	_started = true
+	var previous := {}
+	for pet in field.field_companions:
+		if pet.has("roster_index"):
+			previous[pet.roster_index] = pet
+	field.field_companions.clear()
+	_add_pets(field, "player", previous)
+	for actor in actors:
+		if actor.hp > 0:
+			_add_pets(field, actor.id, previous)
+	formation.place(field, actors, right)
+
+
+func _add_pets(field: Control, owner: String, previous: Dictionary) -> void:
+	var pets := Game.social.pets(owner)
+	for index in pets.size():
+		var record: Dictionary = pets[index]
+		var key: Variant = pet_key(owner, index)
+		if not Game.data.monsters.has(record.kind) or field.companion_hp.get(key, record.hp) <= 0:
+			continue
+		var ally: Dictionary = field.add_field_companion(record, field.position_on_map, key, owner)
+		# Recreate only map-bound components. Status deadlines use the same
+		# expedition clock. Old targets, swings and projectiles stay behind.
+		var old: Dictionary = previous.get(key, {})
+		for prop: String in PET_STATE:
+			if old.has(prop):
+				ally[prop] = old[prop]
+
+
+func advance(field: Control, delta: float, speed: float) -> void:
+	if actors.is_empty() and field.field_companions.is_empty():
+		return
+	formation.advance(field, actors, delta)
+	for actor in actors:
+		if actor.hp <= 0:
+			continue
+		var before: Vector2 = actor.at
+		if field.clock >= actor.get("stun_until", 0.0):
+			formation.follow(field, actor, speed, delta)
+		var moved: Vector2 = actor.at - before
+		actor.walking = moved.length_squared() > 0.01
+		if absf(moved.x) > 0.1:
+			actor.facing = -1 if moved.x > 0 else 1
+		actor.motion = fmod(actor.motion + (moved.length() / 12.5 if actor.walking else delta * 6), 4.0)
+
+
+func visible_members(order: Array[Dictionary], view: Rect2) -> void:
+	for actor in actors:
+		if actor.hp > 0 and view.has_point(actor.at):
+			order.append(actor)
+
+
+static func draw_health(view: Node2D, actor: Dictionary) -> void:
+	var start: Vector2 = actor.at.round() + Vector2(-24, 6)
+	view.draw_rect(Rect2(start, Vector2(48, 5)), Color("#15251f"))
+	view.draw_rect(Rect2(start + Vector2.ONE, Vector2(floorf(46.0 * actor.hp / actor.max_hp), 3)), Color("#90dffa"))

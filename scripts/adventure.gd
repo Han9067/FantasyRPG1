@@ -1628,6 +1628,10 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	for button: Button in column.get_children():
 		button.custom_minimum_size.y = 59
 		button.add_theme_font_size_override("font_size", 33)
+	if actions.has("buy") and Game.is_pending_skillbook(definition):
+		var warning := _label(column, Game.BOOK_PENDING_MESSAGE, 20, Color("#92351e"))
+		warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.move_child(warning, 1)
 	menu.popup_hide.connect(func():
 		if is_instance_valid(grid):
 			grid.selected = {}
@@ -1788,6 +1792,8 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 					_dash_help(popup)
 					return
 				message = "%s 사용" % item_name
+			elif Game.is_pending_skillbook(definition):
+				message = Game.BOOK_PENDING_MESSAGE
 			elif definition.has("learnSkill"):
 				message = "이미 배운 기술입니다."
 			elif definition.has("heal") or definition.has("satiety"):

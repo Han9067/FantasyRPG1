@@ -1,0 +1,313 @@
+extends RefCounted
+
+# Arc length along actual player steps, never the weapon/cursor facing.
+const SAMPLE := 8.0
+const STOP := 12.0
+const BODY_GAP := 54.0
+const FILE_GAP := 76.0
+const PET_GAP := 96.0
+const DIAMOND := [Vector2(80, -64), Vector2(80, 64), Vector2(146, 0)]
+
+var column := 0.0
+var _line: Array[Dictionary] = []
+var _points := PackedVector2Array()
+var _lengths := PackedFloat64Array()
+var _start_direction := Vector2.RIGHT
+var _head := Vector2.ZERO
+var _distance := 0.0
+var _next_probe := 0.0
+var _hold_until := -1.0
+var _tail := 0.0
+var _dirty := false
+var _idle := 0.0
+
+
+func place(field: Control, actors: Array[Dictionary], right: bool) -> void:
+	_head = field.position_on_map
+	_start_direction = Vector2.LEFT if right else Vector2.RIGHT
+	_points = PackedVector2Array([_head])
+	_lengths = PackedFloat64Array([0.0])
+	_distance = 0.0
+	_next_probe = 0.0
+	_idle = 0.0
+	_hold_until = -1.0
+	column = 0.0
+	_order(actors, field.field_companions)
+	var occupied := PackedVector2Array([_head])
+	for enemy: Dictionary in field.enemies:
+		if enemy.hp > 0:
+			occupied.append(enemy.at)
+	for item in _line:
+		var actor: Dictionary = item.actor
+		var home: Vector2 = _head - _start_direction * item.wide.x + _start_direction.rotated(PI / 2) * item.wide.y
+		# Near entrances there may be less room behind the player than a full
+		# diamond needs. Keep the last row to the sides of the doorway.
+		var at := _vacancy(field, _head, _inside(field, home), occupied, true)
+		occupied.append(at)
+		actor.at = at
+		actor.home = at
+		actor.goal = at
+		actor.route = PackedVector2Array()
+		actor.route_goal = at
+		actor.repath_at = 0.0
+		if actor.has("look"):
+			actor.facing = 1 if right else -1
+			actor.walking = false
+		elif actor.has("animal"):
+			actor.animal.facing = -1 if right else 1
+		_progress(actor)
+
+
+func _order(actors: Array[Dictionary], pets: Array[Dictionary]) -> void:
+	_line.clear()
+	_tail = 0
+	var offsets := {"player":Vector2.ZERO}
+	for hero in actors:
+		if hero.hp > 0:
+			var wide: Vector2 = DIAMOND[_line.size()]
+			_line.append({"actor":hero, "wide":wide, "file":_tail + FILE_GAP})
+			offsets[hero.id] = wide
+			_tail += FILE_GAP
+	var count := _line.size()
+	if count == 1:
+		_line[0].wide = Vector2(82, 0)
+		offsets[_line[0].actor.id] = _line[0].wide
+	var ordinal := {}
+	for pet in pets:
+		if pet.hp <= 0:
+			continue
+		var owner: String = pet.get("owner_id", "player")
+		var index: int = ordinal.get(owner, 0)
+		ordinal[owner] = index + 1
+		var offset: Vector2 = offsets.get(owner, Vector2.ZERO)
+		var side := -1 if index % 2 == 0 else 1
+		var row := floori(index / 2.0)
+		var wide := Vector2((176 if count >= 2 else (144 if count else 88)) + row * PET_GAP, side * (92 if count >= 2 else 53))
+		if owner != "player":
+			wide = offset + Vector2(100 + row * PET_GAP, side * 46)
+		elif count == 0 and pets.size() == 1:
+			wide.y = 0
+		_tail += PET_GAP
+		_line.append({"actor":pet, "wide":wide, "file":_tail})
+	_dirty = true
+
+
+# Leave room for fur, weapons and shadows when a row reaches a map edge.
+func _inside(field: Control, point: Vector2) -> Vector2:
+	return point.clamp(Vector2(54, 68), field.world_size - Vector2(54, 36))
+
+
+func _open(field: Control, start: Vector2, point: Vector2) -> bool:
+	return point == field._clamp_position(point) and field._open_segment(start, point)
+
+
+func _free(point: Vector2, taken: PackedVector2Array, gap := BODY_GAP) -> bool:
+	for other in taken:
+		if point.distance_squared_to(other) < gap * gap:
+			return false
+	return true
+
+
+func _vacancy(field: Control, from: Vector2, target: Vector2, taken: PackedVector2Array, spawn := false) -> Vector2:
+	if _free(target, taken) and _open(field, from, target):
+		return target
+	# Try the nearby footpath before reserving another row. Never search across
+	# a wall. More rings are allowed on arrival for large collections of pets.
+	if not spawn and _free(from, taken) and field._passable(from):
+		return from
+	var rings := maxi(6, ceili(sqrt(taken.size()) * 2.0)) if spawn else 3
+	for radius in range(1, rings + 1):
+		var steps := 8 * radius
+		for i in steps:
+			var p := target + Vector2.RIGHT.rotated(i * TAU / steps) * (BODY_GAP + 2) * radius
+			if p == _inside(field, p) and _free(p, taken) and _open(field, from, p):
+				return p
+	# An extremely small walkable region may not fit the preferred spacing.
+	return from
+
+
+func _sample(behind: float) -> Vector2:
+	if behind <= 0:
+		return _head
+	var d := _distance - behind
+	if d <= _lengths[0]:
+		return _points[0] + _start_direction * (d - _lengths[0])
+	var n := _lengths.bsearch(d)
+	var end := _head if n == _points.size() else _points[n]
+	var length := _distance if n == _points.size() else _lengths[n]
+	return _points[n - 1].lerp(end, (d - _lengths[n - 1]) / (length - _lengths[n - 1]))
+
+
+func _record(at: Vector2) -> void:
+	_distance += at.distance_to(_head)
+	_head = at
+	if _distance - _lengths[-1] >= SAMPLE:
+		_points.append(at)
+		_lengths.append(_distance)
+		# Discard in batches, keeping enough path for recovery and the tail.
+		if _lengths.size() > 32 and _distance - _lengths[16] > _tail + 512:
+			_points = _points.slice(16)
+			_lengths = _lengths.slice(16)
+
+
+func _bottleneck(field: Control, direction: Vector2) -> bool:
+	var side := direction.rotated(PI / 2)
+	for ahead in [0.0, 96.0]:
+		var p: Vector2 = _head + direction * ahead
+		if ahead > 0 and not _open(field, _head, p):
+			continue
+		if not _open(field, p, p + side * 134.0) and not _open(field, p, p - side * 134.0):
+			return true
+	return false
+
+
+func _targets(field: Control) -> void:
+	var taken := PackedVector2Array([_head])
+	for item in _line:
+		var actor: Dictionary = item.actor
+		var back := lerpf(item.wide.x, item.file, column)
+		var center := _sample(back)
+		var normal := _sample(back + 22).direction_to(_sample(back - 22)).rotated(PI / 2)
+		var offset: Vector2 = normal * item.wide.y * (1.0 - column)
+		var anchor: Vector2 = _inside(field, center)
+		if not field._passable(anchor):
+			anchor = _head
+		var at: Vector2 = _inside(field, anchor + offset)
+		if not _open(field, anchor, at):
+			at = _inside(field, anchor + offset * 0.5)
+		actor.goal = _vacancy(field, anchor, at, taken)
+		taken.append(actor.goal)
+	_dirty = false
+
+
+func advance(field: Control, actors: Array[Dictionary], delta: float) -> void:
+	# Taming and defeats can change the order mid-floor. Rebuild only when needed.
+	var i := 0
+	var changed := false
+	for group: Array in [actors, field.field_companions]:
+		for actor: Dictionary in group:
+			if actor.hp <= 0:
+				continue
+			if i >= _line.size() or not is_same(actor, _line[i].actor):
+				changed = true
+				break
+			i += 1
+	if changed or i != _line.size():
+		_order(actors, field.field_companions)
+	var at: Vector2 = field.position_on_map
+	var moved := not at.is_equal_approx(_head)
+	if moved:
+		_record(at)
+	if _line.size() > 1 and field.navigation and _distance >= _next_probe:
+		_next_probe = _distance + 16.0
+		if _bottleneck(field, _sample(36).direction_to(at)):
+			_hold_until = _distance + _tail
+	var was := column
+	column = move_toward(column, 1.0 if _distance <= _hold_until else 0.0, delta / 1.8)
+	if moved or _dirty or was != column:
+		_idle = 0.0
+		_targets(field)
+	else:
+		_idle += delta
+
+
+static func speed_factor(distance: float) -> float:
+	if distance > 300: return 1.6
+	if distance > 160: return 1.4
+	if distance > 80: return 1.2
+	return 1.0
+
+
+func _progress(actor: Dictionary) -> void:
+	actor.progress_at = actor.at
+	actor.blocked_time = 0.0
+
+
+func _rejoin(field: Control, actor: Dictionary) -> bool:
+	# Rescue is strictly off camera and out of combat, including attacks that
+	# have not done damage yet. Do not jump a follower through a visible wall.
+	if field.clock - field.last_combat < 4 or field.clock - field.last_attack < 2:
+		return false
+	var visible := Rect2(field.camera, field.size / field.CAMERA_ZOOM).grow(96)
+	if visible.has_point(actor.at) or actor.has("strike") or actor.get("stun_until", 0.0) > field.clock:
+		return false
+	var reserved := PackedVector2Array([_head])
+	for other in _line:
+		if not is_same(actor, other.actor):
+			reserved.append(other.actor.at)
+	var dest := _vacancy(field, _head, _inside(field, _sample(90)), reserved, true)
+	if dest == _head:
+		return false
+	for enemy: Dictionary in field.enemies:
+		if enemy.hp > 0 and (enemy.at.distance_to(actor.at) < 360 or enemy.at.distance_to(dest) < 360 or enemy.behavior == field.Behavior.CHASE):
+			return false
+	actor.at = dest
+	actor.route.clear()
+	_progress(actor)
+	return true
+
+
+func _recover_path(field: Control, actor: Dictionary, delta: float) -> Vector2:
+	if not actor.has("progress_at") or actor.at.distance_squared_to(actor.progress_at) > 64.0:
+		_progress(actor)
+	var elapsed: float = actor.blocked_time
+	actor.blocked_time += delta
+	if elapsed < 1 and actor.blocked_time >= 1:
+		actor.route.clear()
+		actor.repath_at = 0.0
+	if actor.blocked_time >= 5 and field.clock >= actor.get("rescue_check", 0.0):
+		actor.rescue_check = field.clock + 0.5
+		if _rejoin(field, actor):
+			return actor.at
+	if actor.blocked_time >= 3:
+		for i in range(_points.size() - 1, -1, -1):
+			var point := _points[i]
+			if actor.at.distance_to(point) > STOP and _open(field, actor.at, point):
+				return point
+		return _head
+	return actor.goal
+
+
+func follow(field: Control, actor: Dictionary, walk_speed: float, delta: float) -> void:
+	var distance: float = actor.at.distance_to(actor.goal)
+	# When a long file runs out of corridor, let the tail rest beside the
+	# queue. The very next player step gives everyone a fresh destination.
+	if _idle >= 0.6 and distance <= 160 and (distance <= STOP or actor.get("blocked_time", 0.0) >= 0.6):
+		var clear: bool = actor.at.distance_squared_to(_head) >= 46 * 46
+		for item in _line:
+			if is_same(item.actor, actor):
+				break
+			if actor.at.distance_squared_to(item.actor.at) < 42 * 42:
+				clear = false
+				break
+		if clear and (distance <= STOP or _open(field, actor.at, actor.goal)):
+			if distance > STOP:
+				actor.goal = actor.at
+			_progress(actor)
+			return
+	if distance > STOP:
+		var destination := _recover_path(field, actor, delta)
+		var speed := walk_speed * (1.5 if field.running else 1.0) * speed_factor(distance)
+		field._pursue_point(actor, destination, speed * delta)
+	else:
+		_progress(actor)
+	# Yield to the player first, then those ahead. Use the same collision
+	# checks as walking and never displace the player.
+	_yield_to(field, actor, _head, BODY_GAP)
+	for item in _line:
+		if is_same(item.actor, actor):
+			break
+		_yield_to(field, actor, item.actor.at, 60.0 if actor.has("animal") else 46.0)
+
+
+func _yield_to(field: Control, actor: Dictionary, other: Vector2, gap: float) -> void:
+	var away: Vector2 = actor.at - other
+	if away.length_squared() >= gap * gap:
+		return
+	var push := away.normalized() if not away.is_zero_approx() else Vector2.DOWN
+	var step := push * minf(6.0, gap - away.length())
+	var course: Vector2 = actor.goal - actor.at
+	if course.dot(push) < 0:
+		var side := push.orthogonal()
+		step += side * (3.0 if side.dot(course) >= 0 else -3.0)
+	actor.at = field._move(actor.at, step)

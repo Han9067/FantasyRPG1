@@ -17,6 +17,7 @@ const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const BASE_CAPACITY_KG := 100.0
 const WEIGHT_LIMIT_MESSAGE := "소지 가능한 무게를 초과했습니다."
+const BOOK_PENDING_MESSAGE := "아직 배울 수 없는 기술입니다."
 const POTION_COOLDOWN := 3.0
 const DUAL_INTERVAL_FACTOR := 0.8
 const COMBAT_PASSIVE_CAP := 20
@@ -791,13 +792,18 @@ func consume_type(type: String, exclude_city := 0) -> bool:
 	return false
 
 
+# Books may appear on the item sheet before their combat skills are available.
+func is_pending_skillbook(definition: Dictionary) -> bool:
+	return definition.has("learnSkill") and not data.active.has(definition.learnSkill)
+
+
 func use_item(item: Dictionary) -> bool:
 	if not _owns(item):
 		return false
 	var definition: Dictionary = data.items[item.type]
 	var learned: String = definition.get("learnSkill", "")
 	if not learned.is_empty():
-		if item.has("slot") or not data.active.has(learned) or player.activeSkills.has(learned):
+		if item.has("slot") or is_pending_skillbook(definition) or player.activeSkills.has(learned):
 			return false
 		player.activeSkills.append(learned)
 		var free_slot: int = player.quickSlots.find(null)

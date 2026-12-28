@@ -288,8 +288,9 @@ func _pet_info(p: Panel, pet: Dictionary) -> void:
 		_line(p, 224, 177, 207, 2)
 		_text(p, 224, 184, 212, 42, "%s  ·  %s등급" % [stats.monsterType, stats.grade], 22, SUB)
 		var health: float = pet.get("hp", stats.max)
-		if hero.me and ui.path == "field":
-			health = ui.field.companion_hp.get(pet_index, health)
+		if ui.path == "field":
+			var key: Variant = ui.field.FieldParty.pet_key(hero.id, pet_index)
+			health = ui.field.companion_hp.get(key, health)
 		_resource(p, 256, "체력", clampi(floori(health), 0, int(stats.max)), int(stats.max))
 		_heading(p, "능력치", 342)
 		_line(p, 145, 361, 290, 2)

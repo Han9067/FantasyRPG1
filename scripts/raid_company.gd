@@ -116,7 +116,7 @@ func advance(field, delta: float) -> void:
 			actor.motion = fmod(actor.motion + delta * (12 if actor.walking else 6), 4.0)
 
 
-func draw_shadow(canvas: CanvasItem, actor: Dictionary) -> void:
+static func draw_shadow(canvas: CanvasItem, actor: Dictionary) -> void:
 	var at: Vector2 = actor.at.round()
 	if actor.has("beast"):
 		actor.beast.draw_shadow(canvas, at, SCALE)
@@ -126,7 +126,7 @@ func draw_shadow(canvas: CanvasItem, actor: Dictionary) -> void:
 		Hero.draw_ground_shadow(canvas, at + Vector2.DOWN * SCALE, SCALE)
 
 
-func draw_body(canvas: CanvasItem, actor: Dictionary, clock: float) -> void:
+static func draw_body(canvas: CanvasItem, actor: Dictionary, clock: float) -> void:
 	var at: Vector2 = actor.at.round()
 	if actor.has("beast"):
 		actor.beast.draw(canvas, at, SCALE, Color.WHITE)

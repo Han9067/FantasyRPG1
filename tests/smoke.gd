@@ -162,7 +162,7 @@ func run() -> void:
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
-	check(book_ids.size() == 20, "distinct skill books retain individual IDs")
+	check(book_ids.size() == 24, "distinct skill books retain individual IDs")
 	test_city_markets()
 	test_market_trades()
 	test_market_restock()
@@ -316,6 +316,8 @@ func run() -> void:
 	await test_exploration_cards()
 	await test_city_squares()
 	await load("res://tests/party_social.gd").new().run(self)
+	load("res://tests/skillbooks.gd").new().run(self)
+	load("res://tests/field_party.gd").new().run(self)
 	await test_city_ui_reuse()
 	await test_inn()
 	await test_scrim_clicks()
@@ -6697,8 +6699,13 @@ func test_field_speeds(field: Control) -> void:
 	var foes: Array = field.enemies.duplicate()
 	field.enemies.clear()
 	field.field_companions.assign([ally])
-	field._tick_companions(0.1)
-	check(absf(before.distance_to(ally.at) - maxf(150, game.stats().walkSpeed * 1.6) * 0.1) < 0.02, "distant companion catches up at player follow speed")
+	# The last diagonal speed check above leaves running set. Test both gaits.
+	for sprint: bool in [true, false]:
+		field.running = sprint
+		before = ally.at
+		field._tick_companions(0.1)
+		var speed: float = game.stats().walkSpeed * (1.5 if sprint else 1.0)
+		check(absf(before.distance_to(ally.at) - speed * 1.6 * 0.1) < 0.02, "distant follower speed while running=%s" % sprint)
 	field.field_companions.assign(allies)
 	field.enemies.assign(foes)
 
