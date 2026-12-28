@@ -101,6 +101,9 @@ func refresh(field: Control) -> void:
 	if available != _available:
 		_available = available
 		var count := rows.size() - members
+		# CanvasGroup uses the Control rect to composite the custom drawing.
+		var height := (members + mini(count, available)) * STEP
+		size = Vector2(246, height + (GAP if members and count else 0))
 		scroll.position = Vector2(250, offset)
 		scroll.size = Vector2(12, available * STEP - 5)
 		scroll.max_value = count

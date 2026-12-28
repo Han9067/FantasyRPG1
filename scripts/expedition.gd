@@ -287,8 +287,12 @@ func _hud() -> void:
 		quest_hud = QuestHUD.new()
 		add_child(quest_hud)
 		if not testing:
+			# Composite portraits, labels and meters before applying opacity.
+			var overlay := CanvasGroup.new()
+			overlay.self_modulate.a = 0.8
+			add_child(overlay)
 			party_hud = PartyHUD.new()
-			add_child(party_hud)
+			overlay.add_child(party_hud)
 	exits = _button(self, "도시 귀환", _return_to_city)
 	var exit_size := exits.get_combined_minimum_size() + Vector2(12, 12)
 	exits.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)

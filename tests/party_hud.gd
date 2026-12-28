@@ -13,8 +13,13 @@ func run(suite: SceneTree) -> void:
 	p.npcCompanions = {"luke":[{"kind":"boar", "hp":67}]}
 	var field := _enter(suite)
 	var hud: Control = field.party_hud
+	var overlay := hud.get_parent()
+	suite.check(overlay is CanvasGroup and is_equal_approx(overlay.self_modulate.a, 0.8),
+		"portraits and HP bars share one 80 percent opacity layer")
 	suite.check(hud.visible and hud.members == 3 and hud.rows.size() == 5 and field.field_companions.size() == 3,
 		"calendar roster omits player and NPC-owned pets")
+	suite.check(hud.size.x >= 246 and hud.size.y >= 5 * hud.STEP + hud.GAP,
+		"opacity group includes all portrait and meter pixels")
 	suite.check(hud.rows[0].title == "루크" and hud.rows[3].title == "늑대" and hud.rows[4].title == "별이"
 		and not hud.scroll.visible, "party and named pets keep their roster order")
 	var npc: Dictionary = field.party.actors[0]
