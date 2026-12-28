@@ -1,0 +1,189 @@
+extends RefCounted
+
+var suite: SceneTree
+var game: Node
+var ui: Control
+var social: RefCounted
+
+
+func run(smoke: SceneTree) -> void:
+	suite = smoke
+	game = suite.game
+	ui = suite.adventure
+	social = game.social
+	var original: Dictionary = game.player
+	var log_before: Array = game.log_entries.duplicate()
+	var path: String = game.save_path
+	game.save_path = "user://social-%d.cfg" % Time.get_ticks_usec()
+	var stats := {"vit":18, "str":26, "agi":23, "end":18, "for":10, "int":5, "cha":10, "luk":5}
+	game.start({"name":"레온", "age":20, "gender":0, "skin":1, "eye":1, "armor":"Shirt",
+			"hair":1, "color":0, "attributes":stats, "weapon":ui.sheet.weapons.TrainingSword}, 1)
+	_initial_bonds()
+	_talk_and_save()
+	await _recruit_from_square()
+	await _referral_fixture()
+	game.player = original
+	game.log_entries.assign(log_before)
+	game.save_path = path
+	ui.show_city()
+
+
+func _initial_bonds() -> void:
+	var p: Dictionary = game.player
+	var total := 0
+	for row: Dictionary in p.npcBonds.values():
+		total += row.size()
+	suite.check(total == 206 and p.npcAffinity.is_empty(), "one bond per fixed party pair, no personal progress")
+	var old := p.duplicate(true)
+	old.erase("npcBonds")
+	old.erase("npcAffinity")
+	suite.check(social.Records.prepare(old, game.data.npcs) and old.npcBonds == p.npcBonds,
+		"old adventures receive the same starting bonds on every load")
+	var team: Array = p.npcParties[0]
+	var a: String = team[0]
+	var b: String = team[1]
+	var value: int = social.Records.bond(p, a, b)
+	suite.check(value >= 20 and value <= 50 and social.Records.bond(p, b, a) == value,
+		"one symmetric relationship per pair")
+	suite.check(social.contacts(a).size() == team.size() - 1 and social.contacts("luke").is_empty(),
+		"initial contacts are confined to one's own fixed party")
+	old.npcBonds[a] = {a:10}
+	suite.check(not social.Records.prepare(old, game.data.npcs), "invalid self relationship rejected")
+	var member: Dictionary = social.person(a)
+	p.city = member.city
+	suite.check(social.can_talk(member) and "파티" in social.offer(member).reason, "fixed party can talk but cannot join")
+	p.city = 1
+
+
+func _talk_and_save() -> void:
+	var luke: Dictionary = social.person("luke")
+	var other: Dictionary = social.person("theoreon")
+	suite.check(not social.talk({"id":other.id, "city":1}).ok and social.score(other.id) == 0, "no remote greetings")
+	suite.check("길드" in social.offer(luke).reason and social.talk(luke).gain == 5, "talk before guild registration")
+	suite.check(game.save_slot(1) == OK and game.load_slot(1) and social.talk(luke).gain == 0,
+		"first greeting is not repeated through reloading")
+	var p: Dictionary = game.player
+	for cha in [9, 10, 14, 15]:
+		p.attributes.cha = cha
+		p.elapsedDays += 1
+		var expected := 3 if cha < 10 else (4 if cha < 15 else 5)
+		suite.check(social.talk(luke).gain == expected and social.talk(luke).gain == 0, "daily bonus CHA %d" % cha)
+	for i in 3:
+		p.elapsedDays += 1
+		social.talk(luke)
+	suite.check(social.score("luke") == 30, "daily greetings stop at 30")
+	p.npcAffinity.luke.score = 62
+	p.elapsedDays += 1
+	suite.check(social.talk(luke).gain == 0 and social.score("luke") == 62, "do not lower stronger relationships")
+	p.attributes.cha = 10
+	p.adventurerRank = "G"
+	suite.check(not social.recruit(luke), "rank still required at high affinity")
+	var str_before: int = p.attributes.str
+	for gap in [10, 11, 20, 21]:
+		p.attributes.str += luke.level - game.level() - gap
+		var need := 15 if gap == 10 else (20 if gap <= 20 else 30)
+		suite.check(social.offer(luke).base == need, "unique bonus and gap %d" % gap)
+	p.attributes.str = str_before
+
+
+func _choose(popup: PopupPanel, text: String) -> void:
+	for button: Button in popup.find_children("*", "Button", true, false):
+		if button.text == text:
+			button.pressed.emit()
+			break
+	await suite.process_frame
+	await suite.process_frame
+
+
+func _recruit_from_square() -> void:
+	var p: Dictionary = game.player
+	var solo: Dictionary = game.npc_roster(1).filter(func(n): return n.adventurerRank == "G" and game.npc_is_solo(n.id))[0]
+	suite.check(not game.can_invite_npc(solo.id) and social.contacts(solo.id).is_empty(), "solo resident starts without ties")
+	ui.show_city()
+	ui._service_popup("square")
+	await suite.process_frame
+	var window: PopupPanel = ui._top_modal()
+	var square: Control = window.find_child("Roster", true, false).get_parent().get_parent()
+	square._select(solo)
+	square.relations_tab.pressed.emit()
+	suite.check(square.relations.visible and not square.stats_box.visible and square.relations.count.text == "0명",
+		"empty relationships in a dedicated tab")
+	square.talk_button.pressed.emit()
+	await suite.process_frame
+	var dialog: PopupPanel = ui._top_modal()
+	suite.check(dialog.get_meta("section") == "npc_talk" and dialog.get_meta("scrim").color.a == 0.75, "talk popup")
+	await _choose(dialog, "확인")
+	suite.check(square.relations.score_text.text == "5 / 100" and not square.invite_button.disabled,
+		"talking refreshes score and eligibility")
+	square.party_filter.select(4)
+	square.party_filter.item_selected.emit(4)
+	suite.check(square.matches == [solo], "recruitable filter includes only eligible residents")
+	square.invite_button.pressed.emit()
+	await suite.process_frame
+	await _choose(ui._top_modal(), "아니오")
+	suite.check(not social.joined(solo.id) and square.selected_id == solo.id, "declining keeps the selection")
+	square.invite_button.pressed.emit()
+	await suite.process_frame
+	await _choose(ui._top_modal(), "예")
+	suite.check(social.joined(solo.id) and not social.recruit(solo) and square.matches.is_empty()
+		and game.has_personal_notice("companions"), "confirmed once, disappears from eligible filter")
+	window.hide()
+	await suite.process_frame
+	p.city = 2
+	suite.check(game.npc_roster(2).any(func(n): return n.id == solo.id and n.city == 2)
+		and not game.npc_roster(1).any(func(n): return n.id == solo.id) and solo.city == 1,
+		"companion travels without modifying original spawn")
+	suite.check(game.raid.start() and game.raid.join() and game.raid.state.allies == [solo.id], "recruited member registers for raid")
+	suite.check(game.save_slot(2) == OK and game.load_slot(2) and social.joined(solo.id)
+		and game.raid.state.allies == [solo.id], "saved membership and raid roster survive reload")
+	suite.check(game.load_slot(1) and not social.joined(solo.id) and social.score(solo.id) == 0, "no data leaks to earlier slot")
+
+
+# Synthetic relationships exercise future contacts without granting them in live worlds.
+func _referral_fixture() -> void:
+	var p: Dictionary = game.player
+	p.adventurerRank = "E"
+	p.city = 2
+	var target: Dictionary = social.person("theoreon")
+	p.party = {"members":["루크", {"id":"lia", "name":"리아"}]}
+	p.npcAffinity[target.id] = {"score":12, "lastTalkDay":p.elapsedDays}
+	for value in [29, 30, 50, 70, 90]:
+		social.Records.set_bond(p, "luke", target.id, value)
+		suite.check(social.offer(target).discount == {29:0, 30:2, 50:5, 70:8, 90:10}[value], "discount threshold %d" % value)
+	var ties := {"luke":75, "lia":61, "dohyun":45, "ellian":60, "elena":14, "russ":37, "renwood":24, "gallon":18}
+	for id: String in ties:
+		social.Records.set_bond(p, id, target.id, ties[id])
+	var offer: Dictionary = social.offer(target)
+	suite.check(offer.ok and offer.friend.id == "luke" and offer.base == 20 and offer.required == 12, "apply best referral once")
+	p.companions = [{"kind":"wolf", "hp":1}]
+	suite.check(not social.recruit(target), "never displace a tamed companion")
+	p.companions.clear()
+	game.raid.start()
+	p.raid.npcs.append(target.id)
+	suite.check(not social.recruit(target), "cannot duplicate a raid recruit")
+	p.raid.npcs.clear()
+	ui.show_city()
+	ui._service_popup("square")
+	await suite.process_frame
+	var window: PopupPanel = ui._top_modal()
+	var square: Control = window.find_child("Roster", true, false).get_parent().get_parent()
+	square._select(target)
+	square.relations_tab.pressed.emit()
+	var tab: Control = square.relations
+	suite.check(tab.count.text == "8명" and tab.contacts[0].npc.id == "luke" and tab.contacts[0].label == "신뢰", "closest first")
+	tab.next.pressed.emit()
+	await suite.process_frame
+	tab.next.pressed.emit()
+	await suite.process_frame
+	suite.check(tab.page_text.text == "3 / 3" and tab.next.disabled and not tab.cards[2].visible, "paged contacts")
+	square.invite_button.pressed.emit()
+	await suite.process_frame
+	var dialog: PopupPanel = ui._top_modal()
+	suite.check(dialog.get_meta("section") == "npc_invite" and dialog.find_children("*", "Label", true, false).any(
+		func(l): return l.text == "필요 호감도 8 감소"), "show the reduction on the confirmation")
+	p.raid.npcs.append(target.id)
+	await _choose(dialog, "예")
+	suite.check(not social.joined(target.id) and square.invite_button.disabled and tab.page == 2,
+		"recheck eligibility before commitment, retain relationship page")
+	window.hide()
+	await suite.process_frame

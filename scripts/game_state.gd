@@ -63,6 +63,7 @@ var combat_passives: Dictionary = {}
 var data: Dictionary
 var player: Dictionary = {}
 var raid := preload("res://scripts/raid.gd").new()
+var social := preload("res://scripts/party_social.gd").new()
 var log_entries: Array[String] = []
 var _textures: Dictionary = {}
 var _road_days: Dictionary = {}
@@ -313,9 +314,16 @@ func npc_roster(city_id := 0) -> Array[Dictionary]:
 	# Take a local snapshot once when opening the square. Filtering and scrolling
 	# work on these references without copying portraits, equipment or stats.
 	var residents: Array[Dictionary] = []
+	var travelling := social.human_ids() if city_id else []
 	for group: Array in [data.npcs, player.get("randomNpcs", [])]:
 		for npc: Dictionary in group:
-			if not city_id or int(npc.city) == city_id:
+			if npc.id in travelling and int(npc.city) != int(player.city):
+				# Display companions in the current town without changing their home or spawn data.
+				if city_id == int(player.city):
+					var companion := npc.duplicate()
+					companion.city = city_id
+					residents.append(companion)
+			elif not city_id or int(npc.city) == city_id:
 				residents.append(npc)
 	return residents
 
@@ -342,6 +350,10 @@ func npc_party_name(party: Array) -> String:
 
 # Individual invitations never take the leader or a member out of a fixed party.
 func can_invite_npc(id: String) -> bool:
+	return social.offer({"id":id}).ok
+
+
+func npc_is_solo(id: String) -> bool:
 	for ids: Array in player.get("npcParties", []):
 		if id in ids:
 			return false
@@ -389,6 +401,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 	player.start_city = city_id
 	player.randomNpcs = AdventurerRoster.new(self).generate(RandomNumberGenerator.new().seed)
 	player.npcParties = NpcParties.new().generate(player.randomNpcs)
+	social.Records.prepare(player, data.npcs)
 	player.adventurerRank = ""
 	player.visits = [city_id]
 	log_entries.clear()
@@ -1714,7 +1727,7 @@ func _valid_world_data(saved: Dictionary) -> bool:
 		return false
 	if saved.has("npcParties") and not NpcParties.valid(saved.npcParties, saved.get("randomNpcs", [])):
 		return false
-	if not raid.valid(saved):
+	if not social.Records.prepare(saved, data.npcs) or not raid.valid(saved):
 		return false
 	for market: Variant in saved.get("marketStock", {}).values():
 		if not market is Dictionary or market.values().any(func(n): return not _number(n)):
@@ -1760,6 +1773,7 @@ func load_slot(slot: int) -> bool:
 		player.randomNpcs = AdventurerRoster.new(self).generate(world_seed, residents)
 	if not player.has("npcParties"):
 		player.npcParties = NpcParties.new().generate(player.randomNpcs)
+		social.Records.prepare(player, data.npcs)
 	player.satiety = clampi(int(saved.get("satiety", MAX_SATIETY)), 0, MAX_SATIETY)
 	player.explorationPoints = clampi(int(saved.get("explorationPoints", 0)), 0, ACTIONS_PER_DAY - 1)
 	player.explorationSeconds = fposmod(maxf(0.0, float(saved.get("explorationSeconds", 0.0))), ACTION_SECONDS)

@@ -315,6 +315,7 @@ func run() -> void:
 	await test_boss_arena()
 	await test_exploration_cards()
 	await test_city_squares()
+	await load("res://tests/party_social.gd").new().run(self)
 	await test_city_ui_reuse()
 	await test_inn()
 	await test_scrim_clicks()
@@ -791,7 +792,7 @@ func test_npc_parties() -> void:
 	check(totals == [26, 28, 16], "national party counts by size")
 	check(game.npc_party_index(game.npc_roster()) == grouped, "each party member resolves to the same ordered roster")
 	for id in by_id:
-		check(game.can_invite_npc(id) == (id not in grouped), "only solo residents eligible for invitation " + id)
+		check(game.npc_is_solo(id) == (id not in grouped), "only solo residents eligible for invitation " + id)
 	var solo_b := 0
 	for city in counts:
 		check(counts[city] == quotas[game.AdventurerRoster.POPULATION[city]], "party sizes in city %d" % city)
@@ -881,7 +882,8 @@ func test_npc_roster(popup: PopupPanel) -> void:
 	check(game.data.attributes.all(func(a): return labels.has(a[1])) and labels.has("40"), "eight attributes including archer agility")
 	var detail_nodes := details.get_children()
 	var actions := details.find_children("*", "Button", true, false).filter(func(b): return b.text in ["대화하기", "동료 제안"])
-	check(actions.size() == 2 and actions.all(func(b): return b.is_visible_in_tree() and b.disabled), "both local actions disabled")
+	check(actions.size() == 2 and actions.all(func(b): return b.is_visible_in_tree()) and not square.talk_button.disabled
+		and square.invite_button.disabled, "talk available before recruitment requirements are met")
 	# Move across every slot boundary, checking both partially visible ends and every resident.
 	for i in range(square.matches.size() - 7):
 		square.scroll.scroll_vertical = i * square.STRIDE + 20

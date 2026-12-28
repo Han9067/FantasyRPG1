@@ -2,6 +2,8 @@ extends Control
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const BagGrid := preload("res://scripts/bag_grid.gd")
+const SquareDialog := preload("res://scripts/square_dialog.gd")
+const SquareRelations := preload("res://scripts/square_relations.gd")
 const WINDOW_SIZE := Vector2i(1258, 861)
 const LIST_WIDTH := 409
 const ROW_HEIGHT := 90
@@ -19,7 +21,7 @@ const PALE := Color("#fae8c4")
 const TRIM := Color("#bd955f")
 const PARTY_INK := Color("#27583e")
 
-enum Affiliation { ALL, SOLO, PARTY, LEADER }
+enum Affiliation { ALL, SOLO, PARTY, LEADER, RECRUITABLE }
 
 var ui: Control
 var residents: Array[Dictionary] = []
@@ -42,7 +44,13 @@ var level_label: Label
 var party_role: Label
 var party_button: Button
 var party_count: Label
+var talk_button: Button
 var invite_button: Button
+var stats_tab: Button
+var relations_tab: Button
+var stats_box: Control
+var relations: SquareRelations
+var selected_npc: Dictionary
 var profile_values: Array[Label] = []
 var stat_values: Dictionary[String, Label] = {}
 var gear_names: Dictionary[String, Label] = {}
@@ -79,6 +87,7 @@ func _build_roster(adventure: Control) -> void:
 	scroll.get_v_scroll_bar().value_changed.connect(_visible_portraits)
 	details = _panel(self, 426, 72, 790, CONTENT_HEIGHT, ui.IVORY, ui.DARK_BROWN)
 	details.name = "Details"
+	stats_box = details
 	_build_details()
 	empty = _panel(self, 0, 72, 1216, CONTENT_HEIGHT, ui.IVORY, ui.DARK_BROWN)
 	ui._texture_rect(empty, ui.PLACE_ICONS.square, Vector2(60, 60)).position = Vector2(578, 209)
@@ -155,7 +164,7 @@ func _header() -> void:
 		role_filter.add_item(WEAPONS[key])
 		role_filter.set_item_metadata(role_filter.item_count - 1, key)
 	party_filter.name = "PartyFilter"
-	for caption in ["전체 소속", "단독 활동", "파티 소속", "파티장"]:
+	for caption in ["전체 소속", "단독 활동", "파티 소속", "파티장", "영입 가능"]:
 		party_filter.add_item(caption)
 	for menu: OptionButton in [rank_filter, role_filter, party_filter]:
 		menu.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -183,7 +192,14 @@ func _reset_filters() -> void:
 	_filter("")
 
 
-func _filter(query: String) -> void:
+func refresh_social() -> void:
+	# A new companion can disappear from the filtered list or change its card in place.
+	for card: Button in roster.get_children():
+		card.set_meta("npc_id", "")
+	_filter(search.text, true)
+
+
+func _filter(query: String, preserve := false) -> void:
 	var name_filter := query.strip_edges().to_lower()
 	var rank: String = rank_filter.get_selected_metadata() if rank_filter.selected > 0 else ""
 	var weapon: String = role_filter.get_selected_metadata() if role_filter.selected > 0 else ""
@@ -196,13 +212,16 @@ func _filter(query: String) -> void:
 		var party: Array = party_index.get(npc.id, [])
 		match party_filter.selected:
 			Affiliation.SOLO:
-				if not party.is_empty():
+				if not party.is_empty() or Game.social.joined(npc.id):
 					continue
 			Affiliation.PARTY:
-				if party.is_empty():
+				if party.is_empty() and not Game.social.joined(npc.id):
 					continue
 			Affiliation.LEADER:
 				if party.is_empty() or party[0].id != npc.id:
+					continue
+			Affiliation.RECRUITABLE:
+				if not Game.social.offer(npc).ok:
 					continue
 		# A complete party name must not pick up a longer name with the same suffix.
 		if name_filter.ends_with(" 파티"):
@@ -216,26 +235,27 @@ func _filter(query: String) -> void:
 				or Game.npc_party_name(party).contains(name_filter):
 			matches.append(npc)
 
-	_show_matches()
+	_show_matches(preserve)
 	if matches.is_empty():
 		empty_message.text = "%s에 머무는 인물이 없습니다." % place.text if residents.is_empty() else "검색 결과가 없습니다."
 		empty_hint.text = "" if residents.is_empty() else "검색어나 등급, 무기, 소속 조건을 변경해 주세요."
 
 
-func _show_matches() -> void:
+func _show_matches(preserve := false) -> void:
 	count.text = "%d명" % matches.size()
 	empty.visible = matches.is_empty()
 	scroll.visible = not empty.visible
 	details.visible = not empty.visible
 	face.set_process(details.visible)
 	roster.custom_minimum_size.y = maxi(0, matches.size() * STRIDE - ROW_GAP)
-	scroll.scroll_vertical = 0
+	scroll.scroll_vertical = mini(scroll.scroll_vertical, maxi(0, matches.size() * STRIDE - ROW_GAP - CONTENT_HEIGHT)) if preserve else 0
 	visible_range = Vector2i(-1, -1)
-	_visible_portraits(0)
-	if matches.is_empty():
-		selected_id = ""
-	else:
-		_select(matches[0])
+	_visible_portraits(scroll.scroll_vertical)
+	var index := matches.find(selected_npc) if preserve else 0
+	selected_id = ""
+	selected_npc = {}
+	if not matches.is_empty():
+		_select(matches[index if index >= 0 else visible_range.x])
 
 
 func _portrait(preview: AdventurerPreview, npc: Dictionary) -> void:
@@ -329,6 +349,9 @@ func _affiliation(npc: Dictionary, role: Label, link: Button, members: Label) ->
 		var leader: bool = party[0].id == npc.id
 		role.text = "파티장" if leader else "파티원"
 		role.add_theme_color_override("font_color", BRASS if leader else PARTY_INK)
+	elif Game.social.joined(npc.id):
+		role.text = "내 파티"
+		role.add_theme_color_override("font_color", PARTY_INK)
 	else:
 		role.text = "단독 활동"
 		role.add_theme_color_override("font_color", SUB)
@@ -382,7 +405,12 @@ func _navigate(event: InputEvent, row: Button) -> void:
 
 
 func _profile_info(npc: Dictionary) -> Array:
-	invite_button.tooltip_text = "" if Game.can_invite_npc(npc.id) else "기존 파티에 소속되어 있습니다."
+	var offer: Dictionary = Game.social.offer(npc)
+	talk_button.disabled = not Game.social.can_talk(npc)
+	invite_button.disabled = not offer.ok
+	invite_button.tooltip_text = "" if offer.ok else offer.reason
+	if relations.visible:
+		relations.show_person(npc.id)
 	return [Game.city(npc.city).name, "모험가 %s등급" % npc.adventurerRank, npc.status,
 		npc.personality, "%d세  ·  %s성" % [npc.age, npc.gender], str(int(npc.fame))]
 
@@ -393,6 +421,7 @@ func _select(npc: Dictionary) -> void:
 	if selected_id == npc.id:
 		return
 	selected_id = npc.id
+	selected_npc = npc
 	_portrait(face, npc)
 	heading.text = npc.name
 	title_label.text = npc.title
@@ -422,18 +451,49 @@ func _select(npc: Dictionary) -> void:
 # The detail view stays in place while names, portraits and equipment change.
 func _build_details() -> void:
 	_profile()
+	stats_tab = _tab(22, "능력치 · 장비", false)
+	relations_tab = _tab(401, "인물 관계", true)
+	stats_box = Control.new()
+	stats_box.mouse_filter = MOUSE_FILTER_IGNORE
+	_place(details, stats_box, 0, 0, 790, 573)
 	_stats()
 	_equipment()
+	relations = SquareRelations.new()
+	relations.hide()
+	_place(details, relations, 0, 300, 790, 273)
+	relations.setup(self)
+	_show_tab(false)
 	_line(details, 22, 573, 746, 2)
-	for caption: String in ["대화하기", "동료 제안"]:
-		var button := Button.new()
-		button.text = caption
-		button.disabled = true
+	talk_button = ui._button(details, "대화하기", func(): SquareDialog.new(self).talk(selected_npc))
+	invite_button = ui._button(details, "동료 제안", func(): SquareDialog.new(self).invite(selected_npc), true)
+	for button: Button in [talk_button, invite_button]:
 		button.focus_mode = FOCUS_NONE
-		if caption == "동료 제안":
-			invite_button = button
 		button.add_theme_font_size_override("font_size", 26)
-		_place(details, button, 135 if caption == "대화하기" else 405, 592, 250, 58)
+		button.position = Vector2(135 if button == talk_button else 405, 592)
+		button.size = Vector2(250, 58)
+
+
+func _tab(x: int, caption: String, social: bool) -> Button:
+	var button: Button = ui._button(details, caption, Callable())
+	button.focus_mode = FOCUS_NONE
+	button.toggle_mode = true
+	button.add_theme_font_size_override("font_size", 24)
+	for state in ["pressed", "hover_pressed"]:
+		button.add_theme_stylebox_override(state, ui._button_skin(ui.ButtonTone.GOLDEN, ui.ButtonFace.RAISED, 10))
+		button.add_theme_color_override("font_" + state + "_color", ui.OUTER)
+	button.position = Vector2(x, 244)
+	button.size = Vector2(367, 50)
+	button.pressed.connect(_show_tab.bind(social))
+	return button
+
+
+func _show_tab(social: bool) -> void:
+	stats_tab.set_pressed_no_signal(not social)
+	relations_tab.set_pressed_no_signal(social)
+	stats_box.visible = not social
+	relations.visible = social
+	if social and not selected_id.is_empty():
+		relations.show_person(selected_id)
 
 
 func _profile() -> void:
@@ -466,35 +526,35 @@ func _section(y: int, title: String, line_start: int) -> void:
 	var diamond := ColorRect.new()
 	diamond.color = BRASS
 	diamond.rotation = PI / 4
-	_place(details, diamond, 28, y + 10, 10, 10)
-	_text(details, 44, y, 167, 34, title, 24, ui.DARK_BROWN)
-	_line(details, line_start, y + 16, 766 - line_start, 2)
+	_place(stats_box, diamond, 28, y + 10, 10, 10)
+	_text(stats_box, 44, y, 167, 34, title, 24, ui.DARK_BROWN)
+	_line(stats_box, line_start, y + 16, 766 - line_start, 2)
 
 
 func _stats() -> void:
-	_section(241, "기본 능력치", 189)
+	_section(299 if stats_tab else 241, "기본 능력치", 189)
 	for i: int in Game.data.attributes.size():
 		var attr: Array = Game.data.attributes[i]
 		var x := 27 + i % 4 * 192
-		var y := 278 + int(i / 4) * 38
-		_text(details, x, y, 103, 36, attr[1], 22, SUB)
-		stat_values[attr[0]] = _text(details, x + 102, y, 55, 36, "", 24, ui.INK, HORIZONTAL_ALIGNMENT_RIGHT)
+		var y := 329 + int(i / 4) * 32 if stats_tab else 278 + int(i / 4) * 38
+		_text(stats_box, x, y, 103, 36, attr[1], 22, SUB)
+		stat_values[attr[0]] = _text(stats_box, x + 102, y, 55, 36, "", 24, ui.INK, HORIZONTAL_ALIGNMENT_RIGHT)
 		if i % 4 != 3:
-			_line(details, x + 173, y + 8, 2, 20)
+			_line(stats_box, x + 173, y + 8, 2, 20)
 
 
 func _equipment(slots := SLOTS) -> void:
-	_section(359, "착용 장비", 164)
+	_section(394 if stats_tab else 359, "착용 장비", 164)
 	var i := 0
 	for slot: String in slots:
 		var x := 22 + i % 3 * 253
-		var y := 406 + int(i / 3) * 80
-		var box := _panel(details, x, y, 66, 66, PALE, TRIM)
+		var y := 428 + int(i / 3) * 71 if stats_tab else 406 + int(i / 3) * 80
+		var box := _panel(stats_box, x, y, 66, 66, PALE, TRIM)
 		var icon := _text(box, 1, 1, 64, 64, "", 24, SUB, HORIZONTAL_ALIGNMENT_CENTER)
 		icon.draw.connect(_draw_item.bind(icon))
 		gear_icons[slot] = icon
-		_text(details, x + 77, y + 1, 171, 28, slots[slot], 18, SUB)
-		gear_names[slot] = _text(details, x + 77, y + 28, 171, 35, "", 20, SUB)
+		_text(stats_box, x + 77, y + 1, 171, 28, slots[slot], 18, SUB)
+		gear_names[slot] = _text(stats_box, x + 77, y + 28, 171, 35, "", 20, SUB)
 		i += 1
 
 
