@@ -2,6 +2,8 @@ extends RefCounted
 
 # This state belongs to one expedition. Never attach party targeting information
 # to a saved NPC, a monster definition, or the hostile pursuit controller.
+const Positions := preload("res://scripts/party_positions.gd")
+
 enum State { FOLLOW, WATCH, ENGAGE, WITHDRAW, REGROUP }
 const WATCH := 320.0
 const MELEE := 256.0
@@ -62,6 +64,7 @@ static func _assign(actor: Dictionary, state: State, target: Dictionary = {}) ->
 	if actor.get("order") == state and target.is_empty():
 		return
 	if actor.has("focus") and not is_same(actor.focus, target):
+		Positions.clear(actor)
 		actor.erase("strike")
 		if actor.has("humanoid"):
 			actor.humanoid.stop_attack()

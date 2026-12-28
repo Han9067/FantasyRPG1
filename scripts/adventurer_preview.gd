@@ -164,6 +164,23 @@ static func free_palm(offhand: bool, step: int, moving: bool) -> Vector2:
 	return Vector2(FEET.x + (9 if offhand else -9), 73 + body_bob(step, moving) + (-swing if offhand else swing))
 
 
+static func dual_pose(pose: Transform2D, sprite: Dictionary, offhand: bool, active: bool, extension: float, facing: int, raised: bool) -> Transform2D:
+	# The portrait grip includes the main hand's extra pixel and each weapon's height.
+	var grip := preview_weapon_center(sprite, offhand) + palm_offset(sprite) - FEET
+	grip.x *= 1 if offhand else -1
+	if raised:
+		grip.y += 1
+	# The field pivot is ten pixels above the feet and already follows the body bob.
+	# The offset must vanish during contact so the artwork and swept blade agree.
+	var rest := Vector2(FieldWeapon.rest_grip_x(offhand, true), -10)
+	pose.origin += (grip - rest) * Vector2(facing, 1) * FieldWeapon.SCALE * (1.0 - extension)
+	if offhand:
+		var twist := Vector2.DOWN.angle_to(pose.y) * extension
+		pose.x = Vector2.RIGHT.rotated(twist) * (facing if active else -facing) * FieldWeapon.SCALE
+		pose.y = Vector2.DOWN.rotated(twist) * FieldWeapon.SCALE
+	return pose
+
+
 static func draw_resting_equipment(canvas: CanvasItem, look: Dictionary, second: Dictionary, step: int, moving: bool,
 		tint := Color.WHITE, hand_override: Texture2D = null) -> void:
 	for offhand: bool in [false, true]:

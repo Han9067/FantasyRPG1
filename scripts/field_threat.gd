@@ -212,6 +212,8 @@ func auto_taunt(field: Control) -> void:
 		var level := taunt_level(actor)
 		if level <= 0 or not _eligible(actor, now):
 			continue
+		if actor.has("melee") and actor.melee.active:
+			continue
 		var cost: int = field.skills.resource_cost(skill, level)
 		if actor.sp < cost:
 			continue

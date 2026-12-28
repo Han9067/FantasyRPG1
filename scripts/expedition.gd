@@ -725,6 +725,7 @@ func stun_party_member(ally: Dictionary, until: float) -> void:
 	if not ally.is_empty():
 		ally.stun_until = maxf(ally.get("stun_until", 0.0), until)
 		ally.erase("strike")
+		FieldParty.Positions.clear(ally)
 		if ally.has("humanoid"):
 			ally.humanoid.stop_attack()
 		return
@@ -1916,6 +1917,8 @@ func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, mag
 func _hurt_companion(ally: Dictionary, damage: int) -> void:
 	ally.hp = maxi(0, int(ally.hp) - damage)
 	ally.hit_until = clock + HIT_FLASH_DURATION
+	if ally.hp <= 0:
+		FieldParty.Positions.clear(ally)
 	if ally.kind == "party_member":
 		ally.last_combat = clock
 		return
@@ -1967,7 +1970,6 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 		var before: Vector2 = ally.at
 		var bounds := Rect2()
 		var ranged: bool = ally.has("humanoid") and ally.humanoid.ranged
-		var reach := FieldHumanoid.BOW_RANGE if ranged else FieldHumanoid.ATTACK_DISTANCE
 		var target: Dictionary = ally.get("focus", {})
 		var goal := position_on_map
 		var in_combat := not target.is_empty()
@@ -1980,6 +1982,12 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 			elif ally.has("humanoid"):
 				ally.humanoid.advance(before, ally.at, Rect2(), false, delta)
 			continue
+		if in_combat and target.hp <= 0:
+			FieldParty.Positions.clear(ally)
+			continue
+		if in_combat and not ranged:
+			_pet_melee(ally, target, delta)
+			continue
 		if in_combat:
 			goal = target.at
 			if not _open_segment(ally.at, goal):
@@ -1991,20 +1999,8 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 					ally.humanoid.stop_attack()
 					ally.humanoid.advance(before, ally.at, Rect2(), false, delta)
 				continue
-			if ally.has("humanoid"):
-				bounds = _enemy_bounds(target)
-			elif ally.at.distance_to(goal) < MonsterAttack.REACH and ally.cooldown <= 0:
-				var monster: Dictionary = ally.combat
-				ally.cooldown = monster.attackInterval
-				ally.strike = MonsterAttack.new(ally, goal, _enemy_bounds(target).get_center(), clock, target)
-				if ally.has("animal"):
-					ally.animal.advance(Vector2.ZERO, delta)
-				continue
-		var stop_distance := FieldHumanoid.STOP_DISTANCE if ally.has("humanoid") and bounds.has_area() else 28.0
-		if ranged and in_combat:
-			stop_distance = reach
-		if greeting:
-			stop_distance = 112.0
+			bounds = _enemy_bounds(target)
+		var stop_distance := 112.0 if greeting else FieldHumanoid.BOW_RANGE
 		if ally.at.distance_to(goal) > stop_distance:
 			var speed := Game.field_walk_speed(Game.data.monsters[ally.kind].attributes.agi)
 			if greeting:
@@ -2018,12 +2014,29 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 				ally.at = _move(ally.at, (goal - ally.at).limit_length(step))
 		if ally.has("animal"):
 			ally.animal.advance(ally.at - before, delta)
-		elif ally.has("humanoid") and ally.humanoid.advance(before, ally.at, bounds, ally.at.distance_to(goal) <= reach, delta):
-			if ranged:
-				_fire_monster_arrow(ally)
-				continue
+		elif ally.has("humanoid") and ally.humanoid.advance(before, ally.at, bounds, in_combat and ally.at.distance_to(goal) <= FieldHumanoid.BOW_RANGE, delta):
+			_fire_monster_arrow(ally)
+
+
+func _pet_melee(ally: Dictionary, target: Dictionary, delta: float) -> void:
+	var before: Vector2 = ally.at
+	var humanoid := ally.has("humanoid")
+	var reach := FieldHumanoid.ATTACK_DISTANCE if humanoid else MonsterAttack.REACH
+	var ready := ally.has("station") and before.distance_to(target.at) <= reach and _open_segment(before, target.at)
+	if ready and before.distance_to(target.at) > 22.0 and (not party.actors.is_empty() or field_companions.size() > 1):
+		ready = before.distance_to(FieldParty.Positions.destination(ally)) <= 22.0 and before.distance_to(position_on_map) >= 28.0
+	if not ready and not (humanoid and ally.humanoid.duration > 0):
+		FieldParty.Positions.approach(self, ally, Game.field_walk_speed(ally.combat.attributes.agi), delta)
+	if humanoid:
+		if ally.humanoid.advance(before, ally.at, _enemy_bounds(target), ready, delta) and _clear_line(ally.at, target.at):
 			action_fx.melee_hit(ally.humanoid.contact, ally.humanoid.aim, clock, false)
 			_hit(target, ally.combat.damage, false, 1.0, true, -1, ally)
+	else:
+		if ready and ally.cooldown <= 0:
+			ally.cooldown = ally.combat.attackInterval
+			ally.strike = MonsterAttack.new(ally, target.at, _enemy_bounds(target).get_center(), clock, target)
+		if ally.has("animal"):
+			ally.animal.advance(ally.at - before, delta)
 
 
 func _update_cooldown_slots() -> void:
@@ -2386,7 +2399,10 @@ func _draw_world() -> void:
 		if grassland and entity.kind in Meadow.PROPS:
 			grassland.draw_prop(world_view, entity, grassland.bush_opacity(entity, meadow_bodies))
 		elif entity.kind in ["raid_member", "party_member"]:
-			RaidCompany.draw_body(world_view, entity, clock)
+			if entity.has("melee") and entity.melee.aiming(entity, clock):
+				entity.melee.draw(world_view, entity)
+			else:
+				RaidCompany.draw_body(world_view, entity, clock)
 			if entity.kind == "party_member":
 				FieldParty.draw_health(world_view, entity)
 				if grassland:
@@ -2504,20 +2520,7 @@ func _jab_palm() -> Vector2:
 
 
 func _dual_wield_pose(pose: Transform2D, sprite: Dictionary, offhand: bool, active: bool, extension: float) -> Transform2D:
-	# The portrait grip includes the main hand's extra pixel and each weapon's height.
-	var grip := AdventurerPreview.preview_weapon_center(sprite, offhand) + AdventurerPreview.palm_offset(sprite) - AdventurerPreview.FEET
-	grip.x *= 1 if offhand else -1
-	if walking and int(locomotion_time) in [1, 2]:
-		grip.y += 1
-	# The field pivot is ten pixels above the feet and already follows the body bob.
-	# The offset must vanish during contact so the artwork and swept blade agree.
-	var rest := Vector2(FieldWeapon.rest_grip_x(offhand, true), WEAPON_PIVOT_Y)
-	pose.origin += (grip - rest) * Vector2(facing, 1) * OBJECT_SCALE * (1.0 - extension)
-	if offhand:
-		var twist := Vector2.DOWN.angle_to(pose.y) * extension
-		pose.x = Vector2.RIGHT.rotated(twist) * (facing if active else -facing) * OBJECT_SCALE
-		pose.y = Vector2.DOWN.rotated(twist) * OBJECT_SCALE
-	return pose
+	return AdventurerPreview.dual_pose(pose, sprite, offhand, active, extension, facing, walking and int(locomotion_time) in [1, 2])
 
 
 func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: bool) -> void:

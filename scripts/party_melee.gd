@@ -1,0 +1,227 @@
+extends RefCounted
+
+const Weapon := preload("res://scripts/field_weapon.gd")
+const Preview := preload("res://scripts/adventurer_preview.gd")
+const Positions := preload("res://scripts/party_positions.gd")
+const PIVOT := Vector2(0, -20)
+const JAB_REACH := 42.0
+const JAB_CONTACT := 0.130
+const JAB_END := 0.327
+
+
+class Hand:
+	var sprite: Dictionary
+	var art: Texture2D
+	var swing: Weapon.Swing
+	var length := 0.0
+	var width := 5.0
+	var reach := JAB_REACH
+	var duration := JAB_END
+	var thrust := false
+	var second: bool
+
+	func _init(spec: Dictionary) -> void:
+		second = spec.slot == "right"
+		sprite = Game.npc_weapon_sprite(spec.type)
+		if sprite.is_empty():
+			return
+		art = Game.texture(Preview.ROOT + sprite.path + ".png")
+		length = Weapon.blade_length(art, sprite)
+		width = clampf(Weapon.visible_rect(art).size.x * 0.32, 1, 4) * Weapon.SCALE
+		duration = Weapon.motion_duration(sprite, spec.interval)
+		thrust = sprite.family == "two_spear"
+		swing = Weapon.basic_swing(sprite, duration)
+		reach = (length + (20 if thrust else 11)) * Weapon.SCALE
+
+	func center(actor: Dictionary) -> Vector2:
+		if not art:
+			return actor.at.round() + Vector2.UP * 16
+		var bob := Preview.body_bob(int(actor.motion), actor.walking)
+		return actor.at.round() + PIVOT + (Vector2(0, bob) + Weapon.grip_offset(sprite)) * Weapon.SCALE
+
+
+var hands: Array[Hand] = []
+var shortest := INF
+var attack: Dictionary = {}
+var active: Hand
+var elapsed := 0.0
+var aim := Vector2.RIGHT
+var facing := 1
+var previous_center := Vector2.ZERO
+var victims: Array[Dictionary] = []
+var epoch := 0
+
+
+func _init(specs: Array) -> void:
+	for spec: Dictionary in specs:
+		var hand := Hand.new(spec)
+		hands.append(hand)
+		shortest = minf(shortest, hand.reach)
+
+
+func cancel() -> void:
+	active = null
+	attack = {}
+	victims.clear()
+	elapsed = 0.0
+
+
+# Leave room for limb motion and the target's idle bob. Both hands need
+# to connect without shuffling between the two reaches every other blow.
+func radius(bounds: Rect2, feet: Vector2, ray: Vector2) -> float:
+	var edge := Weapon.bounds_entry(bounds.get_center() + ray * (bounds.size.length() + 1), bounds.get_center(), bounds)
+	var extra := (edge - feet - PIVOT).dot(ray) if edge.is_finite() else 0.0
+	return maxf(36.0, floorf(shortest * 0.82 + extra))
+
+
+func _ready_to_strike(field: Control, actor: Dictionary, hand: Hand, bounds: Rect2) -> bool:
+	var center := hand.center(actor)
+	if center.distance_to(center.clamp(bounds.position, bounds.end)) > hand.reach + 1:
+		return false
+	if actor.at.distance_to(field.position_on_map) < 48.0 or not Positions.clear_path(field, actor.at, actor.focus.at):
+		return false
+	# Let the enemy close the gap. Never drag a melee enemy backwards
+	# just to restore the ideal weapon distance.
+	var offset: Vector2 = actor.at - actor.focus.at
+	var desired: Vector2 = actor.station.offset
+	return offset.dot(desired.normalized()) >= 0 and absf(offset.cross(desired.normalized())) <= 14.0
+
+
+func advance(field: Control, actor: Dictionary, delta: float) -> void:
+	if active:
+		_sweep(field, actor, delta)
+		return
+	if not actor.has("station"):
+		return
+	var enemy: Dictionary = actor.focus
+	var bounds: Rect2 = field._enemy_bounds(enemy)
+	var hand := hands[actor.hand]
+	var point := hand.center(actor)
+	aim = point.direction_to(bounds.get_center())
+	if absf(aim.x) > 0.01:
+		facing = 1 if aim.x > 0 else -1
+	actor.facing = -facing
+	if not _ready_to_strike(field, actor, hand, bounds):
+		Positions.approach(field, actor, actor.combat.walkSpeed, delta)
+		return
+	actor.station.blocked = 0.0
+	if delta <= 0 or field.clock - actor.get("taunt_started", -INF) < 0.47:
+		return
+	if not field.party.orders.can_hit(enemy, field.clock):
+		return
+	var spec: Dictionary = field.party.begin_attack(actor, field.clock)
+	if spec.is_empty():
+		return
+	active = hand
+	attack = spec
+	previous_center = point
+	epoch = field.party.orders.epoch
+	_sweep(field, actor, delta)
+
+
+func _sweep(field: Control, actor: Dictionary, delta: float) -> void:
+	var before := elapsed
+	elapsed = minf(elapsed + delta, active.duration)
+	var center := active.center(actor)
+	if not active.art:
+		if before < JAB_CONTACT and elapsed >= JAB_CONTACT:
+			var jab := Transform2D(0, center)
+			jab.y = -aim * JAB_REACH
+			_contact(field, actor, [jab], 1.0)
+	else:
+		var poses := Weapon.sweep_poses(before / active.duration, elapsed / active.duration, previous_center,
+				center, aim, facing, active.second, true, 0.0, active.thrust, active.swing)
+		if not poses.is_empty():
+			_contact(field, actor, poses, active.length)
+	previous_center = center
+	if elapsed >= active.duration:
+		cancel()
+		if field.threat.taunt_level(actor) > 0 and field.clock >= actor.get("taunt_ready", 0.0):
+			field.threat.next_guard = field.clock
+
+
+func _contact(field: Control, actor: Dictionary, poses: Array[Transform2D], length: float) -> void:
+	# Check authorization and bounds once per engaged target per tick, not once
+	# per sample. Idle enemies and creatures being tamed never join a cleave.
+	var area := Rect2(poses[0].origin, Vector2.ZERO)
+	for pose in poses:
+		area = area.expand(pose.origin).expand(pose * (Vector2.UP * length))
+	for entry: Dictionary in field.party.orders.threats:
+		var enemy: Dictionary = entry.enemy
+		if enemy.hp <= 0 or enemy in victims:
+			continue
+		var bounds: Rect2 = field._enemy_bounds(enemy).grow(active.width)
+		if not area.intersects(bounds, true) or not field.party.orders.can_hit(enemy, field.clock, epoch):
+			continue
+		for pose in poses:
+			var tip := pose * (Vector2.UP * length)
+			var contact := Weapon.bounds_entry(pose.origin, tip, bounds)
+			if not contact.is_finite():
+				continue
+			if not Positions.clear_path(field, actor.at, enemy.at):
+				break
+			victims.append(enemy)
+			var bonus: bool = attack.kind == "polearm" and Weapon.polearm_tip_hit(pose.origin, tip, bounds, contact)
+			if field.npc_weapon_hit(actor, enemy, attack, bonus) > 0:
+				if active.art:
+					field.action_fx.melee_hit(contact, aim, field.clock, active.thrust)
+				else:
+					field.action_fx.jab_hit(contact, aim, field.clock)
+			break
+
+
+func aiming(actor: Dictionary, clock: float) -> bool:
+	return active != null or (actor.has("station") and clock - actor.get("taunt_started", -INF) >= 0.47)
+
+
+func draw(view: Node2D, actor: Dictionary) -> void:
+	var body := Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, actor.at.round()).translated_local(-Preview.FEET)
+	var phase := elapsed / active.duration if active else -1.0
+	var lean := Vector2.ZERO
+	if active and active.thrust:
+		lean = Weapon.Thrust.lean(phase)
+	elif active and active.swing:
+		lean = active.swing.lean(phase)
+	for front: bool in [false, true]:
+		if front:
+			view.draw_set_transform_matrix(body)
+			Preview.draw_body(view, actor.look, int(actor.motion), actor.walking, Color.WHITE, lean)
+			if actor.second.get("family") == "one_shield":
+				Preview.draw_shield(view, actor.look.skin, actor.second, int(actor.motion), actor.walking)
+			elif actor.second.is_empty() and int(actor.look.weapon.get("equip_type", 0)) == 0:
+				Preview.draw_hand(view, actor.look.skin, {}, Preview.free_palm(true, int(actor.motion), actor.walking), true)
+			view.draw_set_transform(Vector2.ZERO)
+		for hand in hands:
+			if not hand.art:
+				if front:
+					var rest := body * Preview.free_palm(false, int(actor.motion), actor.walking)
+					var extension := smoothstep(0.07, JAB_CONTACT, elapsed) - smoothstep(0.167, JAB_END, elapsed)
+					var palm := rest.lerp(hand.center(actor) + aim * JAB_REACH, extension)
+					view.draw_set_transform(palm.round(), 0, Vector2(-facing, 1) * Weapon.SCALE)
+					Preview.draw_hand(view, actor.look.skin, {}, Vector2.ZERO)
+					view.draw_set_transform(Vector2.ZERO)
+			else:
+				_draw_weapon(view, actor, hand, front, phase if hand == active else -1.0)
+
+
+func _draw_weapon(view: Node2D, actor: Dictionary, hand: Hand, front: bool, phase: float) -> void:
+	var point := hand.center(actor)
+	var swinging := hand == active
+	var pose := Weapon.pose(point, aim, facing, phase, hand.second, false, true, 0, hand.thrust, hand.swing if swinging else null)
+	var extension := hand.swing.extension(phase) if swinging and hand.swing else 0.0
+	if hands.size() == 2:
+		pose = Preview.dual_pose(pose, hand.sprite, hand.second, swinging, extension, facing, false)
+	var foreground := hand.thrust or (swinging and -pose.y.y > 0) or (hand.second and extension < 0.35)
+	if front != foreground:
+		return
+	if swinging:
+		Weapon.draw_trail(view, pose, point, aim, facing, hand.second, phase, hand.length, hand.thrust, hand.swing)
+	view.draw_set_transform_matrix(pose)
+	var rect := Weapon.held_rect(hand.art, hand.sprite)
+	rect.position += Preview.weapon_art_offset(hand.sprite)
+	view.draw_texture_rect(hand.art, rect, false)
+	var palm := Preview.field_palm(hand.art, hand.sprite)
+	Preview.draw_hand(view, actor.look.skin, hand.sprite, palm, hand.second and not swinging)
+	if int(hand.sprite.equip_type) > 0:
+		Preview.draw_hand(view, actor.look.skin, hand.sprite, palm + Preview.support_offset(hand.sprite))
+	view.draw_set_transform(Vector2.ZERO)
