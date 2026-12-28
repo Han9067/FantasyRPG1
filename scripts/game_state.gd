@@ -20,6 +20,9 @@ const WEIGHT_LIMIT_MESSAGE := "소지 가능한 무게를 초과했습니다."
 const BOOK_PENDING_MESSAGE := "아직 배울 수 없는 기술입니다."
 const POTION_COOLDOWN := 3.0
 const DUAL_INTERVAL_FACTOR := 0.8
+const UNARMED := {"kind":"unarmed", "attackInterval":0.6, "spCost":1}
+const NPC_JADE_STAFF := {"path":"NPC/JadeStaff", "family":"two_staff", "y":5, "equip_type":2, "draw_size":Vector2(14, 38)}
+const COMBAT_RECOVERY_DELAY := 4.0
 const COMBAT_PASSIVE_CAP := 20
 # STR share in tenths. AGI supplies the remaining tenths.
 const STRENGTH_SHARE := {
@@ -421,15 +424,23 @@ func field_walk_speed(agility: float, rating_bonus := 0.0) -> float:
 	return (rating + rating_bonus) * 1.5
 
 
-func attack_weapon(slot: String) -> Dictionary:
-	var item := item_at_slot(slot)
-	var type: String = item.get("type", "")
-	if type.is_empty() or not weapon_sprites.has(type):
+func npc_weapon_sprite(type: String) -> Dictionary:
+	# The jade staff is wearable only by NPCs. Don't add it to player shops.
+	return weapon_sprites.get(type, NPC_JADE_STAFF if type == "jade_staff" else {})
+
+
+func _attacking_hand(item: Dictionary, sprite: Dictionary) -> Dictionary:
+	if sprite.is_empty() or sprite.family == "one_shield":
 		return {}
-	var definition: Dictionary = data.items[type]
-	if definition.get("category") == "ammo" or definition.get("shield", false) or weapon_sprites[type].family == "one_shield":
+	var definition: Dictionary = data.items[item.type]
+	if definition.get("category") == "ammo" or definition.get("shield", false):
 		return {}
 	return item
+
+
+func attack_weapon(slot: String) -> Dictionary:
+	var item := item_at_slot(slot)
+	return _attacking_hand(item, weapon_sprites.get(item.get("type", ""), {}))
 
 
 func unarmed() -> bool:
@@ -440,16 +451,54 @@ func dual_wielding() -> bool:
 	return not attack_weapon("right").is_empty() and not attack_weapon("left").is_empty()
 
 
-func _weapon_power(item: Dictionary, strength: float, agility: float, starting: bool) -> float:
-	var share: int = STRENGTH_SHARE.get(weapon_sprites[item.type].family, 5)
+func _weapon_power(item: Dictionary, strength: float, agility: float, progress: Dictionary) -> float:
+	var share: int = STRENGTH_SHARE.get(npc_weapon_sprite(item.type).family, 5)
 	var weapon: Dictionary = data.items[item.type]
-	var bonus := 0 if starting else passive_percent(weapon.get("kind", ""))
+	var bonus := passive_percent(weapon.get("kind", ""), progress)
 	var base := float(weapon.get("attack", 0)) * (100 + bonus) / 100.0
 	return base + (strength * share + agility * (10 - share)) / 40.0
 
 
 func attack_power(totals: Dictionary, slot: String) -> float:
 	return totals.get("offhandAttack", totals.attack) if slot == "right" else totals.attack
+
+
+# One entry per actual attack. Shields and ammunition contribute only as equipment.
+func attack_spec(totals: Dictionary, slot: String, item: Dictionary) -> Dictionary:
+	var weapon: Dictionary = UNARMED if item.is_empty() else data.items[item.type]
+	var interval := float(weapon.get("attackInterval", 0.42))
+	if totals.has("offhandAttack"):
+		interval *= DUAL_INTERVAL_FACTOR
+	return {"slot":slot, "type":item.get("type", ""), "kind":weapon.get("kind", ""),
+		"power":attack_power(totals, slot), "interval":maxf(0.001, interval),
+		"spCost":int(weapon.get("spCost", 0)), "stunChance":float(weapon.get("stunChance", 0))}
+
+
+func npc_stats(npc: Dictionary) -> Dictionary:
+	var items := []
+	var hands := {}
+	for slot: String in npc.equipment:
+		var type: String = npc.equipment[slot]
+		if not data.items.has(type):
+			continue
+		var item := {"slot":slot, "type":type}
+		if npc.get("equipmentOptions", {}).has(slot):
+			item.options = npc.equipmentOptions[slot]
+		items.append(item)
+		if slot in ["left", "right"]:
+			hands[slot] = _attacking_hand(item, npc_weapon_sprite(type))
+	var left: Dictionary = hands.get("left", {})
+	var right: Dictionary = hands.get("right", {})
+	# NPC passives use the player's level schema but never the player's levels or hunger.
+	var progress: Dictionary = npc.get("passives", {})
+	var totals := _stats_for(npc.attributes, items, left, right, progress, FED)
+	totals.attacks = []
+	if not left.is_empty() or right.is_empty():
+		totals.attacks.append(attack_spec(totals, "left", left))
+	if not right.is_empty():
+		totals.attacks.append(attack_spec(totals, "right", right))
+	totals.passives = progress.duplicate(true)
+	return totals
 
 
 func attack_text(totals: Dictionary) -> String:
@@ -497,7 +546,7 @@ func luck_stats(bonuses: Dictionary = _accessory_bonuses(), attributes: Dictiona
 
 
 func stats() -> Dictionary:
-	return _stats_for(player.attributes, player.items, attack_weapon("left"), attack_weapon("right"), false)
+	return _stats_for(player.attributes, player.items, attack_weapon("left"), attack_weapon("right"), player.get("skills", {}), satiety_status())
 
 
 # Preview the starting loadout without changing an existing save or rolling city stock.
@@ -509,7 +558,7 @@ func creator_stats(attributes: Dictionary, weapon: Dictionary) -> Dictionary:
 		items.append(left)
 		if data.items[type].get("kind") == "bow":
 			items.append({"type": "arrow", "slot": "right"})
-	return _stats_for(attributes, items, left, {}, true)
+	return _stats_for(attributes, items, left, {}, {}, FED)
 
 
 func satiety_status() -> Dictionary:
@@ -517,7 +566,7 @@ func satiety_status() -> Dictionary:
 	return STARVING if value <= 0 else (HUNGRY if value <= 30 else FED)
 
 
-func _stats_for(a: Dictionary, items: Array, left: Dictionary, right: Dictionary, starting: bool) -> Dictionary:
+func _stats_for(a: Dictionary, items: Array, left: Dictionary, right: Dictionary, progress: Dictionary, condition: Dictionary) -> Dictionary:
 	var dual := not left.is_empty() and not right.is_empty()
 	var bonuses := _accessory_bonuses(items)
 	var result := {
@@ -536,7 +585,7 @@ func _stats_for(a: Dictionary, items: Array, left: Dictionary, right: Dictionary
 		# Split only attacking hands. Ammo and other equipment still grant their usual bonuses.
 		if (item.slot != "left" or left.is_empty()) and (item.slot != "right" or right.is_empty()):
 			result.attack += int(definition.get("attack", 0))
-		var percent := 0 if starting else passive_percent(defense_passive(definition))
+		var percent := passive_percent(defense_passive(definition), progress)
 		result.defense += float(definition.get("defense", 0)) * (100 + percent) / 100.0
 		if item.slot == "body":
 			result.runSpPercent += int(definition.get("runSpPercent", 0))
@@ -557,14 +606,13 @@ func _stats_for(a: Dictionary, items: Array, left: Dictionary, right: Dictionary
 	result.magicAttack += bonuses.magicAttack + maxf(0, a["int"] + bonuses["int"] - 5) / 4.0
 	result.attack += bonuses.attack
 	if dual:
-		result.offhandAttack = result.attack + _weapon_power(right, strength, agility, starting)
+		result.offhandAttack = result.attack + _weapon_power(right, strength, agility, progress)
 	if left.is_empty() and right.is_empty():
 		result.attack = 1 + floori(strength / 10) + bonuses.attack
 	else:
-		result.attack += _weapon_power(right if left.is_empty() else left, strength, agility, starting)
+		result.attack += _weapon_power(right if left.is_empty() else left, strength, agility, progress)
 	result.walkSpeed = field_walk_speed(agility, bonuses.movementSpeed)
 	# Round the final per-second rate once. The field integrates it over elapsed time.
-	var condition := FED if starting else satiety_status()
 	result.runSpCost = maxi(0, roundi(12.0 * (100.0 + result.runSpPercent) * (100 + condition.run) / 10000.0))
 	result.naturalRegen = condition.natural
 	result.mp += result.mpFlat
@@ -1325,6 +1373,28 @@ func sell(merchant: String, item: Dictionary) -> bool:
 	return true
 
 
+# A second of natural recovery is independent of equipment MP regeneration.
+static func recover_second(actor: Dictionary, maximum: Dictionary, since_combat: float) -> void:
+	if actor.hp <= 0:
+		return
+	var natural := int(maximum.naturalRegen) if since_combat > COMBAT_RECOVERY_DELAY else 0
+	if natural > 0:
+		actor.hp = mini(maximum.hp, int(actor.hp) + natural)
+	actor.mp = mini(maximum.mp, int(actor.mp) + maximum.mpRegen + natural)
+
+
+static func recover_stamina(actor: Dictionary, maximum: Dictionary, since_attack: float, delta: float) -> void:
+	var time := clampf(since_attack - 0.7, 0.0, delta)
+	actor.sp = minf(maximum.sp, float(actor.sp) + maximum.spRecoveryPerSecond * time)
+	if actor.sp >= maximum.spExhaustionThreshold:
+		actor.spRecovering = false
+
+
+# Only current meters belong in a journey. NPC definitions and combat totals are shared or derived.
+func store_npc_resources(id: String, current: Dictionary) -> void:
+	player.get_or_add("npcResources", {})[id] = {"hp":int(current.hp), "sp":current.sp, "mp":int(current.mp)}
+
+
 func rest(days: int) -> bool:
 	if days < 1 or days > INN_MAX_DAYS or int(player.gold) < days * INN_DAILY_COST:
 		return false
@@ -1332,7 +1402,14 @@ func rest(days: int) -> bool:
 	var before := int(player.actionPoints)
 	_advance_days(days)
 	player.satiety = MAX_SATIETY
-	player.actionPoints = mini(stats().actionPoints, int(player.actionPoints) + days * INN_DAILY_RECOVERY)
+	var maximum := stats()
+	player.actionPoints = mini(maximum.actionPoints, int(player.actionPoints) + days * INN_DAILY_RECOVERY)
+	for meter in ["hp", "sp", "mp"]:
+		player[meter] = maximum[meter]
+	player.spRecovering = false
+	for row in social.member_rows():
+		if not row.npc.is_empty() and not row.npc.get("dead", false) and row.npc.get("alive", true):
+			store_npc_resources(row.id, npc_stats(row.npc))
 	record("여관에서 %d일 쉬었습니다." % days)
 	add_activity("inn", "여관에서 %d일 휴식" % days, "행동력 %d 회복" % (player.actionPoints - before), -days * INN_DAILY_COST)
 	return true
@@ -1748,6 +1825,16 @@ func _default_appearance(saved: Dictionary) -> Dictionary:
 
 
 func _valid_world_data(saved: Dictionary) -> bool:
+	var meters: Variant = saved.get("npcResources", {})
+	if not meters is Dictionary:
+		return false
+	for id in meters:
+		if not id is String or not meters[id] is Dictionary:
+			return false
+		for key in ["hp", "sp", "mp"]:
+			var amount: Variant = meters[id].get(key)
+			if not _number(amount) or amount < 0:
+				return false
 	if saved.has("randomNpcs") and not AdventurerRoster.valid(saved.randomNpcs, data.items):
 		return false
 	if saved.has("npcParties") and not NpcParties.valid(saved.npcParties, saved.get("randomNpcs", [])):
@@ -1828,10 +1915,10 @@ func load_slot(slot: int) -> bool:
 	return true
 
 
-func passive_percent(id: String) -> int:
+func passive_percent(id: String, progress: Dictionary = player.get("skills", {})) -> int:
 	if not combat_passives.has(id):
 		return 0
-	var level := int(player.skills.get(id, {}).get("level", 0))
+	var level := int(progress.get(id, {}).get("level", 0))
 	return clampi(level, 0, COMBAT_PASSIVE_CAP) * int(combat_passives[id].bonusPercent)
 
 

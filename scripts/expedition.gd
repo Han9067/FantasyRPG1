@@ -86,7 +86,6 @@ const WEAPON_PIVOT_Y := -10
 const HEALTH_BAR_GAP := 8.0
 const FieldSkills := preload("res://scripts/field_skills.gd")
 const GAUGE_FRAME := preload("res://resource/UI/field_gauge.png")
-const JAB := {"kind": "unarmed", "attackInterval": 0.6, "spCost": 1}
 const JAB_WINDUP := 0.070
 const JAB_CONTACT := 0.130
 const JAB_RELEASE := 0.167
@@ -686,10 +685,8 @@ func _process(delta: float) -> void:
 
 
 func _recover_resources(maximum: Dictionary = Game.stats()) -> void:
-	var natural := int(maximum.naturalRegen) if clock - last_combat > 4.0 else 0
-	if natural > 0:
-		Game.player.hp = mini(maximum.hp, int(Game.player.hp) + natural)
-	Game.player.mp = mini(maximum.mp, int(Game.player.mp) + maximum.mpRegen + natural)
+	Game.recover_second(Game.player, maximum, clock - last_combat)
+	party.recover_second(clock)
 
 
 func exhausted(threshold := -1.0) -> bool:
@@ -726,7 +723,6 @@ func stun_party_member(ally: Dictionary, until: float) -> void:
 func _move_adventurer(movement: Vector2, sprint: bool, delta: float, stats: Dictionary = Game.stats()) -> void:
 	if clock < player_stun_until:
 		movement = Vector2.ZERO
-	var maximum: float = stats.sp
 	var recovering := exhausted(stats.spExhaustionThreshold)
 	Game.player.spRecovering = recovering
 	running = false
@@ -746,10 +742,7 @@ func _move_adventurer(movement: Vector2, sprint: bool, delta: float, stats: Dict
 			Game.player.sp = roundf(remaining) if absf(remaining - roundf(remaining)) < 1e-9 else remaining
 			Game.player.spRecovering = Game.player.sp <= 0
 	if not running:
-		var recovery_time := clampf(clock - last_attack - 0.7, 0.0, delta)
-		Game.player.sp = minf(maximum, float(Game.player.sp) + stats.spRecoveryPerSecond * recovery_time)
-		if Game.player.sp >= stats.spExhaustionThreshold:
-			Game.player.spRecovering = false
+		Game.recover_stamina(Game.player, stats, clock - last_attack, delta)
 
 
 func _floor_cleared(index: int = floor_index) -> bool:
@@ -1369,14 +1362,12 @@ func _basic_attack(auto_target := false) -> void:
 
 func _start_swing(slot: String, auto_target: bool) -> bool:
 	var item := Game.attack_weapon(slot)
-	var weapon: Dictionary = JAB if item.is_empty() else Game.data.items[item.type]
-	var cost := int(weapon.get("spCost", 0))
+	var attack := Game.attack_spec(Game.stats(), slot, item)
+	var cost := int(attack.spCost)
 	if exhausted() or Game.player.sp < cost:
 		Toast.post("공격에 필요한 SP가 부족합니다.")
 		return false
-	var kind := str(weapon.get("kind", ""))
-	var stats := Game.stats()
-	var damage := Game.attack_power(stats, slot)
+	var kind: String = attack.kind
 	if kind == "bow" and not Game.consume_arrow():
 		Toast.post("화살이 없습니다. 대장간에서 구입하세요.")
 		return false
@@ -1388,13 +1379,10 @@ func _start_swing(slot: String, auto_target: bool) -> bool:
 	Game.player.sp -= cost
 	if Game.player.sp <= 0:
 		Game.player.spRecovering = true
-	var interval := float(weapon.get("attackInterval", 0.42))
-	if stats.has("offhandAttack"):
-		interval *= Game.DUAL_INTERVAL_FACTOR
-	attack_delay = maxf(0.001, interval)
+	attack_delay = attack.interval
 	_begin_weapon_motion(slot, aim_at, kind, attack_delay)
-	attack_damage = damage
-	attack_stun_chance = float(weapon.get("stunChance", 0))
+	attack_damage = attack.power
+	attack_stun_chance = attack.stunChance
 	if kind == "bow":
 		_release_arrow()
 	return true
@@ -1564,7 +1552,20 @@ func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, comp
 	return _direct_hit(enemy, damage, magic, multiplier, companion).get("damage", 0)
 
 
-func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false, element := "normal") -> Dictionary:
+# Contact is decided by the caller. NPCs use their own crit and weapon effects;
+# tamed monsters still use the species rules, without adventurer passives.
+func npc_weapon_hit(actor: Dictionary, enemy: Dictionary, attack: Dictionary, tip := false) -> int:
+	if actor.hp <= 0 or attack.is_empty():
+		return 0
+	var multiplier := FieldWeapon.POLEARM_TIP_MULTIPLIER if attack.kind == "polearm" and tip else 1.0
+	var dealt := int(_direct_hit(enemy, attack.power, false, multiplier, true, "normal", actor.combat).get("damage", 0))
+	if dealt > 0 and enemy.hp > 0 and attack.stunChance > 0 and randf() < attack.stunChance:
+		skills.apply_status(enemy, "기절", dealt)
+	return dealt
+
+
+func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false,
+		element := "normal", caster: Dictionary = {}) -> Dictionary:
 	if enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return {}
 	var defense := float(enemy.combat.get("magicDefense" if magic else "defense", 0))
@@ -1574,8 +1575,8 @@ func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.
 	base *= multiplier
 	var critical := false
 	var rate := 100.0
-	if not companion:
-		var luck := Game.luck_stats()
+	if not companion or not caster.is_empty():
+		var luck := Game.luck_stats() if caster.is_empty() else caster
 		critical = randf() * 100.0 < luck.criticalChance
 		if critical:
 			rate = luck.criticalRate
@@ -1804,6 +1805,9 @@ func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, mag
 func _hurt_companion(ally: Dictionary, damage: int) -> void:
 	ally.hp = maxi(0, int(ally.hp) - damage)
 	ally.hit_until = clock + HIT_FLASH_DURATION
+	if ally.kind == "party_member":
+		ally.last_combat = clock
+		return
 	var key: Variant = ally.get("roster_index", -1)
 	if key is String or (key is int and key >= 0):
 		companion_hp[key] = ally.hp
@@ -2044,6 +2048,8 @@ func _finish(rescue_message := "") -> void:
 		return
 	closed = true
 	# The exit, return spell and scroll all finish here.
+	if not testing:
+		party.store_resources()
 	if not testing and rescue_message.is_empty():
 		if region.type == "던전" and Game.player.hp > 0 and Game.player.actionPoints > 0 and _floor_cleared(int(region.maps) - 1):
 			Guild.on_dungeon_clear(region.id)

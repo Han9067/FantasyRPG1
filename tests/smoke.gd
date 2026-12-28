@@ -318,6 +318,7 @@ func run() -> void:
 	await load("res://tests/party_social.gd").new().run(self)
 	load("res://tests/skillbooks.gd").new().run(self)
 	load("res://tests/field_party.gd").new().run(self)
+	load("res://tests/party_combat.gd").new().run(self)
 	load("res://tests/healing.gd").new().run(self)
 	load("res://tests/taunt.gd").new().run(self)
 	await test_city_ui_reuse()

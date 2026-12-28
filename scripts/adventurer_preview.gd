@@ -37,12 +37,7 @@ func use_npc(npc: Dictionary) -> void:
 	appearance.gender = 1 if npc.gender == "여" else 0
 	appearance.armor = armor if armor != null else "Shirt"
 	appearance.helmet = "" if npc.hideHelmet else Game.helmet_ids.get(gear.get("head", ""), "")
-	appearance.weapon = Game.weapon_sprites.get(primary, {})
-	# Use the original v318 art until the weapon sheet supplies a wearable sprite.
-	# Keep this preview out of the player equipment and merchant catalogs.
-	if primary == "jade_staff" and appearance.weapon.is_empty():
-		appearance.weapon = {"path": "NPC/JadeStaff", "family": "two_staff",
-			"y": 5, "equip_type": 2, "draw_size": Vector2(14, 38)}
+	appearance.weapon = Game.npc_weapon_sprite(primary)
 	offhand_weapon = offhand_sprite(gear.get("right", ""))
 	# Leave enough space for the entire weapon in both sizes of square portrait.
 	npc_top = BODY.y + 4

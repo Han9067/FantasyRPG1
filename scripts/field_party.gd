@@ -33,7 +33,9 @@ func _assemble() -> void:
 		actors.append({"id": row.id, "kind": "party_member", "look": preview.appearance,
 			"skills": npc.get("skills", []).duplicate(true),
 			"second": preview.offhand_weapon, "motion": float(actors.size()), "walking": false,
-			"hp": stats.current[0], "sp": stats.current[1], "mp": stats.current[2], "max_hp": stats.maxima[0]})
+			"combat":stats.combat, "last_attack":-INF, "last_combat":-INF, "next_attack":0.0, "hand":0,
+			"hp":stats.current[0], "sp":stats.stamina, "mp":stats.current[2], "max_hp":stats.maxima[0],
+			"spRecovering":stats.stamina <= 0})
 	preview.free()
 
 
@@ -75,6 +77,33 @@ func _add_pets(field: Control, owner: String, previous: Dictionary) -> void:
 				ally[prop] = old[prop]
 
 
+func store_resources() -> void:
+	for actor in actors:
+		Game.store_npc_resources(actor.id, actor)
+
+
+func recover_second(now: float) -> void:
+	for actor in actors:
+		Game.recover_second(actor, actor.combat, now - actor.last_combat)
+
+
+# An attack consumes only the acting NPC's stamina. The action controller
+# chooses when to call this, and retains the returned hand until contact.
+static func begin_attack(actor: Dictionary, now: float) -> Dictionary:
+	if actor.hp <= 0 or now < actor.next_attack or now < actor.get("stun_until", 0.0):
+		return {}
+	var attack: Dictionary = actor.combat.attacks[actor.hand]
+	if actor.sp <= 0 or actor.spRecovering or actor.sp < attack.spCost:
+		return {}
+	actor.sp -= attack.spCost
+	actor.spRecovering = actor.sp <= 0
+	actor.last_combat = now
+	actor.last_attack = now
+	actor.next_attack = now + attack.interval
+	actor.hand = (actor.hand + 1) % actor.combat.attacks.size()
+	return attack
+
+
 func advance(field: Control, delta: float, speed: float) -> void:
 	if actors.is_empty() and field.field_companions.is_empty():
 		return
@@ -82,9 +111,11 @@ func advance(field: Control, delta: float, speed: float) -> void:
 	for actor in actors:
 		if actor.hp <= 0:
 			continue
+		Game.recover_stamina(actor, actor.combat, field.clock - actor.last_attack, delta)
 		var before: Vector2 = actor.at
 		if field.clock >= actor.get("stun_until", 0.0):
-			formation.follow(field, actor, speed, delta)
+			var fighting: bool = field.clock - actor.last_combat <= Game.COMBAT_RECOVERY_DELAY
+			formation.follow(field, actor, actor.combat.walkSpeed if fighting else speed, delta, fighting)
 		var moved: Vector2 = actor.at - before
 		actor.walking = moved.length_squared() > 0.01
 		if absf(moved.x) > 0.1:

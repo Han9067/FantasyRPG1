@@ -28,12 +28,13 @@ func _read_party() -> void:
 	leader.pets = Game.social.pets()
 	members.append(leader)
 	for row: Dictionary in Game.social.member_rows():
-		var person := Profiles.profile(row)
+		var live := {}
 		if ui.path == "field" and ui.field != null:
 			for actor: Dictionary in ui.field.party.actors:
-				if actor.id == person.id:
-					person.current.assign([actor.hp, actor.sp, actor.mp])
+				if actor.id == row.id:
+					live = actor
 					break
+		var person := Profiles.profile(row, live)
 		person.record = row.entry
 		person.pets = Game.social.pets(row.id) if person.known else []
 		members.append(person)

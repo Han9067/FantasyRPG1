@@ -5,7 +5,7 @@ const Preview := preload("res://scripts/adventurer_preview.gd")
 
 # A missing NPC in an old slot is still a party member. Never borrow the
 # player's stats, gear or appearance for a name-only entry.
-static func profile(row: Dictionary = {}) -> Dictionary:
+static func profile(row: Dictionary = {}, live: Dictionary = {}) -> Dictionary:
 	var me := row.is_empty()
 	var actor: Dictionary = Game.player if me else row.npc
 	var gear := {}
@@ -16,29 +16,31 @@ static func profile(row: Dictionary = {}) -> Dictionary:
 				gear[item.slot] = item.type
 		stats = Game.stats()
 	elif not actor.is_empty():
-		var items := []
+		stats = live.combat if not live.is_empty() else Game.npc_stats(actor)
 		for slot: String in actor.equipment:
-			var key: String = actor.equipment[slot]
-			if Game.data.items.has(key):
-				gear[slot] = key
-				items.append({"slot":slot, "type":key})
-		# Starting-loadout mode excludes the player's passives and hunger.
-		# Only the resource maxima are used here, not attack hand totals.
-		stats = Game._stats_for(actor.attributes, items, {}, {}, true)
+			if Game.data.items.has(actor.equipment[slot]):
+				gear[slot] = actor.equipment[slot]
 	var maxima: Array[int] = []
 	var current: Array[int] = []
+	var stamina := 0.0
 	var entry: Dictionary = row.entry if row.get("entry") is Dictionary else {}
+	var meters: Dictionary = {} if me else Game.player.get("npcResources", {}).get(row.id, {})
+	if not live.is_empty():
+		meters = live
 	for resource: String in ["hp", "sp", "mp"]:
 		var maximum := maxi(0, int(stats.get(resource, 0)))
 		maxima.append(maximum)
-		var amount: Variant = entry.get(resource, actor.get(resource, maximum))
-		current.append(clampi(int(amount), 0, maximum) if amount is float or amount is int else maximum)
+		var amount: Variant = meters.get(resource, entry.get(resource, actor.get(resource, maximum)))
+		var value := clampf(float(amount), 0, maximum) if amount is float or amount is int else float(maximum)
+		if resource == "sp":
+			stamina = value
+		current.append(floori(value))
 	return {
 		"id":"player" if me else row.id, "me":me, "known":not actor.is_empty(),
 		"name":actor.get("name", row.get("name", "동료")), "npc":row.get("npc", {}),
 		"level":Game.level() if me else int(actor.get("level", 0)), "age":int(actor.get("age", 0)),
 		"personality":actor.get("personality", ""), "adventurerRank":actor.get("adventurerRank", ""),
-		"equipment":gear, "current":current, "maxima":maxima,
+		"combat":stats, "stamina":stamina, "equipment":gear, "current":current, "maxima":maxima,
 	}
 
 

@@ -88,7 +88,7 @@ static func prepare(saved: Dictionary, uniques: Array) -> bool:
 	var people := {}
 	for npc: Dictionary in uniques + residents:
 		people[npc.id] = npc
-	for key in ["npcAffinity", "npcBonds", "npcCities", "npcCompanions"]:
+	for key in ["npcAffinity", "npcBonds", "npcCities", "npcCompanions", "npcResources"]:
 		var rows: Variant = saved.get(key, {})
 		if not rows is Dictionary or not _valid_ids(rows, people, expanding):
 			return false

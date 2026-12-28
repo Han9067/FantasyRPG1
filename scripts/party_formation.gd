@@ -268,7 +268,7 @@ func _recover_path(field: Control, actor: Dictionary, delta: float) -> Vector2:
 	return actor.goal
 
 
-func follow(field: Control, actor: Dictionary, walk_speed: float, delta: float) -> void:
+func follow(field: Control, actor: Dictionary, walk_speed: float, delta: float, fighting := false) -> void:
 	var distance: float = actor.at.distance_to(actor.goal)
 	# When a long file runs out of corridor, let the tail rest beside the
 	# queue. The very next player step gives everyone a fresh destination.
@@ -287,7 +287,8 @@ func follow(field: Control, actor: Dictionary, walk_speed: float, delta: float) 
 			return
 	if distance > STOP:
 		var destination := _recover_path(field, actor, delta)
-		var speed := walk_speed * (1.5 if field.running else 1.0) * speed_factor(distance)
+		# Catch-up is free formation movement. It must never boost combat movement.
+		var speed := walk_speed if fighting else walk_speed * (1.5 if field.running else 1.0) * speed_factor(distance)
 		field._pursue_point(actor, destination, speed * delta)
 	else:
 		_progress(actor)
