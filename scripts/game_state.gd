@@ -1954,6 +1954,7 @@ func load_slot(slot: int) -> bool:
 	saved.appearance.attributes = saved.attributes
 	player = saved
 	_prepare_residents(hash([slot, player.name, player.start_city, player.get("caravanRng", 0)]))
+	raid.restore_enrollment()
 	if loot.recipient() not in ["player", "random"] and not social.joined(loot.recipient()):
 		loot.choose("player")
 	player.satiety = clampi(int(saved.get("satiety", MAX_SATIETY)), 0, MAX_SATIETY)

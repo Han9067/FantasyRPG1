@@ -82,6 +82,39 @@ func _log_ready() -> void:
 	Game.add_activity("guild", "출발 준비 완료", "%s 길드 · %d명" % [city_name(), count()])
 
 
+# Older journeys may assign their first NPC pets on load. Recheck only the
+# external roster after that step. Never split a team or rewrite history.
+func restore_enrollment() -> void:
+	var r := state
+	if r.get("status") not in ["open", "standby"]:
+		return
+	var excluded := {}
+	for id: String in r.npcs:
+		if not Muster.accepts_raid(id):
+			excluded[id] = true
+	if excluded.is_empty():
+		return
+	for team: Array in Game.player.npcParties:
+		if team.any(func(id): return excluded.has(id)):
+			for id: String in team:
+				excluded[id] = true
+	var was_full := count() >= MINIMUM
+	r.npcs = r.npcs.filter(func(id): return not excluded.has(id))
+	if not was_full:
+		return
+	# Keep an earned departure available without rerolling the whole list,
+	# spending days, drawing from the global RNG or repeating the ready alert.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([r.seed, "raid_replacements", r.npcs])
+	while count() < MINIMUM:
+		var ids := Muster.recruit(r.npcs, rng)
+		if ids.is_empty():
+			r.announced = false
+			r.status = "open" if r.deadline > Game.player.elapsedDays else "expired"
+			return
+		r.npcs.append_array(ids)
+
+
 # Rolls depend only on the saved seed, the day and the number already recruited.
 # Loading a save or opening a board never advances the random sequence.
 func recruit(observer := -1, manual := true) -> bool:

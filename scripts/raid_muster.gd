@@ -62,6 +62,12 @@ static func allies() -> Array:
 	return selected
 
 
+# Ownership limits only apply to outside volunteers. The player's own
+# companions enroll through allies(), including members of an older party.
+static func accepts_raid(id: String) -> bool:
+	return not Game.NpcParties.prefers_solo(Game.social.pets(id))
+
+
 # One weighted draw per team. The leader decides and all members join together.
 static func recruit(enrolled: Array, rng: RandomNumberGenerator) -> Array:
 	var locals := Game.npc_roster(Game.player.raid.city)
@@ -75,7 +81,7 @@ static func recruit(enrolled: Array, rng: RandomNumberGenerator) -> Array:
 			continue
 		var ids := []
 		for member: Dictionary in team:
-			if member.id in enrolled or reserved.has(member.id) or not _fit(member):
+			if member.id in enrolled or reserved.has(member.id) or not _fit(member) or not accepts_raid(member.id):
 				break
 			ids.append(member.id)
 		if ids.size() == team.size():

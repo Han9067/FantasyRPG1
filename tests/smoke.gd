@@ -613,6 +613,7 @@ func test_raid() -> void:
 	check(game.player.gold == money and game.player.get("cityReputation", {}) == reputation and root.get_node("Guild").ledger().contribution == points, "test penalty is a preview")
 	raid.acknowledge("expired")
 	check(raid.notice().is_empty(), "expiration notice shown once")
+	load("res://tests/raid_pet_rules.gd").new().run(self)
 	clear_test_saves()
 	game.save_path = original_path
 	game.player = before
