@@ -258,6 +258,10 @@ func _pack(list: Array, item: Dictionary, leader: bool) -> bool:
 				list[i] = stack.duplicate(true)
 				list[i].quantity = int(stack.get("quantity", 1)) + 1
 				return true
+	return _place_new_stack(list, item, leader)
+
+
+func _place_new_stack(list: Array, item: Dictionary, leader: bool) -> bool:
 	var occupied := _private_cells(list)
 	for i in CELLS:
 		var cell := Vector2i(i % SIDE, floori(float(i) / SIDE))
@@ -355,6 +359,8 @@ func validate(bag: Dictionary, id: String, saved: Dictionary, slots: Dictionary)
 			return false
 		if item.has("shared") or not item.get("quantity") is int or item.quantity < 1 or item.quantity > _stack(item.type):
 			return false
+		if not Game._valid_purchases(item):
+			return false
 		if not item.get("options", []) is Array or not Game._number(item.get("durability", 0)):
 			return false
 		for option: Variant in item.get("options", []):
@@ -391,6 +397,87 @@ func validate(bag: Dictionary, id: String, saved: Dictionary, slots: Dictionary)
 	elif int(left.get("hands", 1)) == 2 and not other.is_empty():
 		return false
 	slots[id] = used.size()
+	return true
+
+
+# Only unreserved items in the selected adventurer's personal bag can change hands.
+func can_transfer(id: String, item: Dictionary) -> bool:
+	if item.has("slot") or item.has("shared") or item.has("leaderGear"):
+		return false
+	if Game.data.items.get(item.get("type", ""), {}).get("category") not in ["material", "loot", "consumable", "ammo"]:
+		return false
+	if id != "player" and not Game.social.joined(id):
+		return false
+	var list: Variant = Game.player.items if id == "player" else _bag(id).get("items")
+	return list is Array and _owns(list, item) and int(item.get("quantity", 1)) > 0
+
+
+# Use tenths of a kg for both the slider and the commit. Previewing candidates
+# must not convert legacy bags or create equipment for unselected companions.
+func transfer_limit(id: String, item: Dictionary) -> Dictionary:
+	var inventory := Game.loot.inventory(id)
+	var stats := Game.stats() if id == "player" else Game.npc_stats(Game.social.person(id))
+	var capacity := roundi(stats.capacityKg * 10)
+	var unit := Game._unit_tenths(item.type)
+	var count := mini(Game.STACK_LIMIT, int(item.get("quantity", 1)))
+	var owned := int(inventory.personal.get(item.type, 0))
+	var space := count
+	if inventory.slots >= CELLS:
+		# A full bag can still accept units into any incomplete private stack.
+		var list: Variant = Game.player.items if id == "player" else _bag(id).get("items")
+		if list is Array:
+			space = 0
+			for stack: Dictionary in list:
+				if not stack.has("slot") and stack.type == item.type:
+					space += maxi(0, Game.STACK_LIMIT - int(stack.get("quantity", 1)))
+		else:
+			space = posmod(-owned, Game.STACK_LIMIT)
+	@warning_ignore("integer_division")
+	var by_weight: int = maxi(0, capacity - inventory.weight) / unit if unit else count
+	var maximum := mini(count, mini(space, by_weight))
+	var reason := ""
+	if maximum < count:
+		reason = "가방 공간 제한" if space < by_weight else "무게 제한"
+	return {"maximum":maximum, "owned":owned, "weight":inventory.weight, "unit":unit,
+			"capacity":capacity, "reason":reason}
+
+
+func transfer(sender: String, id: String, item: Dictionary, count: int) -> bool:
+	if count < 1 or sender == id or not can_transfer(sender, item):
+		return false
+	if id != "player" and (not Game.social.joined(id) or Game.social.person(id).is_empty()):
+		return false
+	if count > transfer_limit(id, item).maximum:
+		return false
+	var source: Array = Game.player.items if sender == "player" else items(sender)
+	var dest: Array = Game.player.items if id == "player" else items(id)
+	# Plan all placements before changing either bag. A selected stack needs
+	# at most one additional cell after topping up matching stacks.
+	var remaining := count
+	var moves := []
+	for stack: Dictionary in dest:
+		if stack.has("slot") or stack.type != item.type:
+			continue
+		var n := mini(remaining, Game.STACK_LIMIT - int(stack.get("quantity", 1)))
+		if n > 0:
+			moves.append([stack, n])
+			remaining -= n
+		if remaining == 0:
+			break
+	if remaining:
+		var extra := Game._new_item(item.type)
+		extra.quantity = 0
+		# NPC common stacks are projected into the remaining cells by cells().
+		# Player common stacks have fixed coordinates that _place_new_stack must skip.
+		if not _place_new_stack(dest, extra, id == "player"):
+			return false
+		moves.append([extra, remaining])
+	for move: Array in moves:
+		Game._transfer_purchases(item, move[1], move[0])
+		move[0].quantity = int(move[0].get("quantity", 1)) + move[1]
+	item.quantity = int(item.get("quantity", 1)) - count
+	if item.quantity == 0:
+		source.erase(item)
 	return true
 
 

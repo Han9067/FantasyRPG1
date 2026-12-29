@@ -13,6 +13,7 @@ const CreatorPresets := preload("res://scripts/creator_presets.gd")
 const WeaponSheet := preload("res://scripts/weapon_sheet.gd")
 const KingdomMap := preload("res://scripts/kingdom_map.gd")
 const Expedition := preload("res://scripts/expedition.gd")
+const TransferDialog := preload("res://scripts/transfer_dialog.gd")
 const Supplies := preload("res://scripts/party_supplies_ui.gd")
 const BagGrid := preload("res://scripts/bag_grid.gd")
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
@@ -846,7 +847,7 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 		if popup.gui_get_focus_owner() is LineEdit:
 			return
 		var shortcut := _personal_shortcut(event)
-		if shortcut.is_empty() or section.is_empty() or section.begins_with("raid_") or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party", "npc_invite", "npc_talk", "npc_gift", "npc_gift_result", "companion_confirm", "settlement", "carrier_bag", "equip_companion"]:
+		if shortcut.is_empty() or section.is_empty() or section.begins_with("raid_") or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party", "npc_invite", "npc_talk", "npc_gift", "npc_gift_result", "companion_confirm", "settlement", "carrier_bag", "equip_companion", "transfer_item"]:
 			return
 		popup.set_input_as_handled()
 		if shortcut == popup.get_meta("section"):
@@ -1669,7 +1670,10 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	var owner_popup := grid.get_window() as PopupPanel
 	if owner_popup.get_node_or_null("ItemActions") or owner_popup.get_meta("inventory_owner", "player") != grid.holder:
 		return
-	if grid.merchant.is_empty() and grid.holder != "player" and not item.has("slot") and Game.data.items[item.type].category not in ["equipment", "ammo"]:
+	var transferable: bool = path == "city" and owner_popup.get_meta("section") == "inventory" \
+			and grid.merchant.is_empty() and grid.layout == BagGrid.Layout.BAG \
+			and Game.gear.can_transfer(grid.holder, item) and _inventory_members().size() > 1
+	if not transferable and grid.merchant.is_empty() and grid.holder != "player" and not item.has("slot") and Game.data.items[item.type].category not in ["equipment", "ammo"]:
 		return
 	grid._clear_hover()
 	if grid.merchant == "market" and Game.is_trade_good(item.type):
@@ -1695,10 +1699,12 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 			actions.equip = "착용하기"
 			if grid.holder == "player" and _inventory_members().size() > 1:
 				actions.lend = "동료 착용"
-		elif definition.get("category") == "consumable":
+		elif grid.holder == "player" and definition.get("category") == "consumable":
 			actions.use = "사용하기"
 			if Game.is_quick_consumable(item.type):
 				actions.quick = "퀵슬롯"
+		if transferable:
+			actions.transfer = "전달하기"
 		if grid.holder == "player":
 			actions.discard = "버리기"
 	for action: String in actions:
@@ -1711,6 +1717,7 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	for button: Button in column.get_children():
 		button.custom_minimum_size.y = 59
 		button.add_theme_font_size_override("font_size", 33)
+		button.add_theme_color_override("font_focus_color", CREAM)
 	if not grid.merchant.is_empty() and owner_popup.get_meta("party_trade", false):
 		var buyer: String = Game.player.name if grid.holder == "player" else Game.social.person(grid.holder).name
 		var balance: int = Game.loot.wallet(grid.holder)
@@ -1836,7 +1843,10 @@ func _choose_item_action(menu: PopupPanel, popup: PopupPanel, action: String, it
 		return
 	if action in ["buy", "sell"] and (popup.get_meta("section") != "shops" or shop != merchant):
 		return
-	if holder != "player" and action in ["buy", "sell"]:
+	if action == "transfer":
+		if path == "city" and popup.get_meta("section") == "inventory" and shop.is_empty() and Game.gear.can_transfer(holder, item):
+			TransferDialog.new().open(self, popup, holder, item)
+	elif holder != "player" and action in ["buy", "sell"]:
 		var buying := action == "buy"
 		var price := int(Game.data.items[item.type].price) if buying else Game.sale_price(shop, item)
 		if Game.gear.trade(holder, shop, item, buying):

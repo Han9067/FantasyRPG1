@@ -1264,6 +1264,21 @@ func market_totals(item: Dictionary, buying: bool, limit := STACK_LIMIT) -> Arra
 
 # Only listed imports can be requested locally. Preserve their purchase city
 # when different purchases and existing goods share one stack.
+func _valid_purchases(item: Dictionary) -> bool:
+	if item.has("importPurchases"):
+		if not item.importPurchases is Dictionary or not _number(item.get("quantity")):
+			return false
+		var units := 0
+		for key: Variant in item.importPurchases:
+			var lot: Variant = item.importPurchases[key]
+			if not key is String or not key.is_valid_int() or not _number(lot) or lot <= 0 or lot != int(lot):
+				return false
+			units += int(lot)
+		if units > int(item.quantity):
+			return false
+	return true
+
+
 func _record_import(stack: Dictionary, city_id: String, amount: int) -> void:
 	var lots: Dictionary = stack.get_or_add("importPurchases", {})
 	lots[city_id] = int(lots.get(city_id, 0)) + amount
@@ -1752,17 +1767,8 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 			item.type = "bandit_leader_spangenhelm"
 		if not item is Dictionary or not data.items.has(item.get("type", "")):
 			return false
-		if item.has("importPurchases"):
-			if not item.importPurchases is Dictionary or not _number(item.get("quantity")):
-				return false
-			var units := 0
-			for key: Variant in item.importPurchases:
-				var lot: Variant = item.importPurchases[key]
-				if not key is String or not key.is_valid_int() or not _number(lot) or lot <= 0 or lot != int(lot):
-					return false
-				units += int(lot)
-			if units > int(item.quantity):
-				return false
+		if not _valid_purchases(item):
+			return false
 		if item.has("slot"):
 			if not item.slot is String:
 				return false
