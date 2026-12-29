@@ -166,7 +166,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	if not field.party.orders.can_hit(enemy, now):
 		cancel()
 		return
-	var fixed: bool = field.party.orders.stationary()
+	var fixed: bool = actor.get("raid_hold", false) or field.party.orders.stationary()
 	if not fixed and _backstep(field, actor, delta):
 		charge = 0.0
 		aiming = false
@@ -182,7 +182,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 				step = minf(step, gap - preferred)
 			field._pursue_point(actor, enemy.at, step)
 		return
-	if not fixed:
+	if not fixed and not actor.has("member"):
 		var before: Vector2 = actor.at
 		field.party.formation.yield_space(field, actor)
 		if not before.is_equal_approx(actor.at):

@@ -82,9 +82,9 @@ func _ready_to_strike(field: Control, actor: Dictionary, hand: Hand, bounds: Rec
 		return false
 	if not Positions.clear_path(field, actor.at, actor.focus.at):
 		return false
-	if field.party.orders.stationary():
+	if actor.get("raid_hold", false) or field.party.orders.stationary():
 		return true
-	if actor.at.distance_to(field.position_on_map) < 48.0:
+	if not actor.has("member") and actor.at.distance_to(field.position_on_map) < 48.0:
 		return false
 	# Let the enemy close the gap. Never drag a melee enemy backwards
 	# just to restore the ideal weapon distance.
@@ -97,7 +97,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	if active:
 		_sweep(field, actor, delta)
 		return
-	if not actor.has("station") and not field.party.orders.stationary():
+	if not actor.has("station") and not actor.get("raid_hold", false) and not field.party.orders.stationary():
 		return
 	var enemy: Dictionary = actor.focus
 	var bounds: Rect2 = field._enemy_bounds(enemy)
@@ -108,7 +108,8 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 		facing = 1 if aim.x > 0 else -1
 	actor.facing = -facing
 	if not _ready_to_strike(field, actor, hand, bounds):
-		Positions.approach(field, actor, actor.combat.walkSpeed, delta)
+		if not actor.has("member"):
+			Positions.approach(field, actor, actor.combat.walkSpeed, delta)
 		return
 	if actor.has("station"):
 		actor.station.blocked = 0.0

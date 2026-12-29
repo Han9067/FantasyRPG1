@@ -12,7 +12,7 @@ func check(ok: bool, context: String) -> void:
 
 
 func _initialize() -> void:
-	for count in range(16, 24):
+	for count in range(12, 24):
 		var slots := Arena.formation(count)
 		check(slots.size() == count and slots[0].x == Arena.BOSS.x, "centred player, %d slots" % count)
 		for i in slots.size():

@@ -648,6 +648,7 @@ func _enter_floor(index: int, right: bool) -> void:
 		var slots := RaidArena.formation(participants.size())
 		position_on_map = slots[0]
 		company = RaidCompany.new(self, participants, slots)
+		threat.enter(self)
 	else:
 		party.enter(self, right)
 		threat.enter(self)
@@ -717,7 +718,8 @@ func _process(delta: float) -> void:
 	var stats := Game.stats()
 	var dashing := skills.dash_left > 0
 	_move_adventurer(movement, Input.is_key_pressed(KEY_SHIFT), delta, stats)
-	party.orders.moved(self, previous, delta, dashing)
+	if not company:
+		party.orders.moved(self, previous, delta, dashing)
 	_update_camera()
 	if absf(position_on_map.y - world_size.y / 2) < 96:
 		if position_on_map.x < 54 and floor_index > 0:
@@ -1176,7 +1178,8 @@ func _pursue_point(enemy: Dictionary, destination: Vector2, step: float) -> void
 		if (outpost or obstacles) and not enemy.route.is_empty() and not _open_segment(enemy.at, enemy.route[0]):
 			enemy.route.clear()
 			enemy.repath_at = 0.0
-		if clock >= enemy.repath_at and (enemy.route.is_empty() or enemy.route_goal.distance_to(destination) > 24):
+		if clock >= enemy.repath_at and (enemy.route.is_empty() or enemy.route_goal.distance_to(destination) > 24) \
+				and (not company or not enemy.has("member") or company.allow_path(enemy)):
 			var grid := _enemy_grid()
 			var start := _route_cell(grid, enemy.at)
 			var end := _route_cell(grid, destination)
@@ -2542,9 +2545,12 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _party_command(order: int) -> void:
-	if closed or raid_test or (party.actors.is_empty() and field_companions.is_empty()):
+	if closed or (party.actors.is_empty() and field_companions.is_empty() and not company):
 		return
-	party.orders.toggle(self, order)
+	if company:
+		company.toggle(self, order)
+	else:
+		party.orders.toggle(self, order)
 	status_cards.refresh(self, exhausted())
 	if party_hud:
 		party_hud.refresh(self)
@@ -2684,7 +2690,8 @@ func _draw_world() -> void:
 		for actor in company.actors:
 			if visible_area.grow(128).has_point(actor.at):
 				order.append(actor)
-	party.visible_members(order, visible_area.grow(128))
+	else:
+		party.visible_members(order, visible_area.grow(128))
 	order.append({"at": position_on_map, "kind": ""})
 	var actor_positions := PackedVector2Array()
 	if forest:

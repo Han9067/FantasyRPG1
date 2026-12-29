@@ -5,7 +5,8 @@ extends RefCounted
 const Muster := preload("res://scripts/raid_muster.gd")
 const BOSS := "death_knight"
 const TITLE := "죽음의 기사 토벌"
-const MINIMUM := 16
+const MINIMUM := 12
+const LEGACY_MINIMUM := 16
 const DAYS := 60
 const CHANCES := [35, 45, 60, 75, 100, 100]
 const PENALTY_PREVIEW := "도시 평판 -500  ·  길드 공헌도 -1,000  ·  30일 참여 제한"
@@ -19,7 +20,7 @@ func start() -> bool:
 		return false
 	var today := int(Game.player.elapsedDays)
 	Game.player.raid = {
-		"boss": BOSS, "city": int(Game.player.city), "started": today, "deadline": today + DAYS,
+		"boss": BOSS, "recruitLimit": MINIMUM, "city": int(Game.player.city), "started": today, "deadline": today + DAYS,
 		"seed": randi(), "status": "open", "npcs": [], "joined": false, "allies": [],
 		"announced": false, "warning": 0, "failureSeen": false,
 	}
@@ -297,7 +298,12 @@ func valid(saved: Dictionary) -> bool:
 		return false
 	if r.announced and 1 + r.allies.size() + r.npcs.size() < MINIMUM:
 		return false
-	if r.allies.size() > Muster.MAX_ALLIES or r.npcs.size() > MINIMUM + 3:
+	# An earlier contract could finish recruitment with a team of four at 15,
+	# then admit the player and three allies. Never truncate a saved team.
+	var limit: Variant = r.get("recruitLimit", LEGACY_MINIMUM)
+	if not limit is int or limit not in [MINIMUM, LEGACY_MINIMUM]:
+		return false
+	if r.allies.size() > Muster.MAX_ALLIES or r.npcs.size() > limit + 3:
 		return false
 	var residents: Array = Game.data.npcs + saved.randomNpcs
 	if not _valid_archive(r):
@@ -320,7 +326,7 @@ func valid(saved: Dictionary) -> bool:
 	var i := 0
 	while i < r.npcs.size():
 		var leader: Variant = r.npcs[i]
-		if not leader is String or i >= MINIMUM:
+		if not leader is String or i >= limit:
 			return false
 		var team: Array = teams.get(leader, [leader])
 		for id: String in team:

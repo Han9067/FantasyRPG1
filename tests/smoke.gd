@@ -531,7 +531,7 @@ func test_raid() -> void:
 	check(game.save_slot(1) == OK, "save before recruitment")
 	game._advance_days(45, false, true)
 	var ids: Array = raid.state.npcs.duplicate()
-	check(raid.ready() and raid.count() >= 16 and raid.count() <= 19 and not raid.recruit(), "whole teams stop recruiting at threshold")
+	check(raid.ready() and raid.count() >= 12 and raid.count() <= 15 and not raid.recruit(), "whole teams stop recruiting at threshold")
 	check(raid.valid(game.player) and raid.notice() == "ready" and not raid.departure_due(), "consistent party lineup and pending announcement")
 	check(game.load_slot(1) and raid.count() == 1, "restore before recruitment")
 	game._advance_days(45, true)

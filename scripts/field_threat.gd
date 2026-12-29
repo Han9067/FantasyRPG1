@@ -46,7 +46,9 @@ static func ordinary(field: Control, enemy: Dictionary) -> bool:
 
 
 static func boss(field: Control, enemy: Dictionary) -> bool:
-	return not field.raid_test and enemy.kind != "death_knight" and field.TEST_BOSSES.has(enemy.kind)
+	if field.raid_test:
+		return enemy.kind == "death_knight"
+	return enemy.kind != "death_knight" and field.TEST_BOSSES.has(enemy.kind)
 
 
 static func can_provoke(field: Control, enemy: Dictionary) -> bool:

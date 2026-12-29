@@ -50,13 +50,7 @@ func assemble() -> void:
 		var stats := Profiles.profile(row)
 		if stats.current[0] <= 0:
 			continue
-		var actor := {"id": row.id, "name": npc.name, "kind": "party_member",
-			"skills": npc.get("skills", []).duplicate(true),
-			"motion": float(actors.size()), "walking": false,
-			"last_attack":-INF, "last_combat":-INF, "next_attack":0.0,
-			"hp":stats.current[0], "sp":stats.stamina, "mp":stats.current[2],
-			"spRecovering":stats.stamina <= 0}
-		_apply_loadout(actor, preview, stats)
+		var actor := combatant(preview, stats, actors.size())
 		actor.potion_counts = Game.Potions.counts(npc.id)
 		actors.append(actor)
 	preview.free()
@@ -66,6 +60,18 @@ func assemble() -> void:
 func enemy_max_hp(base_hp: int, boss: bool) -> int:
 	var percent: int = BOSS_HP_PERCENT[_deployed_npcs] if boss else ENEMY_HP_PERCENT[_deployed_npcs]
 	return floori(base_hp * percent / 100.0)
+
+
+static func combatant(preview: Preview, stats: Dictionary, index: int) -> Dictionary:
+	var npc: Dictionary = stats.npc
+	var actor := {"id": npc.id, "name": npc.name, "kind": "party_member",
+		"skills": npc.get("skills", []).duplicate(true),
+		"motion": float(index % 4), "walking": false,
+		"last_attack":-INF, "last_combat":-INF, "next_attack":0.0,
+		"hp":stats.current[0], "sp":stats.stamina, "mp":stats.current[2],
+		"spRecovering":stats.stamina <= 0}
+	_apply_loadout(actor, preview, stats)
+	return actor
 
 
 static func _apply_loadout(actor: Dictionary, preview: Preview, stats: Dictionary) -> void:
