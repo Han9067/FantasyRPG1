@@ -227,11 +227,28 @@ func run() -> void:
 	for style in range(2, 11):
 		hair_next.pressed.emit()
 		check(adventure.identity.hair == style, "female hair selector reaches %d" % style)
-	for button: Button in buttons:
-		if button.text == "캐릭터 생성":
-			check(button.size == Vector2(200, 50), "create button dimensions")
-			button.pressed.emit()
-			break
+	var create: Button = buttons.filter(func(b): return b.text == "캐릭터 생성")[0]
+	check(create.size == Vector2(200, 50), "create button dimensions")
+	check(create.disabled and adventure._remaining_points() == 5, "sheet refresh cannot enable incomplete creator")
+	create.pressed.emit()
+	check(adventure.path == "creator", "partial allocation cannot reach city selection")
+	for i in 5:
+		stat_buttons[6].pressed.emit()
+	check(not create.disabled and adventure._remaining_points() == 0, "ready after assigning the last point")
+	stat_buttons[6].get_parent().get_child(0).pressed.emit()
+	check(create.disabled, "refunding one point locks city selection again")
+	stat_buttons[6].pressed.emit()
+	var name_input: LineEdit = adventure.screen.find_children("*", "LineEdit", true, false)[0]
+	for blank in ["", "  ", "\u3000\u200b", "\u3164"]:
+		name_input.text = blank
+		name_input.text_changed.emit(blank)
+		check(create.disabled, "blank name disables creation")
+		create.pressed.emit()
+		check(adventure.path == "creator", "blank name cannot reach city selection")
+	name_input.text = "  세린  "
+	name_input.text_changed.emit(name_input.text)
+	check(not create.disabled, "name completes creator")
+	await click_window(create.get_global_rect().get_center())
 	check(adventure.path == "world", "creation opens starting city selection")
 	check(not adventure.screen.find_children("*", "Button", true, false).any(func(b): return b.text in ["테스트", "레이드 테스트"]), "no tests before starting a city")
 	var city_map: Control = adventure.screen.find_children("*", "Control", true, false).filter(func(c): return c.has_signal("city_selected"))[0]
@@ -265,6 +282,7 @@ func run() -> void:
 	while adventure.fading:
 		await process_frame
 	check(adventure.path == "city" and game.player.city == 2, "enter selected city")
+	check(game.player.name == "세린" and game.level() == 1 and game.level_cost() == 1000, "trimmed name, ten assigned points and level one")
 	var city_actions := []
 	var place_icons := ["Guild", "Square", "Inn", "Smith", "Tailor", "Apothecary", "Bookstore", "Market", "Explore"]
 	for button: BaseButton in adventure.screen.find_children("*", "BaseButton", true, false):
@@ -1200,11 +1218,25 @@ func test_starting_slots(buttons: Array) -> void:
 			game.start(iron_identity, 1)
 			check(game.quantity("magic") == 5 and game.player.potionSlots.is_empty(), "ironman staff starts with five unbound mana potions")
 	check(adventure._starting_weapon("Claymore").label == "훈련용 검", "legacy preset weapon fallback")
+	var create: Button = buttons.filter(func(b): return b.text == "캐릭터 생성")[0]
+	var name_input: LineEdit = adventure.screen.find_children("*", "LineEdit", true, false)[0]
+	name_input.text = "세린"
+	name_input.text_changed.emit(name_input.text)
+	check(create.disabled, "a name alone cannot start a journey")
 	adventure.show_world()
+	check(adventure.path == "creator", "direct transition also requires all ten points")
+	var increase: Button = buttons.filter(func(b): return b.accessibility_name == "체력 증가")[0]
+	for i in 10:
+		increase.pressed.emit()
+	create.pressed.emit()
 	var back: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.text == "이전으로 돌아가기")[0]
 	back.pressed.emit()
 	await process_frame
 	check(adventure.screen.find_child("Shortbow", true, false).button_pressed and adventure.identity.armor == "Shirt", "returning from city selection preserves outfit")
+	check(adventure.identity.name == "세린" and adventure._remaining_points() == 0, "returning preserves name and allocation")
+	var decrease: Button = adventure.screen.find_children("*", "Button", true, false).filter(func(b): return b.accessibility_name == "체력 감소")[0]
+	for i in 10:
+		decrease.pressed.emit()
 	game.player = saved
 	game.log_entries.assign(logs)
 
@@ -1239,6 +1271,7 @@ func test_personal_notices() -> void:
 	check(not notices.companions.visible, "companion list acknowledged")
 	adventure._service_popup("character")
 	check(notices.character.visible and game.advance_attribute("vit") and not notices.character.visible, "growth notice reflects available experience")
+	check(game.level() == 2 and game.level_cost() == 1090, "one earned point advances a new hero to level two")
 	adventure.personal_popup.hide()
 	await process_frame
 	await process_frame
@@ -1317,7 +1350,7 @@ func test_outfit_preview() -> void:
 func test_creator_layout(buttons: Array) -> void:
 	var save: Button = buttons.filter(func(b): return b.text == "저장")[0]
 	var create: Button = buttons.filter(func(b): return b.text == "캐릭터 생성")[0]
-	var layout := create.get_parent().get_parent() as VBoxContainer
+	var layout := save.get_parent().get_parent() as VBoxContainer
 	var body := layout.get_child(1) as HBoxContainer
 	var profile := body.get_child(0) as PanelContainer
 	var detail := body.get_child(1) as HBoxContainer

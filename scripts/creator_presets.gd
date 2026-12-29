@@ -3,6 +3,12 @@ extends RefCounted
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const SLOT_COUNT := 3
 const PATH := "user://creator-preset-%d.cfg"
+static var _name_character := RegEx.create_from_string(r"[^\p{Z}\p{C}\x{3164}\x{FFA0}]")
+
+
+static func has_name(value: String) -> bool:
+	# A pasted name can consist entirely of spaces, format controls or Hangul fillers.
+	return _name_character.search(value) != null
 
 
 static func capture(identity: Dictionary) -> Dictionary:
@@ -19,7 +25,7 @@ static func _in_range(value: Variant, low: int, high: int) -> bool:
 static func valid(preset: Variant) -> bool:
 	if not preset is Dictionary or not preset.get("name") is String:
 		return false
-	if preset.name.strip_edges().is_empty() or preset.name.length() > 12:
+	if not has_name(preset.name) or preset.name.length() > 12:
 		return false
 	if not _in_range(preset.get("age"), 14, 40) or not _in_range(preset.get("gender"), 0, 1):
 		return false
@@ -34,13 +40,12 @@ static func valid(preset: Variant) -> bool:
 			return false
 	if not preset.get("attributes") is Dictionary or preset.attributes.size() != Game.data.attributes.size():
 		return false
-	var spent := 0
 	for attribute: Array in Game.data.attributes:
 		var points: Variant = preset.attributes.get(attribute[0])
-		if not _in_range(points, 5, 15):
+		if not _in_range(points, Game.INITIAL_ATTRIBUTE, Game.LEVEL_ONE_TOTAL):
 			return false
-		spent += int(points) - 5
-	return spent <= 10
+	# Presets may be drafts. Only entering the world requires the full allocation.
+	return Game.attribute_total(preset.attributes) <= Game.LEVEL_ONE_TOTAL
 
 
 # Commit synchronously in the browser so a reload immediately after saving is safe.

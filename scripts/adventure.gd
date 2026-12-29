@@ -470,7 +470,7 @@ func show_menu() -> void:
 func new_character() -> void:
 	var attributes := {}
 	for attr: Array in Game.data.attributes:
-		attributes[attr[0]] = 5
+		attributes[attr[0]] = Game.INITIAL_ATTRIBUTE
 	identity = {"difficulty": Game.NORMAL, "name": "", "age": 20, "gender": 0, "skin": 1, "eye": 1, "hair": 1, "color": 0, "armor": "Shirt", "weapon": {}, "attributes": attributes}
 	sheet.refresh()
 	selected_city = 1
@@ -489,6 +489,7 @@ func show_creator(preset_message := "") -> void:
 	var body := _row(layout)
 	_creator_difficulty(layout)
 	var footer := _row(layout)
+	var create_area := _row(footer)
 	var profile := _panel(body)
 	profile.custom_minimum_size.x = 320
 	profile.add_theme_constant_override("separation", 6)
@@ -512,7 +513,6 @@ func show_creator(preset_message := "") -> void:
 	name_input.max_length = 12
 	name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	naming.add_child(name_input)
-	name_input.text_changed.connect(func(value: String): identity.name = value)
 
 	var age_row := _row(profile)
 	var age := HSlider.new()
@@ -545,13 +545,22 @@ func show_creator(preset_message := "") -> void:
 		gender.button_group = gender_group
 		gender.button_pressed = identity.gender == index
 	# Keep both action rows centered on the portrait as the other panels resize.
-	for actions: HBoxContainer in [presets, footer]:
+	for actions: HBoxContainer in [presets, create_area]:
 		actions.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		actions.custom_minimum_size.x = (profile.get_parent() as PanelContainer).get_combined_minimum_size().x
 		actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	_preset_bar(presets, name_input, preset_message)
-	var create := _button(footer, "캐릭터 생성", show_world, true)
+	var create := _button(create_area, "캐릭터 생성", show_world, true)
 	create.custom_minimum_size = Vector2(200, 50)
+	var hint := _label(footer, "", 21)
+	var refresh := func():
+		hint.text = _creation_problem()
+		create.disabled = not hint.text.is_empty()
+		create.mouse_default_cursor_shape = Control.CURSOR_ARROW if create.disabled else Control.CURSOR_POINTING_HAND
+	name_input.text_changed.connect(func(value: String):
+		identity.name = value
+		refresh.call()
+	)
 
 	var appearance := _panel(detail)
 	# Keep the existing hair IDs and put the bald option (ID 0) after the numbered styles.
@@ -561,8 +570,23 @@ func show_creator(preset_message := "") -> void:
 	_appearance_arrows(appearance, preview, "눈", "eye", range(1, 9))
 	_appearance_arrows(appearance, preview, "머리", "hair", hair_ids)
 	_appearance_arrows(appearance, preview, "머리 색상", "color", range(AdventurerPreview.COLORS.size()))
-	_creator_attributes(detail)
-	_starting_slots(_panel(detail), preview, create)
+	_creator_attributes(detail, refresh)
+	_starting_slots(_panel(detail), preview, refresh)
+
+
+func _remaining_points() -> int:
+	return Game.LEVEL_ONE_TOTAL - Game.attribute_total(identity.attributes)
+
+
+func _creation_problem() -> String:
+	var points := _remaining_points()
+	if not CreatorPresets.has_name(identity.name):
+		return "모험가 이름을 입력하고 남은 능력치 점수를 모두 배분해 주세요." if points != 0 else "모험가 이름을 입력해 주세요."
+	if points != 0:
+		return "남은 능력치 %d점을 모두 배분해 주세요." % points
+	if identity.weapon.is_empty():
+		return "시작 무기를 선택해 주세요."
+	return ""
 
 
 func _creator_difficulty(layout: VBoxContainer) -> void:
@@ -601,7 +625,7 @@ func _starting_weapon(preferred: String) -> Dictionary:
 	return {}
 
 
-func _starting_slots(panel: VBoxContainer, preview: AdventurerPreview, create: Button) -> void:
+func _starting_slots(panel: VBoxContainer, preview: AdventurerPreview, refresh: Callable) -> void:
 	identity.armor = "Shirt"
 	panel.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_theme_constant_override("separation", 9)
@@ -632,7 +656,7 @@ func _starting_slots(panel: VBoxContainer, preview: AdventurerPreview, create: B
 		slots[id] = {"button": button, "caption": caption}
 	var populate := func():
 		identity.weapon = _starting_weapon(str(identity.weapon.get("path", "")).get_file())
-		create.disabled = identity.weapon.is_empty()
+		refresh.call()
 		for id: String in slots:
 			var button: Button = slots[id].button
 			var caption: Label = slots[id].caption
@@ -663,7 +687,7 @@ func _draw_starting_icon(button: Button, id: String) -> void:
 		button.draw_set_transform(Vector2.ZERO)
 
 
-func _creator_attributes(detail: Control) -> void:
+func _creator_attributes(detail: Control, refresh: Callable) -> void:
 	var attributes := _panel(detail)
 	attributes.add_theme_constant_override("separation", 12)
 	var remaining := _label(attributes, "", 21, OCHRE)
@@ -677,13 +701,11 @@ func _creator_attributes(detail: Control) -> void:
 	guide.identity = identity
 	var numbers: Dictionary = {}
 	var points_refresh := func():
-		var points := 10
-		for key: String in identity.attributes:
-			points -= int(identity.attributes[key]) - 5
-			if numbers.has(key):
-				numbers[key].text = str(identity.attributes[key])
-		remaining.text = "남은 능력치 점수 %d" % points
+		for key: String in numbers:
+			numbers[key].text = str(identity.attributes[key])
+		remaining.text = "남은 능력치 점수 %d" % _remaining_points()
 		guide.refresh()
+		refresh.call()
 	for entry: Array in Game.data.attributes:
 		var key: String = entry[0]
 		var line := _row(stats)
@@ -695,7 +717,7 @@ func _creator_attributes(detail: Control) -> void:
 		var controls := _row(line)
 		controls.add_theme_constant_override("separation", 4)
 		_creator_stat_button(controls, preload("res://resource/UI/stat_minus.png"), entry[1] + " 감소", func():
-			if int(identity.attributes[key]) > 5:
+			if int(identity.attributes[key]) > Game.INITIAL_ATTRIBUTE:
 				identity.attributes[key] -= 1
 				points_refresh.call()
 		)
@@ -709,10 +731,7 @@ func _creator_attributes(detail: Control) -> void:
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		numbers[key] = number
 		_creator_stat_button(controls, preload("res://resource/UI/stat_plus.png"), entry[1] + " 증가", func():
-			var used := 0
-			for value in identity.attributes.values():
-				used += int(value) - 5
-			if used < 10:
+			if _remaining_points() > 0:
 				identity.attributes[key] += 1
 				points_refresh.call()
 		)
@@ -930,6 +949,11 @@ func _choice_arrows(parent: Control, title: String, change: Callable, show_title
 
 
 func show_world() -> void:
+	var problem := _creation_problem()
+	if not problem.is_empty():
+		Toast.post(problem)
+		return
+	identity.name = identity.name.strip_edges()
 	_clear("world")
 	_world(false)
 
@@ -1132,8 +1156,7 @@ func _starting_city_detail(parent: Node) -> void:
 	var text := _scroll(description)
 	_label(text, city.description, 21, INK, true)
 	_spacer(parent, false)
-	var traveler: String = identity.name.strip_edges()
-	_label(parent, "%s의 첫 여정" % ("모험가" if traveler.is_empty() else traveler), 21, MUTED, true)
+	_label(parent, "%s의 첫 여정" % identity.name, 21, MUTED, true)
 	_button(parent, "이 도시에서 시작", _transition.bind(_start_journey), true)
 	var back := _button(parent, "이전으로 돌아가기", show_creator)
 	back.theme_type_variation = &"CreatorChoice"
@@ -1142,6 +1165,10 @@ func _starting_city_detail(parent: Node) -> void:
 
 
 func _start_journey() -> void:
+	var problem := _creation_problem()
+	if not problem.is_empty():
+		show_creator(problem)
+		return
 	# A sheet request can finish while choosing a city.
 	var id := str(identity.weapon.get("path", "")).get_file()
 	if id not in STARTING_WEAPONS or not sheet.weapons.has(id):

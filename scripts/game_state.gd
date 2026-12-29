@@ -13,6 +13,8 @@ const GRADES := "GFEDCBAS"
 const QUEST_TARGET := 3
 const NORMAL := "normal"
 const IRONMAN := "ironman"
+const INITIAL_ATTRIBUTE := 5
+const LEVEL_ONE_TOTAL := 50 # Eight base attributes and ten points assigned at creation.
 const BAG_SIDE := 8
 const STACK_LIMIT := 9999
 const BASE_CAPACITY_KG := 100.0
@@ -1521,11 +1523,16 @@ func travel(destination: int) -> bool:
 	return true
 
 
-func level() -> int:
+func attribute_total(attributes: Dictionary) -> int:
 	var total := 0
-	for value in player.attributes.values():
-		total += int(value)
-	return maxi(1, total - 40)
+	for entry: Array in data.attributes:
+		total += int(attributes[entry[0]])
+	return total
+
+
+func level() -> int:
+	# Older journeys could start before all ten points were assigned.
+	return maxi(1, attribute_total(player.attributes) - LEVEL_ONE_TOTAL + 1)
 
 
 func level_cost() -> int:

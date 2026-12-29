@@ -237,6 +237,8 @@ func _referral_fixture() -> void:
 	p.adventurerRank = "E"
 	p.city = 2
 	var target: Dictionary = social.person("theoreon")
+	# Keep the referral scenario in the 11–20 level gap bracket.
+	p.attributes.str += int(target.level) - 16 - game.level()
 	p.party = {"members":["루크", {"id":"lia", "name":"리아"}]}
 	p.npcAffinity[target.id] = {"score":12, "lastTalkDay":p.elapsedDays}
 	for value in [29, 30, 50, 70, 90]:
