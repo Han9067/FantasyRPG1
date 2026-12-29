@@ -119,6 +119,11 @@ func lock(field: Control, enemy: Dictionary, key: String, duration: float) -> vo
 
 func review(field: Control, enemy: Dictionary) -> void:
 	var now: float = field.clock
+	# Most frames lie between reviews. Death and taunt deadlines still
+	# require an immediate evaluation, even in the same frame.
+	if enemy.has("pursuit") and not enemy.has("taunt_until") \
+			and now + 0.000001 < enemy.pursuit.review and alive(enemy.pursuit.key):
+		return
 	var is_boss := boss(field, enemy)
 	if not is_boss and (not ordinary(field, enemy) or (units.size() == 1 and current(enemy) == PLAYER)):
 		if now >= enemy.get("taunt_until", INF):
@@ -139,8 +144,6 @@ func review(field: Control, enemy: Dictionary) -> void:
 			enemy.guard_after = now + BOSS_GRACE
 		if not valid:
 			enemy.notice_until = -1.0
-	if valid and not locked and now + 0.000001 < state.review:
-		return
 	state.review = now + REVIEW
 	# Distance alone (0..20) cannot beat retention (15) by the 20-point margin.
 	if valid and state.hits.is_empty():

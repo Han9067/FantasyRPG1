@@ -106,6 +106,9 @@ var raid_test := false
 var company: RaidCompany
 var party := FieldParty.new()
 var threat := Threat.new()
+# Local sprite bounds, independent of world position and facing. Shared by
+# enemies targeting the same adventurer and discarded with this expedition.
+var _body_shapes := {}
 var _attack_epoch := 0
 var _source: Dictionary = {}
 var pet_participants := {}
@@ -845,17 +848,21 @@ func _clear_line(from: Vector2, to: Vector2) -> bool:
 	if navigation == null:
 		return true
 	var steps := maxi(1, ceili(from.distance_to(to) / 12))
-	for i in range(steps + 1):
-		if not _walkable_tile(_tile_at(from.lerp(to, float(i) / steps))):
+	var last := Vector2i(-1, -1)
+	for i in steps + 1:
+		var tile := Vector2i((from.lerp(to, float(i) / steps) / TILE).floor())
+		if i > 0 and tile == last:
+			continue
+		if not _walkable_tile(tile):
 			return false
+		last = tile
 	return true
 
 
 func _set_destination(target: Vector2) -> void:
 	var destination := _clamp_position(target)
-	# On an outpost grid a fresh path starts at the centre of the current
-	# cell. Repeated taps on the same goal must not turn a walker back.
-	if outpost and not waypoints.is_empty() and waypoints[-1].is_equal_approx(destination) \
+	# Repeated taps must not restart the path at the centre of this cell.
+	if navigation and not waypoints.is_empty() and waypoints[-1].is_equal_approx(destination) \
 			and _open_segment(position_on_map, walk_target):
 		return
 	waypoints.clear()
@@ -904,6 +911,8 @@ func _can_step(from: Vector2, to: Vector2) -> bool:
 
 
 func _move(origin: Vector2, displacement: Vector2) -> Vector2:
+	if navigation == null and not obstacles and not outpost and floor_data.trees.is_empty():
+		return _clamp_position(origin + displacement)
 	var at := origin
 	var steps := maxi(1, ceili(displacement.length() / 10))
 	var offset := displacement / steps
@@ -933,16 +942,21 @@ func _separate_monsters() -> void:
 	# Revisit contacts because moving one neighbour can touch the next.
 	for pass_index in 4:
 		var moved := false
-		for i in living.size():
+		for i in living.size() - 1:
+			var center := centers[i]
+			var half := extents[i]
 			for j in range(i + 1, living.size()):
-				var offset := centers[j] - centers[i]
-				var overlap := extents[i] + extents[j] - offset.abs()
+				var offset := centers[j] - center
+				if absf(offset.x) >= half.x + extents[j].x:
+					continue
+				var overlap := half + extents[j] - offset.abs()
 				if overlap.x <= 0.01 or overlap.y <= 0.01:
 					continue
 				if _separate_pair(living[i], living[j], offset, overlap):
 					moved = true
 				# The next pair must see both positions, even after a subpixel wall slide.
-				centers[i] = _contact_center(living[i])
+				center = _contact_center(living[i])
+				centers[i] = center
 				centers[j] = _contact_center(living[j])
 		if not moved:
 			break
@@ -1091,19 +1105,33 @@ func _enemy_grid() -> AStarGrid2D:
 
 func _route_cell(grid: AStarGrid2D, at: Vector2) -> Vector2i:
 	var center := Vector2i((at / grid.cell_size).floor())
-	var nearest := Vector2i(-1, -1)
-	var best := INF
-	for y in range(center.y - 1, center.y + 2):
-		for x in range(center.x - 1, center.x + 2):
-			var tile := Vector2i(x, y)
-			if not grid.is_in_boundsv(tile) or grid.is_point_solid(tile):
-				continue
-			var point := grid.get_point_position(tile)
-			var distance := point.distance_squared_to(at)
-			if distance < best and _clamp_position(point) == point and _open_segment(at, point):
-				nearest = tile
-				best = distance
-	return nearest
+	# On centred grids the containing cell is a closest candidate. Check
+	# its approach before considering neighbours on the other side of a corner.
+	if grid.offset == grid.cell_size * 0.5 and grid.is_in_boundsv(center) and not grid.is_point_solid(center):
+		var cell := grid.get_point_position(center)
+		if _clamp_position(cell) == cell and _open_segment(at, cell):
+			return center
+	# At the edge of a trunk the 3x3 neighbourhood can lie entirely
+	# within the pathfinder's clearance margin. Try one extra ring only
+	# when the nearest ring has no directly reachable tile.
+	for radius in [1, 2]:
+		var nearest := Vector2i(-1, -1)
+		var best := INF
+		for y in range(center.y - radius, center.y + radius + 1):
+			for x in range(center.x - radius, center.x + radius + 1):
+				if radius == 2 and absi(x - center.x) < 2 and absi(y - center.y) < 2:
+					continue
+				var tile := Vector2i(x, y)
+				if not grid.is_in_boundsv(tile) or grid.is_point_solid(tile):
+					continue
+				var point := grid.get_point_position(tile)
+				var distance := point.distance_squared_to(at)
+				if distance < best and _clamp_position(point) == point and _open_segment(at, point):
+					nearest = tile
+					best = distance
+		if nearest.x >= 0:
+			return nearest
+	return Vector2i(-1, -1)
 
 
 func _pursue_point(enemy: Dictionary, destination: Vector2, step: float) -> void:
@@ -1124,8 +1152,12 @@ func _pursue_point(enemy: Dictionary, destination: Vector2, step: float) -> void
 				enemy.route = grid.get_point_path(start, end)
 			enemy.repath_at = clock + 0.8
 			enemy.route_goal = destination
-		while enemy.route.size() > 1 and _open_segment(enemy.at, enemy.route[1]):
-			enemy.route.remove_at(0)
+		# Pop the visible prefix once, even on long straight corridors.
+		var skip := 0
+		while skip + 1 < enemy.route.size() and _open_segment(enemy.at, enemy.route[skip + 1]):
+			skip += 1
+		if skip > 0:
+			enemy.route = enemy.route.slice(skip)
 		if enemy.route.is_empty():
 			return
 		target = _clamp_position(enemy.route[0])
@@ -1192,7 +1224,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 
 
 func _advance_enemy(enemy: Dictionary, delta: float) -> void:
-	skills.tick_status(enemy)
+	if enemy.has("status"):
+		skills.tick_status(enemy)
 	if enemy.hp > 0 and (enemy.has("taunt_until") or (enemy.get("behavior") == Behavior.CHASE \
 			and (threat.units.size() > 1 or Threat.current(enemy) != Threat.PLAYER))):
 		threat.review(self, enemy)
@@ -1255,7 +1288,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	if dash and dash.active():
 		dash.advance(self, enemy, delta)
 		return
-	var status: String = enemy.get("status", {}).get("type", "")
+	var status: String = enemy.status.get("type", "") if enemy.has("status") else ""
 	var special = enemy.get("animal_skills")
 	if status == "기절":
 		if special:
@@ -1278,7 +1311,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	# while the next pursuit may have changed due to a taunt.
 	var swinging: bool = enemy.has("humanoid") and enemy.humanoid.duration > 0
 	var key: String = enemy.get("swing_key", Threat.PLAYER) if swinging else Threat.current(enemy)
-	var victim: Dictionary = threat.units.get(key, {})
+	var victim: Dictionary = threat.units[key] if threat.units.has(key) else {}
 	var goal: Vector2 = position_on_map if victim.is_empty() else victim.at
 	var distance := goal.distance_to(enemy.at)
 	var sight_range := 540.0 if enemy.boss else 360.0
@@ -1428,6 +1461,12 @@ func _player_body_bounds() -> Rect2:
 
 func _adventurer_bounds(look: Dictionary, step: int, moving: bool) -> Rect2:
 	var frame := step + (5 if moving else 1)
+	var key := Vector3i(look.gender, look.skin, frame)
+	if not _body_shapes.has(look.armor):
+		_body_shapes[look.armor] = {}
+	var shapes: Dictionary = _body_shapes[look.armor]
+	if shapes.has(key):
+		return shapes[key]
 	var armor := Game.texture(AdventurerPreview.ROOT + "Armor/%s/%d.png" % [look.armor, frame])
 	var head := Game.texture(AdventurerPreview.ROOT + "Characters/head/%s%d.png" % ["m" if look.gender == 0 else "f", look.skin])
 	var torso := FieldWeapon.visible_rect(armor) if armor else Rect2(10, 23, 12, 9)
@@ -1435,6 +1474,7 @@ func _adventurer_bounds(look: Dictionary, step: int, moving: bool) -> Rect2:
 	face.position.y += AdventurerPreview.body_bob(step, moving)
 	var bounds := torso.merge(face)
 	bounds.position += AdventurerPreview.BODY
+	shapes[key] = bounds
 	return bounds
 
 
@@ -2561,19 +2601,22 @@ func _draw_world() -> void:
 			world_view.draw_rect(Rect2(Vector2(0, world_size.y / 2 - 70), Vector2(74, 114)), Color("#a6dfc099"))
 		if floor_index + 1 < int(region.maps):
 			world_view.draw_rect(Rect2(Vector2(world_size.x - 74, world_size.y / 2 - 70), Vector2(74, 114)), Color("#a6dfc099"))
+	var loot_view := visible_area.grow(64)
+	var monster_view := visible_area.grow(160 * OBJECT_SCALE)
+	var tree_view := visible_area.grow(120 * OBJECT_SCALE)
 	for entry: Dictionary in loot:
-		if visible_area.grow(64).has_point(entry.at):
+		if loot_view.has_point(entry.at):
 			FieldLoot.draw_bag(world_view, entry, clock)
 	var order: Array[Dictionary] = []
 	for enemy: Dictionary in enemies:
-		if (enemy.hp > 0 or enemy.hit_until > clock) and visible_area.grow(160 * OBJECT_SCALE).has_point(enemy.at):
+		if (enemy.hp > 0 or enemy.hit_until > clock) and monster_view.has_point(enemy.at):
 			order.append(enemy)
 	for tree: Dictionary in floor_data.trees:
 		var at := Vector2(tree.x, tree.y)
-		if visible_area.grow(120 * OBJECT_SCALE).has_point(at):
+		if tree_view.has_point(at):
 			order.append({"at": at, "kind": "tree", "style": tree.style})
 	for ally in field_companions:
-		if ally.hp > 0 or ally.get("fades_at", ally.hit_until) > clock:
+		if monster_view.has_point(ally.at) and (ally.hp > 0 or ally.get("fades_at", ally.hit_until) > clock):
 			order.append(ally)
 	if company:
 		for actor in company.actors:

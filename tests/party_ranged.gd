@@ -33,6 +33,7 @@ func run(s: SceneTree) -> void:
 	field._engage(foe)
 	_fire(s)
 	_walls(s)
+	_spacing(s)
 	_retreat(s)
 	_commands(s)
 	field._enter_floor(1, false)
@@ -139,6 +140,38 @@ func _walls(s: SceneTree) -> void:
 		field.skills.advance(STEP)
 	s.check(foe.hp == hp and field.shots.is_empty() and field.skills.missiles.is_empty(), "wall blocks both released projectiles")
 	field.navigation = null
+
+
+func _spacing(s: SceneTree) -> void:
+	# A slowly crossing teammate nudges the bow by 1 px on each draw frame.
+	archer.at = BASE + Vector2(-265, 0)
+	mage.at = BASE + Vector2(-265, 136)
+	archer.sp = archer.combat.sp
+	_engage()
+	for i in 20:
+		field.position_on_map = archer.at + Vector2.DOWN * 53
+		_advance(1)
+	s.check(field.shots.size() == 1, "small formation corrections do not starve bow attacks")
+	_key(KEY_F)
+	_key(KEY_G)
+	_key(KEY_H)
+	var origin: Vector2 = archer.at
+	var hp: int = foe.hp
+	_advance(90)
+	s.check(archer.at == origin and foe.hp == hp and not archer.has("focus") and not archer.shooter.aiming,
+		"rapid F G H cancels attacks and stops movement even with a shot in flight")
+	_key(KEY_H)
+	# At maximum range a small correction would put the archer outside
+	# its preferred range on every other frame. Keep the clear position.
+	archer.at = BASE + Vector2.LEFT * 320
+	field.position_on_map = archer.at + Vector2.RIGHT * 50
+	_engage()
+	_advance(20)
+	s.check(archer.at == BASE + Vector2.LEFT * 320 and field.shots.size() == 1,
+		"spacing cannot repeatedly push a shooter out of range")
+	_key(KEY_F)
+	_advance(90)
+	_key(KEY_F)
 
 
 func _retreat(s: SceneTree) -> void:

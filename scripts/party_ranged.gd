@@ -151,6 +151,15 @@ func _magic_level(actor: Dictionary) -> int:
 	return 0
 
 
+func _room_to_hold(field: Control, actor: Dictionary, point: Vector2) -> bool:
+	if point.distance_squared_to(field.position_on_map) < 44 * 44:
+		return false
+	for ally: Dictionary in field.party.actors:
+		if not is_same(actor, ally) and ally.hp > 0 and point.distance_squared_to(ally.at) < 38 * 38:
+			return false
+	return true
+
+
 func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	var enemy: Dictionary = actor.focus
 	var now: float = field.clock
@@ -177,8 +186,21 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 		var before: Vector2 = actor.at
 		field.party.formation.yield_space(field, actor)
 		if not before.is_equal_approx(actor.at):
-			cancel()
-			return
+			# A single spacing correction can be 6 px plus a 3 px side step.
+			# Recheck both lines from the new position before preserving the draw.
+			from = actor.at + Vector2.UP * 20
+			if before.distance_squared_to(actor.at) > 7 * 7:
+				cancel()
+				return
+			if actor.at.distance_to(enemy.at) > preferred or not field._clear_line(actor.at, enemy.at) or not field._clear_line(from, target):
+				# At a corner, stepping out to shoot and immediately yielding back
+				# behind cover would loop forever. Keep the verified firing point
+				# only when there is still enough space for both bodies.
+				if not _room_to_hold(field, actor, before):
+					cancel()
+					return
+				actor.at = before
+				from = before + Vector2.UP * 20
 	aiming = true
 	aim = from.direction_to(target)
 	if absf(aim.x) > 0.01:

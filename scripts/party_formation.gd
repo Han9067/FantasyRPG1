@@ -20,6 +20,7 @@ var _next_probe := 0.0
 var _hold_until := -1.0
 var _tail := 0.0
 var _dirty := false
+var _gather := false
 var _idle := 0.0
 
 
@@ -166,17 +167,28 @@ func _targets(field: Control) -> void:
 	var taken := PackedVector2Array([_head])
 	for item in _line:
 		var actor: Dictionary = item.actor
-		var back := lerpf(item.wide.x, item.file, column)
+		# The end of a long file can be almost 1,000 px away. During a
+		# rally or fight it must not be ordered to return beyond recall range.
+		# Keep the leading ranks in file and fit the rear into nearby vacancies.
+		var blend := column
+		if _gather and item.file > Orders.RANGED - FILE_GAP:
+			blend = 0.0
+		var back := lerpf(item.wide.x, item.file, blend)
 		var center := _sample(back)
-		var normal := _sample(back + 22).direction_to(_sample(back - 22)).rotated(PI / 2)
-		var offset: Vector2 = normal * item.wide.y * (1.0 - column)
 		var anchor: Vector2 = _inside(field, center)
 		if not field._passable(anchor):
 			anchor = _head
-		var at: Vector2 = _inside(field, anchor + offset)
-		if not _open(field, anchor, at):
-			at = _inside(field, anchor + offset * 0.5)
-		actor.goal = _vacancy(field, anchor, at, taken)
+		var at := anchor
+		var open := true
+		if blend < 1.0 and item.wide.y != 0:
+			var normal := _sample(back + 22).direction_to(_sample(back - 22)).rotated(PI / 2)
+			var offset: Vector2 = normal * item.wide.y * (1.0 - blend)
+			at = _inside(field, anchor + offset)
+			open = _open(field, anchor, at)
+			if not open:
+				at = _inside(field, anchor + offset * 0.5)
+		# Full-width slots already passed the segment check above.
+		actor.goal = at if open and _free(at, taken) else _vacancy(field, anchor, at, taken)
 		taken.append(actor.goal)
 	_dirty = false
 
@@ -205,7 +217,9 @@ func advance(field: Control, actors: Array[Dictionary], delta: float) -> void:
 			_hold_until = _distance + _tail
 	var was := column
 	column = move_toward(column, 1.0 if _distance <= _hold_until else 0.0, delta / 1.8)
-	if moved or _dirty or was != column:
+	var gather: bool = _tail > Orders.RANGED - FILE_GAP and (field.party.orders.rally or not field.party.orders.threats.is_empty())
+	if moved or _dirty or was != column or gather != _gather:
+		_gather = gather
 		_idle = 0.0
 		_targets(field)
 	else:

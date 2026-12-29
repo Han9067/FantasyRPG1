@@ -354,6 +354,7 @@ func run() -> void:
 	load("res://tests/party_threat.gd").new().run(self)
 	load("res://tests/party_melee.gd").new().run(self)
 	load("res://tests/party_ranged.gd").new().run(self)
+	load("res://tests/party20_routes.gd").new().run(self)
 	load("res://tests/healing.gd").new().run(self)
 	load("res://tests/party_care.gd").new().run(self)
 	load("res://tests/pet_growth.gd").new().run(self)

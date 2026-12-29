@@ -3,6 +3,7 @@ extends RefCounted
 # One pathfinding grid and spatial index for solid field props and tree trunks.
 const CELL := 12
 const BUCKET := 144
+const EMPTY: Array = []
 const FOOT_RADIUS := 10.0
 const PATH_CLEARANCE := 4.0
 
@@ -49,7 +50,7 @@ func clear_segment(from: Vector2, to: Vector2, sight := false) -> bool:
 	var last := Vector2i(from.max(to) / BUCKET)
 	for y in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
-			for obstacle: Dictionary in buckets.get(Vector2i(x, y), []):
+			for obstacle: Dictionary in buckets.get(Vector2i(x, y), EMPTY):
 				var radius: float = obstacle.radius - (FOOT_RADIUS if sight else 0.0)
 				var point := from if from == to else Geometry2D.get_closest_point_to_segment(obstacle.at, from, to)
 				if point.distance_squared_to(obstacle.at) < radius * radius:

@@ -65,13 +65,15 @@ func enter(actors: Array) -> void:
 
 
 static func _assign(actor: Dictionary, state: State, target: Dictionary = {}) -> void:
-	if actor.get("order") == state and target.is_empty():
+	if actor.get("order") == state and (target.is_empty() or is_same(actor.get("focus"), target)):
 		return
 	if actor.has("focus") and not is_same(actor.focus, target):
 		Positions.clear(actor)
 		actor.erase("strike")
 		if actor.has("humanoid"):
 			actor.humanoid.stop_attack()
+	# A formation detour must not leak into a new engagement (or vice versa).
+	if actor.get("order") == State.ENGAGE or state == State.ENGAGE or state == State.WITHDRAW:
 		actor.route = PackedVector2Array()
 		actor.repath_at = 0.0
 		actor.blocked_time = 0.0
@@ -172,7 +174,7 @@ func protect(field: Control, enemy: Dictionary) -> void:
 static func _key(actor: Dictionary) -> String:
 	if actor.is_empty():
 		return "player"
-	return actor.get("id", "pet:%s" % actor.get("roster_index", -1))
+	return actor.id if actor.has("id") else "pet:%s" % actor.get("roster_index", -1)
 
 
 static func _valid(enemy: Dictionary, now: float) -> bool:

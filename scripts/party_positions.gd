@@ -115,6 +115,10 @@ static func _reserve(field: Control, actor: Dictionary) -> void:
 		if actor.has("melee"):
 			radius = actor.melee.radius(bounds, foe.at, ray)
 		var point: Vector2 = foe.at + ray * radius
+		# All penalties are nonnegative. Skip line and neighbour checks if
+		# the straight distance alone already loses to the current candidate.
+		if actor.at.distance_squared_to(point) >= best * best:
+			continue
 		var cost := _score(field, actor, index, point)
 		if cost >= best:
 			continue
@@ -126,6 +130,12 @@ static func _reserve(field: Control, actor: Dictionary) -> void:
 			offset = point - foe.at
 	actor.route.clear()
 	actor.repath_at = 0.0
+	# If the only legal slot was blocked, retry it with a fresh path.
+	# Releasing it would force an extra idle review every time the route stalls.
+	if choice < 0 and skip >= 0 and is_finite(_score(field, actor, skip, destination(actor))):
+		old.blocked = 0.0
+		old.review = field.clock + REVIEW
+		return
 	if choice < 0:
 		actor.erase("station")
 		actor.station_retry = field.clock + REVIEW
