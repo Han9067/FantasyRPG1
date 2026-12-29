@@ -24,7 +24,7 @@ static func clear(actor: Dictionary) -> void:
 
 
 static func _eligible(actor: Dictionary, now: float) -> bool:
-	return actor.hp > 0 and actor.has("focus") and actor.focus.hp > 0 and now >= actor.get("stun_until", 0.0) \
+	return actor.hp > 0 and not actor.has("evading") and actor.has("focus") and actor.focus.hp > 0 and now >= actor.get("stun_until", 0.0) \
 		and (actor.has("melee") or (actor.has("companion") and not (actor.has("humanoid") and actor.humanoid.ranged)))
 
 

@@ -9,21 +9,22 @@ static func protected(actor: Dictionary, now: float) -> bool:
 	return actor.hp <= 0 or now < actor.get("safe_until", -INF)
 
 
-static func update_retreat(pet: Dictionary) -> void:
-	if pet.hp * 10 <= pet.combat.max * 3:
+static func update_retreat(pet: Dictionary, damage := 0) -> void:
+	# Below half health, do not wait for a second blow of lethal size.
+	if pet.hp * 10 <= pet.combat.max * 3 or (pet.hp * 2 <= pet.combat.max and damage >= pet.hp):
 		pet.retreating = true
 	elif pet.hp * 10 >= pet.combat.max * 6:
 		pet.erase("retreating")
 
 
-static func sync(field: Control, pet: Dictionary) -> void:
+static func sync(field: Control, pet: Dictionary, damage := 0) -> void:
 	var key: Variant = pet.get("roster_index", -1)
 	if key is String or key >= 0:
 		field.companion_hp[key] = pet.hp
 	if pet.has("record") and not field.testing and pet.hp > 0:
 		pet.record.hp = pet.hp
 	if pet.hp > 0:
-		update_retreat(pet)
+		update_retreat(pet, damage)
 
 
 static func engaged(pet: Dictionary, now: float) -> void:
@@ -46,9 +47,33 @@ static func retreat_to_owner(field: Control, pet: Dictionary, speed: float, delt
 	var owner: Dictionary = field.threat.units.get(pet.get("owner_id", "player"), {})
 	var anchor: Vector2 = owner.at if owner.get("hp", 0) > 0 else field.position_on_map
 	var back: Vector2 = anchor.direction_to(pet.goal)
-	var point := anchor + back * 72.0
-	if not field._passable(point) or not field._open_segment(anchor, point):
-		point = anchor
+	var nearest := 320.0 * 320.0
+	var danger := Vector2.INF
+	for entry in field.party.orders.threats:
+		var enemy: Dictionary = entry.enemy
+		var gap := anchor.distance_squared_to(enemy.at)
+		if enemy.hp > 0 and gap < nearest and gap > 0:
+			nearest = gap
+			danger = enemy.at
+			back = danger.direction_to(anchor)
+	var point := anchor
+	var distance := 108.0 if danger.is_finite() else 72.0
+	for turn: float in [0.0, PI / 4, -PI / 4, PI / 2, -PI / 2]:
+		var option := anchor + back.rotated(turn) * distance
+		if field._clamp_position(option) == option and field._passable(option) and field._open_segment(anchor, option):
+			point = option
+			break
+	# Approach the owner from the side when the enemy is between them.
+	if danger.is_finite() and danger.distance_to(point) > 60.0:
+		var here: Vector2 = pet.at - danger
+		if here.dot(point - danger) < 0 and Geometry2D.get_closest_point_to_segment(danger, pet.at, point).distance_squared_to(danger) < 48 * 48:
+			var side := back.orthogonal()
+			if here.dot(side) < 0:
+				side = -side
+			for shoulder: Vector2 in [danger + side * 72, danger - side * 72]:
+				if field._passable(shoulder) and field._open_segment(pet.at, shoulder):
+					point = shoulder
+					break
 	if pet.at.distance_to(point) > 12.0:
 		field._pursue_point(pet, point, delta * speed * 1.3)
 	field.party.formation.yield_space(field, pet)

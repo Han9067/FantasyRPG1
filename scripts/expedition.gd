@@ -105,6 +105,7 @@ var testing := false
 var raid_test := false
 var company: RaidCompany
 var party := FieldParty.new()
+var pet_safety := preload("res://scripts/pet_safety.gd").new()
 var threat := Threat.new()
 # Local sprite bounds, independent of world position and facing. Shared by
 # enemies targeting the same adventurer and discarded with this expedition.
@@ -2081,7 +2082,7 @@ func _hurt_companion(ally: Dictionary, damage: int) -> void:
 		ally.last_combat = clock
 	else:
 		Care.engaged(ally, clock)
-		Care.sync(self, ally)
+		Care.sync(self, ally, damage)
 	if ally.hp == 0:
 		FieldParty.Positions.clear(ally)
 		Care.fall(self, ally)
@@ -2131,6 +2132,7 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 			if party_hud:
 				party_hud.rebuild(self)
 	party.advance(self, delta, walk_speed)
+	pet_safety.read(self)
 	for ally in field_companions:
 		if ally.has("bleed") and ally.hp > 0:
 			_tick_periodic_damage(ally.bleed, ally, "출혈")
@@ -2150,6 +2152,14 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 			elif ally.has("humanoid"):
 				ally.humanoid.advance(ally.at, ally.at, Rect2(), false, delta)
 			continue
+		var prior: Vector2 = ally.at
+		if pet_safety.evade(self, ally, walk_speed * 1.3, delta):
+			if ally.has("animal"):
+				ally.animal.advance(ally.at - prior, delta)
+			elif ally.has("humanoid"):
+				ally.humanoid.advance(prior, ally.at, Rect2(), false, delta)
+			continue
+		ally.erase("evading")
 		if retreat:
 			ally.erase("strike")
 			if ally.has("humanoid"):

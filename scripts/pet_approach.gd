@@ -53,7 +53,7 @@ static func attacking(actor: Dictionary) -> bool:
 
 static func ready(field: Control, actor: Dictionary, foe: Dictionary) -> bool:
 	var hold: bool = field.party.orders.stationary()
-	if not hold and not actor.has("station"):
+	if not hold and not actor.has("station") and actor.has("humanoid"):
 		return false
 	if not reaches(actor, foe) or not field._open_segment(actor.at, foe.at) or not field._clear_line(actor.at, foe.at):
 		return false
@@ -61,6 +61,10 @@ static func ready(field: Control, actor: Dictionary, foe: Dictionary) -> bool:
 		return true
 	if actor.at.distance_squared_to(foe.at) <= 22 * 22:
 		return true
+	# A moving enemy can come into real contact before the next slot
+	# review. Let unarmed pets bite without crossing to the opposite side.
+	if not actor.has("humanoid"):
+		return actor.at.distance_squared_to(field.position_on_map) >= HERO_GAP * HERO_GAP
 	# Let the last few pixels be taken up by separation, not by walking
 	# through the target to a slot on its opposite side.
 	var offset: Vector2 = actor.station.offset
@@ -104,7 +108,18 @@ static func stage(field: Control, actor: Dictionary) -> void:
 	actor.erase("staging")
 	var center: Vector2 = actor.focus.at
 	var dir: Vector2 = center.direction_to(actor.at)
-	if dir.is_zero_approx() or actor.at.distance_squared_to(center) <= INNER * INNER:
+	if dir.is_zero_approx():
+		return
+	# A free gap between two reserved directions can still fit a small
+	# animal. Check its actual footprint, not just the eight slot indices.
+	if not actor.has("humanoid") and actor.at.distance_squared_to(center) <= 168 * 168:
+		for turn: float in [0.0, -0.39, 0.39, -0.79, 0.79]:
+			var ray := dir.rotated(turn)
+			var gap := ray * radius(actor, actor.focus, ray)
+			if _vacant(field, actor, center + gap) and field._open_segment(center, center + gap):
+				actor.staging = gap
+				return
+	if actor.at.distance_squared_to(center) <= INNER * INNER:
 		return
 	for distance: float in [INNER, OUTER]:
 		for turn: float in [0.0, -0.52, 0.52, -1.04, 1.04]:
@@ -120,7 +135,7 @@ static func approach(field: Control, actor: Dictionary, step: float) -> void:
 		return
 	var offset: Vector2 = actor.staging
 	var center: Vector2 = actor.focus.at
-	if actor.at.distance_squared_to(center) > (offset.length() + 3.0) ** 2:
+	if offset.length_squared() < (INNER - 1) ** 2 or actor.at.distance_squared_to(center) > (offset.length() + 3.0) ** 2:
 		field._pursue_point(actor, center + offset, step)
 
 

@@ -76,7 +76,10 @@ func _order(actors: Array[Dictionary], pets: Array[Dictionary]) -> void:
 	if count == 1:
 		_line[0].wide = Vector2(82, 0)
 		offsets[_line[0].actor.id] = _line[0].wide
+	# Share both front flanks across owners before assigning second pets.
+	# Preserve the ordinary walking column and roster order.
 	var ordinal := {}
+	var flank_order: Array[Dictionary] = []
 	for pet in pets:
 		if pet.hp <= 0:
 			continue
@@ -93,12 +96,16 @@ func _order(actors: Array[Dictionary], pets: Array[Dictionary]) -> void:
 			wide.y = 0
 		_tail += PET_GAP
 		# Alternate sides across owners. Cancel the lateral shift in a bottleneck.
-		var number := _line.size() - count
+		var item := {"actor":pet, "wide":wide, "file":_tail, "flank":wide, "ordinal":index}
+		_line.append(item)
+		if (count != 0 or pets.size() != 1) and not (pet.has("humanoid") and pet.humanoid.ranged):
+			var pos := flank_order.size()
+			while pos > 0 and flank_order[pos - 1].ordinal > index:
+				pos -= 1
+			flank_order.insert(pos, item)
+	for number in flank_order.size():
 		var lane := floori(number * 0.5)
-		var flank := Vector2(lane * 64, (-1 if number % 2 == 0 else 1) * (66 if number < 2 else 124))
-		if (count == 0 and pets.size() == 1) or (pet.has("humanoid") and pet.humanoid.ranged):
-			flank = wide
-		_line.append({"actor":pet, "wide":wide, "file":_tail, "flank":flank})
+		flank_order[number].flank = Vector2(lane * 60, (-1 if number % 2 == 0 else 1) * (66 if number < 2 else 98))
 	_dirty = true
 
 
