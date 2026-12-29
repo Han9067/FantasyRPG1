@@ -91,6 +91,10 @@ func _withdraw(field: Control) -> void:
 			_assign(actor, State.WITHDRAW)
 
 
+func prepare_flanks() -> bool:
+	return command == Command.AUTO and not is_finite(_withdraw_until) and not _away and (_alert or not threats.is_empty())
+
+
 func stationary() -> bool:
 	return command == Command.HOLD or command == Command.STOP
 
@@ -257,8 +261,38 @@ func _check_motion(field: Control) -> void:
 			_register(hit.enemy, now).victims.merge(hit.victims, true)
 
 
+# A waiting pet may assist on a different, already engaged target. Check
+# only closer enemies and never steal a claim or open a new encounter.
+func split_claim(field: Control, actor: Dictionary) -> Dictionary:
+	if threats.size() < 2 or command != Command.AUTO or is_finite(_withdraw_until):
+		return {}
+	var distance: float = actor.at.distance_squared_to(actor.focus.at)
+	var chosen := {}
+	var claim := {}
+	for entry in threats:
+		var foe: Dictionary = entry.enemy
+		if is_same(actor.focus, foe) or not _valid(foe, field.clock) or field.position_on_map.distance_squared_to(foe.at) > MELEE * MELEE:
+			continue
+		var d: float = actor.at.distance_squared_to(foe.at)
+		if d >= distance or not Positions.clear_path(field, actor.at, foe.at):
+			continue
+		var spot := Positions.find(field, actor, foe)
+		if not spot.is_empty() and field._open_segment(actor.at, foe.at + spot.offset):
+			distance = d
+			chosen = foe
+			claim = spot
+	if not chosen.is_empty():
+		_assign(actor, State.ENGAGE, chosen)
+		actor.split_until = field.clock + 1.0
+	return claim
+
+
 func _choose(field: Control, actor: Dictionary, now: float, ranged: bool, player: Vector2) -> Dictionary:
 	var current: Dictionary = actor.get("focus", {})
+	if actor.has("companion") and _valid(current, now) \
+			and (now < actor.get("split_until", -INF) or Positions.Pets.attacking(actor)) \
+			and not _entry(current).is_empty() and player.distance_squared_to(current.at) <= MELEE * MELEE:
+		return current
 	var key := _key(actor)
 	var choice := {}
 	var best := -INF

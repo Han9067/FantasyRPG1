@@ -1410,6 +1410,8 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 		var goal: Vector2 = position_on_map if victim.is_empty() else victim.at
 		var distance: float = actor.at.distance_to(goal)
 		var in_range := distance <= MonsterAttack.REACH or is_equal_approx(distance, MonsterAttack.REACH)
+		if friendly and valid:
+			in_range = FieldParty.Positions.Pets.reaches(actor, victim) and _open_segment(actor.at, goal)
 		if valid and in_range and _clear_line(actor.at, goal):
 			var definition: Dictionary = actor.combat
 			if not friendly:
@@ -2218,10 +2220,9 @@ func _tick_companions(delta: float, walk_speed: float = Game.stats().walkSpeed) 
 func _pet_melee(ally: Dictionary, target: Dictionary, delta: float) -> void:
 	var before: Vector2 = ally.at
 	var humanoid := ally.has("humanoid")
-	var reach := FieldHumanoid.ATTACK_DISTANCE if humanoid else MonsterAttack.REACH
-	var ready := (party.orders.stationary() or ally.has("station")) and before.distance_to(target.at) <= reach and _open_segment(before, target.at)
-	if ready and not party.orders.stationary() and before.distance_to(target.at) > 22.0 and (not party.actors.is_empty() or field_companions.size() > 1):
-		ready = before.distance_to(FieldParty.Positions.destination(ally)) <= 22.0 and before.distance_to(position_on_map) >= 28.0
+	var ready := FieldParty.Positions.Pets.ready(self, ally, target)
+	if ready and ally.has("station"):
+		ally.station.progress = clock
 	if not ready and not party.orders.stationary() and not (humanoid and ally.humanoid.duration > 0):
 		FieldParty.Positions.approach(self, ally, Game.field_walk_speed(ally.combat.attributes.agi), delta)
 	if humanoid:

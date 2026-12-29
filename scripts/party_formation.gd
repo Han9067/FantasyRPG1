@@ -22,6 +22,7 @@ var _tail := 0.0
 var _dirty := false
 var _gather := false
 var _idle := 0.0
+var _flanks := false
 
 
 func place(field: Control, actors: Array[Dictionary], right: bool) -> void:
@@ -33,6 +34,7 @@ func place(field: Control, actors: Array[Dictionary], right: bool) -> void:
 	_next_probe = 0.0
 	_idle = 0.0
 	_hold_until = -1.0
+	_flanks = false
 	column = 0.0
 	_order(actors, field.field_companions)
 	var occupied := PackedVector2Array([_head])
@@ -90,7 +92,13 @@ func _order(actors: Array[Dictionary], pets: Array[Dictionary]) -> void:
 		elif count == 0 and pets.size() == 1:
 			wide.y = 0
 		_tail += PET_GAP
-		_line.append({"actor":pet, "wide":wide, "file":_tail})
+		# Alternate sides across owners. Cancel the lateral shift in a bottleneck.
+		var number := _line.size() - count
+		var lane := floori(number * 0.5)
+		var flank := Vector2(lane * 64, (-1 if number % 2 == 0 else 1) * (66 if number < 2 else 124))
+		if (count == 0 and pets.size() == 1) or (pet.has("humanoid") and pet.humanoid.ranged):
+			flank = wide
+		_line.append({"actor":pet, "wide":wide, "file":_tail, "flank":flank})
 	_dirty = true
 
 
@@ -173,16 +181,19 @@ func _targets(field: Control) -> void:
 		var blend := column
 		if _gather and item.file > Orders.RANGED - FILE_GAP:
 			blend = 0.0
-		var back := lerpf(item.wide.x, item.file, blend)
+		var wide: Vector2 = item.wide
+		if _flanks and item.has("flank") and not actor.get("retreating", false):
+			wide = item.flank
+		var back := lerpf(wide.x, item.file, blend)
 		var center := _sample(back)
 		var anchor: Vector2 = _inside(field, center)
 		if not field._passable(anchor):
 			anchor = _head
 		var at := anchor
 		var open := true
-		if blend < 1.0 and item.wide.y != 0:
+		if blend < 1.0 and wide.y != 0:
 			var normal := _sample(back + 22).direction_to(_sample(back - 22)).rotated(PI / 2)
-			var offset: Vector2 = normal * item.wide.y * (1.0 - blend)
+			var offset: Vector2 = normal * wide.y * (1.0 - blend)
 			at = _inside(field, anchor + offset)
 			open = _open(field, anchor, at)
 			if not open:
@@ -218,7 +229,9 @@ func advance(field: Control, actors: Array[Dictionary], delta: float) -> void:
 	var was := column
 	column = move_toward(column, 1.0 if _distance <= _hold_until else 0.0, delta / 1.8)
 	var gather: bool = _tail > Orders.RANGED - FILE_GAP and (field.party.orders.rally or not field.party.orders.threats.is_empty())
-	if moved or _dirty or was != column or gather != _gather:
+	var flanks: bool = not field.field_companions.is_empty() and field.party.orders.prepare_flanks() and column < 0.15
+	if moved or _dirty or was != column or gather != _gather or flanks != _flanks:
+		_flanks = flanks
 		_gather = gather
 		_idle = 0.0
 		_targets(field)
