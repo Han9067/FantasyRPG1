@@ -46,6 +46,7 @@ var skills_tab: Button
 var skill_list: ScrollContainer
 var skill_grid: GridContainer
 var no_skills: Label
+var pet_summary: Label
 var stats_tab: Button
 var relations_tab: Button
 var stats_box: Control
@@ -442,6 +443,7 @@ func _build_details() -> void:
 	skill_grid.add_theme_constant_override("v_separation", 8)
 	skill_list.add_child(skill_grid)
 	no_skills = _text(details, 22, 310, 746, 250, "보유한 스킬이 없습니다.", 24, SUB, HORIZONTAL_ALIGNMENT_CENTER)
+	pet_summary = _text(details, 22, 518, 746, 42, "", 22, PARTY_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_show_tab(DetailTab.STATS)
 	_line(details, 22, 573, 746, 2)
 	talk_button = ui._button(details, "대화하기", func(): SquareDialog.new(self).talk(selected_npc))
@@ -478,6 +480,7 @@ func _show_tab(tab: DetailTab) -> void:
 	relations.visible = tab == DetailTab.RELATIONS
 	skill_list.visible = tab == DetailTab.SKILLS
 	no_skills.hide()
+	pet_summary.hide()
 	if relations.visible and not selected_id.is_empty():
 		relations.show_person(selected_id)
 	elif skill_list.visible:
@@ -485,6 +488,17 @@ func _show_tab(tab: DetailTab) -> void:
 
 
 func _show_skills(npc: Dictionary) -> void:
+	var pets := Game.social.pets(npc.get("id", ""))
+	pet_summary.visible = not pets.is_empty()
+	skill_list.size.y = 200 if pet_summary.visible else 250
+	if pet_summary.visible:
+		var species := PackedStringArray()
+		for pet: Dictionary in pets:
+			species.append(Game.data.monsters.get(pet.get("kind", ""), {}).get("name", pet.get("name", "")))
+		var label := "길들인 몬스터"
+		if npc.get("trainer", false):
+			label = "특수 조련사 · 동행" if npc.attributes.cha >= 36 else "조련사 · 동행"
+		pet_summary.text = "%s  %d마리   ·   %s" % [label, pets.size(), ", ".join(species)]
 	skill_list.scroll_vertical = 0
 	var count := 0
 	for entry in npc.get("skills", []):

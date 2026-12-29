@@ -30,12 +30,10 @@ func run() -> void:
 	seed(ROSTER_SEED)
 	game.start({"name":"레온","age":23,"gender":0,"skin":1,"eye":2,"hair":7,"color":2,
 		"attributes":{"vit":34,"str":44,"agi":35,"end":37,"for":10,"int":5,"cha":15,"luk":5},
-		"armor":"Shirt","weapon":ui.sheet.weapons.TrainingSword,"difficulty":game.NORMAL}, 1)
+		"armor":"Shirt","weapon":ui.sheet.weapons.TrainingSword,"difficulty":game.NORMAL}, 1, ROSTER_SEED)
 	var p: Dictionary = game.player
-	p.randomNpcs = game.AdventurerRoster.new(game).generate(ROSTER_SEED)
-	p.npcParties = game.NpcParties.new().generate(p.randomNpcs)
 	for n in p.randomNpcs:
-		if n.role == "staff" and n.level >= 100 and n.level <= 160 and game.npc_is_solo(n.id):
+		if n.role == "staff" and n.level >= 100 and n.level <= 160 and game.npc_is_solo(n.id) and not game.NpcParties.prefers_solo(game.social.pets(n.id)):
 			mage = n.id
 			break
 	if mage.is_empty():

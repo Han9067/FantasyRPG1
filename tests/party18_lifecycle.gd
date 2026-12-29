@@ -35,12 +35,8 @@ func _run() -> void:
 	game.save_path = "user://lifecycle-%d.cfg" % Time.get_ticks_usec()
 	game.start({"name":"레온","age":23,"gender":0,"skin":1,"eye":2,"hair":7,"color":2,
 		"attributes":{"vit":34,"str":44,"agi":35,"end":37,"for":10,"int":5,"cha":15,"luk":5},
-		"armor":"Shirt","weapon":ui.sheet.weapons.TrainingSword,"difficulty":game.NORMAL}, 1)
+		"armor":"Shirt","weapon":ui.sheet.weapons.TrainingSword,"difficulty":game.NORMAL}, 1, 187213)
 	var p: Dictionary = game.player
-	p.randomNpcs = game.AdventurerRoster.new(game).generate(187213)
-	p.npcParties = game.NpcParties.new().generate(p.randomNpcs)
-	p.npcBonds = {}
-	game.social.Records.prepare(p, game.data.npcs)
 	p.adventurerRank = "S"
 	p.gold = 50000
 	p.items = []
@@ -55,7 +51,7 @@ func _run() -> void:
 		var updated: Dictionary = game.social.person(npc.id)
 		check(list.size() == npc.equipment.size() and updated.equipment == npc.equipment and game.npc_stats(updated) == stats
 			and game.loot.inventory(npc.id).weight == weight and game.loot.wallet(npc.id) == npc.gold, "bag " + npc.id)
-		if npc.id.begins_with("adventurer_") and npc.city == 1 and game.npc_is_solo(npc.id):
+		if npc.id.begins_with("adventurer_") and npc.city == 1 and game.npc_is_solo(npc.id) and not game.NpcParties.prefers_solo(game.social.pets(npc.id)):
 			ids.append(npc.id)
 	check(population.size() == 513 and ids.size() > 3, "population")
 	p.party.members.clear()

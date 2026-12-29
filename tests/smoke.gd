@@ -338,6 +338,7 @@ func run() -> void:
 	await test_boss_arena()
 	await test_exploration_cards()
 	await test_city_squares()
+	load("res://tests/npc_pets.gd").new().run(self)
 	await load("res://tests/party_social.gd").new().run(self)
 	load("res://tests/skillbooks.gd").new().run(self)
 	load("res://tests/field_party.gd").new().run(self)
@@ -663,7 +664,12 @@ func test_roster_migration() -> void:
 	var previous: Dictionary = game.player.duplicate(true)
 	var roster: Array = previous.randomNpcs
 	previous.randomNpcs = []
+	previous.erase("npcCompanions")
+	previous.erase("npcPetsAssigned")
 	previous.erase("npcParties")
+	for npc: Dictionary in roster:
+		npc.erase("trainer")
+		npc.skills = npc.skills.filter(func(skill): return skill.id != "taming")
 	var old_counts := [10, 7, 7, 9, 6, 5, 7, 5, 9, 6, 9, 8, 6, 6]
 	var by_rank := [30, 30, 22, 12, 5, 1]
 	for rank in by_rank.size():
@@ -694,7 +700,10 @@ func test_roster_migration() -> void:
 	var expected: Array = previous.randomNpcs.duplicate(true)
 	for i in 4:
 		expected[i].appearance.eye = 1
-	check(expanded.size() == 500 and expanded.slice(0, 100) == expected, "old residents keep every field except incompatible eyes on f6/f7/m6/m7")
+	for npc: Dictionary in expected:
+		if not game.social.pets(npc.id).is_empty():
+			npc.skills.append({"id":"taming", "level":1})
+	check(expanded.size() == 500 and expanded.slice(0, 100) == expected, "old residents retain their builds with corrected eyes and pet skills")
 	test_npc_parties()
 	var parties: Array = game.player.npcParties.duplicate(true)
 	check(game.load_slot(1) and game.player.randomNpcs == expanded and FileAccess.get_file_as_string(path) == original,
@@ -731,6 +740,8 @@ func test_slot_recovery() -> void:
 	var copy: Dictionary = game.player.duplicate(true)
 	copy.erase("visits")
 	copy.erase("randomNpcs")
+	copy.erase("npcCompanions")
+	copy.erase("npcPetsAssigned")
 	copy.erase("npcParties")
 	copy.visited = [1, 5]
 	copy.city = 1
@@ -803,7 +814,10 @@ func test_generated_adventurers() -> void:
 	var portrait = adventure.AdventurerPreview.new()
 	for npc: Dictionary in game.player.randomNpcs:
 		var shield_user: bool = npc.adventurerRank != "G" and npc.equipment.has("left") and game.data.items.get(npc.equipment.get("right", ""), {}).get("weaponClass") == "방패"
-		check(npc.skills == ([{"id":"taunt", "level":1}] if shield_user else [{"id":"magic_arrow", "level":1}] if npc.role == "staff" else []), "rank and equipment skill " + npc.id)
+		var skills := [{"id":"taunt", "level":1}] if shield_user else [{"id":"magic_arrow", "level":1}] if npc.role == "staff" else []
+		if not game.social.pets(npc.id).is_empty():
+			skills.append({"id":"taming", "level":1})
+		check(npc.skills == skills, "rank, equipment and pet skills " + npc.id)
 		check(npc.appearance.skin < 6 or npc.appearance.eye == 1, "generated rare head uses eyes 1 " + npc.id)
 		ranks[npc.adventurerRank] = ranks.get(npc.adventurerRank, 0) + 1
 		var total := 0
@@ -920,6 +934,17 @@ func test_city_squares() -> void:
 			square.stats_tab.pressed.emit()
 			await test_npc_roster(popup)
 			await test_square_parties(popup, square)
+		for owner: Dictionary in generated:
+			var pets: Array = game.social.pets(owner.id)
+			if pets.is_empty():
+				continue
+			square._select(owner)
+			square.skills_tab.pressed.emit()
+			check(square.pet_summary.visible and pets[0].name in square.pet_summary.text
+				and ("%d마리" % pets.size()) in square.pet_summary.text, "square displays owned species and count")
+			square.stats_tab.pressed.emit()
+			check(not square.pet_summary.visible, "pet summary stays on skills tab")
+			break
 		var resident: Dictionary = generated.back()
 		square.scroll.scroll_vertical = 10000
 		await process_frame
@@ -1188,6 +1213,8 @@ func test_starting_slots(buttons: Array) -> void:
 	check(game.load_slot(2) and game.player.npcParties == parties, "repeatable party migration before resaving")
 	game.player.erase("difficulty")
 	game.player.erase("randomNpcs")
+	game.player.erase("npcCompanions")
+	game.player.erase("npcPetsAssigned")
 	game.player.erase("npcParties")
 	check(game.save_slot(2) == OK and game.load_slot(2) and game.player.difficulty == game.IRONMAN, "legacy save retains bag loss")
 	var migrated: Array = game.player.randomNpcs.duplicate(true)

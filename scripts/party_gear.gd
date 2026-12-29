@@ -22,6 +22,12 @@ func _worn(list: Array, slot: String) -> Dictionary:
 
 
 func resolve(npc: Dictionary) -> Dictionary:
+	# A unique NPC's catalog is shared by all journeys. Derive the extra
+	# skill from ownership without changing the sheet or another save slot.
+	if not npc.id.begins_with("adventurer_") and not Game.social.pets(npc.id).is_empty():
+		npc = npc.duplicate()
+		npc.skills = npc.get("skills", []).duplicate(true)
+		Game.NpcPets.teach(npc)
 	var bag := _bag(npc.id)
 	if not bag.get("items") is Array:
 		return npc

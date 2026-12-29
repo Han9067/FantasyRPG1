@@ -71,6 +71,7 @@ var combat_passives: Dictionary = {}
 var data: Dictionary
 var player: Dictionary = {}
 const PetGrowth := preload("res://scripts/pet_growth.gd")
+const NpcPets := preload("res://scripts/npc_pets.gd")
 const Pets := preload("res://scripts/pet_roster.gd")
 var raid := preload("res://scripts/raid.gd").new()
 var gear := preload("res://scripts/party_gear.gd").new()
@@ -375,7 +376,7 @@ func npc_is_solo(id: String) -> bool:
 	return true
 
 
-func start(identity: Dictionary, city_id: int) -> void:
+func start(identity: Dictionary, city_id: int, world_seed := RandomNumberGenerator.new().seed) -> void:
 	var weapon_id := str(identity.weapon.get("path", "")).get_file()
 	var weapon_type: String = weapon_types.get(weapon_id, "")
 	var kind: String = data.items.get(weapon_type, {}).get("kind", "sword")
@@ -414,9 +415,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 	_sync_worn_helmet()
 	player.city = city_id
 	player.start_city = city_id
-	player.randomNpcs = AdventurerRoster.new(self).generate(RandomNumberGenerator.new().seed)
-	player.npcParties = NpcParties.new().generate(player.randomNpcs, player.get("npcCompanions", {}))
-	social.Records.prepare(player, data.npcs)
+	_prepare_residents(world_seed)
 	player.adventurerRank = ""
 	player.visits = [city_id]
 	log_entries.clear()
@@ -1816,15 +1815,17 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 		_resolve_practice(id, progress)
 	saved.skillSchema = 3
 	_migrate_weapon_skills(saved)
-	# Old residents keep their original heads. Only correct incompatible eye layers.
-	for npc: Dictionary in saved.get("randomNpcs", []):
-		AdventurerRoster.apply_eye_rule(npc.appearance)
-		AdventurerRoster.grant_starting_skill(npc, data.items)
 	if not _prepare_pets(saved.companions):
 		return false
 	for pets: Variant in saved.get("npcCompanions", {}).values():
 		if not pets is Array or not _prepare_pets(pets):
 			return false
+	# Old residents keep their original heads. Only correct incompatible eye layers.
+	for npc: Dictionary in saved.get("randomNpcs", []):
+		AdventurerRoster.apply_eye_rule(npc.appearance)
+		AdventurerRoster.grant_starting_skill(npc, data.items)
+		if not saved.get("npcCompanions", {}).get(npc.id, []).is_empty():
+			NpcPets.teach(npc)
 	if saved.has("nextPetId") and not saved.nextPetId is int:
 		return false
 	Pets.prepare(saved, true)
@@ -1896,6 +1897,8 @@ func _valid_world_data(saved: Dictionary) -> bool:
 			var amount: Variant = meters[id].get(key)
 			if not _number(amount) or amount < 0:
 				return false
+	if not saved.get("npcPetsAssigned", false) is bool:
+		return false
 	if saved.has("randomNpcs") and not AdventurerRoster.valid(saved.randomNpcs, data.items):
 		return false
 	if saved.has("npcParties") and not NpcParties.valid(saved.npcParties, saved.get("randomNpcs", [])):
@@ -1927,6 +1930,18 @@ func _valid_world_data(saved: Dictionary) -> bool:
 	return true
 
 
+# Extend old rosters only on load. Reopening an unmigrated slot must give
+# the same residents, pets and parties without consuming the combat RNG.
+func _prepare_residents(world_seed: int) -> void:
+	var residents: Array = player.get("randomNpcs", [])
+	if residents.size() < AdventurerRoster.TOTAL:
+		player.randomNpcs = AdventurerRoster.new(self).generate(world_seed, residents)
+	NpcPets.populate(player)
+	if not player.has("npcParties"):
+		player.npcParties = NpcParties.new().generate(player.randomNpcs, player.get("npcCompanions", {}))
+		social.Records.prepare(player, data.npcs)
+
+
 func load_slot(slot: int) -> bool:
 	var record := slot_info(slot)
 	if record.player.is_empty():
@@ -1938,15 +1953,7 @@ func load_slot(slot: int) -> bool:
 		saved.appearance = _default_appearance(saved)
 	saved.appearance.attributes = saved.attributes
 	player = saved
-	var residents: Array = player.get("randomNpcs", [])
-	if residents.size() < AdventurerRoster.TOTAL:
-		# Extend old journeys only on load. Reopening the same file before
-		# resaving must produce the same additional residents.
-		var world_seed := hash([slot, player.name, player.start_city, player.get("caravanRng", 0)])
-		player.randomNpcs = AdventurerRoster.new(self).generate(world_seed, residents)
-	if not player.has("npcParties"):
-		player.npcParties = NpcParties.new().generate(player.randomNpcs, player.get("npcCompanions", {}))
-		social.Records.prepare(player, data.npcs)
+	_prepare_residents(hash([slot, player.name, player.start_city, player.get("caravanRng", 0)]))
 	if loot.recipient() not in ["player", "random"] and not social.joined(loot.recipient()):
 		loot.choose("player")
 	player.satiety = clampi(int(saved.get("satiety", MAX_SATIETY)), 0, MAX_SATIETY)

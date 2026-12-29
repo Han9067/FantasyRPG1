@@ -159,9 +159,40 @@ func generate(world_seed: int, existing: Array = []) -> Array[Dictionary]:
 				serial += 1
 			residents.append(_person(city, _draw(available), serial))
 			serial += 1
+	_specialize_trainers(residents, existing.size())
 	for npc in residents:
 		grant_starting_skill(npc, game.data.items)
 	return residents
+
+
+# Only newly created residents can change their build. Keep their original
+# rank, level, combat role and total points, then fit gear to the new stats.
+func _specialize_trainers(residents: Array, first_new: int) -> void:
+	var rare := rng.randf() < 0.2
+	var cities := []
+	for i in rng.randi_range(2, 3):
+		var special := rare and i == 0
+		var pool := []
+		var weights := PackedFloat32Array()
+		for index in range(first_new, residents.size()):
+			var npc: Dictionary = residents[index]
+			if npc.city in cities or npc.adventurerRank not in ["D", "C", "B"]:
+				continue
+			if special and npc.adventurerRank == "D":
+				continue
+			pool.append(npc)
+			weights.append(2.0 if npc.role in ["bow", "staff"] else 1.0)
+		if pool.is_empty():
+			continue
+		var trainer: Dictionary = pool[rng.rand_weighted(weights)]
+		cities.append(trainer.city)
+		var charm := rng.randi_range(36, 40) if special else rng.randi_range(24, 30)
+		var stats := _stats(trainer.role, trainer.level - (charm - BASE.cha))
+		stats.vit += stats.cha - BASE.cha
+		stats.cha = charm
+		trainer.trainer = true
+		trainer.attributes = stats
+		trainer.equipment = _equipment(trainer.role, RANKS.find(trainer.adventurerRank), stats)
 
 
 # Starting proficiency is granted once. Never reset a learned level on load.
@@ -356,7 +387,7 @@ static func valid(residents: Variant, items: Dictionary) -> bool:
 			return false
 		if npc.appearance.skin not in range(1, 8) or npc.appearance.eye not in range(1, 9):
 			return false
-		if not npc.get("skills", []) is Array:
+		if not npc.get("skills", []) is Array or not npc.get("trainer", false) is bool:
 			return false
 		for id in npc.equipment.values():
 			if not id is String or not items.has(id):
