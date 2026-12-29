@@ -146,6 +146,23 @@ func manage_block(in_city: bool) -> String:
 	return ""
 
 
+# Some old party entries hold the only copy of an adventurer's wounds.
+# Freeze them before changing maxima or removing the entry from the roster.
+func meters(id: String, maximum: Dictionary, entry: Variant = null) -> Dictionary:
+	var saved: Dictionary = Game.player.get("npcResources", {}).get(id, {})
+	if saved.is_empty() and entry == null:
+		for member: Variant in _members():
+			if member is Dictionary and _member_id(member) == id:
+				entry = member
+				break
+	var current := {}
+	for key in ["hp", "sp", "mp"]:
+		var fallback: Variant = entry.get(key, maximum[key]) if entry is Dictionary else maximum[key]
+		var value: Variant = saved.get(key, fallback)
+		current[key] = clampf(value, 0.0, maximum[key]) if Game._number(value) else maximum[key]
+	return current
+
+
 func dismiss(index: int, entry: Variant, in_city: bool) -> bool:
 	var members := _members()
 	if not manage_block(in_city).is_empty() or index < 0 or index >= members.size():
@@ -155,6 +172,9 @@ func dismiss(index: int, entry: Variant, in_city: bool) -> bool:
 	var row := member_rows()[index]
 	if Game.loot.owes(row.id) or not Game.gear.return_loans(row.id):
 		return false
+	if entry is Dictionary and not row.npc.is_empty() and not Game.player.get("npcResources", {}).has(row.id):
+		if entry.has("hp") or entry.has("sp") or entry.has("mp"):
+			Game.store_npc_resources(row.id, meters(row.id, Game.npc_stats(row.npc), entry))
 	if Game.loot.recipient() == row.id:
 		Game.loot.choose("player")
 	Game.raid.keep_expired_roster()

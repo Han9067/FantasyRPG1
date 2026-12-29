@@ -99,16 +99,7 @@ func apply(id: String, gains: Dictionary, expected_level: int, expected_cost: in
 		# Before the very first increase, freeze any implicitly full meters
 		# at their old maxima. Legacy name-only members may have saved wounds.
 		var before := Game.npc_stats(Game.social.person(id))
-		var current: Dictionary = p.get("npcResources", {}).get(id, {})
-		var entry: Dictionary = {}
-		for row in Game.social.member_rows():
-			if row.id == id and row.entry is Dictionary:
-				entry = row.entry
-				break
-		var meters := {}
-		for key in ["hp", "sp", "mp"]:
-			var value: Variant = current.get(key, entry.get(key, before[key]))
-			meters[key] = clampf(value, 0.0, before[key]) if Game._number(value) else before[key]
+		var meters := Game.social.meters(id, before)
 		Game.gear.items(id)
 		var invested: Dictionary = p.npcBags[id].get_or_add("attributeGains", {})
 		for key: String in gains:

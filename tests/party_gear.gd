@@ -84,7 +84,38 @@ func run(s: SceneTree) -> void:
 	var damaged := p.duplicate(true)
 	damaged.npcBags.luke.items.append(damaged.npcBags.luke.items.front().duplicate(true))
 	s.check(not game.loot.prepare(damaged, {}), "reject duplicate slots")
+	_legacy_meters(s)
 	game.player = original
 	game.save_path = path
 	game.log_entries.assign(journal)
 	s.root.get_node("Toast").hide()
+
+
+# Legacy saves stored injuries on the member row instead of in npcResources.
+func _legacy_meters(s: SceneTree) -> void:
+	var game: Node = s.game
+	var p: Dictionary = game.player
+	p.city = 1
+	p.adventurerRank = "S"
+	p.items.clear()
+	p.npcBags.clear()
+	p.erase("npcResources")
+	p.party = {"members":[{"id":"luke", "name":"루크", "hp":0, "sp":3.5, "mp":2},
+		{"name":"실버스텔라", "hp":3, "sp":2.25, "mp":1}]}
+	p.npcAffinity["silverstella"] = {"score":50, "lastTalkDay":0}
+	var active: float = game.group_discovery()
+	p.party.members[1].hp = 0
+	s.check(game.group_discovery() == game.luck_stats().discovery and active >= game.group_discovery(),
+		"legacy knockout excludes the archer from discovery")
+	p.party.members[1].hp = 3
+	game.add_item("footman_longsword")
+	s.check(game.gear.wear_from_player("luke",p.items.back())
+		and p.npcResources.luke == {"hp":0, "sp":3.5, "mp":2}, "gear cannot revive a legacy companion")
+	var entry: Dictionary = p.party.members[1]
+	s.check(game.social.dismiss(1, entry, true) and game.save_slot(1) == OK and game.load_slot(1)
+		and game.social.recruit(game.social.person("silverstella")), "rejoin after saving while apart")
+	p = game.player
+	s.check(p.npcResources.silverstella == {"hp":3,"sp":2.25,"mp":1}
+		and not game.social.dismiss(1,entry,true), "retain wounds and reject stale dismissal")
+	s.check(game.rest(1) and game.social.dismiss(0,p.party.members[0],true)
+		and p.npcResources.luke.hp > 0 and p.npcResources.luke.sp > 3.5, "inn recovery supersedes legacy wounds")

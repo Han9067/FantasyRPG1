@@ -841,6 +841,11 @@ func _clear_line(from: Vector2, to: Vector2) -> bool:
 
 func _set_destination(target: Vector2) -> void:
 	var destination := _clamp_position(target)
+	# On an outpost grid a fresh path starts at the centre of the current
+	# cell. Repeated taps on the same goal must not turn a walker back.
+	if outpost and not waypoints.is_empty() and waypoints[-1].is_equal_approx(destination) \
+			and _open_segment(position_on_map, walk_target):
+		return
 	waypoints.clear()
 	walk_target = destination
 	if navigation == null:

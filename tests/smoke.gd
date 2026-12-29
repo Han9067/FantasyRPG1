@@ -4272,6 +4272,19 @@ func test_guild_outposts() -> void:
 				field.skills.advance_dash(0.25)
 				check(field.position_on_map.y < fire.y and field._passable(field.position_on_map), "dash stops at fire")
 				check(not field._passable(Vector2(1000, 210)), "tent blocks walking")
+				if site == "camp":
+					field.position_on_map = Vector2(1250, 440)
+					var exit_goal: Vector2 = field._city_exit_area().get_center()
+					field._set_destination(exit_goal)
+					check(field.waypoints.size() > 2, "return path around camp obstacles")
+					field.position_on_map = field.walk_target
+					field.walk_target = field.waypoints[0]
+					field.waypoints.remove_at(0)
+					var next: Vector2 = field.walk_target
+					field._set_destination(exit_goal)
+					check(field.walk_target == next, "repeat tap keeps next waypoint")
+					field._set_destination(field.position_on_map)
+					check(field.waypoints.is_empty(), "different destination replaces route")
 			field.free()
 	game.player = saved
 	game.log_entries.assign(logs)

@@ -328,7 +328,7 @@ func _apply(id: String, slots: Array, source: Dictionary, lending: bool) -> bool
 	if lending or not returns.is_empty():
 		Game.player.items = leader
 	var maximum := Game.npc_stats(Game.social.person(id))
-	var current: Dictionary = Game.player.get("npcResources", {}).get(id, previous)
+	var current := Game.social.meters(id, previous)
 	var clamped := {}
 	for key in ["hp", "sp", "mp"]:
 		clamped[key] = minf(maximum[key], current.get(key, previous[key]))

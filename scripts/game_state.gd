@@ -1647,8 +1647,11 @@ func group_discovery(field: Control = null) -> float:
 		return party_discovery(field.party.actors)
 	var highest: float = luck_stats().discovery
 	for row: Dictionary in social.member_rows():
-		if not row.npc.is_empty() and player.get("npcResources", {}).get(row.id, {}).get("hp", 1) > 0:
-			highest = maxf(highest, npc_stats(row.npc).discovery)
+		if row.npc.is_empty():
+			continue
+		var combat := npc_stats(row.npc)
+		if social.meters(row.id, combat, row.entry).hp > 0:
+			highest = maxf(highest, combat.discovery)
 	return highest
 
 
