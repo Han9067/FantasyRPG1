@@ -235,6 +235,8 @@ func _ready() -> void:
 	_hud()
 	add_child(loot_panel)
 	loot_panel.take_requested.connect(_pickup)
+	if not testing:
+		party.assemble()
 	_enter_floor(0, false)
 	# The same departure roster and haul survive every floor change.
 	if not testing:
@@ -483,13 +485,23 @@ func _equip_monster(actor: Dictionary, equipped := "") -> void:
 		weapon = Game.choose_monster_weapon(kind, equipped)
 	actor.weapon = weapon
 	actor.combat = Game.monster_stats(kind, weapon)
+	if testing or kind == "death_knight" or actor.has("companion"):
+		return
+	var maximum := party.enemy_max_hp(actor.combat.max, actor.get("boss", false) or Threat.boss(self, actor))
+	if maximum != actor.combat.max:
+		# Unarmed monsters can share the catalog entry used for XP and pet growth.
+		if is_same(actor.combat, Game.data.monsters[kind]):
+			actor.combat = actor.combat.duplicate()
+		actor.combat.max = maximum
 
 
-func _spawn(type: String, at: Vector2, weapon := "", boss := false) -> Dictionary:
-	var monster: Dictionary = Game.data.monsters[type]
-	var actor := {"kind": type, "hp": float(monster.max), "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_reaction_until": 0.0, "respawn": 0.0, "boss": boss}
+func _spawn(type: String, at: Vector2, weapon := "", boss := false, companion := false) -> Dictionary:
+	var actor := {"kind": type, "at": at, "home": at, "cooldown": 0.0, "hit_until": 0.0, "tame_reaction_until": 0.0, "respawn": 0.0, "boss": boss}
+	if companion:
+		actor.companion = true
 	_reset_behavior(actor)
 	_equip_monster(actor, weapon)
+	actor.hp = float(actor.combat.max)
 	if type in ["wolf", "gray_wolf", "boar", "redmane_boar", "giant_spider", "armored_spider", "blade_spider", "queen_spider"]:
 		actor.animal = FieldAnimal.new(type)
 	# Use the resting body to keep contact stable while the sprite bobs or walks.
@@ -1187,12 +1199,12 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	if enemy.hp <= 0:
 		if not enemy.has("brood_owner") and not floor_data.no_respawn and region.type == "필드" and clock > float(enemy.respawn) and position_on_map.distance_to(enemy.home) > 240:
 			enemy.erase("pet_contacts")
-			enemy.hp = Game.data.monsters[enemy.kind].max
 			enemy.at = enemy.home
 			_reset_behavior(enemy)
 			enemy.erase("status")
 			enemy.cooldown = 0.0
 			_equip_monster(enemy)
+			enemy.hp = float(enemy.combat.max)
 			if enemy.has("animal"):
 				enemy.animal = FieldAnimal.new(enemy.kind)
 		return
@@ -2034,7 +2046,7 @@ func _hurt_companion(ally: Dictionary, damage: int) -> void:
 
 
 func add_field_companion(record: Dictionary, at: Vector2, index: Variant = -1, owner_id := "player") -> Dictionary:
-	var ally := _spawn(record.kind, at, record.get("weapon", ""))
+	var ally := _spawn(record.kind, at, record.get("weapon", ""), false, true)
 	if not ally.weapon.is_empty():
 		record.weapon = ally.weapon
 	if record.has("growth"):
@@ -2043,7 +2055,6 @@ func add_field_companion(record: Dictionary, at: Vector2, index: Variant = -1, o
 	ally.owner_id = owner_id
 	ally.name = record.get("name", "")
 	ally.hp = companion_hp.get(index, record.hp)
-	ally.companion = true
 	if record.has("petId") and not testing:
 		ally.record = record
 	Care.engaged(ally, clock)

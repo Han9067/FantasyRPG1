@@ -145,6 +145,16 @@
       "y": 5,
       "equip_type": 0
     },
+    "Morningstar": {
+      "label": "모닝스타",
+      "y": 5,
+      "equip_type": 0
+    },
+    "Warhammer": {
+      "label": "워해머",
+      "y": 5,
+      "equip_type": 0
+    },
     "LargeWoodenMallet": {
       "label": "대형 나무망치",
       "y": 5,

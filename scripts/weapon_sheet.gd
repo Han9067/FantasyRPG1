@@ -3,7 +3,7 @@ extends Node
 signal updated
 
 const CSV_URL := "https://docs.google.com/spreadsheets/d/1K_iLuOamkI7cO8f8AjR0Is02aYl6BEZCQu0vZB1whSE/gviz/tq?tqx=out:csv&headers=1&sheet="
-const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "양손도끼", "창", "폴암", "활", "지팡이"]
+const ATTACK_WEAPONS := ["한손검", "양손검", "한손도끼", "양손도끼", "한손둔기", "양손둔기", "창", "폴암", "활", "지팡이"]
 const ROOT := "res://resource/Sprites/"
 var _packaged_weapons: Dictionary
 var weapons: Dictionary = {}
@@ -246,7 +246,7 @@ func _parse_table(table: String) -> Dictionary:
 			trade.weaponClass = kind
 			trade.kind = "spear" if kind == "창" else "polearm"
 		if kind in ATTACK_WEAPONS:
-			_read_attack_effect(trade, item.get("effect", ""), kind == "지팡이")
+			_read_attack_effect(trade, item.get("effect", ""), kind)
 		elif kind in ["방패", "화살"]:
 			var effect: String = item.get("effect", "")
 			var prefix := "방어력+" if kind == "방패" else "공격력+"
@@ -260,16 +260,26 @@ func _parse_table(table: String) -> Dictionary:
 	return {"items": items, "has_kind": kind_col >= 0} if id_col >= 0 else {}
 
 
-func _read_attack_effect(trade: Dictionary, effect: String, staff: bool) -> void:
+func _read_attack_effect(trade: Dictionary, effect: String, kind: String) -> void:
 	var fields := {"공격력": "attack", "SP소모": "spCost"}
-	if staff:
+	if kind == "지팡이":
 		fields["마법공격력"] = "magicAttack"
+	elif kind in ["한손둔기", "양손둔기"]:
+		fields["기절"] = "stunChance"
 	var values := {}
 	var parts := PackedStringArray()
 	for line in effect.split(","):
 		var part := line.strip_edges()
-		var pair := part.replace(" ", "").split("+")
-		if pair.size() != 2 or not fields.has(pair[0]) or not pair[1].is_valid_int():
+		var compact := part.replace(" ", "")
+		if fields.has("기절") and compact.begins_with("기절") and compact.ends_with("%"):
+			var percent := compact.trim_prefix("기절").trim_suffix("%")
+			if values.has("stunChance") or not percent.is_valid_int() or int(percent) < 0 or int(percent) > 100:
+				return
+			values.stunChance = int(percent) / 100.0
+			parts.append(part)
+			continue
+		var pair := compact.split("+")
+		if pair.size() != 2 or pair[0] == "기절" or not fields.has(pair[0]) or not pair[1].is_valid_int():
 			return
 		var key: String = fields[pair[0]]
 		if values.has(key):

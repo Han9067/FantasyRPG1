@@ -61,7 +61,7 @@ static func tick_egg(field: Control, enemy: Dictionary) -> void:
 		return
 	enemy.erase("egg")
 	enemy.erase("status")
-	enemy.hp = Game.data.monsters.giant_spider.max
+	enemy.hp = enemy.combat.max
 	enemy.born = field.clock
 	enemy.behavior = field.Behavior.CHASE
 	enemy.notice_until = field.clock + field.NOTICE_DURATION

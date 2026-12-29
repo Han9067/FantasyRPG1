@@ -48,7 +48,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 		return false
 	if now < actor.dash.dodge_until + Dash.RECOVERY and actor.dash.dodge_until > 0:
 		return false
-	var can_flurry: bool = actor.hp <= Game.data.monsters.hobgoblin.max * 0.4 and now >= flurry_ready
+	var can_flurry: bool = actor.hp <= actor.combat.max * 0.4 and now >= flurry_ready
 	if can_flurry and gap < 100:
 		return actor.dash.make_space(field, actor)
 	if can_flurry and gap >= 100 and gap <= 400 and field._open_segment(actor.at, field.target_feet(actor)):

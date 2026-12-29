@@ -129,7 +129,7 @@ func run() -> void:
 	var number_box := first.get_parent().get_child(1) as PanelContainer
 	check(number_box.get_child(0).text == "10" and number_box.size == first.size, "two-digit value fits at fixed width")
 	var sheet: Node = adventure.sheet
-	check(sheet.weapons.size() == 60 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
+	check(sheet.weapons.size() == 62 and sheet.weapons.TrainingSword.label == "훈련용 검", "packaged weapon sheet including ammo")
 	check(sheet.armor.get("Shirt") == "셔츠" and sheet.armor.size() == 15, "sheet-matched Korean body names")
 	var art: Script = load("res://scripts/adventurer_preview.gd")
 	var centers := {"TrainingSword": Vector2(69, 65), "OutdatedLongsword": Vector2(69, 60),
@@ -339,6 +339,7 @@ func run() -> void:
 	load("res://tests/party_combat.gd").new().run(self)
 	load("res://tests/party_orders.gd").new().run(self)
 	load("res://tests/party_hud.gd").new().run(self)
+	load("res://tests/party_hp.gd").new().run(self)
 	load("res://tests/party_experience.gd").new().run(self)
 	load("res://tests/party_loot_field.gd").new().run(self)
 	load("res://tests/party_settlement.gd").new().run(self)
@@ -2699,7 +2700,7 @@ func test_held_weapons(sheet: Node) -> void:
 		changed.y += 2
 		check(Weapon.held_rect(art, changed).position == rect.position + Vector2.UP * 2, "live grip update " + id)
 		check(Weapon.held_rect(art, sprite) == rect, "no accumulated mirror or offset " + id)
-	check(mirrored == 49, "all packaged melee weapons")
+	check(mirrored == 51, "all packaged melee weapons")
 	for family in ["one_shield", "crossbow"]:
 		var art: Texture2D = game.texture("resource/Sprites/Weapons/one_shield/RoundShield.png")
 		var sprite := {"family": family, "y": 3}
@@ -3394,6 +3395,44 @@ func test_decorated_staves(sheet: Node) -> void:
 	game.player = saved
 
 
+func test_blunt_weapons(sheet: Node) -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	game.player.city = 3
+	game.player.gold = 40000
+	game.player.attributes.agi = 10
+	for row in [["Morningstar", "D", 28, 36, 7, 10, 10000, 501], ["Warhammer", "C", 32, 50, 8, 12, 22000, 1001]]:
+		var id: String = row[0]
+		var type: String = game.weapon_types[id]
+		var info: Dictionary = game.data.items[type]
+		var sprite: Dictionary = sheet.weapons[id]
+		check(sprite.family == "one_blunt" and sprite.y == 5 and info.kind == "mace" and info.hands == 1
+			and info.grade == row[1] and info.maxDurability == 200, "one-handed blunt grip and tier " + id)
+		for city in range(1, 15):
+			check(game._city_sells(info, city) == (city not in [9, 11]), "blunt sale city %d %s" % [city, id])
+		game.player.cityReputation["3"] = row[7] - 1
+		check(type not in game.stock("smith"), "blunt reputation threshold " + id)
+		game.player.cityReputation["3"] = row[7]
+		var gold: int = game.player.gold
+		check(game.buy("smith", type) and game.player.gold == gold - row[6], "blunt purchase " + id)
+		var item: Dictionary = game.player.items.back()
+		game.player.attributes.str = row[2] - 1
+		check(not game.equip(item), "blunt strength requirement " + id)
+		game.player.attributes.str = row[2]
+		if id == "Warhammer":
+			game.player.attributes.agi = 9
+			check(not game.equip(item), "warhammer agility requirement")
+			game.player.attributes.agi = 10
+		check(game.equip(item), "blunt equip " + id)
+		var attack: Dictionary = game.attack_spec(game.stats(), "left", item)
+		check(info.attack == row[3] and attack.spCost == row[4] and is_equal_approx(attack.stunChance, row[5] / 100.0)
+			and is_equal_approx(info.attackInterval, 0.42), "blunt attack " + id)
+	var csv := "ID,종류,효과\nWarhammer,한손둔기,\"공격력 +50, SP소모 +8, 기절 12%\""
+	var trade: Dictionary = sheet._parse_table(csv).items.Warhammer.trade
+	check(trade.attack == 50 and trade.spCost == 8 and is_equal_approx(trade.stunChance, 0.12), "sheet blunt stats")
+	check(sheet._parse_table(csv.replace("12%", "120%")).items.Warhammer.trade.is_empty(), "reject malformed stun chance")
+	game.player = saved
+
+
 func test_new_weapons(sheet: Node) -> void:
 	test_held_weapons(sheet)
 	test_thrust_geometry()
@@ -3410,6 +3449,7 @@ func test_new_weapons(sheet: Node) -> void:
 	test_decorated_staves(sheet)
 	test_spears(sheet)
 	test_polearms(sheet)
+	test_blunt_weapons(sheet)
 	check(sheet.armor.ChainMail == "사슬 갑옷" and sheet.armor.PlateArmor == "판금 갑옷", "armor sheet spacing")
 	check(sheet.weapons.Kriegsmesser.y == 11, "Kriegsmesser grip")
 	for type in ["orc_greatsword", "skeleton_knight_greatsword"]:
@@ -3424,7 +3464,7 @@ func test_new_weapons(sheet: Node) -> void:
 	for id: String in ["Bauernwehr", "BanditSword", "FootmanSword", "BanditCurvedSword", "Broadsword",
 			"LangesMesser", "Falchion", "BanditLongsword", "FootmanLongsword",
 			"Claymore", "Flamberge", "Kriegsmesser", "OrcGreatsword", "SkeletonKnightGreatsword",
-			"SpikedClub", "IronClub", "Mace",
+			"SpikedClub", "IronClub", "Mace", "Morningstar", "Warhammer",
 			"LargeWoodenMallet", "LargeClub", "ShortSpear", "MilitaryFork", "WingedSpear",
 			"BoarSpear", "Langdebeve", "Spetum", "Ranseur", "Swordstaff", "Partisan",
 			"Bill", "Fauchard", "Voulge", "Bardiche", "Poleaxe", "TrainingStaff",

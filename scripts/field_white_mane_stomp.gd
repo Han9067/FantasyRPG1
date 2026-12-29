@@ -25,7 +25,7 @@ func _init(actor: Dictionary, now: float) -> void:
 	# Keep the warning under the forefeet. Lock the count and position before the first tell.
 	center = actor.at.round() + Vector2(24 * actor.animal.facing, -15)
 	landings.append(now + WINDUP)
-	if actor.hp <= Game.data.monsters.redmane_boar.max * 0.4:
+	if actor.hp <= actor.combat.max * 0.4:
 		landings.append(landings[0] + INTERVAL)
 
 

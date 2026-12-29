@@ -16,7 +16,10 @@ var orders := Orders.new()
 var formation := Formation.new()
 var column: float:
 	get: return formation.column
-var _started := false
+# Indices count the NPCs deployed alongside the player. Pets never take a slot.
+const ENEMY_HP_PERCENT := [100, 105, 110, 115]
+const BOSS_HP_PERCENT := [100, 110, 120, 145]
+var _deployed_npcs := 0
 var _slots := {}
 var _next_slot := {}
 
@@ -30,7 +33,9 @@ func slot(owner: String, record: Dictionary) -> Variant:
 	return _slots[id]
 
 
-func _assemble() -> void:
+# Assemble once before spawning the first floor. Placement still needs the enemy list.
+func assemble() -> void:
+	Game.Pets.prepare(Game.player)
 	var seen := {}
 	var preview := Preview.new()
 	for row in Game.social.member_rows():
@@ -55,6 +60,12 @@ func _assemble() -> void:
 		actor.potion_counts = Game.Potions.counts(npc.id)
 		actors.append(actor)
 	preview.free()
+	_deployed_npcs = mini(actors.size(), ENEMY_HP_PERCENT.size() - 1)
+
+
+func enemy_max_hp(base_hp: int, boss: bool) -> int:
+	var percent: int = BOSS_HP_PERCENT[_deployed_npcs] if boss else ENEMY_HP_PERCENT[_deployed_npcs]
+	return floori(base_hp * percent / 100.0)
 
 
 static func _apply_loadout(actor: Dictionary, preview: Preview, stats: Dictionary) -> void:
@@ -131,10 +142,6 @@ static func pet_key(owner: String, index: int) -> Variant:
 
 
 func enter(field: Control, right: bool) -> void:
-	if not _started and not field.testing:
-		Game.Pets.prepare(Game.player)
-		_assemble()
-	_started = true
 	var previous := {}
 	for pet in field.field_companions:
 		if pet.has("roster_index"):

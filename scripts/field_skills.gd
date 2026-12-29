@@ -592,7 +592,7 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practic
 func apply_status(enemy: Dictionary, status: String, dealt: int, duration := 0.0) -> void:
 	var dot := 0
 	if status in ["출혈", "중독"]:
-		dot = maxi(1, floori(Game.data.monsters[enemy.kind].max * 0.01))
+		dot = maxi(1, floori(enemy.combat.max * 0.01))
 	elif status == "화상":
 		dot = maxi(1, floori(dealt * 0.1))
 	var previous: Dictionary = enemy.get("status", {})
@@ -624,7 +624,7 @@ func tick_status(enemy: Dictionary) -> void:
 func tame(enemy: Dictionary, level: int) -> void:
 	field.party.orders.protect(field, enemy)
 	var monster: Dictionary = Game.data.monsters[enemy.kind]
-	var ratio: float = 100.0 * float(enemy.hp) / monster.max
+	var ratio: float = 100.0 * float(enemy.hp) / enemy.combat.max
 	var bonus := 20 if ratio <= 10 else (10 if ratio <= 25 else (0 if ratio <= 50 else (-10 if ratio <= 75 else -20)))
 	var chance := clampf(36 + level * 6 + Game.player.attributes.cha + bonus, 0, 100)
 	# Resolve exactly once at cast time. The reveal follows the live enemy or its replacement ally.
@@ -637,7 +637,9 @@ func tame(enemy: Dictionary, level: int) -> void:
 		fx.target = enemy
 		fx.message = "%s 길들이기에 실패했습니다." % monster.name
 		return
-	var record := {"kind": enemy.kind, "name": monster.name, "hp": enemy.hp, "level": monster.level, "experience": 0}
+	# Transfer the remaining fraction to the species HP pool, then apply the capture floor.
+	var hp := floori(float(enemy.hp) * monster.max / enemy.combat.max)
+	var record := {"kind": enemy.kind, "name": monster.name, "hp": mini(hp, monster.max), "level": monster.level, "experience": 0}
 	if not enemy.weapon.is_empty():
 		record.weapon = enemy.weapon
 	record.hp = maxi(record.hp, ceili(monster.max * 0.5))

@@ -26,7 +26,7 @@ func active() -> bool:
 
 
 func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
-	if gap > Visuals.REACH or field.clock < ready_at or actor.hp * 2 > Game.data.monsters[actor.kind].max:
+	if gap > Visuals.REACH or field.clock < ready_at or actor.hp * 2 > actor.combat.max:
 		return false
 	var start: Vector2 = actor.at
 	var aim := start.direction_to(field.commit_aim(actor))

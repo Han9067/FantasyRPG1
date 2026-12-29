@@ -32,7 +32,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	if casting or not shots.is_empty() or gap > 540.0:
 		return false
 	var now: float = field.clock
-	var injured: bool = actor.hp * 2 <= Game.data.monsters[actor.kind].max
+	var injured: bool = actor.hp * 2 <= actor.combat.max
 	# At range, keep the aimed volley available even after the second phase begins.
 	if gap >= 180.0 and now >= burst_ready:
 		radial = false
@@ -93,7 +93,7 @@ func _cast(field: Control, actor: Dictionary) -> void:
 		if now < when:
 			break
 		var ray := directions[fired]
-		var sides := 1 if not radial and actor.hp * 2 <= Game.data.monsters[actor.kind].max else 0
+		var sides := 1 if not radial and actor.hp * 2 <= actor.combat.max else 0
 		for side in range(-sides, sides + 1):
 			shots.append({"time": when, "ray": ray.rotated(side * SPREAD), "distance": 0.0})
 		fired += 1

@@ -69,7 +69,7 @@ func run(suite: SceneTree) -> void:
 	suite.check(orders.threats.is_empty(), "pause to judge direction after direct damage")
 	_walk(f, Vector2.ZERO, 14)
 	suite.check(is_same(luke.get("focus"),foe) and is_same(wolf.get("focus"),foe), "react to the actual attacker after half a second")
-	suite.check(is_same(f.field_companions[1].get("focus"),foe) and neutral.hp == 28, "NPC pets share contacts and ignore nearby neutral monsters")
+	suite.check(is_same(f.field_companions[1].get("focus"),foe) and neutral.hp == neutral.combat.max, "NPC pets share contacts and ignore nearby neutral monsters")
 	_command(f)
 	suite.check(orders.rally and f.status_cards.cards[0].title == "집결 중" and not wolf.has("strike"), "F orders immediate recall with its blue card")
 	orders.incoming(f,foe,wolf)

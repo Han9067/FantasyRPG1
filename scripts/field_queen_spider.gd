@@ -51,7 +51,7 @@ func engage(now: float) -> void:
 
 
 func _brood_ready(actor: Dictionary, now: float) -> bool:
-	var fast: bool = actor.hp * 10 <= Game.data.monsters.queen_spider.max * 7
+	var fast: bool = actor.hp * 10 <= actor.combat.max * 7
 	return now >= first_brood and now >= last_brood + (FAST_BROOD_COOLDOWN if fast else BROOD_COOLDOWN)
 
 
@@ -118,7 +118,7 @@ func _plan_wave(field: Control, actor: Dictionary) -> void:
 	next_wave = now + RAIN_INTERVAL
 	impact = now + RAIN_WARNING
 	next_attack = impact + 1.0
-	var focused: bool = actor.hp * 2 <= Game.data.monsters.queen_spider.max
+	var focused: bool = actor.hp * 2 <= actor.combat.max
 	for index in 4:
 		var radius := randf_range(40, 47)
 		for attempt in 64:
@@ -176,7 +176,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 				if aim.is_zero_approx():
 					aim = Vector2(actor.animal.facing, 0)
 				if field._clear_line(origin, mouth):
-					var low: bool = actor.hp * 2 <= Game.data.monsters.queen_spider.max
+					var low: bool = actor.hp * 2 <= actor.combat.max
 					spit_count = (spit_count + 1) % 3 if low else 0
 					var spread := 1 if low and spit_count == 0 else 0
 					for i in range(-spread, spread + 1):
