@@ -32,10 +32,7 @@ func _read_party() -> void:
 	for row: Dictionary in Game.social.member_rows():
 		var live := {}
 		if ui.path == "field" and ui.field != null:
-			for actor: Dictionary in ui.field.party.actors:
-				if actor.id == row.id:
-					live = actor
-					break
+			live = ui.field.party.member(row.id)
 		var person := Profiles.profile(row, live)
 		person.record = row.entry
 		person.pets = Game.social.pets(row.id) if person.known else []

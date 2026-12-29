@@ -73,31 +73,54 @@ static func _apply_loadout(actor: Dictionary, preview: Preview, stats: Dictionar
 		actor.melee = Melee.new(actor.combat.attacks)
 
 
-# Keep the live actor's identity for threat, formation, effects and targeting.
-# A gear change cancels wind-up and the old position claim, not paid cooldowns.
-func refresh_equipment(field: Control, id: String) -> void:
+func member(id: String) -> Dictionary:
 	for actor in actors:
-		if actor.id != id:
-			continue
-		var npc := Game.social.person(id)
-		if npc.is_empty():
-			return
+		if actor.id == id:
+			return actor
+	return {}
+
+
+func refresh_growth(field: Control, id: String) -> void:
+	if id == "player":
+		# The hero reads Game.stats() directly. Refresh caps even while paused.
+		field._update_hud()
+	else:
+		_refresh_member(field, id, false)
+
+
+func refresh_equipment(field: Control, id: String) -> void:
+	_refresh_member(field, id, true)
+
+
+# Keep the live actor's identity for threat, formation, effects and targeting.
+func _refresh_member(field: Control, id: String, gear_changed: bool) -> void:
+	var actor := member(id)
+	if actor.is_empty():
+		return
+	var npc := Game.social.person(id)
+	if npc.is_empty():
+		return
+	if gear_changed:
+		# A gear change cancels wind-up and the old position claim, not paid cooldowns.
 		var preview := Preview.new()
 		Positions.clear(actor)
 		_apply_loadout(actor, preview, Profiles.profile({"id":id, "npc":npc}))
 		preview.free()
-		actor.hp = mini(actor.hp, actor.max_hp)
-		actor.sp = minf(actor.sp, actor.combat.sp)
-		actor.mp = mini(actor.mp, actor.combat.mp)
-		Game.store_npc_resources(actor.id, actor)
 		actor.route.clear()
 		actor.repath_at = 0.0
 		orders.reconsider()
-		if field.party_hud:
-			field.party_hud.rebuild(field)
-			field.party_hud.refresh(field)
-		field.world_view.queue_redraw()
-		return
+	else:
+		# Growth changes numbers only. Keep the attack, next hand, charge and route.
+		actor.combat = Game.npc_stats(npc)
+		actor.max_hp = actor.combat.hp
+	actor.hp = mini(actor.hp, actor.max_hp)
+	actor.sp = minf(actor.sp, actor.combat.sp)
+	actor.mp = mini(actor.mp, actor.combat.mp)
+	Game.store_npc_resources(actor.id, actor)
+	if field.party_hud:
+		field.party_hud.rebuild(field)
+		field.party_hud.refresh(field)
+	field.world_view.queue_redraw()
 
 
 # Player indices must stay numeric for old journeys and the companion window.

@@ -1,8 +1,9 @@
-extends VBoxContainer
+extends HBoxContainer
 
-const Preview := preload("res://scripts/adventurer_preview.gd")
+const Overview := preload("res://scripts/character_overview.gd")
+const Profiles := preload("res://scripts/companion_profiles.gd")
 const FieldSkills := preload("res://scripts/field_skills.gd")
-const WINDOW_SIZE := Vector2i(1250, 794)
+const WINDOW_SIZE := Vector2i(1584, 866)
 const CAPTION_SIZE := 27
 const VALUE_SIZE := 30
 const BUTTON_HEIGHT := 59
@@ -18,14 +19,33 @@ var card_frame := StyleBoxFlat.new()
 var xp_track := StyleBoxFlat.new()
 var xp_fill := StyleBoxFlat.new()
 var ui: Control
+var members: Panel
+var body: VBoxContainer
 var tabs: HBoxContainer
+var selected_id := "player"
+var profile := {}
+
+# These choices live only in this popup. Switching tabs or people never spends XP.
+var drafts := {}
+var proposal := {}
+var confirmed := {}
 var page: VBoxContainer
 var current_tab := 0
 var filters := ["전체", "전체"]
 
 
 func setup(adventure: Control) -> void:
+	name = "CharacterInfo"
 	ui = adventure
+	custom_minimum_size = Vector2(1542, 749)
+	members = Panel.new()
+	members.name = "CharacterMembers"
+	members.custom_minimum_size.x = 180
+	members.add_theme_stylebox_override("panel", ui._skin("paper_frame", 10, 0))
+	add_child(members)
+	body = ui._column(self)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 13)
 	card_frame.bg_color = Color("#fff4dc")
 	card_frame.border_color = Color("#69452e")
 	card_frame.set_border_width_all(2)
@@ -34,15 +54,47 @@ func setup(adventure: Control) -> void:
 	card_frame.anti_aliasing = false
 	xp_track.bg_color = Color("#decaab")
 	xp_fill.bg_color = Color("#497554")
-	tabs = ui._row(self)
+	tabs = ui._row(body)
 	for index in TABS.size():
 		var tab: Button = ui._button(tabs, TABS[index], show_tab.bind(index))
 		tab.theme_type_variation = "CreatorChoice"
-		tab.custom_minimum_size.y = BUTTON_HEIGHT
+		tab.custom_minimum_size.y = 55
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.gui_input.connect(_tab_key.bind(index))
-	show_tab(0)
+	_select("player")
+
+
+func _select(id: String) -> void:
+	var roster: Array[Dictionary] = ui._inventory_members()
+	if not roster.any(func(row): return row.id == id):
+		id = "player"
+	selected_id = id
+	confirmed.clear()
+	for child in members.get_children():
+		members.remove_child(child)
+		child.queue_free()
+	var band: PanelContainer = ui._title_band(members, "파티원", 43, 27, 4)
+	band.position = Vector2(5, 5)
+	band.size = Vector2(170, 43)
+	for i in roster.size():
+		var row := roster[i]
+		var card: Button = ui._inventory_card(members, row, id == row.id, _select.bind(row.id))
+		card.name = "CharacterMember_" + row.id
+		card.size = card.custom_minimum_size
+		card.position = Vector2(12, 59 + i * 174)
+	filters = ["전체", "전체"]
+	show_tab(current_tab)
+
+
+func _read_profile() -> Dictionary:
+	if selected_id == "player":
+		return Profiles.profile()
+	for row in Game.social.member_rows():
+		if row.id == selected_id and not row.npc.is_empty():
+			var live: Dictionary = ui.field.party.member(row.id) if ui.path == "field" else {}
+			return Profiles.profile(row, live)
+	return {}
 
 
 func _tab_key(event: InputEvent, index: int) -> void:
@@ -54,172 +106,88 @@ func _tab_key(event: InputEvent, index: int) -> void:
 
 
 func show_tab(index: int) -> void:
+	profile = _read_profile()
+	if profile.is_empty():
+		_select("player")
+		return
 	current_tab = index
 	for i in tabs.get_child_count():
 		tabs.get_child(i).set_pressed_no_signal(i == index)
 	if is_instance_valid(page):
-		remove_child(page)
+		body.remove_child(page)
 		page.queue_free()
-	page = ui._column(self)
+	page = ui._column(body)
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# Reserve the unfiltered skill grid so changing tabs or filters keeps the window steady.
-	var skill_count := maxi(Game.data.skills.size(), Game.player.activeSkills.size())
-	var rows := ceili(float(skill_count) / SKILL_COLUMNS)
-	var height := COMPACT_CARD_HEIGHT if rows > 5 else int(SKILL_CARD_SIZE.y)
-	page.custom_minimum_size.y = rows * height + maxi(0, rows - 1) * SKILL_GRID_GAP
 	match index:
-		0: _overview(page)
+		0: _overview()
 		1, 2: _skills(index == 2)
 		3:
-			var traits: Variant = Game.player.get("traits", [])
+			var traits: Variant = (Game.player if profile.me else profile.npc).get("traits", [])
 			var names := ", ".join(traits) if traits is Array else str(traits)
 			ui._label(ui._panel(page, 24), "보유한 특성이 없습니다." if names in ["", "0"] else names, 32, ui.INK, true)
 
 
-func _lined_row(parent: Control) -> HBoxContainer:
-	var cell := VBoxContainer.new()
-	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cell.add_theme_constant_override("separation", 3)
-	parent.add_child(cell)
-	var row: HBoxContainer = ui._row(cell)
-	row.add_theme_constant_override("separation", 9)
-	var rule := ColorRect.new()
-	rule.color = Color("#b99e76")
-	rule.custom_minimum_size.y = 2
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cell.add_child(rule)
-	return row
+func _overview() -> void:
+	var pending: Dictionary = drafts.get(selected_id, {})
+	proposal = Game.growth.quote(selected_id, pending)
+	if proposal.is_empty():
+		drafts.erase(selected_id)
+		proposal = Game.growth.quote(selected_id, {})
+		if proposal.is_empty():
+			ui._label(page, "현재 이 인물의 정보를 확인할 수 없습니다.", 28)
+			return
+		pending = {}
+	var panel := Overview.new()
+	page.add_child(panel)
+	panel.adjust.connect(_adjust)
+	panel.reset_requested.connect(_reset)
+	panel.confirm_requested.connect(_confirm)
+	panel.setup(ui, profile, proposal, pending, confirmed)
 
 
-func _metric(parent: Control, title: String, value: Variant, hint := "") -> void:
-	var row := _lined_row(parent)
-	ui._label(row, title, CAPTION_SIZE, ui.MUTED)
-	var number: Label = ui._label(row, str(value).trim_suffix(".0"), VALUE_SIZE)
-	number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	if not hint.is_empty():
-		number.mouse_filter = Control.MOUSE_FILTER_STOP
-		number.tooltip_text = hint
+func _adjust(key: String, direction: int) -> void:
+	var pending: Dictionary = drafts.get_or_add(selected_id, {})
+	var count := int(pending.get(key, 0))
+	var limit := int(proposal.available) if direction > 0 else count
+	var steps := mini(10 if Input.is_key_pressed(KEY_CTRL) else 1, limit)
+	if steps < 1:
+		return
+	count += direction * steps
+	if count == 0:
+		pending.erase(key)
+	else:
+		pending[key] = count
+	confirmed.clear()
+	show_tab(0)
 
 
-func _magic_resistance(parent: VBoxContainer, stats: Dictionary) -> void:
-	var stack: VBoxContainer = ui._panel(parent, 4)
-	stack.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stack.add_theme_constant_override("separation", 0)
-	ui._title_band(stack, "마법 저항", 44, 28, 4)
-	var inset := MarginContainer.new()
-	stack.add_child(inset)
-	for side in ["left", "right", "top", "bottom"]:
-		inset.add_theme_constant_override("margin_" + side, 11 if side in ["left", "right"] else 8)
-	var rows: VBoxContainer = ui._column(inset)
-	rows.add_theme_constant_override("separation", 7)
-	for element: String in Game.MAGIC_ELEMENTS:
-		var row := _lined_row(rows)
-		ui._label(row, element, 26, ui.MUTED)
-		var value := Game.resistance(stats, Game.MAGIC_ELEMENTS[element])
-		var number: Label = ui._label(row, "%d%%" % floori(value), 28, ui.INK)
-		number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+func _reset() -> void:
+	drafts.erase(selected_id)
+	confirmed.clear()
+	show_tab(0)
 
 
-func _overview(body: VBoxContainer) -> void:
-	var p := Game.player
-	var summary: VBoxContainer = ui._panel(body, 12)
-	var hero: HBoxContainer = ui._row(summary)
-	var portrait := Preview.new()
-	portrait.use_equipped_appearance()
-	portrait.fixed_zoom = 3
-	portrait.custom_minimum_size = Vector2(168, 123)
-	hero.add_child(portrait)
-	var identity := GridContainer.new()
-	identity.columns = 3
-	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	identity.add_theme_constant_override("h_separation", 33)
-	hero.add_child(identity)
-	_metric(identity, "이름", p.name)
-	_metric(identity, "나이", "%d세" % p.age)
-	_metric(identity, "성별", "여성" if str(p.appearance.gender) in ["1", "female"] else "남성")
-	_metric(identity, "호칭", p.get("title", "없음"))
-	_metric(identity, "신분", p.get("status", "평민"))
-	_metric(identity, "모험가 등급", str(p.adventurerRank) + "등급" if Guild.rank_index() >= 0 else "미가입")
-	_metric(identity, "명성", p.get("fame", 0))
-	_metric(identity, "소지금", "%d 실링" % p.gold)
-	_metric(identity, "행동력", "%d / %d" % [p.actionPoints, Game.stats().actionPoints])
-
-	var columns: HBoxContainer = ui._row(body)
-	var detail: VBoxContainer = ui._panel(columns, 15)
-	detail.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var pairs := GridContainer.new()
-	pairs.columns = 2
-	pairs.add_theme_constant_override("h_separation", 27)
-	pairs.add_theme_constant_override("v_separation", 10)
-	detail.add_child(pairs)
-	var stats := Game.stats()
-	var highest := Game.group_discovery(ui.field if ui.path == "field" else null)
-	var drop_hint := "출전 모험가 중 가장 높은 발견력을 적용합니다.\n파티 발견력 %d · 드랍 확률 증가율 %+.1f%%" % [highest, Game.discovery_bonus(highest)]
-	_metric(pairs, "HP", "%d / %d" % [floori(p.hp), stats.hp])
-	_metric(pairs, "치명타 피해", "%d%%" % floori(stats.criticalRate), "치명타가 발생했을 때의 총 피해 배율입니다. 최대 250%")
-	_metric(pairs, "SP", "%d / %d" % [floori(p.sp), stats.sp], "탈진 해제, %d SP" % floori(stats.spExhaustionThreshold))
-	_metric(pairs, "치명타 확률", "%d%%" % floori(stats.criticalChance), "직접 타격마다 판정합니다. 최대 30%")
-	_metric(pairs, "MP", "%d / %d" % [floori(p.mp), stats.mp])
-	_metric(pairs, "이동속도", "%d px/s" % floori(stats.walkSpeed))
-	_metric(pairs, "공격력", Game.attack_text(stats))
-	_metric(pairs, "발견력", floori(stats.discovery), drop_hint)
-	_metric(pairs, "방어력", floori(stats.defense))
-	_metric(pairs, "HP 재생", "%d/초" % stats.naturalRegen)
-	_metric(pairs, "마법 공격력", floori(stats.magicAttack))
-	_metric(pairs, "MP 재생", "%d / %d MP/초" % [stats.mpRegen, stats.mpRegen + stats.naturalRegen],
-		"초당 MP 회복량 (전투 중 / 비전투)\n포만감이 있으면 마지막 전투 4초 후 자연 회복이 추가됩니다.")
-	_metric(pairs, "마법 방어력", floori(stats.magicDefense))
-	_metric(pairs, "SP 재생", "%d SP/초" % floori(stats.spRecoveryPerSecond))
-	_metric(pairs, "장비 MP", stats.mpFlat, "착용 장비로 증가한 최대 MP입니다.")
-	_metric(pairs, "달리기 소모", "%d SP/초" % stats.runSpCost,
-		"장비 보정 %s%%, 포만감 보정 +%d%%\n기본 12 SP/초에 두 보정을 차례로 곱한 뒤 반올림합니다." % [str(stats.runSpPercent), Game.satiety_status().run])
-	var center: VBoxContainer = ui._column(columns)
-	center.add_theme_constant_override("separation", 12)
-	var growth: VBoxContainer = ui._panel(center, 15)
-	growth.custom_minimum_size.x = 205
-	growth.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_metric(growth, "레벨", Game.level())
-	_metric(growth, "현재 경험치", p.experience)
-	_metric(growth, "다음 경험치", Game.level_cost())
-	_magic_resistance(center, stats)
-	var attributes: VBoxContainer = ui._panel(columns, 12)
-	attributes.add_theme_constant_override("separation", 3)
-	for entry: Array in Game.data.attributes:
-		var key: String = entry[0]
-		var row := _lined_row(attributes)
-		var extra := floori(stats.accessoryBonuses.get(key, 0))
-		var value := str(p.attributes[key])
-		if extra != 0:
-			value += " (%s%s)" % ["+" if extra > 0 else "", str(extra)]
-		var title: Label = ui._label(row, entry[1], CAPTION_SIZE, ui.MUTED)
-		title.custom_minimum_size.x = 69
-		var number: Label = ui._label(row, value, VALUE_SIZE)
-		number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		number.custom_minimum_size.x = 36
-		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		var plus: Button = ui._stat_button(row, "+", ui.ButtonTone.SAGE, _raise_attribute.bind(key))
-		plus.custom_minimum_size = Vector2(48, 40)
-		plus.add_theme_font_size_override("font_size", CAPTION_SIZE)
-		plus.add_theme_stylebox_override("disabled", ui._button_skin(ui.ButtonTone.MUTED_GRAY, ui.ButtonFace.DOWN, 4))
-		plus.disabled = int(p.experience) < Game.level_cost()
-		plus.tooltip_text = entry[1] + " +1, Ctrl 클릭으로 최대 +10"
-
-
-func _raise_attribute(key: String) -> void:
-	var gained := false
-	for i in (10 if Input.is_key_pressed(KEY_CTRL) else 1):
-		if not Game.advance_attribute(key):
-			break
-		gained = true
-	if gained:
-		if ui.path == "city":
-			var maximum := Game.stats()
-			for meter in ["hp", "mp", "sp"]:
-				Game.player[meter] = maximum[meter]
-			Game.player.spRecovering = false
-		show_tab(0)
+func _confirm() -> void:
+	if not is_visible_in_tree() or current_tab != 0:
+		return
+	var pending: Dictionary = drafts.get(selected_id, {})
+	if pending.is_empty():
+		return
+	if not Game.growth.apply(selected_id, pending, profile.level, proposal.spent):
+		_reset()
+		Toast.post("파티원과 경험치를 다시 확인해 주세요.")
+		return
+	confirmed = pending
+	drafts.erase(selected_id)
+	if ui.path == "field":
+		ui.field.party.refresh_growth(ui.field, selected_id)
+	elif profile.me and ui.path == "city":
+		var maximum := Game.stats()
+		for meter in ["hp", "mp", "sp"]:
+			Game.player[meter] = maximum[meter]
+		Game.player.spRecovering = false
+		ui._refresh_world_resources()
+	show_tab(0)
 
 
 func _category(id: String) -> String:
@@ -250,12 +218,22 @@ func _skills(active: bool) -> void:
 	cards.add_theme_constant_override("h_separation", SKILL_GRID_GAP)
 	cards.add_theme_constant_override("v_separation", SKILL_GRID_GAP)
 	layout.add_child(cards)
-	var compact: bool = active and Game.player.activeSkills.size() > 5 * SKILL_COLUMNS
-	var progress: Dictionary = Game.player.get("activeProgress" if active else "skills", {})
+	var progress: Dictionary
+	if profile.me:
+		progress = Game.player.get("activeProgress" if active else "skills", {})
+	elif active:
+		progress = {}
+		for learned: Dictionary in profile.npc.get("skills", []):
+			progress[learned.id] = learned
+	else:
+		progress = profile.npc.get("passives", {})
+	var compact: bool = active and (Game.player.activeSkills.size() if profile.me else progress.size()) > 5 * SKILL_COLUMNS
 	var definitions: Array = Game.data.active.values() if active else Game.data.skills
 	for skill: Dictionary in definitions:
 		var id: String = skill.id
-		if active and id not in Game.player.activeSkills:
+		if not profile.me and not progress.has(id):
+			continue
+		if active and profile.me and id not in Game.player.activeSkills:
 			continue
 		var category: String = skill.category if active else _category(id)
 		if filters[current_tab - 1] not in ["전체", category]:
@@ -290,8 +268,10 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	if active:
 		tip = "소모 %s %d, 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown), tip]
 		if skill.id == "heal":
-			tip += "\n현재 최대 회복량 %d HP" % FieldSkills.heal_amount(skill, Game.stats().magicAttack, level)
-		if skill.id == "dash":
+			tip += "\n현재 최대 회복량 %d HP" % FieldSkills.heal_amount(skill, profile.combat.magicAttack, level)
+		if not profile.me:
+			tip += "\n동료의 스킬은 확인만 할 수 있습니다."
+		elif skill.id == "dash":
 			tip = "전용 단축키, 이동 중 Space\n" + tip
 			card.pressed.connect(func(): Toast.post("질주는 이동 중 Space로 사용합니다."))
 		else:
@@ -299,7 +279,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 			card.pressed.connect(_pick_slot.bind(str(skill.id)))
 	elif Game.combat_passives.has(skill.id):
 		var unit := "%p" if category == "마법" else "%"
-		tip = "%s +%d%s (레벨당 %d%s)\n%s" % [skill.levelEffect, Game.passive_percent(skill.id),
+		tip = "%s +%d%s (레벨당 %d%s)\n%s" % [skill.levelEffect, Game.passive_percent(skill.id, Game.player.skills if profile.me else profile.npc.passives),
 			unit, skill.bonusPercent, unit, skill.experienceMethod]
 	else:
 		var effect: String = skill.levelEffect
@@ -336,7 +316,8 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	var kind: Label = ui._label(line, category, 22, ui.MUTED)
 	kind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kind.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var value: Label = ui._label(line, "최대" if goal == 0 else "%d / %d" % [xp, goal], 22, ui.MUTED)
+	var status := "최대" if goal == 0 else "%d / %d" % [xp, goal]
+	var value: Label = ui._label(line, status if profile.me else "보유", 22, ui.MUTED)
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
@@ -346,13 +327,14 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	bar.add_theme_stylebox_override("background", xp_track)
 	bar.add_theme_stylebox_override("fill", xp_fill)
 	content.add_child(bar)
+	bar.visible = profile.me
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child: Control in content.find_children("*", "Control", true, false):
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _pick_slot(id: String) -> void:
-	if id == "dash" or id not in Game.player.activeSkills or not Game.data.active.has(id):
+	if not profile.me or id == "dash" or id not in Game.player.activeSkills or not Game.data.active.has(id):
 		return
 	var popup: PopupPanel = ui._skill_popup(get_window(), "quick_slots")
 	var body: VBoxContainer = ui._service_popup_body(popup, "퀵슬롯 설정", true)

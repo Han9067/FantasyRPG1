@@ -73,6 +73,7 @@ const PetGrowth := preload("res://scripts/pet_growth.gd")
 const Pets := preload("res://scripts/pet_roster.gd")
 var raid := preload("res://scripts/raid.gd").new()
 var gear := preload("res://scripts/party_gear.gd").new()
+var growth := preload("res://scripts/party_growth.gd").new()
 var loot := preload("res://scripts/party_loot.gd").new()
 var social := preload("res://scripts/party_social.gd").new()
 var log_entries: Array[String] = []
@@ -552,8 +553,8 @@ func luck_stats(bonuses: Dictionary = _accessory_bonuses(), attributes: Dictiona
 	}
 
 
-func stats() -> Dictionary:
-	return _stats_for(player.attributes, player.items, attack_weapon("left"), attack_weapon("right"), player.get("skills", {}), satiety_status())
+func stats(attributes: Dictionary = player.attributes) -> Dictionary:
+	return _stats_for(attributes, player.items, attack_weapon("left"), attack_weapon("right"), player.get("skills", {}), satiety_status())
 
 
 # Preview the starting loadout without changing an existing save or rolling city stock.
@@ -1530,13 +1531,13 @@ func attribute_total(attributes: Dictionary) -> int:
 	return total
 
 
-func level() -> int:
+func level(pending_points := 0) -> int:
 	# Older journeys could start before all ten points were assigned.
-	return maxi(1, attribute_total(player.attributes) - LEVEL_ONE_TOTAL + 1)
+	return maxi(1, attribute_total(player.attributes) + pending_points - LEVEL_ONE_TOTAL + 1)
 
 
-func level_cost() -> int:
-	return roundi(100.0 * pow((level() + 30.0) / 31.0, 2.8)) * 10
+func level_cost(at_level: int = level()) -> int:
+	return roundi(100.0 * pow((at_level + 30.0) / 31.0, 2.8)) * 10
 
 
 func advance_attribute(key: String) -> bool:

@@ -43,6 +43,7 @@ class Hand:
 var hands: Array[Hand] = []
 var shortest := INF
 var attack: Dictionary = {}
+var strike_stats: Dictionary = {}
 var active: Hand
 var elapsed := 0.0
 var aim := Vector2.RIGHT
@@ -62,6 +63,7 @@ func _init(specs: Array) -> void:
 func cancel() -> void:
 	active = null
 	attack = {}
+	strike_stats = {}
 	victims.clear()
 	elapsed = 0.0
 
@@ -119,6 +121,8 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 		return
 	active = hand
 	attack = spec
+	# A level gained mid-swing should first affect the next attack.
+	strike_stats = actor.combat
 	previous_center = point
 	epoch = field.party.orders.epoch
 	_sweep(field, actor, delta)
@@ -167,7 +171,7 @@ func _contact(field: Control, actor: Dictionary, poses: Array[Transform2D], leng
 				break
 			victims.append(enemy)
 			var bonus: bool = attack.kind == "polearm" and Weapon.polearm_tip_hit(pose.origin, tip, bounds, contact)
-			if field.npc_weapon_hit(actor, enemy, attack, bonus) > 0:
+			if field.npc_weapon_hit(actor, enemy, attack, bonus, strike_stats) > 0:
 				if active.art:
 					field.action_fx.melee_hit(contact, aim, field.clock, active.thrust)
 				else:
