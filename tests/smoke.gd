@@ -3400,7 +3400,7 @@ func test_blunt_weapons(sheet: Node) -> void:
 	game.player.city = 3
 	game.player.gold = 40000
 	game.player.attributes.agi = 10
-	for row in [["Morningstar", "D", 28, 36, 7, 10, 10000, 501], ["Warhammer", "C", 32, 50, 8, 12, 22000, 1001]]:
+	for row in [["Morningstar", "D", 28, 36, 7, 10, 10000, 501], ["Warhammer", "C", 32, 48, 8, 12, 22000, 1001]]:
 		var id: String = row[0]
 		var type: String = game.weapon_types[id]
 		var info: Dictionary = game.data.items[type]
@@ -3426,9 +3426,10 @@ func test_blunt_weapons(sheet: Node) -> void:
 		var attack: Dictionary = game.attack_spec(game.stats(), "left", item)
 		check(info.attack == row[3] and attack.spCost == row[4] and is_equal_approx(attack.stunChance, row[5] / 100.0)
 			and is_equal_approx(info.attackInterval, 0.42), "blunt attack " + id)
-	var csv := "ID,종류,효과\nWarhammer,한손둔기,\"공격력 +50, SP소모 +8, 기절 12%\""
+	var csv := "ID,종류,효과\nWarhammer,한손둔기,\"공격력 +48, SP소모 +8, 기절 12%\""
 	var trade: Dictionary = sheet._parse_table(csv).items.Warhammer.trade
-	check(trade.attack == 50 and trade.spCost == 8 and is_equal_approx(trade.stunChance, 0.12), "sheet blunt stats")
+	check(trade.attack == 48 and trade.spCost == 8 and is_equal_approx(trade.stunChance, 0.12), "sheet blunt stats")
+	check(trade.effect == game.data.items.warhammer.effect, "packaged warhammer tooltip matches sheet")
 	check(sheet._parse_table(csv.replace("12%", "120%")).items.Warhammer.trade.is_empty(), "reject malformed stun chance")
 	game.player = saved
 

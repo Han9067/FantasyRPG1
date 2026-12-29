@@ -25622,7 +25622,7 @@
       "price": 22000,
       "craftValue": 0,
       "requirement": "근력 32, 민첩 10",
-      "effect": "공격력 +50, SP소모 +8, 기절 12%",
+      "effect": "공격력 +48, SP소모 +8, 기절 12%",
       "attackInterval": 0.42,
       "saleLocation": "대장간",
       "preferredLocation": "대장간",
@@ -25637,7 +25637,7 @@
         "left",
         "right"
       ],
-      "attack": 50,
+      "attack": 48,
       "spCost": 8,
       "stunChance": 0.12
     },
