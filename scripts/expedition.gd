@@ -130,6 +130,8 @@ var meadow_layouts: Array = []
 var waypoints := PackedVector2Array()
 var tree_art: Texture2D
 var world_view := Node2D.new()
+var dungeon_ground: Node2D
+var dungeon_tiles: Array[Texture2D] = []
 var camera := Vector2.ZERO
 var enemies: Array[Dictionary] = []
 var loot: Array[Dictionary] = []
@@ -610,6 +612,22 @@ func _enter_floor(index: int, right: bool) -> void:
 		for y in range(29):
 			for x in range(38):
 				navigation.set_point_solid(Vector2i(x, y), not floor_data.walls[y * 38 + x])
+	# Retain static tile commands across camera movement. This canvas
+	# shares the exact world transform and is invalidated on floor change.
+	if navigation and not obstacles and not outpost and meadow and meadow.get_width() == TILE * 2:
+		if not dungeon_ground:
+			var atlas := meadow.get_image()
+			for i in 2:
+				dungeon_tiles.append(ImageTexture.create_from_image(atlas.get_region(Rect2i(i * TILE, 0, TILE, TILE))))
+			dungeon_ground = Node2D.new()
+			dungeon_ground.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+			dungeon_ground.show_behind_parent = true
+			world_view.add_child(dungeon_ground)
+			dungeon_ground.draw.connect(_draw_dungeon_ground)
+		dungeon_ground.show()
+		dungeon_ground.queue_redraw()
+	elif dungeon_ground:
+		dungeon_ground.hide()
 	if visited.has(index):
 		enemies = visited[index].enemies
 		loot = visited[index].loot
@@ -892,15 +910,29 @@ func _set_destination(target: Vector2) -> void:
 		walk_target = Vector2(-1, -1)
 
 
+# In tile dungeons test each covered cell once, including the 12px foot
+# margin. Only accept a shortcut if the entire swept rectangle is clear.
+func _floor_clear(a: Vector2, b: Vector2) -> bool:
+	var lo := Vector2i(((a.min(b) - Vector2(12, 12)) / TILE).floor())
+	var hi := Vector2i(((a.max(b) + Vector2(12, 12)) / TILE).floor())
+	if lo == hi:
+		return _walkable_tile(lo)
+	if not navigation.is_in_boundsv(lo) or not navigation.is_in_boundsv(hi):
+		return false
+	for y in range(lo.y, hi.y + 1):
+		for x in range(lo.x, hi.x + 1):
+			if navigation.is_point_solid(Vector2i(x, y)):
+				return false
+	return true
+
+
 func _passable(at: Vector2) -> bool:
 	if obstacles:
 		return obstacles.clear_segment(at, at)
 	if outpost:
 		return _walkable_tile(_tile_at(at))
-	if navigation:
-		for offset: Vector2 in [Vector2(-12, -12), Vector2(12, -12), Vector2(-12, 12), Vector2(12, 12)]:
-			if not _walkable_tile(_tile_at(at + offset)):
-				return false
+	if navigation and not _floor_clear(at, at):
+		return false
 	for tree: Dictionary in floor_data.trees:
 		if at.distance_squared_to(Vector2(tree.x, tree.y)) < 625:
 			return false
@@ -1049,7 +1081,7 @@ func _open_segment(from: Vector2, to: Vector2) -> bool:
 		return outpost.clear_segment(navigation, from, to)
 	if from.is_equal_approx(to):
 		return _passable(from)
-	if navigation:
+	if navigation and (from.distance_squared_to(to) > 256 * 256 or not _floor_clear(from, to)):
 		for offset: Vector2 in [Vector2(-12, -12), Vector2(12, -12), Vector2(-12, 12), Vector2(12, 12)]:
 			if not _clear_line(from + offset, to + offset):
 				return false
@@ -2568,7 +2600,26 @@ func screen_to_world(point: Vector2) -> Vector2:
 	return world_view.transform.affine_inverse() * point
 
 
+func _draw_dungeon_ground() -> void:
+	# Submit each horizontal run once. Keep the two texture types together
+	# so the renderer can batch the entire floor without a full-size bitmap.
+	for kind in 2:
+		var tint := Color.WHITE if kind == 0 else Color("#716865")
+		for y in navigation.region.size.y:
+			var start := -1
+			for x in navigation.region.size.x + 1:
+				if x < navigation.region.size.x and navigation.is_point_solid(Vector2i(x, y)) == (kind == 1):
+					if start < 0:
+						start = x
+				elif start >= 0:
+					var rect := Rect2(start * TILE, y * TILE, (x - start) * TILE, TILE)
+					dungeon_ground.draw_texture_rect(dungeon_tiles[kind], rect.intersection(Rect2(Vector2.ZERO, world_size)), true, tint)
+					start = -1
+
+
 func _draw_terrain(visible_area: Rect2) -> void:
+	if dungeon_ground and dungeon_ground.visible:
+		return
 	if outpost or obstacles or grassland:
 		world_view.draw_texture_rect(meadow, Rect2(Vector2.ZERO, world_size), false)
 		if grassland:

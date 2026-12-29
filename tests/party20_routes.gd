@@ -75,6 +75,9 @@ func _narrow_pass(s: SceneTree, f: Control) -> void:
 		if x != 16:
 			grid.set_point_solid(Vector2i(x, 11))
 	f.navigation = grid
+	s.check(f._floor_clear(START, START + Vector2(64, 19)), "tile clearance accepts an open swept rectangle")
+	s.check(not f._floor_clear(START, START + Vector2(64, 21)), "tile clearance keeps the foot margin at a wall")
+	s.check(not f._floor_clear(START, START + Vector2(384, 192)), "no shortcut through the inside of a turn")
 	var end := START + Vector2(384, 192)
 	f._set_destination(end)
 	var waypoint: Vector2 = f.walk_target
@@ -134,11 +137,16 @@ func _long_file(s: SceneTree, f: Control) -> void:
 	for i in 7:
 		var owner: String = ["player", "luke", "silverstella", "lia"][(i + 1) % 4]
 		f.add_field_companion({"kind":"wolf", "hp":60}, START + Vector2(i * 62, 0), i + 1, owner)
-	f.position_on_map = START + Vector2(750, 0)
+	f.position_on_map = START
 	var formation = f.party.formation
 	formation.place(f, f.party.actors, false)
 	formation.column = 1.0
 	formation._hold_until = 900
+	# Establish a real trail before checking the last rank. On floor entry
+	# the rear now waits in the spawn lanes until there is room to follow.
+	for i in 125:
+		f.position_on_map += Vector2(6, 0)
+		formation.advance(f, f.party.actors, STEP)
 	formation.advance(f, f.party.actors, STEP)
 	var tail: Dictionary = f.field_companions[-1]
 	s.check(tail.goal.distance_to(f.position_on_map) > Orders.RECALL, "long column reproduces a distant tail")
@@ -154,3 +162,17 @@ func _long_file(s: SceneTree, f: Control) -> void:
 	f.party.orders.contact(f, foe, f.party.orders.epoch)
 	formation.advance(f, f.party.actors, STEP)
 	s.check(tail.goal.distance_to(f.position_on_map) < Orders.RANGED, "contact also brings the tail forward")
+
+	f.party.orders.enter(f.party.actors)
+	f.field_companions.resize(6)
+	formation.advance(f, f.party.actors, STEP)
+	s.check(f.field_companions[-1].goal.distance_to(f.position_on_map) <= Orders.RECALL,
+		"four adventurers and six pets fit within recall distance")
+	for i in 32:
+		formation.advance(f, f.party.actors, STEP)
+	var slots := PackedVector2Array([f.position_on_map])
+	for actor in f.allied_units():
+		var goal: Vector2 = actor.goal
+		s.check(goal.distance_to(f.position_on_map) < Orders.RANGED and f._passable(goal)
+			and formation._free(goal, slots, 38), "stationary party can gather in free lanes")
+		slots.append(goal)

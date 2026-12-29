@@ -7,6 +7,7 @@ const STOP := 12.0
 const BODY_GAP := 54.0
 const FILE_GAP := 76.0
 const PET_GAP := 96.0
+const PAUSE := 0.45
 const DIAMOND := [Vector2(80, -64), Vector2(80, 64), Vector2(146, 0)]
 
 var column := 0.0
@@ -22,6 +23,9 @@ var _tail := 0.0
 var _dirty := false
 var _gather := false
 var _idle := 0.0
+var _compact := false
+var _paused := false
+var _planned_at := 0.0
 var _flanks := false
 
 
@@ -33,6 +37,7 @@ func place(field: Control, actors: Array[Dictionary], right: bool) -> void:
 	_distance = 0.0
 	_next_probe = 0.0
 	_idle = 0.0
+	_paused = false
 	_hold_until = -1.0
 	_flanks = false
 	column = 0.0
@@ -106,6 +111,15 @@ func _order(actors: Array[Dictionary], pets: Array[Dictionary]) -> void:
 	for number in flank_order.size():
 		var lane := floori(number * 0.5)
 		flank_order[number].flank = Vector2(lane * 60, (-1 if number % 2 == 0 else 1) * (66 if number < 2 else 98))
+	# A long file used to order its last members beyond the recall radius.
+	# Reserve space for the last walking step and the arrival tolerance.
+	_compact = _tail > Orders.RECALL
+	if _compact:
+		var spacing := clampf(floorf((Orders.RECALL - STOP - SAMPLE) / _line.size()), BODY_GAP, FILE_GAP)
+		_tail = 0
+		for item in _line:
+			_tail += spacing
+			item.file = _tail
 	_dirty = true
 
 
@@ -178,7 +192,36 @@ func _bottleneck(field: Control, direction: Vector2) -> bool:
 	return false
 
 
+# Reuse the trail for a stationary queue. Fold into two lanes only
+# where both shoulders are walkable, including the space between them.
+func _park(field: Control) -> bool:
+	var taken := PackedVector2Array([_head])
+	for row in _line.size():
+		var back := (row + 1) * minf(60.0, _tail / _line.size())
+		var center := _sample(back)
+		if not field._passable(center) or _inside(field, center) != center:
+			continue
+		var across := _sample(back + 22).direction_to(_sample(back - 22)).orthogonal() * 32.0
+		var left := center + across
+		var right := center - across
+		if (not across.is_zero_approx() and _free(left, taken) and _free(right, taken)
+				and left == field._clamp_position(left) and _open(field, left, right)):
+			taken.append(left)
+			taken.append(right)
+		elif _free(center, taken, BODY_GAP - 1):
+			taken.append(center)
+		if taken.size() > _line.size():
+			for i in _line.size():
+				_line[i].actor.goal = taken[i + 1]
+			return true
+	return false
+
+
 func _targets(field: Control) -> void:
+	_planned_at = _distance
+	_dirty = false
+	if _paused and _park(field):
+		return
 	var taken := PackedVector2Array([_head])
 	for item in _line:
 		var actor: Dictionary = item.actor
@@ -186,13 +229,19 @@ func _targets(field: Control) -> void:
 		# rally or fight it must not be ordered to return beyond recall range.
 		# Keep the leading ranks in file and fit the rear into nearby vacancies.
 		var blend := column
-		if _gather and item.file > Orders.RANGED - FILE_GAP:
+		if _paused or (_gather and item.file > Orders.RANGED - FILE_GAP):
 			blend = 0.0
 		var wide: Vector2 = item.wide
 		if _flanks and item.has("flank") and not actor.get("retreating", false):
 			wide = item.flank
 		var back := lerpf(wide.x, item.file, blend)
 		var center := _sample(back)
+		# At a narrow entrance, keep the back row in its spawn lane
+		# until the leader has left enough trail for its slot.
+		if _compact and blend > 0 and not _gather and back > _distance + 64 and actor.has("home"):
+			actor.goal = actor.home
+			taken.append(actor.goal)
+			continue
 		var anchor: Vector2 = _inside(field, center)
 		if not field._passable(anchor):
 			anchor = _head
@@ -205,10 +254,11 @@ func _targets(field: Control) -> void:
 			open = _open(field, anchor, at)
 			if not open:
 				at = _inside(field, anchor + offset * 0.5)
-		# Full-width slots already passed the segment check above.
-		actor.goal = at if open and _free(at, taken) else _vacancy(field, anchor, at, taken)
+		# Adjacent samples on a bend have a shorter chord than their
+		# trail distance. Do not send every other actor to a side wall.
+		var gap := 38.0 if _compact and blend == 1.0 else BODY_GAP
+		actor.goal = at if open and _free(at, taken, gap) else _vacancy(field, anchor, at, taken)
 		taken.append(actor.goal)
-	_dirty = false
 
 
 func advance(field: Control, actors: Array[Dictionary], delta: float) -> void:
@@ -235,15 +285,25 @@ func advance(field: Control, actors: Array[Dictionary], delta: float) -> void:
 			_hold_until = _distance + _tail
 	var was := column
 	column = move_toward(column, 1.0 if _distance <= _hold_until else 0.0, delta / 1.8)
-	var gather: bool = _tail > Orders.RANGED - FILE_GAP and (field.party.orders.rally or not field.party.orders.threats.is_empty())
+	_idle = 0.0 if moved else _idle + delta
+	# Distance alone never releases the tail if the leader stops at a door.
+	var paused: bool = (_compact and column > 0.0 and _idle >= PAUSE
+			and field.party.orders.command == Orders.Command.AUTO and field.party.orders.threats.is_empty())
+	var gather: bool = paused or (_tail > Orders.RANGED - FILE_GAP and (field.party.orders.rally or not field.party.orders.threats.is_empty()))
 	var flanks: bool = not field.field_companions.is_empty() and field.party.orders.prepare_flanks() and column < 0.15
-	if moved or _dirty or was != column or gather != _gather or flanks != _flanks:
+	# Record every step, but followers need a new destination only once
+	# per trail sample. Refresh immediately on a stop, a command or a turn
+	# into combat so a stale walking target cannot override a recall.
+	var refresh := moved or was != column or _distance != _planned_at
+	if paused and _paused:
+		refresh = false
+	elif _compact and moved and not gather and not flanks:
+		refresh = _distance - _planned_at >= SAMPLE
+	if refresh or _dirty or gather != _gather or flanks != _flanks or paused != _paused:
+		_paused = paused
 		_flanks = flanks
 		_gather = gather
-		_idle = 0.0
 		_targets(field)
-	else:
-		_idle += delta
 
 
 static func speed_factor(distance: float) -> float:
@@ -335,6 +395,8 @@ func follow(field: Control, actor: Dictionary, walk_speed: float, delta: float, 
 		var speed := walk_speed if fighting else walk_speed * (1.5 if field.running else 1.0) * speed_factor(distance)
 		if returning:
 			speed = walk_speed * (1.5 if field.running else 1.0) * return_factor(actor.at.distance_to(_head))
+		elif not fighting and _compact and column > 0.5 and not _gather and distance > 24:
+			speed = maxf(speed, walk_speed * (1.5 if field.running else 1.0) * 1.2)
 		field._pursue_point(actor, destination, speed * delta)
 	else:
 		_progress(actor)
@@ -348,7 +410,10 @@ func yield_space(field: Control, actor: Dictionary) -> void:
 	for item in _line:
 		if is_same(item.actor, actor):
 			break
-		_yield_to(field, actor, item.actor.at, 60.0 if actor.has("animal") else 46.0)
+		var gap := 60.0 if actor.has("animal") else 46.0
+		if _compact and column > 0.9 and (not _gather or _paused):
+			gap = minf(gap, BODY_GAP)
+		_yield_to(field, actor, item.actor.at, gap)
 
 
 func _yield_to(field: Control, actor: Dictionary, other: Vector2, gap: float) -> void:
