@@ -1317,8 +1317,15 @@ func _outfit_preview(body: VBoxContainer) -> void:
 
 
 func _refresh_personal_notice(section: String) -> void:
-	if personal_notices.has(section):
-		personal_notices[section].visible = Game.has_personal_notice(section)
+	if not personal_notices.has(section):
+		return
+	var dot := personal_notices[section]
+	if section == "character":
+		var ready := Game.growth.ready_members()
+		dot.visible = not ready.is_empty()
+		dot.get_parent().tooltip_text = "능력치 투자 가능\n" + ", ".join(ready.values()) if dot.visible else ""
+	else:
+		dot.visible = Game.has_personal_notice(section)
 
 
 func _place_notice(button: Button, magnification := 1.0, gap := 6) -> TextureRect:

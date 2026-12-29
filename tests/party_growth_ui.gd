@@ -24,6 +24,7 @@ func run(s: SceneTree) -> void:
 	suite = s
 	var game: Node = s.game
 	var original: Dictionary = game.player
+	var journal: Array = game.log_entries.duplicate()
 	var p := original.duplicate(true)
 	game.player = p
 	p.party = {"members":["루크", "실버스텔라", "리아"]}
@@ -36,11 +37,20 @@ func run(s: SceneTree) -> void:
 	await s.process_frame
 	await _open()
 	s.check(info.selected_id == "player" and info.members.get_child_count() == 5, "four adventurers and party heading")
-	await _click("CharacterMember_luke")
+	var menu: TextureRect = s.adventure.personal_notices.character
+	s.check(menu.visible and info.growth_dots.player.visible and info.growth_dots.luke.visible
+			and info.growth_dots.lia.visible and not info.growth_dots.silverstella.visible,
+			"only eligible cards flagged at popup open")
+	for dot: TextureRect in info.growth_dots.values():
+		s.check(dot.size == Vector2(18, 18) and dot.mouse_filter == Control.MOUSE_FILTER_IGNORE
+				and dot.get_parent().get_global_rect().encloses(dot.get_global_rect()), "native dots fit inside cards")
+	await suite.click_window(Vector2(popup.position) + info.growth_dots.luke.get_global_rect().get_center())
+	s.check(info.selected_id == "luke", "growth notice does not intercept a card click")
 	await _click("Add_vit")
 	await _click("Add_end")
 	s.check(info.proposal.remaining == 1510 and info.proposal.combat.hp == 92 and info.proposal.combat.sp == 84
 			and info.page.find_child("Add_cha", true, false).disabled and p.npcBags.is_empty(), "preview without spending or mutating an NPC")
+	s.check(info.growth_dots.luke.visible, "a fully allocated preview is still unspent")
 	await _click("Remove_end")
 	await _click("CharacterMember_lia")
 	await _click("Add_cha")
@@ -58,6 +68,9 @@ func run(s: SceneTree) -> void:
 	s.check(info.proposal.spent == 28850 and info.proposal.attributes.vit == 23, "restore a different member's draft")
 	await _click("Add_cha")
 	await _click("ConfirmInvestment")
+	s.check(not info.growth_dots.luke.visible and info.growth_dots.lia.visible and menu.visible
+			and "루크" not in menu.get_parent().tooltip_text and "리아" in menu.get_parent().tooltip_text,
+			"confirming one member keeps the other notices and names")
 	var luke: Dictionary = game.social.person("luke")
 	s.check(luke.attributes.cha == 17 and luke.level == 75 and p.npcExperience.luke == 1510
 			and p.npcResources.luke.hp == 21 and p.npcResources.luke.sp == 7.5
@@ -77,5 +90,44 @@ func run(s: SceneTree) -> void:
 	popup.hide()
 	await s.process_frame
 	await s.process_frame
+	await _npc_only(s, p)
 	game.player = original
+	game.log_entries.assign(journal)
 	s.adventure.show_city()
+
+
+func _npc_only(s: SceneTree, p: Dictionary) -> void:
+	var game: Node = s.game
+	p.experience = 0
+	p.npcExperience.lia = 0
+	var cost: int = game.level_cost(75)
+	p.npcExperience.luke = cost - 1
+	s.adventure.show_city()
+	var menu: TextureRect = s.adventure.personal_notices.character
+	s.check(not menu.visible and not game.has_personal_notice("character"), "companion one XP short")
+	p.npcExperience.luke = cost
+	game.gain_experience(0)
+	s.check(menu.visible and game.has_personal_notice("character"), "companion alone qualifies at exact cost")
+	p.adventurerRank = "S"
+	p.npcAffinity.luke = {"score":100, "lastTalkDay":-1}
+	var luke: Dictionary = game.social.person("luke")
+	s.check(game.social.dismiss(0, p.party.members[0], true) and not menu.visible,
+			"a former party member's XP is no longer flagged")
+	s.check(game.social.recruit(luke) and menu.visible, "recruiting restores eligibility in the new slot")
+	p.npcExperience.luke -= game.kill_xp("goblin")
+	s.adventure._enter_field(game.data.regions[0])
+	await s.process_frame
+	menu = s.adventure.personal_notices.character
+	s.check(not menu.visible, "no stale notice on field entry")
+	game.defeat("goblin", "", -1, "", "", s.adventure.field.party.actors)
+	s.check(menu.visible and game.growth.ready_members().keys() == ["luke"], "party kill sets NPC-only field dot")
+	await _open()
+	await _click("CharacterMember_luke")
+	await _click("Add_str")
+	s.check(menu.visible and info.growth_dots.luke.visible, "field preview does not clear notices")
+	await _click("ConfirmInvestment")
+	s.check(not menu.visible and menu.get_parent().tooltip_text.is_empty() and not info.growth_dots.luke.visible,
+			"final investment clears card, field menu and tooltip while paused")
+	popup.hide()
+	await s.process_frame
+	await s.process_frame

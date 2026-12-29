@@ -161,6 +161,7 @@ func dismiss(index: int, entry: Variant, in_city: bool) -> bool:
 	if not row.npc.is_empty():
 		Game.player.get_or_add("npcCities", {})[row.id] = int(Game.player.city)
 	members.remove_at(index)
+	Game.personal_notice_changed.emit("character")
 	Game.add_activity("guild", "동료와 헤어짐", "%s · %s" % [Game.city(Game.player.city).name, row.name])
 	return true
 
@@ -244,6 +245,7 @@ func recruit(candidate: Dictionary) -> bool:
 	var npc := person(candidate.id)
 	var members: Array = Game.player.get_or_add("party", {}).get_or_add("members", [])
 	members.append({"id":npc.id, "name":npc.name})
+	Game.personal_notice_changed.emit("character")
 	Game.mark_unread("companions")
 	Game.add_activity("guild", "동료 합류", "%s · %s" % [Game.city(Game.player.city).name, npc.name])
 	return true

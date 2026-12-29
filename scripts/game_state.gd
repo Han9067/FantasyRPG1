@@ -777,7 +777,7 @@ func has_personal_notice(section: String) -> bool:
 	if section == "companions" and (PetGrowth.available() or not loot.pending().is_empty()):
 		return true
 	if section == "character":
-		return player.has_all(["experience", "attributes"]) and int(player.experience) >= level_cost()
+		return not growth.ready_members().is_empty()
 	return player.get("unread", {}).has(section)
 
 

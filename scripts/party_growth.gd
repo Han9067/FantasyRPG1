@@ -1,5 +1,30 @@
 extends RefCounted
 
+
+func _can_train(npc: Dictionary) -> bool:
+	return npc.has_all(["attributes", "level"]) and not npc.get("dead", false) and npc.get("alive", true)
+
+
+# Notices use the next point's cost, never an unconfirmed draft or a stored flag.
+# Avoid building combat previews or opening bags on every XP award.
+func ready_members() -> Dictionary[String, String]:
+	var ready: Dictionary[String, String] = {}
+	var p := Game.player
+	if p.has_all(["experience", "attributes"]) and int(p.experience) >= Game.level_cost():
+		ready["player"] = p.get("name", "파티장")
+	var earned: Dictionary = p.get("npcExperience", {})
+	if earned.is_empty():
+		return ready
+	for id: String in Game.social.human_ids():
+		var xp := int(earned.get(id, 0))
+		if xp <= 0:
+			continue
+		var npc := Game.social.person(id)
+		if _can_train(npc) and xp >= Game.level_cost(int(npc.level)):
+			ready[id] = npc.name
+	return ready
+
+
 # An offer is a detached preview. Looking at a companion must not create a
 # personal inventory, spend experience or edit a shared sheet/roster record.
 func quote(id: String, gains: Dictionary) -> Dictionary:
@@ -9,7 +34,7 @@ func quote(id: String, gains: Dictionary) -> Dictionary:
 		if id.is_empty() or not Game.social.joined(id):
 			return {}
 		actor = Game.social.person(id)
-		if actor.is_empty() or actor.get("dead", false) or not actor.get("alive", true):
+		if not _can_train(actor):
 			return {}
 	if not actor.has("attributes"):
 		return {}

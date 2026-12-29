@@ -50,11 +50,18 @@ func run(s: SceneTree) -> void:
 	p.npcResources[id] = {"hp":6, "sp":2.25, "mp":0}
 	var cost: int = game.level_cost(recruit.level)
 	p.npcExperience[id] = cost
+	p.npcExperience.lia = mage.next_cost - 1
+	s.check(not growth.ready_members().has("lia"), "after eight investments the original level no longer sets the threshold")
+	p.npcExperience.lia += 1
+	s.check(growth.ready_members().has(id) and growth.ready_members().has("lia"),
+			"generated and knocked-out party members use the same cost test")
 	s.check(growth.apply(id, {"cha":1}, recruit.level, cost) and game.social.person(id).attributes.cha == recruit.attributes.cha + 1
 		and p.npcExperience[id] == 0 and p.npcResources[id].hp == 6 and p.npcResources[id].sp == 2.25
 		and p.randomNpcs == initial.randomNpcs and game.data.npcs == catalog, "exact budget and isolated generated growth")
 	s.check(game.save_slot(1) == OK and game.load_slot(1), "save and restore party growth")
 	p = game.player
+	s.check(not growth.ready_members().has(id) and not growth.ready_members().has("luke")
+		and growth.ready_members().has("lia"), "derive growth notices from restored members and XP")
 	s.check(game.social.person(id).level == recruit.level + 1 and game.social.person("lia").level == mage.level
 		and game.social.person("luke").attributes.str == 21 and p.npcExperience.luke == 1510
 		and p.npcResources.lia.hp == 0, "no duplicate gains or lost wounds after load")
@@ -66,7 +73,8 @@ func run(s: SceneTree) -> void:
 		and game.social.person("luke").attributes.vit == 24 and p.npcExperience.luke == 1510,
 		"returning companion keeps progress by id even in a new slot")
 	p.party.members[0] = {"id":"unknown", "name":"루크"}
-	s.check(growth.quote("unknown", {}).is_empty(), "unresolved members never use leader or namesake attributes")
+	p.npcExperience.unknown = 1000000
+	s.check(not growth.ready_members().has("unknown") and growth.quote("unknown", {}).is_empty(), "unresolved members never use leader or namesake attributes")
 	_player(s, p)
 	game.player = original
 	game.save_path = path

@@ -20,6 +20,7 @@ var xp_track := StyleBoxFlat.new()
 var xp_fill := StyleBoxFlat.new()
 var ui: Control
 var members: Panel
+var growth_dots: Dictionary[String, TextureRect] = {}
 var body: VBoxContainer
 var tabs: HBoxContainer
 var selected_id := "player"
@@ -62,6 +63,7 @@ func setup(adventure: Control) -> void:
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.gui_input.connect(_tab_key.bind(index))
+	Game.personal_notice_changed.connect(_refresh_growth_notices)
 	_select("player")
 
 
@@ -71,6 +73,7 @@ func _select(id: String) -> void:
 		id = "player"
 	selected_id = id
 	confirmed.clear()
+	growth_dots.clear()
 	for child in members.get_children():
 		members.remove_child(child)
 		child.queue_free()
@@ -83,8 +86,24 @@ func _select(id: String) -> void:
 		card.name = "CharacterMember_" + row.id
 		card.size = card.custom_minimum_size
 		card.position = Vector2(12, 59 + i * 174)
+		var dot: TextureRect = ui._texture_rect(card, ui.NOTICE_ICON, ui.NOTICE_ICON.get_size())
+		dot.name = "GrowthNotice"
+		dot.position = Vector2(card.size.x - dot.size.x - 9, 9)
+		growth_dots[row.id] = dot
+	_refresh_growth_notices("character")
 	filters = ["전체", "전체"]
 	show_tab(current_tab)
+
+
+func _refresh_growth_notices(section: String) -> void:
+	if section != "character" or not is_inside_tree():
+		return
+	var ready := Game.growth.ready_members()
+	for id: String in growth_dots:
+		var dot := growth_dots[id]
+		dot.visible = ready.has(id)
+		var card := dot.get_parent() as Button
+		card.tooltip_text = card.accessibility_name + (" · 능력치 투자 가능" if dot.visible else "")
 
 
 func _read_profile() -> Dictionary:
