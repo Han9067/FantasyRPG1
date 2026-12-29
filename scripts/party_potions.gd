@@ -1,21 +1,10 @@
 extends RefCounted
 
-# The settings belong to the bag. Quantities, cooldowns and effects live only
-# on the expedition actor. Recount on entry or when the inventory is closed.
+# All companions use the same combat rules. Recount private supplies on
+# expedition entry and after inventory changes, not on every combat tick.
 const TRIGGER := {"hp":50, "mp":20}
 const TARGET := {"hp":60, "mp":50}
 const FONT := preload("res://assets/fonts/game_font.tres")
-
-
-static func enabled(id: String, key: String) -> bool:
-	return Game.player.get("npcBags", {}).get(id, {}).get("autoPotions", {}).get(key, true)
-
-
-static func configure(id: String, key: String, active: bool) -> void:
-	if key not in TRIGGER or not Game.social.joined(id):
-		return
-	Game.gear.items(id)
-	Game.player.npcBags[id].get_or_add("autoPotions", {})[key] = active
 
 
 static func counts(id: String) -> Dictionary:
@@ -65,7 +54,7 @@ static func try_drink(field: Control, actor: Dictionary, key: String, spell_cost
 	elif spell_cost <= 0:
 		return
 	actor[key + "_check_at"] = now + 0.2
-	if not enabled(actor.id, key) or not Game.social.joined(actor.id):
+	if not Game.social.joined(actor.id):
 		return
 	var emergency := current * 5 <= maximum if key == "hp" else current < spell_cost
 	var item := _choose(actor.id, key, current, maximum, emergency)

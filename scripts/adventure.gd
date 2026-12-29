@@ -1639,8 +1639,6 @@ func _inventory(parent: Control) -> void:
 		card.name = "InventoryMember_" + member.id
 	var gear := _panel(row, 24)
 	_bag(gear, BagGrid.Layout.EQUIPMENT, "", holder).name = "InventoryGear"
-	if holder != "player":
-		Supplies.inventory(self, gear, holder)
 	var bag := _panel(row, 24)
 	_bag(bag, BagGrid.Layout.BAG, "", holder).name = "InventoryBag"
 	for column in [party, gear, bag]:

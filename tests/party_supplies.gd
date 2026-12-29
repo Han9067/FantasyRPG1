@@ -21,13 +21,18 @@ func run(s: SceneTree) -> void:
 	p.cityReputation["1"] = 7800
 	var coins: int = p.gold
 	var pack: Array = p.items.duplicate(true)
-	s.check(g.Potions.enabled("luke", "hp") and g.Potions.counts("luke").hp == 3, "legacy private stacks count all tiers")
+	s.check(g.Potions.counts("luke").hp == 3, "legacy private stacks count all tiers")
 	await _menus(s)
 	s.check(g.loot.wallet("luke") == 2400 and g.Potions.counts("luke").hp == 4, "personal purchase from selected purse")
+	# A 0.1.68 save could explicitly disable both kinds of automatic recovery.
+	p.npcBags.luke.autoPotions = {"hp":false}
+	p.npcBags.lia.autoPotions = {"mp":false}
 	g.save_path = "user://supplies-%d.cfg" % Time.get_ticks_usec()
 	s.check(g.save_slot(1) == OK and g.load_slot(1), "reload personal supplies")
-	s.check(not g.Potions.enabled("luke", "mp") and g.Potions.enabled("lia", "mp")
-			and g.Potions.counts("luke").hp == 4 and g.loot.wallet("luke") == 2400, "independent choices and money persist")
+	s.check(not g.player.npcBags.luke.has("autoPotions") and not g.player.npcBags.lia.has("autoPotions"),
+			"discard old opt-outs for both HP and MP")
+	s.check(g.Potions.counts("luke").hp == 4 and g.loot.wallet("luke") == 2400 and g.Potions.counts("lia").mp == 2,
+			"retiring switches preserves private inventory and money")
 	_trade(s)
 	_combat(s)
 	s.check(g.player.gold == coins and g.player.items == pack, "companion actions leave leader inventory intact")
@@ -47,7 +52,9 @@ func _menus(s: SceneTree) -> void:
 	popup.find_child("InventoryMember_luke", true, false).pressed.emit()
 	await s.process_frame
 	await s.process_frame
-	popup.find_child("AutoPotion_mp", true, false).button_pressed = false
+	var gear: Control = popup.find_child("InventoryGear", true, false)
+	s.check(gear.holder == "luke" and gear.get_parent().get_child_count() == 1,
+			"companion equipment has no potion controls underneath")
 	popup.hide()
 	await s.process_frame
 	ui._open_shop("merchant")
@@ -114,12 +121,8 @@ func _combat(s: SceneTree) -> void:
 	a.last_combat = f.clock
 	a.stun_until = f.clock + 0.5
 	g.Potions.try_drink(f, a, "hp")
+	s.check(a.hp == 44 and a.potion_counts.hp == 4, "stunned companions cannot drink")
 	f.clock += 0.6
-	g.Potions.configure("luke", "hp", false)
-	g.Potions.try_drink(f, a, "hp")
-	s.check(a.hp == 44 and a.potion_counts.hp == 4, "stun and disabled setting block use")
-	g.Potions.configure("luke", "hp", true)
-	f.clock += 0.3
 	g.Potions.try_drink(f, a, "hp")
 	s.check(a.hp == 64 and a.potion_counts.hp == 3, "50 percent uses smallest sufficient dose")
 	a.hp = 24
