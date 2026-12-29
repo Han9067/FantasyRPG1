@@ -320,7 +320,7 @@ func _affiliation(npc: Dictionary, role: Label, link: Button, members: Label) ->
 		role.text = "내 파티"
 		role.add_theme_color_override("font_color", PARTY_INK)
 	else:
-		role.text = "단독 활동"
+		role.text = "단독 선호" if Game.NpcParties.prefers_solo(Game.social.pets(npc.id)) else "단독 활동"
 		role.add_theme_color_override("font_color", SUB)
 
 

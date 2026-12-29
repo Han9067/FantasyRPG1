@@ -212,7 +212,12 @@ func _point_button(row: Control, key: String, caption: String, increase: bool) -
 	_disabled(button, increase and offer.available == 0)
 	button.tooltip_text = "%s %s1 선택, Ctrl 클릭으로 최대 10점" % [caption, "+" if increase else "-"]
 	if key == "cha":
-		button.tooltip_text += "\n길들이기 성공률과 대화 호감도에 반영됩니다." if profile.me else "\n동료의 매력은 아직 대화와 길들이기에 영향을 주지 않습니다."
+		if profile.me:
+			button.tooltip_text += "\n길들이기 성공률과 대화 호감도에 반영됩니다."
+			button.tooltip_text += "\n기본 매력 12 · 24 · 36에서 1 · 2 · 3마리까지 길들일 수 있습니다."
+			button.tooltip_text += "\n현재 선택한 점수 반영 시 보유 한도 %d마리" % Game.Pets.capacity(offer.attributes.cha)
+		else:
+			button.tooltip_text += "\n동료의 매력은 아직 대화와 길들이기에 영향을 주지 않습니다."
 
 
 func _attributes() -> void:

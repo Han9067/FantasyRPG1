@@ -21,6 +21,7 @@ func run(smoke: SceneTree) -> void:
 	_initial_bonds()
 	await _gifts()
 	_talk_and_save()
+	_pet_ownership()
 	await _recruit_from_square()
 	await _party_management()
 	await _referral_fixture()
@@ -146,6 +147,34 @@ func _talk_and_save() -> void:
 	p.attributes.str = str_before
 
 
+func _pet_ownership() -> void:
+	var original: Dictionary = game.player
+	game.player = original.duplicate(true)
+	var p: Dictionary = game.player
+	var fixed: String = p.npcParties[0][0]
+	p.adventurerRank = "C"
+	p.attributes.cha = 12
+	p.party = {"members":[{"id":"luke", "name":"루크"}]}
+	p.companions = []
+	for i in 4:
+		p.companions.append({"kind":"wolf", "hp":40 + i})
+	p.npcCompanions = {"luke":p.companions.slice(0, 2, 1, true), fixed:p.companions.slice(0, 2, 1, true)}
+	suite.check(game.save_slot(3) == OK and game.load_slot(3) and social.joined("luke")
+		and game.player.npcParties == p.npcParties and social.pets("luke").size() == 2
+		and social.pets(fixed).size() == 2 and social.pets().size() == 4,
+		"grandfather over-cap pets, a recruited trainer and an existing NPC group")
+	var luke: Dictionary = social.person("luke")
+	suite.check(social.dismiss(0, game.player.party.members[0], true) and social.can_talk(luke)
+		and not social.recruit(luke) and "단독" in social.offer(luke).reason, "two pets prevent rejoining even at high affinity")
+	suite.check(game.Pets.lose("luke", social.pets("luke")[0].petId) and social.recruit(luke),
+		"one pet allows rejoining even if the player has four")
+	game.player.attributes.cha = 36
+	suite.check(social.release_pet(0, social.pets()[0], true) and not game.Pets.taming_block().is_empty()
+		and social.release_pet(0, social.pets()[0], true) and game.Pets.taming_block().is_empty(),
+		"new capture only below the personal limit, independently of NPC pets")
+	game.player = original
+
+
 func _choose(popup: PopupPanel, text: String) -> void:
 	for button: Button in popup.find_children("*", "Button", true, false):
 		if button.text == text:
@@ -175,8 +204,15 @@ func _recruit_from_square() -> void:
 	await _choose(dialog, "확인")
 	suite.check(square.relations.score_text.text == "5 / 100" and not square.invite_button.disabled,
 		"talking refreshes score and eligibility")
+	p.get_or_add("npcCompanions", {})[solo.id] = [{"kind":"wolf","hp":40},{"kind":"wolf","hp":35}]
+	square.refresh_social()
+	suite.check(square.invite_button.disabled and square.party_role.text == "단독 선호"
+		and not square.talk_button.disabled and not social.recruit(solo), "solo preference visible and enforced at confirmation")
 	square.party_filter.select(4)
 	square.party_filter.item_selected.emit(4)
+	suite.check(square.matches.is_empty(), "trainer with two pets is absent from the eligible list")
+	p.npcCompanions.erase(solo.id)
+	square.refresh_social()
 	suite.check(square.matches == [solo], "recruitable filter includes only eligible residents")
 	square.invite_button.pressed.emit()
 	await suite.process_frame
@@ -256,6 +292,7 @@ func _party_management() -> void:
 		await _press(panel, "PartyTab")
 		await _press(panel, "MonsterTab")
 		suite.check(panel.selected == 0, "monster tab starts with the player's own pets")
+		suite.check(panel.find_child("PetCapacity", true, false).text == "보유 2마리 · 한도 0마리", "legacy pets remain visible above charm limit")
 		panel.show_pet(0, 1)
 		await suite.process_frame
 		await _press(panel, "ReleasePet")

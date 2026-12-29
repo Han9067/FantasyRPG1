@@ -238,6 +238,8 @@ func _restriction(npc: Dictionary, result: Dictionary) -> String:
 		return "이미 내 파티에 합류한 동료입니다."
 	if not Game.npc_is_solo(npc.id):
 		return "다른 파티 소속인 모험가입니다."
+	if Game.NpcParties.prefers_solo(pets(npc.id)):
+		return "길들인 몬스터가 2마리 이상이라 단독 활동을 선호합니다."
 	if int(npc.city) != int(Game.player.city) or not Muster._fit(npc):
 		return "현재 도시에 있는 생존 모험가에게만 제안할 수 있습니다."
 	var raid: Dictionary = Game.raid.state

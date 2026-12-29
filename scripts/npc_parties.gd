@@ -11,13 +11,20 @@ const B_SOLO := 3
 var rng := RandomNumberGenerator.new()
 
 
-func generate(residents: Array) -> Array:
+# Decide when forming a party. Never disband an existing group on load.
+static func prefers_solo(pets: Array) -> bool:
+	return pets.size() >= 2
+
+
+func generate(residents: Array, npc_pets := {}) -> Array:
 	# Stable on an old save even before its first resave. Don't consume gameplay RNG.
 	var towns := {}
 	var veterans := []
 	var names := PackedStringArray()
 	for npc: Dictionary in residents:
 		names.append(npc.name)
+		if prefers_solo(npc_pets.get(npc.id, [])):
+			continue
 		var rank := Roster.RANKS.find(npc.adventurerRank)
 		if rank < 0:
 			continue

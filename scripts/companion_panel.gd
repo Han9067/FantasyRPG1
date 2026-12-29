@@ -205,9 +205,20 @@ func _monsters() -> void:
 	var mine := _panel(board, 0, 0, 810, 280, PAPER, DARK)
 	var other := _panel(board, 0, 294, 810, 459, PAPER, DARK)
 	var own_count: int = members[0].pets.size()
+	var charm: int = Game.player.attributes.cha
+	var limit := Game.Pets.capacity(charm)
 	_heading(mine, "내가 길들인 몬스터")
-	_text(mine, 263, 12, 95, 38, "%d마리" % own_count, 23, BRASS, CENTER)
-	_line(mine, 363, 31, 215 if own_count > 3 else 424, 2)
+	var count_text := "보유 %d마리 · 한도 %d마리" % [own_count, limit]
+	_text(mine, 272, 12, 249, 38, count_text, 21, BRASS, CENTER).name = "PetCapacity"
+	# Old rosters with more than three pets use the right edge for page controls.
+	if own_count <= 3:
+		var hint := "매력 %d  ·  최대 한도 도달" % charm
+		if own_count > limit:
+			hint = "기존 몬스터 유지"
+		elif limit < Game.Pets.MAX_PETS:
+			hint = "매력 %d  ·  %d부터 %d마리" % [charm, (limit + 1) * Game.Pets.CHARM_STEP, limit + 1]
+		_line(mine, 528, 31, 29, 2)
+		_text(mine, 562, 12, 225, 38, hint, 19, SUB, RIGHT)
 	if own_count == 0:
 		_text(mine, 0, 128, 810, 54, "아직 길들인 몬스터가 없습니다.", 23, SUB, CENTER)
 	else:
@@ -349,6 +360,9 @@ func _confirm_removal(pet: bool) -> void:
 	elif hero.known:
 		warning = "헤어진 동료는 현재 도시에 남습니다."
 		note = "호감도는 유지되며 조건이 맞으면 다시 영입할 수 있습니다."
+		if Game.NpcParties.prefers_solo(hero.pets):
+			warning = "길들인 몬스터가 2마리 이상인 동안은 다시 영입할 수 없습니다."
+			note = "헤어진 동료는 현재 도시에 남고 호감도는 유지됩니다."
 		if Game.gear.has_loans(hero.id):
 			note = "대여 장비는 파티장 가방으로 돌아옵니다."
 	_text(paper, 5, 187, 680, 48, warning, 23, RUST if pet else SUB, CENTER)

@@ -125,7 +125,8 @@ func run(suite: SceneTree) -> void:
 	f._tick_companions(STEP)
 	suite.check(wolf.has("strike"), "pet starts a real attack")
 	var before_tame: int = orders.epoch
-	p.attributes.cha = -200
+	p.attributes.cha = 24
+	seed(14) # Fail the roll with a free pet slot.
 	f.skills.tame(foe, 0)
 	suite.check(not wolf.has("strike") and not luke.has("focus") and orders.threats.is_empty(), "failed tame interrupts pet windup")
 	f._hit(foe, 4, false, 1.0, false, before_tame)

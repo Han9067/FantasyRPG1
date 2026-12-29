@@ -110,6 +110,11 @@ func run() -> void:
 		check(guide.get_global_rect().end.x < stepper.get_parent().get_parent().global_position.x, "guide stays left of controls")
 		if guide.active == "str":
 			check(guide.values[1] == ["소지 한도", "100.0kg", "101.0kg"], "STR preview in tenths")
+		if guide.active == "cha":
+			guide.identity.attributes.cha = 11
+			guide.refresh()
+			check(guide.values[1] == ["보유 한도", "0마리", "1마리"], "charm guide previews the first pet")
+			guide.identity.attributes.cha = before_guide.attributes.cha
 		if guide.active == "agi":
 			check(guide.values.map(func(row): return row[0]) == ["물리 공격력", "치명타 피해", "이동속도"], "AGI previews only its three shared combat effects")
 	guide.hover(Vector2.ZERO)
@@ -870,6 +875,11 @@ func test_npc_parties() -> void:
 				check(2 * solo >= peers.size(), "at least half of rank %s solo in city %d" % [rank, city])
 	check(solo_b >= 3, "at least three solo B ranks nationwide")
 	var sample: Array = parties.front()
+	var owners := {sample[0]:[{}, {}], sample[1]:[{}, {}, {}]}
+	var teams: Array = game.NpcParties.new().generate(game.player.randomNpcs, owners)
+	check(game.NpcParties.valid(teams, game.player.randomNpcs) and not teams.is_empty()
+		and teams.all(func(ids): return sample[0] not in ids and sample[1] not in ids),
+		"NPCs with multiple pets neither lead nor join newly generated parties")
 	var remote: Dictionary = game.player.randomNpcs.filter(func(n): return n.city != by_id[sample[0]].city)[0]
 	for invalid in [[sample, sample], [[sample[0], "unknown"]], [[sample[0], remote.id]], [[sample[0]]]]:
 		check(not game.NpcParties.valid(invalid, game.player.randomNpcs), "reject invalid saved NPC membership")
@@ -7323,6 +7333,10 @@ func test_ground_fire(field: Control, center: Vector2) -> void:
 
 
 func test_taming_effect() -> void:
+	var snapshot: Dictionary = game.player.duplicate(true)
+	game.player.companions = []
+	for pair in [[5,0], [11,0], [12,1], [23,1], [24,2], [35,2], [36,3], [99,3]]:
+		check(game.Pets.capacity(pair[0]) == pair[1], "taming limit at charm %d" % pair[0])
 	adventure._enter_field(adventure.Expedition.BOSS_TEST)
 	var field: Control = adventure.field
 	field.set_process(false)
@@ -7333,12 +7347,17 @@ func test_taming_effect() -> void:
 	game.player.activeProgress = {}
 	game.player.mp = 100
 	field.cooldowns.clear()
+	game.player.attributes.cha = 11
+	skills.select("taming", true)
+	check(skills.aiming.is_empty() and "12" in toast.text and game.player.activeProgress.is_empty(),
+		"insufficient charm does not enter aiming or train taming")
+	game.player.attributes.cha = 12
 	for success in [false, true]:
-		game.player.attributes.cha = 999 if success else -999
 		var enemy: Dictionary = field._spawn("wolf", field.position_on_map + Vector2(220, 0))
 		field.enemies.assign([enemy])
 		var point: Vector2 = field._enemy_bounds(enemy).get_center()
 		var before: int = game.player.mp
+		seed(13 if success else 14)
 		field._cast_wheel_skill(point)
 		check(game.player.mp == before - 20 and field.cooldowns.taming == 8, "taming pays normal cost and cooldown")
 		check(not skills.cast("taming", point) and skills.visuals.size() == 1, "one taming animation per cast")
@@ -7357,7 +7376,25 @@ func test_taming_effect() -> void:
 		skills.advance(1.0)
 		check(skills.visuals.is_empty(), "hearts expire")
 		field.cooldowns.clear()
+	for count in range(1, 4):
+		var foe: Dictionary = field._spawn("wolf", field.position_on_map + Vector2(220, 0))
+		field.enemies.assign([foe])
+		var aim: Vector2 = field._enemy_bounds(foe).get_center()
+		var mp: int = game.player.mp
+		var progress: Dictionary = game.player.activeProgress.duplicate(true)
+		game.player.attributes.cha = (count + 1) * 12 - 1
+		field._cast_wheel_skill(aim)
+		check(game.player.companions.size() == count and game.player.mp == mp and field.cooldowns.is_empty()
+			and progress == game.player.activeProgress and skills.visuals.is_empty() and field.enemies.has(foe)
+			and not foe.has("tame_reveal_at"), "full taming slot %d costs nothing" % count)
+		if count < 3:
+			game.player.attributes.cha += 1
+			seed(13)
+			check(skills.cast("taming", aim) and game.player.companions.size() == count + 1, "new charm tier allows capture")
+			field.cooldowns.clear()
+			skills.reset()
 	adventure.show_city()
+	game.player = snapshot
 	await process_frame
 
 
@@ -7664,7 +7701,7 @@ func test_combat_growth() -> void:
 	field.cooldowns.clear()
 	check(field.skills.cast("magic_arrow", field.position_on_map + Vector2.RIGHT * 100), "cast trained magic arrow")
 	check(p.mp == 16 and is_equal_approx(field.skills.missiles.back().damage, 8.4), "fractional projectile power and fixed MP")
-	p.attributes.cha = -999
+	p.attributes.cha = 24
 	for id in ["mana_scatter", "taming"]:
 		p.activeProgress[id] = {"level": 0, "xp": 9}
 		for attempt in 2:
@@ -7672,6 +7709,8 @@ func test_combat_growth() -> void:
 			field.enemies.assign([target])
 			field.cooldowns.clear()
 			p.mp = game.stats().mp
+			if id == "taming":
+				seed(14) # Roll a failed capture without using an invalid charm value.
 			check(field.skills.cast(id, field._enemy_bounds(target).get_center()) and p.mp == 0 and p.activeProgress[id].level == 1,
 				"can still cast after first level up " + id + str(attempt))
 	var option := {"id": "magicDefense", "value": 0}

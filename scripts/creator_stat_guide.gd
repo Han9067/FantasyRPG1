@@ -17,8 +17,8 @@ const EFFECTS := {
 	"for": ["1점마다 최대 MP 4 증가", "", [["최대 MP", "mp"]]],
 	"int": ["마법 공격력 증가", "지성 5 이후 4점마다 1 증가",
 		[["마법 공격력", "magicAttack"]]],
-	"cha": ["길들이기 성공률 증가", "대상 HP와 스킬 레벨에 따라 변동",
-		[["성공률 보정", "cha"]]],
+	"cha": ["길들이기 성공률과 보유 한도 증가", "매력 12 · 24 · 36에서 한 마리씩 증가",
+		[["성공률 보정", "cha"], ["보유 한도", "petLimit"]]],
 	"luk": ["치명타 확률과 발견력 증가", "발견력 2마다 기본 드랍률의 1% 추가",
 		[["치명타 확률", "criticalChance"], ["발견력", "discovery"]]],
 }
@@ -97,6 +97,7 @@ func _value(metric: String, attrs: Dictionary, result: Dictionary) -> String:
 		"criticalRate", "criticalChance": return "%d%%" % floori(result[metric])
 		"walkSpeed": return "%d px/s" % floori(result.walkSpeed)
 		"cha": return "%d%%p" % attrs.cha
+		"petLimit": return "%d마리" % Game.Pets.capacity(attrs.cha)
 	return str(floori(result[metric]))
 
 

@@ -128,6 +128,11 @@ func equipped_slot(kind: String) -> String:
 func can_use(id: String) -> bool:
 	if field.closed or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
+	if id == "taming":
+		var reason := Game.Pets.taming_block()
+		if not reason.is_empty():
+			Toast.post(reason)
+			return false
 	if Game.player.hp <= 0 or (id != "meditation" and field.exhausted()):
 		Toast.post("휴식이 필요합니다.")
 		return false
@@ -622,6 +627,8 @@ func tick_status(enemy: Dictionary) -> void:
 
 
 func tame(enemy: Dictionary, level: int) -> void:
+	if not Game.Pets.taming_block().is_empty():
+		return
 	field.party.orders.protect(field, enemy)
 	var monster: Dictionary = Game.data.monsters[enemy.kind]
 	var ratio: float = 100.0 * float(enemy.hp) / enemy.combat.max

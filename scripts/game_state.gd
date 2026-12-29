@@ -415,7 +415,7 @@ func start(identity: Dictionary, city_id: int) -> void:
 	player.city = city_id
 	player.start_city = city_id
 	player.randomNpcs = AdventurerRoster.new(self).generate(RandomNumberGenerator.new().seed)
-	player.npcParties = NpcParties.new().generate(player.randomNpcs)
+	player.npcParties = NpcParties.new().generate(player.randomNpcs, player.get("npcCompanions", {}))
 	social.Records.prepare(player, data.npcs)
 	player.adventurerRank = ""
 	player.visits = [city_id]
@@ -1945,7 +1945,7 @@ func load_slot(slot: int) -> bool:
 		var world_seed := hash([slot, player.name, player.start_city, player.get("caravanRng", 0)])
 		player.randomNpcs = AdventurerRoster.new(self).generate(world_seed, residents)
 	if not player.has("npcParties"):
-		player.npcParties = NpcParties.new().generate(player.randomNpcs)
+		player.npcParties = NpcParties.new().generate(player.randomNpcs, player.get("npcCompanions", {}))
 		social.Records.prepare(player, data.npcs)
 	if loot.recipient() not in ["player", "random"] and not social.joined(loot.recipient()):
 		loot.choose("player")

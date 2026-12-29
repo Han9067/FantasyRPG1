@@ -1,5 +1,23 @@
 extends RefCounted
 
+const CHARM_STEP := 12
+const MAX_PETS := 3
+
+
+static func capacity(charm: int) -> int:
+	return clampi(int(charm / CHARM_STEP), 0, MAX_PETS)
+
+
+# Gate new captures only. An older roster can exceed the current allowance.
+static func taming_block() -> String:
+	var count := Game.social.pets().size()
+	if count >= MAX_PETS:
+		return "길들인 몬스터의 보유 한도는 최대 %d마리입니다." % MAX_PETS
+	if count >= capacity(Game.player.attributes.cha):
+		return "매력 %d부터 몬스터를 %d마리까지 길들일 수 있습니다." % [(count + 1) * CHARM_STEP, count + 1]
+	return ""
+
+
 # IDs survive a removal, sorting, a floor change, dismissal and re-recruitment.
 # Old saves contain capture HP, not the last combat HP. Restore it only on migration.
 static func prepare(saved: Dictionary, migrate := false) -> void:
