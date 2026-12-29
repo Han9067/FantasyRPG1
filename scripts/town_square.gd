@@ -2,6 +2,7 @@ extends "res://scripts/roster_panel.gd"
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const SquareDialog := preload("res://scripts/square_dialog.gd")
+const SquareGift := preload("res://scripts/square_gift.gd")
 const SquareRelations := preload("res://scripts/square_relations.gd")
 const WINDOW_SIZE := Vector2i(1258, 861)
 const LIST_WIDTH := 409
@@ -38,6 +39,7 @@ var party_role: Label
 var party_button: Button
 var party_count: Label
 var talk_button: Button
+var gift_button: Button
 var invite_button: Button
 enum DetailTab { STATS, SKILLS, RELATIONS }
 var skills_tab: Button
@@ -372,6 +374,8 @@ func _navigate(event: InputEvent, row: Button) -> void:
 func _profile_info(npc: Dictionary) -> Array:
 	var offer: Dictionary = Game.social.offer(npc)
 	talk_button.disabled = not Game.social.can_talk(npc)
+	gift_button.tooltip_text = SquareGift.Gifts.blocked(npc)
+	gift_button.disabled = not gift_button.tooltip_text.is_empty()
 	invite_button.disabled = not offer.ok
 	invite_button.tooltip_text = "" if offer.ok else offer.reason
 	if relations.visible:
@@ -441,12 +445,15 @@ func _build_details() -> void:
 	_show_tab(DetailTab.STATS)
 	_line(details, 22, 573, 746, 2)
 	talk_button = ui._button(details, "대화하기", func(): SquareDialog.new(self).talk(selected_npc))
-	invite_button = ui._button(details, "동료 제안", func(): SquareDialog.new(self).invite(selected_npc), true)
-	for button: Button in [talk_button, invite_button]:
+	gift_button = ui._button(details, "선물하기", func(): SquareGift.new(self).open(selected_npc), true)
+	invite_button = ui._button(details, "동료 제안", func(): SquareDialog.new(self).invite(selected_npc))
+	var actions := [talk_button, gift_button, invite_button]
+	for i in actions.size():
+		var button: Button = actions[i]
 		button.focus_mode = FOCUS_NONE
 		button.add_theme_font_size_override("font_size", 26)
-		button.position = Vector2(135 if button == talk_button else 405, 592)
-		button.size = Vector2(250, 58)
+		button.position = Vector2(65 + i * 225, 592)
+		button.size = Vector2(210, 58)
 
 
 func _tab(x: int, caption: String, tab: DetailTab) -> Button:

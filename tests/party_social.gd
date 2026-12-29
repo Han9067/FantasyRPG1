@@ -19,6 +19,7 @@ func run(smoke: SceneTree) -> void:
 	game.start({"name":"레온", "age":20, "gender":0, "skin":1, "eye":1, "armor":"Shirt",
 			"hair":1, "color":0, "attributes":stats, "weapon":ui.sheet.weapons.TrainingSword}, 1)
 	_initial_bonds()
+	await _gifts()
 	_talk_and_save()
 	await _recruit_from_square()
 	await _party_management()
@@ -54,6 +55,64 @@ func _initial_bonds() -> void:
 	p.city = member.city
 	suite.check(social.can_talk(member) and "파티" in social.offer(member).reason, "fixed party can talk but cannot join")
 	p.city = 1
+
+
+func _gifts() -> void:
+	var gifts = load("res://scripts/npc_gifts.gd")
+	var before: Dictionary = game.player.duplicate(true)
+	var luke: Dictionary = social.person("luke")
+	var resident: Dictionary = game.npc_roster(1).filter(func(n): return n.id.begins_with("adventurer_"))[0]
+	var tastes: Array = gifts.taste(resident)
+	for person: Dictionary in game.data.npcs + game.player.randomNpcs:
+		var likes: Array = gifts.taste(person)
+		suite.check(likes[0] != likes[1] and gifts.rating(likes[0], likes) == 3 and gifts.rating(likes[1], likes) == 3,
+			"two valid favourites for " + person.id)
+	for key in ["honey", "honey", "apple", "cheese", "water", "cherry", "milk", "potato", "pear", "grapes", "carrot"]:
+		suite.check(game.add_item(key), "put gift in leader bag")
+	suite.check(not gifts.give("luke", "honey").ok and not gifts.give("missing", "honey").ok, "greet before giving")
+	social.talk(luke)
+	var preference: Array = gifts.taste(luke)
+	suite.check(gifts.rating("water", preference) == 0 and gifts.rating("cheese", preference) == 1
+		and gifts.rating("apple", preference) == 2 and gifts.rating("honey", preference) == 3, "gift preference tiers")
+	suite.check(not gifts.give("luke", "health").ok and not gifts.give("luke", "saffron").ok
+		and not gifts.give("theoreon", "honey").ok and game.quantity("honey") == 2, "blocked gifts do not consume")
+	game.player.npcAffinity.luke.score = 28
+	ui.show_city("square")
+	await suite.process_frame
+	var window: PopupPanel = ui._top_modal()
+	var square: Control = window.find_child("Roster", true, false).get_parent().get_parent()
+	square._select(luke)
+	square.relations_tab.pressed.emit()
+	square.gift_button.pressed.emit()
+	await suite.process_frame
+	var popup: PopupPanel = ui._top_modal()
+	suite.check(popup.get_meta("section") == "npc_gift" and popup.get_meta("scrim").color.a == 0.75, "gift modal")
+	await _choose(popup, ">")
+	await _choose(popup, "<")
+	await _choose(popup, "취소")
+	suite.check(game.quantity("honey") == 2 and not square.gift_button.disabled, "cancelling keeps daily allowance")
+	square.gift_button.pressed.emit()
+	await suite.process_frame
+	popup = ui._top_modal()
+	await _press(popup, "Gift_honey")
+	await _choose(popup, "선물하기")
+	var receipt: PopupPanel = ui._top_modal()
+	suite.check(receipt.get_meta("section") == "npc_gift_result" and social.score("luke") == 31
+		and game.quantity("honey") == 1 and social.label(31) == "친근함", "gift crosses friendship stage")
+	await _choose(receipt, "확인")
+	suite.check(square.gift_button.disabled and square.relations.score_text.text == "31 / 100", "refresh same square")
+	window.hide()
+	await suite.process_frame
+	social.talk(resident)
+	suite.check(gifts.give(resident.id, "apple").ok, "each resident has a separate allowance")
+	suite.check(game.save_slot(1) == OK and game.load_slot(1) and not gifts.give("luke", "honey").ok
+		and game.quantity("honey") == 1 and gifts.taste(social.person(resident.id)) == tastes, "gift save and reload")
+	game.player.elapsedDays += 1
+	game.player.npcAffinity.luke.score = 49
+	suite.check(gifts.give("luke", "honey").gain == 1 and game.quantity("honey") == 0, "next day and gift cap")
+	game.player.elapsedDays += 1
+	suite.check(not gifts.give("luke", "cheese").ok and social.score("luke") == 50, "no waste after cap")
+	game.player = before
 
 
 func _talk_and_save() -> void:

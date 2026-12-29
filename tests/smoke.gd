@@ -946,8 +946,9 @@ func test_npc_roster(popup: PopupPanel) -> void:
 		"selected resident name, title and equipped weapons")
 	check(game.data.attributes.all(func(a): return labels.has(a[1])) and labels.has("40"), "eight attributes including archer agility")
 	var detail_nodes := details.get_children()
-	var actions := details.find_children("*", "Button", true, false).filter(func(b): return b.text in ["대화하기", "동료 제안"])
-	check(actions.size() == 2 and actions.all(func(b): return b.is_visible_in_tree()) and not square.talk_button.disabled
+	var actions := details.find_children("*", "Button", true, false).filter(func(b): return b.text in ["대화하기", "선물하기", "동료 제안"])
+	check(actions.size() == 3 and actions.all(func(b): return b.is_visible_in_tree()) and not square.talk_button.disabled
+		and square.gift_button.disabled
 		and square.invite_button.disabled, "talk available before recruitment requirements are met")
 	# Move across every slot boundary, checking both partially visible ends and every resident.
 	for i in range(square.matches.size() - 7):

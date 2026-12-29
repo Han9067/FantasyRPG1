@@ -116,6 +116,10 @@ static func prepare(saved: Dictionary, uniques: Array) -> bool:
 			return false
 		if not _whole(record.get("lastTalkDay", -1), -1, int(saved.get("elapsedDays", 0))):
 			return false
+		if record.has("lastGiftDay"):
+			if not _whole(record.lastGiftDay, 0, int(saved.get("elapsedDays", 0))) or record.get("lastTalkDay", -1) < 0:
+				return false
+			record.lastGiftDay = int(record.lastGiftDay)
 		record.score = int(record.score)
 		record.lastTalkDay = int(record.get("lastTalkDay", -1))
 	for first: String in pairs.keys():
