@@ -826,7 +826,7 @@ func _modal(section := "", owner_popup: PopupPanel = null) -> PopupPanel:
 		if popup.gui_get_focus_owner() is LineEdit:
 			return
 		var shortcut := _personal_shortcut(event)
-		if shortcut.is_empty() or section.is_empty() or section.begins_with("raid_") or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party", "npc_invite", "npc_talk", "companion_confirm", "settlement", "carrier_bag"]:
+		if shortcut.is_empty() or section.is_empty() or section.begins_with("raid_") or section in ["rescue", "unarmed", "quick_slots", "dash_help", "quest_abandon", "npc_party", "npc_invite", "npc_talk", "companion_confirm", "settlement", "carrier_bag", "equip_companion"]:
 			return
 		popup.set_input_as_handled()
 		if shortcut == popup.get_meta("section"):
@@ -1383,6 +1383,7 @@ func _service_popup(section: String, owner_popup: PopupPanel = null) -> void:
 			personal_popup.hide()
 		else:
 			personal_popup.set_meta("section", section)
+			personal_popup.remove_meta("inventory_owner")
 			_refresh_service(personal_popup)
 		return
 	var popup := _modal(section, owner_popup)
@@ -1523,9 +1524,10 @@ func _fill_service(popup: PopupPanel, section: String) -> void:
 			_craft(stack)
 
 
-func _bag(parent: Control, layout: BagGrid.Layout, shop := "") -> BagGrid:
+func _bag(parent: Control, layout: BagGrid.Layout, shop := "", holder := "player") -> BagGrid:
 	var grid := BagGrid.new()
 	grid.layout = layout
+	grid.holder = holder
 	grid.merchant = shop
 	parent.add_child(grid)
 	grid.item_selected.connect(_item_menu.bind(grid), CONNECT_DEFERRED)
@@ -1533,48 +1535,88 @@ func _bag(parent: Control, layout: BagGrid.Layout, shop := "") -> BagGrid:
 	return grid
 
 
+func _inventory_members() -> Array[Dictionary]:
+	var result: Array[Dictionary] = [{"id":"player", "name":Game.player.name}]
+	for row: Dictionary in Game.social.member_rows():
+		if not row.npc.is_empty():
+			result.append(row)
+	return result
+
+
+func _inventory_card(parent: Control, member: Dictionary, selected: bool, action: Callable) -> Button:
+	var card := _button(parent, "", action)
+	card.custom_minimum_size = Vector2(156, 156)
+	card.clip_contents = true
+	card.accessibility_name = member.name
+	var edge := Color("#a66a21") if selected else DARK_BROWN
+	var face := Color("#ffdf98") if selected else IVORY
+	card.add_theme_stylebox_override("normal", _style(face, edge, 0, 4 if selected else 3))
+	card.add_theme_stylebox_override("hover", _style(Color("#ffe6b6"), edge, 0, 4))
+	card.add_theme_stylebox_override("pressed", _style(GOLD, edge, 0, 4))
+	var portrait := AdventurerPreview.new()
+	if member.id == "player":
+		portrait.use_equipped_appearance()
+	else:
+		portrait.use_npc(member.npc)
+	portrait.fixed_zoom = 2.25
+	portrait.position = Vector2(4, 4)
+	portrait.size = Vector2(148, 110)
+	card.add_child(portrait)
+	var nameplate := _label(card, member.name, 24, INK)
+	nameplate.position = Vector2(5, 111)
+	nameplate.size = Vector2(146, 40)
+	nameplate.clip_text = true
+	nameplate.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nameplate.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nameplate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if selected:
+		nameplate.add_theme_stylebox_override("normal", _style(DARK_BROWN, DARK_BROWN, 0, 0))
+		nameplate.add_theme_color_override("font_color", IVORY)
+	if FONT.get_string_size(member.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x > 146:
+		nameplate.add_theme_font_size_override("font_size", 19)
+		card.tooltip_text = member.name
+	return card
+
+
+func _select_inventory(popup: PopupPanel, id: String) -> void:
+	if not is_instance_valid(popup) or not popup.visible or popup.get_meta("section") != "inventory":
+		return
+	if id == popup.get_meta("inventory_owner", "player") or popup.has_node("ItemActions"):
+		return
+	popup.set_meta("inventory_owner", id)
+	_refresh_service(popup)
+
+
 func _inventory(parent: Control) -> void:
+	var popup := parent.get_window() as PopupPanel
+	var members := _inventory_members()
+	var holder: String = popup.get_meta("inventory_owner", "player")
+	if not members.any(func(m): return m.id == holder):
+		holder = "player"
+	popup.set_meta("inventory_owner", holder)
 	var row := _row(parent)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var party := _panel(row, 12)
-	var card := PanelContainer.new()
-	card.clip_contents = true
-	card.custom_minimum_size = Vector2(156, 156)
-	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	card.add_theme_stylebox_override("panel", _style(IVORY, DARK_BROWN, 5, 3))
-	party.add_child(card)
-	var content := _column(card)
-	content.alignment = BoxContainer.ALIGNMENT_CENTER
-	content.add_theme_constant_override("separation", 0)
-	var portrait := AdventurerPreview.new()
-	portrait.use_equipped_appearance()
-	portrait.fixed_zoom = 2.25
-	portrait.custom_minimum_size.y = 93
-	content.add_child(portrait)
-	var nameplate := _label(content, Game.player.name, 24, INK, true)
-	nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nameplate.custom_minimum_size.x = 146
-	nameplate.tooltip_text = Game.player.name
+	party.name = "InventoryMembers"
+	for member in members:
+		var card := _inventory_card(party, member, holder == member.id, _select_inventory.bind(popup, member.id))
+		card.name = "InventoryMember_" + member.id
 	var gear := _panel(row, 24)
-	_bag(gear, BagGrid.Layout.EQUIPMENT)
-	_separator(gear)
-	var stats := Game.stats()
-	_label(gear, "HP  %d / %d" % [Game.player.hp, stats.hp], 30)
-	_label(gear, "공격력  " + Game.attack_text(stats), 30)
-	_label(gear, "방어력  %d" % floori(stats.defense), 30)
+	_bag(gear, BagGrid.Layout.EQUIPMENT, "", holder).name = "InventoryGear"
 	var bag := _panel(row, 24)
-	_bag(bag, BagGrid.Layout.BAG)
+	_bag(bag, BagGrid.Layout.BAG, "", holder).name = "InventoryBag"
 	for column in [party, gear, bag]:
 		var panel: PanelContainer = column.get_parent()
 		panel.get_theme_stylebox("panel").content_margin_bottom *= 0.5
-	_inventory_footer(bag)
+	_inventory_footer(bag, 0, holder)
 
 
-func _inventory_footer(bag: Control, height := 0) -> void:
+func _inventory_footer(bag: Control, height := 0, holder := "player") -> void:
 	var footer := _row(bag)
 	footer.custom_minimum_size.y = height
-	var weight := Game.carried_weight_kg()
-	var capacity: float = Game.stats().capacityKg
+	var weight: float = Game.carried_weight_kg() if holder == "player" else Game.loot.inventory(holder).weight / 10.0
+	var capacity: float = Game.stats().capacityKg if holder == "player" else Game.npc_stats(Game.social.person(holder)).capacityKg
 	var tint := INK
 	if weight >= capacity:
 		tint = Color("#a01e18")
@@ -1582,7 +1624,7 @@ func _inventory_footer(bag: Control, height := 0) -> void:
 		tint = Color("#99460e")
 	_label(footer, "무게 : %.1f/%.1fkg" % [weight, capacity], 30, tint)
 	_spacer(footer)
-	_label(footer, "소지금 : %d" % Game.player.gold, 30)
+	_label(footer, "소지금 : %d" % Game.loot.wallet(holder), 30)
 	_texture_rect(footer, preload("res://resource/UI/silver_coin.png"), Vector2(42, 42)).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
@@ -1590,7 +1632,9 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	if item.is_empty() or not is_instance_valid(grid) or not grid.is_visible_in_tree():
 		return
 	var owner_popup := grid.get_window() as PopupPanel
-	if owner_popup.get_node_or_null("ItemActions"):
+	if owner_popup.get_node_or_null("ItemActions") or owner_popup.get_meta("inventory_owner", "player") != grid.holder:
+		return
+	if grid.holder != "player" and not item.has("slot") and Game.data.items[item.type].category not in ["equipment", "ammo"]:
 		return
 	grid._clear_hover()
 	if grid.merchant == "market" and Game.is_trade_good(item.type):
@@ -1614,13 +1658,16 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	else:
 		if definition.get("category") in ["equipment", "ammo"]:
 			actions.equip = "착용하기"
+			if grid.holder == "player" and _inventory_members().size() > 1:
+				actions.lend = "동료 착용"
 		elif definition.get("category") == "consumable":
 			actions.use = "사용하기"
 			if Game.is_quick_consumable(item.type):
 				actions.quick = "퀵슬롯"
-		actions.discard = "버리기"
+		if grid.holder == "player":
+			actions.discard = "버리기"
 	for action: String in actions:
-		var button := _button(column, actions[action], _choose_item_action.bind(menu, owner_popup, action, item, grid.merchant))
+		var button := _button(column, actions[action], _choose_item_action.bind(menu, owner_popup, action, item, grid.merchant, grid.holder))
 		if action in ["buy", "sell"]:
 			button.icon = preload("res://resource/UI/silver_coin.png")
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1739,17 +1786,80 @@ func _market_order(item: Dictionary, grid: BagGrid, popup: PopupPanel) -> void:
 	slider.grab_focus()
 
 
-func _choose_item_action(menu: PopupPanel, popup: PopupPanel, action: String, item: Dictionary, shop: String) -> void:
+func _choose_item_action(menu: PopupPanel, popup: PopupPanel, action: String, item: Dictionary, shop: String, holder := "player") -> void:
 	if not is_instance_valid(menu) or not menu.visible:
 		return
 	menu.hide()
-	if action == "quick":
+	if not is_instance_valid(popup) or not popup.visible or popup.get_meta("inventory_owner", "player") != holder:
+		return
+	if holder != "player":
+		_manage_gear(popup, holder, item, action)
+	elif action == "lend":
+		_companion_picker(popup, item)
+	elif action == "quick":
 		_consumable_picker(popup, item.type)
 	elif action == "discard":
 		var prompt := "%s %d개를 버릴까요?" % [Game.data.items[item.type].name, item.get("quantity", 1)]
 		_confirm(popup, prompt, _apply_item_action.bind(popup, action, item, shop))
 	else:
 		_apply_item_action(popup, action, item, shop)
+
+
+func _companion_picker(owner_popup: PopupPanel, item: Dictionary) -> void:
+	var popup := _skill_popup(owner_popup, "equip_companion")
+	var body := _service_popup_body(popup, "동료 착용", true)
+	body.add_theme_constant_override("separation", 16)
+	var item_name: String = Game.data.items[item.type].name
+	if item.type == "arrow":
+		item_name += " 1개"
+	_label(body, "%s  ·  착용할 동료를 선택하세요." % item_name, 26).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var targets := _row(body)
+	targets.alignment = BoxContainer.ALIGNMENT_CENTER
+	targets.add_theme_constant_override("separation", 12)
+	for member in _inventory_members().slice(1):
+		var card := _inventory_card(targets, member, false, _lend_gear.bind(popup, owner_popup, member.id, item))
+		card.name = "EquipOn_" + member.id
+	_label(body, "교체하거나 해제하면 파티장 가방으로 돌아옵니다.", 22, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var cancel := _button(body, "취소", popup.hide)
+	cancel.custom_minimum_size = Vector2(186, 56)
+	cancel.add_theme_font_size_override("font_size", 26)
+	cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_fit_service(popup)
+
+
+func _lend_gear(picker: PopupPanel, popup: PopupPanel, id: String, item: Dictionary) -> void:
+	if not is_instance_valid(picker) or not picker.visible:
+		return
+	picker.hide()
+	_manage_gear(popup, id, item, "lend")
+
+
+func _manage_gear(popup: PopupPanel, id: String, item: Dictionary, action: String) -> void:
+	if not is_instance_valid(popup) or not popup.visible or popup.get_meta("section") != "inventory":
+		return
+	var ok := false
+	match action:
+		"lend": ok = Game.gear.wear_from_player(id, item)
+		"equip": ok = Game.gear.equip(id, item)
+		"unequip": ok = Game.gear.unequip(id, item)
+		_: return
+	if not ok:
+		Toast.post(Game.gear.failure)
+		return
+	if path == "field" and not field.testing:
+		field.party.refresh_equipment(field, id)
+	popup.set_meta("inventory_owner", id)
+	var verb := "착용 해제" if action == "unequip" else "착용"
+	var npc := Game.social.person(id)
+	var notice := "%s · %s %s" % [npc.name, Game.data.items[item.type].name, verb]
+	var main: Dictionary = Game.data.items.get(npc.equipment.get("left", ""), {})
+	if main.get("kind") == "bow" and npc.equipment.get("right") != "arrow":
+		notice += " · 화살을 착용해야 공격할 수 있습니다."
+	elif main.get("kind") == "staff" and not npc.get("skills", []).any(func(skill):
+		return skill.get("id") == "magic_arrow" and int(skill.get("level", 0)) > 0):
+		notice += " · 마법 화살을 배워야 공격할 수 있습니다."
+	Toast.post(notice)
+	_refresh_service(popup)
 
 
 func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, shop: String) -> void:

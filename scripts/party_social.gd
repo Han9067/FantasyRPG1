@@ -43,6 +43,7 @@ func person(id: String) -> Dictionary:
 # A parted companion stays in the town where the party separated. Do not
 # change the shared catalog or the generated roster's initial census.
 func _resident(npc: Dictionary) -> Dictionary:
+	npc = Game.gear.resolve(npc)
 	var town := int(Game.player.get("npcCities", {}).get(npc.id, npc.city))
 	if town == int(npc.city):
 		return npc
@@ -152,7 +153,7 @@ func dismiss(index: int, entry: Variant, in_city: bool) -> bool:
 	if not is_same(members[index], entry):
 		return false
 	var row := member_rows()[index]
-	if Game.loot.owes(row.id):
+	if Game.loot.owes(row.id) or not Game.gear.return_loans(row.id):
 		return false
 	if Game.loot.recipient() == row.id:
 		Game.loot.choose("player")

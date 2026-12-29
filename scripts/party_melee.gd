@@ -193,6 +193,9 @@ func draw(view: Node2D, actor: Dictionary) -> void:
 			Preview.draw_body(view, actor.look, int(actor.motion), actor.walking, Color.WHITE, lean)
 			if actor.second.get("family") == "one_shield":
 				Preview.draw_shield(view, actor.look.skin, actor.second, int(actor.motion), actor.walking)
+			elif hands[0].second:
+				# Removing the main weapon can leave the offhand as the sole attack.
+				Preview.draw_hand(view, actor.look.skin, {}, Preview.free_palm(false, int(actor.motion), actor.walking))
 			elif actor.second.is_empty() and int(actor.look.weapon.get("equip_type", 0)) == 0:
 				Preview.draw_hand(view, actor.look.skin, {}, Preview.free_palm(true, int(actor.motion), actor.walking), true)
 			view.draw_set_transform(Vector2.ZERO)

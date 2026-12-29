@@ -205,7 +205,8 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 		if not field._clear_line(from, origin) or field.party.begin_attack(actor, now).is_empty():
 			return
 		field.shots.append({"at":origin, "origin":origin, "launch":from, "direction":aim, "left":600.0,
-			"companion":true, "owner":actor, "npc_attack":attack, "epoch":field.party.orders.epoch})
+			"companion":true, "owner":actor, "npc_attack":attack,
+			"launch_stats":actor.combat, "epoch":field.party.orders.epoch})
 	else:
 		actor.mp -= cost
 		actor.last_combat = now

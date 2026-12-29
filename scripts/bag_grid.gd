@@ -12,6 +12,7 @@ const STRIDE := CELL_SIZE + 3
 const INK := Color("#463226")
 static var sword_bounds: Dictionary[Texture2D, Rect2] = {}
 var layout := Layout.BAG
+var holder := "player"
 var selected: Dictionary = {}
 var stock: Array[String] = []
 var page := 0
@@ -55,7 +56,8 @@ func _item_at(cell: Vector2i) -> Dictionary:
 	var index := cell.y * columns + cell.x
 	match layout:
 		Layout.EQUIPMENT:
-			return Game.item_at_slot(Game.data.slots[index][0])
+			var slot: String = Game.data.slots[index][0]
+			return Game.item_at_slot(slot) if holder == "player" else Game.gear.equipped(holder, slot)
 		Layout.STOCK:
 			index += page * columns * columns
 			if index >= stock.size():
@@ -64,24 +66,27 @@ func _item_at(cell: Vector2i) -> Dictionary:
 			if merchant == "market":
 				item.quantity = Game.market_count(item.type)
 			return item
-	return Game.bag_item_at(cell)
+	return Game.bag_item_at(cell) if holder == "player" else Game.gear.at(holder, cell)
 
 
 func _draw() -> void:
 	var columns := _columns()
+	var npc_bag := holder != "player" and layout == Layout.BAG
+	var cells: Dictionary = Game.gear.cells(holder) if npc_bag else {}
 	for index in range(columns * columns):
 		var cell := Vector2i(index % columns, floori(float(index) / columns))
 		var box := Rect2(Vector2(cell) * STRIDE, Vector2.ONE * CELL_SIZE)
-		var item := _item_at(cell)
+		var item: Dictionary = cells.get(cell, {}) if npc_bag else _item_at(cell)
 		var active := not item.is_empty() and (item == selected if layout == Layout.STOCK else is_same(item, selected))
 		tile.modulate_color = Color("#e8bd73") if active else PAPER
 		draw_style_box(tile, box)
 		if not item.is_empty():
 			_draw_item(box, item)
-			if item.has("shared"):
-				draw_rect(box.grow(-2), Color("#936121"), false, 3)
-				draw_rect(Rect2(box.position + Vector2(3, 3), Vector2(39, 21)), INK)
-				draw_string(FONT, box.position + Vector2(6, 19), "공동", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, PAPER)
+			if item.has("shared") or item.get("leaderGear", false):
+				var shared := item.has("shared")
+				draw_rect(box.grow(-2), Color("#936121") if shared else Color("#3e6a75"), false, 3)
+				draw_rect(Rect2(box.position + Vector2(3, 3), Vector2(39, 21)), INK if shared else Color("#284850"))
+				draw_string(FONT, box.position + Vector2(6, 19), "공동" if shared else "대여", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, PAPER)
 		elif layout == Layout.EQUIPMENT:
 			_text(box, Game.data.slots[index][1])
 
@@ -111,6 +116,8 @@ static func _sword_bounds(art: Texture2D) -> Rect2:
 static func draw_icon(canvas: CanvasItem, box: Rect2, type: String, large: bool) -> bool:
 	var def: Dictionary = Game.data.items[type]
 	var art := Game.texture(def.get("image", ""))
+	if not art and type == "jade_staff":
+		art = Game.texture("resource/Sprites/NPC/JadeStaff.png")
 	if art and def.has("armorIconRegion"):
 		var region: Rect2 = def.armorIconRegion
 		var size_on_slot := region.size * (3 if large else 2)
@@ -207,13 +214,20 @@ func _get_drag_data(at: Vector2) -> Variant:
 	var preview := Label.new()
 	preview.text = Game.data.items[item.type].name
 	set_drag_preview(preview)
-	return {"bag_item": item}
+	return {"bag_item": item, "holder": holder}
 
 
 func _can_drop_data(at: Vector2, payload: Variant) -> bool:
-	return layout == Layout.BAG and payload is Dictionary and payload.has("bag_item") and Game.can_move(payload.bag_item, _cell_at(at))
+	if layout != Layout.BAG or not payload is Dictionary or not payload.has("bag_item") or payload.get("holder", "player") != holder:
+		return false
+	var cell := _cell_at(at)
+	return Game.can_move(payload.bag_item, cell) if holder == "player" else Game.gear.can_move(holder, payload.bag_item, cell)
 
 
 func _drop_data(at: Vector2, payload: Variant) -> void:
-	if Game.move_item(payload.bag_item, _cell_at(at)):
-		item_moved.emit(Game.bag_item_at(_cell_at(at)))
+	if not _can_drop_data(at, payload):
+		return
+	var cell := _cell_at(at)
+	var moved := Game.move_item(payload.bag_item, cell) if holder == "player" else Game.gear.move(holder, payload.bag_item, cell)
+	if moved:
+		item_moved.emit(_item_at(cell))

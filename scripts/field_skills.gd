@@ -451,6 +451,7 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 			"damage": damage, "remaining": float(skill.range), "age": 0.0, "struck": []})
 		if not caster.is_empty():
 			missiles.back().caster = caster
+			missiles.back().launch_stats = caster.combat
 
 
 func advance(delta: float) -> void:
@@ -538,7 +539,7 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 		if npc_shot:
 			# A companion's magic arrow uses the caster's crit and threat, never player XP.
 			if shot.caster.hp > 0:
-				field._direct_hit(nearest, shot.damage, true, 1.0, true, "normal", shot.caster.combat, shot.epoch, shot.caster)
+				field._direct_hit(nearest, shot.damage, true, 1.0, true, "normal", shot.launch_stats, shot.epoch, shot.caster)
 		else:
 			hit(nearest, skill, shot.damage, -1, {}, shot.epoch)
 		return true

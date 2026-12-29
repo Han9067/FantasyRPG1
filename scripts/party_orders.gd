@@ -298,6 +298,11 @@ func _choose(field: Control, actor: Dictionary, now: float, ranged: bool, player
 	return choice
 
 
+# A different weapon may change both the engagement range and the reach of HOLD.
+func reconsider() -> void:
+	_rate_at = 0.0
+
+
 func advance(field: Control) -> void:
 	var now: float = field.clock
 	var player: Vector2 = field.position_on_map

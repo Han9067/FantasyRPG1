@@ -45,20 +45,59 @@ func _assemble() -> void:
 		var stats := Profiles.profile(row)
 		if stats.current[0] <= 0:
 			continue
-		preview.use_npc(npc)
-		actors.append({"id": row.id, "name": npc.name, "kind": "party_member", "look": preview.appearance,
-			"equipment": stats.equipment,
+		var actor := {"id": row.id, "name": npc.name, "kind": "party_member",
 			"skills": npc.get("skills", []).duplicate(true),
-			"second": preview.offhand_weapon, "motion": float(actors.size()), "walking": false,
-			"ranged":stats.combat.attacks[0].kind in ["bow", "staff"],
-			"combat":stats.combat, "last_attack":-INF, "last_combat":-INF, "next_attack":0.0, "hand":0,
-			"hp":stats.current[0], "sp":stats.stamina, "mp":stats.current[2], "max_hp":stats.maxima[0],
-			"spRecovering":stats.stamina <= 0})
-		if actors[-1].ranged:
-			actors[-1].shooter = Ranged.new(actors[-1])
-		else:
-			actors[-1].melee = Melee.new(stats.combat.attacks)
+			"motion": float(actors.size()), "walking": false,
+			"last_attack":-INF, "last_combat":-INF, "next_attack":0.0,
+			"hp":stats.current[0], "sp":stats.stamina, "mp":stats.current[2],
+			"spRecovering":stats.stamina <= 0}
+		_apply_loadout(actor, preview, stats)
+		actors.append(actor)
 	preview.free()
+
+
+static func _apply_loadout(actor: Dictionary, preview: Preview, stats: Dictionary) -> void:
+	preview.use_npc(stats.npc)
+	actor.look = preview.appearance
+	actor.second = preview.offhand_weapon
+	actor.equipment = stats.equipment
+	actor.combat = stats.combat
+	actor.max_hp = stats.maxima[0]
+	actor.ranged = actor.combat.attacks[0].kind in ["bow", "staff"]
+	actor.hand = 0
+	if actor.ranged:
+		actor.erase("melee")
+		actor.shooter = Ranged.new(actor)
+	else:
+		actor.erase("shooter")
+		actor.melee = Melee.new(actor.combat.attacks)
+
+
+# Keep the live actor's identity for threat, formation, effects and targeting.
+# A gear change cancels wind-up and the old position claim, not paid cooldowns.
+func refresh_equipment(field: Control, id: String) -> void:
+	for actor in actors:
+		if actor.id != id:
+			continue
+		var npc := Game.social.person(id)
+		if npc.is_empty():
+			return
+		var preview := Preview.new()
+		Positions.clear(actor)
+		_apply_loadout(actor, preview, Profiles.profile({"id":id, "npc":npc}))
+		preview.free()
+		actor.hp = mini(actor.hp, actor.max_hp)
+		actor.sp = minf(actor.sp, actor.combat.sp)
+		actor.mp = mini(actor.mp, actor.combat.mp)
+		Game.store_npc_resources(actor.id, actor)
+		actor.route.clear()
+		actor.repath_at = 0.0
+		orders.reconsider()
+		if field.party_hud:
+			field.party_hud.rebuild(field)
+			field.party_hud.refresh(field)
+		field.world_view.queue_redraw()
+		return
 
 
 # Player indices must stay numeric for old journeys and the companion window.

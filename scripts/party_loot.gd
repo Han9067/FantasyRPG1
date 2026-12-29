@@ -1,7 +1,7 @@
 extends RefCounted
 
-# Shared goods are stored per outing and per carrier. Only the player's share
-# needs a grid projection. No shared stack ever enters a private use/sale path.
+# Shared goods are stored per outing and per carrier. The player's cells are
+# saved, while companions project theirs into free cells on demand.
 const RATES := {"G":8, "F":10, "E":12, "D":14, "C":16, "B":18, "A":20, "S":22}
 const LEADER := "player"
 const RANDOM := "random"
@@ -90,13 +90,21 @@ func inventory(id: String) -> Dictionary:
 				personal[item.type] = personal.get(item.type, 0) + int(item.get("quantity", 1))
 				slots += 1
 	else:
-		var npc := Game.social.person(id)
-		for type: String in npc.get("equipment", {}).values():
-			weight += Game._unit_tenths(type)
-		personal = Game.player.get("npcBags", {}).get(id, {}).get("items", {})
-		for type: String in personal:
-			weight += Game._unit_tenths(type) * personal[type]
-			slots += ceili(float(personal[type]) / _stack(type))
+		var bag: Dictionary = Game.player.get("npcBags", {}).get(id, {})
+		if bag.get("items") is Array:
+			for item: Dictionary in bag.items:
+				weight += Game._unit_tenths(item.type) * int(item.quantity)
+				if not item.has("slot"):
+					personal[item.type] = personal.get(item.type, 0) + int(item.quantity)
+					slots += 1
+		else:
+			var npc := Game.social.person(id)
+			for type: String in npc.get("equipment", {}).values():
+				weight += Game._unit_tenths(type)
+			personal = bag.get("items", {})
+			for type: String in personal:
+				weight += Game._unit_tenths(type) * personal[type]
+				slots += ceili(float(personal[type]) / _stack(type))
 		weight += shared_weight(id)
 	for trip: Dictionary in Game.player.get("partyLoot", []):
 		var bag: Dictionary = trip.bags.get(id, {})
@@ -366,7 +374,10 @@ func prepare(saved: Dictionary, occupied: Dictionary) -> bool:
 		var purse: Variant = purses[id]
 		if not id is String or not purse is Dictionary or not purse.get("gold") is int or purse.gold < 0:
 			return false
-		if not _valid_contents(id, purse.get("items"), slots):
+		if purse.get("items") is Array:
+			if not Game.gear.validate(purse, id, saved, slots):
+				return false
+		elif not _valid_contents(id, purse.get("items"), slots):
 			return false
 	for trip: Variant in saved.get("partyLoot", []):
 		if not trip is Dictionary or not trip.get("region") is String or not trip.get("members") is Array:

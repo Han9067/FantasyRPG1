@@ -1696,11 +1696,14 @@ func _hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, comp
 
 # Contact is decided by the caller. NPCs use their own crit and weapon effects;
 # tamed monsters still use the species rules, without adventurer passives.
-func npc_weapon_hit(actor: Dictionary, enemy: Dictionary, attack: Dictionary, tip := false) -> int:
+func npc_weapon_hit(actor: Dictionary, enemy: Dictionary, attack: Dictionary, tip := false,
+		launch_stats: Dictionary = {}) -> int:
 	if actor.hp <= 0 or attack.is_empty():
 		return 0
 	var multiplier := FieldWeapon.POLEARM_TIP_MULTIPLIER if attack.kind == "polearm" and tip else 1.0
-	var dealt := int(_direct_hit(enemy, attack.power, false, multiplier, true, "normal", actor.combat, -1, actor).get("damage", 0))
+	# A fired arrow keeps its original power and critical bonuses across equipment swaps.
+	var stats: Dictionary = actor.combat if launch_stats.is_empty() else launch_stats
+	var dealt := int(_direct_hit(enemy, attack.power, false, multiplier, true, "normal", stats, -1, actor).get("damage", 0))
 	if dealt > 0 and enemy.hp > 0 and attack.stunChance > 0 and randf() < attack.stunChance:
 		skills.apply_status(enemy, "기절", dealt)
 	return dealt
@@ -1912,7 +1915,7 @@ func _tick_shots(delta: float) -> void:
 				shots.remove_at(index)
 				continue
 			if npc_shot:
-				npc_weapon_hit(shot.owner, target, shot.npc_attack)
+				npc_weapon_hit(shot.owner, target, shot.npc_attack, false, shot.launch_stats)
 			elif _hit(target, shot.damage, false, 1.0, companion, launched, shot.get("owner", {})) > 0 and not companion:
 				Game.practice("bow", 1)
 		if not target.is_empty() or shot.left <= 0 or not _clear_line(previous, shot.at):

@@ -352,6 +352,8 @@ func _confirm_removal(pet: bool) -> void:
 	elif hero.known:
 		warning = "헤어진 동료는 현재 도시에 남습니다."
 		note = "호감도는 유지되며 조건이 맞으면 다시 영입할 수 있습니다."
+		if Game.gear.has_loans(hero.id):
+			note = "대여 장비는 파티장 가방으로 돌아옵니다."
 	_text(paper, 5, 187, 680, 48, warning, 23, RUST if pet else SUB, CENTER)
 	_text(paper, 5, 226, 680, 45, note, 21, SUB, CENTER)
 	_line(paper, 20, 282, 650, 2)
@@ -366,10 +368,11 @@ func _remove(popup: PopupPanel, pet: bool, index: int, entry: Variant) -> void:
 	if not is_instance_valid(popup) or not popup.visible or not is_inside_tree():
 		return
 	var city: bool = ui.path == "city"
+	Game.gear.failure = ""
 	var ok: bool = Game.social.release_pet(index, entry, city) if pet else Game.social.dismiss(index, entry, city)
 	popup.hide()
 	if not ok:
-		Toast.post("동료 목록을 다시 확인하세요.")
+		Toast.post(Game.gear.failure if not Game.gear.failure.is_empty() else "동료 목록을 다시 확인하세요.")
 	_read_party()
 	if pet:
 		show_pet(0, index)

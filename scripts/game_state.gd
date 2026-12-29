@@ -70,6 +70,7 @@ var player: Dictionary = {}
 const PetGrowth := preload("res://scripts/pet_growth.gd")
 const Pets := preload("res://scripts/pet_roster.gd")
 var raid := preload("res://scripts/raid.gd").new()
+var gear := preload("res://scripts/party_gear.gd").new()
 var loot := preload("res://scripts/party_loot.gd").new()
 var social := preload("res://scripts/party_social.gd").new()
 var log_entries: Array[String] = []
@@ -330,9 +331,9 @@ func npc_roster(city_id := 0) -> Array[Dictionary]:
 			if city_id and city_id != town:
 				continue
 			if town == int(npc.city):
-				residents.append(npc)
+				residents.append(gear.resolve(npc))
 			else:
-				var moved := npc.duplicate()
+				var moved := gear.resolve(npc).duplicate()
 				moved.city = town
 				residents.append(moved)
 	return residents
@@ -922,33 +923,16 @@ func equip(item: Dictionary) -> bool:
 	if not _owns(item):
 		return false
 	var definition: Dictionary = data.items[item.type]
-	var allowed: Array = definition.get("slots", [])
 	if definition.get("equipmentClass") == "투구" and not helmet_ids.has(item.type):
 		return false
-	if allowed.is_empty() or item.has("slot"):
+	var slot := gear.target_slot(player.items, definition, player.attributes)
+	if slot.is_empty() or item.has("slot"):
 		return false
-	if not meets_requirements(definition, player.attributes):
-		return false
-	var slot: String = allowed[0]
-	var left := item_at_slot("left")
-	var left_kind: String = data.items[left.type].get("kind", "") if not left.is_empty() else ""
-	if definition.get("category") == "ammo" and left_kind != "bow":
-		return false
-	if allowed.has("right") and int(definition.get("hands", 1)) < 2:
-		if not left.is_empty() and int(data.items[left.type].get("hands", 1)) == 2 and slot == "right" and definition.get("category") != "ammo":
-			return false
-		if not left.is_empty() and item_at_slot("right").is_empty() and int(data.items[left.type].get("hands", 1)) < 2:
-			slot = "right"
-	if slot == "ring1" and not item_at_slot(slot).is_empty() and allowed.has("ring2") and item_at_slot("ring2").is_empty():
-		slot = "ring2"
 	var previous := item_at_slot(slot)
 	var old_position := Vector2i(int(item.x), int(item.y))
 	item.slot = slot
 	var offhand := item_at_slot("right")
-	var detach_offhand := slot == "left" and int(definition.get("hands", 1)) == 2
-	if offhand.get("type") == "arrow":
-		detach_offhand = slot == "left" and definition.get("kind") != "bow"
-	if not detach_offhand:
+	if not gear.releases_offhand(slot, definition, offhand):
 		offhand = {}
 	var displaced: Array[Dictionary] = []
 	for old: Dictionary in [previous, offhand]:
