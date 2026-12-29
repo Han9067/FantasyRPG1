@@ -1,12 +1,12 @@
 extends Control
 
-enum Event { ATTACK, HIT, KILL }
+enum Event { ATTACK, HIT, KILL, POTION }
 const FONT := preload("res://assets/fonts/game_font.tres")
 const LIMIT := 100
 const PAGE := 6
 const ROW_HEIGHT := 32
 const INK := Color("#fff3da")
-const COLORS := [Color("#8cdafb"), Color("#ff9987"), Color("#ffda78")]
+const COLORS := [Color("#8cdafb"), Color("#ff9987"), Color("#ffda78"), Color("#95efaa")]
 const ICONS := [
 	["        aa", "       aba", "      aba ", "     aba  ", "    aba   ",
 	 " b aba    ", "  bba     ", "  abb     ", " ba  b    ", "b         "],
@@ -14,6 +14,8 @@ const ICONS := [
 	 " abbbbbba ", " abaabaab ", "  abbbba  ", "   abba   ", "    aa    "],
 	["    aa    ", "    aa    ", "   abba   ", "  abbbba  ", "aabbbbbbaa",
 	 "aabbbbbbaa", "  abbbba  ", "   abba   ", "    aa    ", "    aa    "],
+	["   aaaa   ", "    bb    ", "   a  a   ", "  a    a  ", " a      a ",
+	 " aaaaaaaa ", " aaaaaaaa ", " baaaaaab ", "  bbbbbb  ", "          "],
 ]
 
 var rows: Array[Dictionary] = []
@@ -62,6 +64,12 @@ func attack(target: String, amount: int, companion := false, critical := false, 
 		_append(Event.ATTACK, "동료 공격, %s에게 " % target, str(amount), " 피해")
 	else:
 		_append(Event.ATTACK, target + "에게 ", str(amount), " 피해 (치명타)" if critical else " 피해")
+
+
+func drink(who: String, potion: String, key: String, gain: int, empty: bool) -> void:
+	_append(Event.POTION, "%s · %s 사용, %s " % [who, potion, key.to_upper()], str(gain), " 회복")
+	if empty:
+		_append(Event.POTION, who + " · ", "체력 물약" if key == "hp" else "마나 물약", " 소진")
 
 
 func hit(source: String, amount: int) -> void:

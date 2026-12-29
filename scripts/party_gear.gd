@@ -4,6 +4,7 @@ extends RefCounted
 # opened or edited needs individual instances of its original equipment.
 const SIDE := Game.BAG_SIDE
 const CELLS := SIDE * SIDE
+const SHOPS := ["merchant", "smith", "tailor", "inn"]
 const FULL := "동료 가방에 빈 공간이 부족합니다."
 const RETURN_FULL := "대여 장비를 돌려받을 파티장 가방 공간이나 무게가 부족합니다."
 var failure := ""
@@ -390,4 +391,48 @@ func validate(bag: Dictionary, id: String, saved: Dictionary, slots: Dictionary)
 	elif int(left.get("hands", 1)) == 2 and not other.is_empty():
 		return false
 	slots[id] = used.size()
+	return true
+
+
+# Only private inventory is traded. A reserved loot cell can move when the
+# private grid changes, but the ledger itself must never be sold or displaced.
+func trade(id: String, shop: String, item: Dictionary, buying: bool) -> bool:
+	failure = ""
+	if shop not in SHOPS or not Game.social.joined(id) or item.has("slot") or item.has("leaderGear") or item.has("shared"):
+		return _fail("거래할 동료와 개인 물품을 확인하세요.")
+	var npc := Game.social.person(id)
+	var type: String = item.get("type", "")
+	if npc.is_empty() or not Game.data.items.has(type):
+		return _fail("거래할 동료와 물품을 확인하세요.")
+	var list := items(id)
+	var purse := _bag(id)
+	var price: int
+	if buying:
+		if not Game.stock(shop).has(type):
+			return _fail("판매하지 않는 물품입니다.")
+		price = int(Game.data.items[type].price)
+		if purse.gold < price:
+			return _fail(npc.name + "의 소지금이 부족합니다.")
+		var inventory := Game.loot.inventory(id)
+		if inventory.weight + Game._unit_tenths(type) > roundi(Game.npc_stats(npc).capacityKg * 10):
+			return _fail(npc.name + "의 소지 가능한 무게를 초과했습니다.")
+		var stack := {}
+		for entry: Dictionary in list:
+			if not entry.has("slot") and entry.type == type and entry.quantity < _stack(type):
+				stack = entry
+				break
+		if not stack.is_empty():
+			stack.quantity += 1
+		elif inventory.slots >= CELLS or not _pack(list, Game._new_item(type), false):
+			return _fail(FULL)
+		purse.gold -= price
+	else:
+		if not _owns(list, item):
+			return _fail("해당 동료가 소유한 물품만 판매할 수 있습니다.")
+		price = Game.sale_price(shop, item)
+		list.erase(item)
+		purse.gold += price
+	var receipt := "%s · %s %d개 %s" % [npc.name, Game.data.items[type].name, 1 if buying else item.quantity, "구매" if buying else "판매"]
+	Game.record("%s, %d 실링" % [receipt, price])
+	Game.add_activity(shop, receipt, "%s %s" % [Game.city(Game.player.city).name, Game.data.merchants[shop]], -price if buying else price)
 	return true

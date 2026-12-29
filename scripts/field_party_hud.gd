@@ -12,6 +12,8 @@ const Preview := preload("res://scripts/adventurer_preview.gd")
 const Weapon := preload("res://scripts/field_weapon.gd")
 const FONT := preload("res://assets/fonts/game_font.tres")
 const STEP := 65
+const BOTTLE_X := 251
+const BOTTLE_SIZE := 30
 const GAP := 12
 const FACE := Rect2(4, 4, 24, 24)
 const INK := Color("#291b15")
@@ -141,7 +143,7 @@ func refresh(field: Control) -> void:
 		var count := rows.size() - members
 		# CanvasGroup uses the Control rect to composite the custom drawing.
 		var height := (members + mini(count, available)) * STEP
-		size = Vector2(246, height + (GAP if members and count else 0) + COMMAND_HEIGHT)
+		size = Vector2(BOTTLE_X + BOTTLE_SIZE, height + (GAP if members and count else 0) + COMMAND_HEIGHT)
 		for i in commands.size():
 			commands[i].position = Vector2(i * 81, size.y - 32)
 		scroll.position = Vector2(250, offset)
@@ -152,6 +154,10 @@ func refresh(field: Control) -> void:
 		scroll.value = minf(scroll.value, maxf(0, count - available))
 		queue_redraw()
 	for row in rows:
+		var empty: bool = row.actor.has("potion_counts") and row.actor.potion_counts.hp == 0
+		if empty != row.get("empty_hp", false):
+			row.empty_hp = empty
+			queue_redraw()
 		var current := clampi(floori(row.actor.hp), 0, row.maximum)
 		var retreating: bool = row.actor.get("retreating", false)
 		if row.hp != current or row.get("retreating", false) != retreating:
@@ -173,7 +179,7 @@ func target_center(actor: Dictionary) -> Vector2:
 		if not is_same(rows[i].actor, actor):
 			continue
 		if i < members:
-			return position + Vector2(270, i * STEP + 30)
+			return position + Vector2(302 if rows[i].get("empty_hp", false) else 270, i * STEP + 30)
 		var index := i - members - int(scroll.value)
 		if index < 0 or index >= _available:
 			return Vector2.ZERO
@@ -249,6 +255,8 @@ func _row(row: Dictionary, y: int, pet: bool) -> void:
 	if row.hp == 0:
 		_label(Vector2(69, y + 47), "사망" if pet else "전투 불능", HORIZONTAL_ALIGNMENT_CENTER, 164, 16, Color("#ffcebd"))
 		return
+	if row.get("empty_hp", false):
+		_empty_bottle(y)
 	if row.get("retreating", false):
 		_label(Vector2(3, y + 57), "위험", HORIZONTAL_ALIGNMENT_CENTER, 54, 16, Color("#ffce8e"))
 	var filled := maxi(1, floori(162.0 * row.hp / row.maximum))
@@ -256,3 +264,16 @@ func _row(row: Dictionary, y: int, pet: bool) -> void:
 	draw_rect(Rect2(71, y + 36, filled, 7), Color("#d94a40"))
 	draw_rect(Rect2(71, y + 36, filled, 2), Color("#fb8a65"))
 	draw_rect(Rect2(70 + filled, y + 36, 1, 9), Color("#ffc187"))
+
+
+# Leave the portrait and HP bar clear for manual healing. The boss target
+# indicator moves one icon farther right while this warning is visible.
+func _empty_bottle(y: int) -> void:
+	var x := BOTTLE_X
+	_slab(x, y + 15, BOTTLE_SIZE, BOTTLE_SIZE, INK)
+	_slab(x + 2, y + 17, 26, 26, Color("#612425"))
+	var red := Color("#ff8366")
+	draw_rect(Rect2(x + 10, y + 20, 10, 3), red)
+	draw_rect(Rect2(x + 12, y + 23, 6, 5), red)
+	draw_rect(Rect2(x + 8, y + 27, 14, 12), red, false, 2)
+	draw_line(Vector2(x + 6, y + 40), Vector2(x + 24, y + 21), Color("#fff2cb"), 3)

@@ -88,6 +88,9 @@ static func give(field: Control, key: String, ally: Dictionary) -> bool:
 	if not field.skills.reachable(ally, GIVE_RANGE) or is_same(ally, Game.player):
 		Toast.post("두 타일 안에 있는 동료를 선택하세요.")
 		return false
+	if field.clock < ally.get("hp_potion_until", 0.0):
+		Toast.post("동료의 체력 물약 재사용 대기 중입니다.")
+		return false
 	var missing: int = field.skills.heal_limit(ally) - int(ally.hp)
 	if missing <= 0:
 		Toast.post("이미 HP가 가득 찼습니다.")
@@ -96,6 +99,8 @@ static func give(field: Control, key: String, ally: Dictionary) -> bool:
 	var amount := Game.take_health_potion(type)
 	if amount <= 0:
 		return false
+	if ally.get("kind", "") == "party_member":
+		ally.hp_potion_until = field.clock + Game.POTION_COOLDOWN
 	field.skills._heal(ally, mini(missing, amount))
 	field.shortcuts.flashes[key] = field.shortcuts.FLASH_TIME
 	field.shortcuts.refresh_consumables()

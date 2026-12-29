@@ -348,6 +348,7 @@ func run() -> void:
 	load("res://tests/party_growth_field.gd").new().run(self)
 	await load("res://tests/party_inventory_ui.gd").new().run(self)
 	await load("res://tests/party_growth_ui.gd").new().run(self)
+	await load("res://tests/party_supplies.gd").new().run(self)
 	load("res://tests/party_threat.gd").new().run(self)
 	load("res://tests/party_melee.gd").new().run(self)
 	load("res://tests/party_ranged.gd").new().run(self)

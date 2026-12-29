@@ -20,6 +20,7 @@ const STACK_LIMIT := 9999
 const BASE_CAPACITY_KG := 100.0
 const WEIGHT_LIMIT_MESSAGE := "소지 가능한 무게를 초과했습니다."
 const BOOK_PENDING_MESSAGE := "아직 배울 수 없는 기술입니다."
+const Potions := preload("res://scripts/party_potions.gd")
 const POTION_COOLDOWN := 3.0
 const DUAL_INTERVAL_FACTOR := 0.8
 const UNARMED := {"kind":"unarmed", "attackInterval":0.6, "spCost":1}

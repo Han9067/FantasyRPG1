@@ -187,6 +187,8 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	var skill: Dictionary = Game.data.active.magic_arrow
 	var level := 0 if bow else _magic_level(actor)
 	var cost: int = attack.spCost if bow else field.skills.resource_cost(skill, level)
+	if level > 0 and delta > 0 and now + DRAW_TIME + 0.000001 >= actor.next_attack:
+		Game.Potions.try_drink(field, actor, "mp", cost)
 	var ready: bool = level > 0 and actor.mp >= cost
 	if bow:
 		ready = actor.equipment.get("right") == "arrow" and not actor.spRecovering and actor.sp >= cost

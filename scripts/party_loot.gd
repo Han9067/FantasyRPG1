@@ -374,6 +374,12 @@ func prepare(saved: Dictionary, occupied: Dictionary) -> bool:
 		var purse: Variant = purses[id]
 		if not id is String or not purse is Dictionary or not purse.get("gold") is int or purse.gold < 0:
 			return false
+		var prefs: Variant = purse.get("autoPotions", {})
+		if not prefs is Dictionary:
+			return false
+		for key: Variant in prefs:
+			if key not in ["hp", "mp"] or not prefs[key] is bool:
+				return false
 		if purse.get("items") is Array:
 			if not Game.gear.validate(purse, id, saved, slots):
 				return false

@@ -52,6 +52,7 @@ func _assemble() -> void:
 			"hp":stats.current[0], "sp":stats.stamina, "mp":stats.current[2],
 			"spRecovering":stats.stamina <= 0}
 		_apply_loadout(actor, preview, stats)
+		actor.potion_counts = Game.Potions.counts(npc.id)
 		actors.append(actor)
 	preview.free()
 
@@ -207,6 +208,7 @@ func advance(field: Control, delta: float, speed: float) -> void:
 		Game.recover_stamina(actor, actor.combat, field.clock - actor.last_attack, delta)
 		var before: Vector2 = actor.at
 		if field.clock >= actor.get("stun_until", 0.0):
+			Game.Potions.try_drink(field, actor, "hp")
 			if actor.has("focus"):
 				if actor.focus.hp <= 0:
 					Positions.clear(actor)

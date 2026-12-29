@@ -13,6 +13,7 @@ const CreatorPresets := preload("res://scripts/creator_presets.gd")
 const WeaponSheet := preload("res://scripts/weapon_sheet.gd")
 const KingdomMap := preload("res://scripts/kingdom_map.gd")
 const Expedition := preload("res://scripts/expedition.gd")
+const Supplies := preload("res://scripts/party_supplies_ui.gd")
 const BagGrid := preload("res://scripts/bag_grid.gd")
 const FONT: Font = preload("res://assets/fonts/game_font.tres")
 const NOTICE_ICON := preload("res://resource/UI/place_notice.png")
@@ -1638,6 +1639,8 @@ func _inventory(parent: Control) -> void:
 		card.name = "InventoryMember_" + member.id
 	var gear := _panel(row, 24)
 	_bag(gear, BagGrid.Layout.EQUIPMENT, "", holder).name = "InventoryGear"
+	if holder != "player":
+		Supplies.inventory(self, gear, holder)
 	var bag := _panel(row, 24)
 	_bag(bag, BagGrid.Layout.BAG, "", holder).name = "InventoryBag"
 	for column in [party, gear, bag]:
@@ -1668,7 +1671,7 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	var owner_popup := grid.get_window() as PopupPanel
 	if owner_popup.get_node_or_null("ItemActions") or owner_popup.get_meta("inventory_owner", "player") != grid.holder:
 		return
-	if grid.holder != "player" and not item.has("slot") and Game.data.items[item.type].category not in ["equipment", "ammo"]:
+	if grid.merchant.is_empty() and grid.holder != "player" and not item.has("slot") and Game.data.items[item.type].category not in ["equipment", "ammo"]:
 		return
 	grid._clear_hover()
 	if grid.merchant == "market" and Game.is_trade_good(item.type):
@@ -1710,6 +1713,13 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	for button: Button in column.get_children():
 		button.custom_minimum_size.y = 59
 		button.add_theme_font_size_override("font_size", 33)
+	if not grid.merchant.is_empty() and owner_popup.get_meta("party_trade", false):
+		var buyer: String = Game.player.name if grid.holder == "player" else Game.social.person(grid.holder).name
+		var balance: int = Game.loot.wallet(grid.holder)
+		var change := -int(definition.price) if actions.has("buy") else Game.sale_price(grid.merchant, item)
+		var summary := _label(column, "%s   %d → %d" % [buyer, balance, balance + change], 22, INK if balance + change >= 0 else Color("#9c211a"))
+		summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.move_child(summary, 0)
 	if actions.has("buy") and Game.is_pending_skillbook(definition):
 		var warning := _label(column, Game.BOOK_PENDING_MESSAGE, 20, Color("#92351e"))
 		warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1725,7 +1735,7 @@ func _item_menu(item: Dictionary, grid: BagGrid) -> void:
 	var bounds := Rect2i(owner_popup.position, owner_popup.size)
 	at = at.clamp(bounds.position, (bounds.end - menu.size).max(bounds.position))
 	menu.popup(Rect2i(at, menu.size))
-	column.get_child(0).grab_focus()
+	column.find_children("*", "Button", false, false)[0].grab_focus()
 
 
 func _market_order(item: Dictionary, grid: BagGrid, popup: PopupPanel) -> void:
@@ -1826,7 +1836,17 @@ func _choose_item_action(menu: PopupPanel, popup: PopupPanel, action: String, it
 	menu.hide()
 	if not is_instance_valid(popup) or not popup.visible or popup.get_meta("inventory_owner", "player") != holder:
 		return
-	if holder != "player":
+	if action in ["buy", "sell"] and (popup.get_meta("section") != "shops" or shop != merchant):
+		return
+	if holder != "player" and action in ["buy", "sell"]:
+		var buying := action == "buy"
+		var price := int(Game.data.items[item.type].price) if buying else Game.sale_price(shop, item)
+		if Game.gear.trade(holder, shop, item, buying):
+			Toast.post("%s · %s %s, %d 실링" % [Game.social.person(holder).name, Game.data.items[item.type].name, "구매" if buying else "판매", price])
+		else:
+			Toast.post(Game.gear.failure)
+		_refresh_service(popup)
+	elif holder != "player":
 		_manage_gear(popup, holder, item, action)
 	elif action == "lend":
 		_companion_picker(popup, item)
@@ -2242,7 +2262,17 @@ func _shop(parent: Control) -> void:
 	var stock := Game.stock(merchant)
 	var pages := maxi(1, ceili(stock.size() / float(Game.BAG_SIDE * Game.BAG_SIDE)))
 	stock_page = clampi(stock_page, 0, pages - 1)
-	var catalog := _bag(stock_box, BagGrid.Layout.STOCK, merchant)
+	var popup := parent.get_window() as PopupPanel
+	var members := _inventory_members()
+	var party_trade: bool = merchant in Game.gear.SHOPS and members.size() > 1
+	var holder: String = popup.get_meta("inventory_owner", "player")
+	if not party_trade or not members.any(func(m): return m.id == holder):
+		holder = "player"
+	popup.set_meta("inventory_owner", holder)
+	popup.set_meta("party_trade", party_trade)
+	if party_trade:
+		_title_band(stock_box, "판매 물품", 58, 27)
+	var catalog := _bag(stock_box, BagGrid.Layout.STOCK, merchant, holder)
 	catalog.stock = stock
 	catalog.page = stock_page
 	if pages > 1 or merchant == "market":
@@ -2258,8 +2288,10 @@ func _shop(parent: Control) -> void:
 					_refresh_service(parent.get_window())
 				)
 	var bag := _panel(row, 24)
-	_bag(bag, BagGrid.Layout.BAG, merchant)
-	_inventory_footer(bag, 57)
+	if party_trade:
+		Supplies.shop_header(self, bag, members, holder)
+	_bag(bag, BagGrid.Layout.BAG, merchant, holder)
+	_inventory_footer(bag, 57, holder)
 
 
 func _craft(parent: Node) -> void:

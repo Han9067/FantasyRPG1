@@ -40,9 +40,15 @@ func run(suite: SceneTree) -> void:
 	field._engage(boss)
 	field._update_hud()
 	suite.check(field.boss_targets.centers.size() == 1, "boss marks the player during pursuit")
+	npc.potion_counts.hp = 1
 	field.threat.lock(field, boss, npc.id, 3.0)
 	field._update_hud()
 	suite.check(field.boss_targets.centers == PackedVector2Array([Vector2(286, 112)]), "taunt moves marker to Luke")
+	npc.potion_counts.hp = 0
+	field._update_hud()
+	suite.check(hud.rows[0].empty_hp and hud.size.x >= hud.BOTTLE_X + hud.BOTTLE_SIZE
+		and field.boss_targets.centers == PackedVector2Array([Vector2(318, 112)]),
+		"the empty bottle fits the opacity group and the boss marker moves clear of it")
 	field.threat.record(field, boss, pet, 500)
 	field.clock += 3.1
 	field.threat.review(field, boss)

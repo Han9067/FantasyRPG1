@@ -434,6 +434,8 @@ func _add_slot(parent: Control, index: int) -> void:
 
 
 func refresh_slots() -> void:
+	for actor: Dictionary in party.actors:
+		actor.potion_counts = Game.Potions.counts(actor.id)
 	if quest_hud:
 		quest_hud.refresh()
 	shortcuts.refresh_consumables()
@@ -2652,6 +2654,8 @@ func _draw_world() -> void:
 		RaidSigns.draw_player(world_view, position_on_map.round())
 	skills.draw()
 	skills.healing.draw_front(world_view, position_on_map)
+	for actor in party.actors:
+		Game.Potions.draw(world_view, actor, clock)
 	skills.taunt.draw(world_view, position_on_map, clock)
 	action_fx.draw_arrows(world_view, shots, clock)
 	action_fx.draw_sparks(world_view, clock)
