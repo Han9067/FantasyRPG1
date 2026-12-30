@@ -7,6 +7,7 @@ func fixed_target() -> void:
 	var center := MID + Vector2.RIGHT * 220
 	archer.at = center
 	field.threat.record(field, boss, archer, 100)
+	boss.technique.lightning_ready_at = INF  # Isolate the sword rotation.
 	tick(9.99)
 	check(not skill.active(), "six seconds from engagement")
 	archer.at.x -= 1

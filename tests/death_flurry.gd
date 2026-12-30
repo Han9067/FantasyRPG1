@@ -16,6 +16,7 @@ func six_cuts() -> void:
 	guard.at = MID + Vector2.RIGHT * 180
 	archer.at = MID + Vector2.UP * 241
 	field.company.tactics.acquire(field, boss)
+	boss.technique.lightning_ready_at = INF  # Isolate the sword rotation.
 	tick(13.99)
 	check(not skill.active(), "wait ten seconds after engagement")
 	guard.at.x += 1

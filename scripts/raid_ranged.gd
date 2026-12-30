@@ -104,16 +104,19 @@ func _retreat(field: Control, actor: Dictionary, enemy: Dictionary, gap: float, 
 	var threat := targeted_danger if marked else danger
 	var clear_at := preferred if marked else safe
 	var skill = enemy.get("technique")
-	if skill is DeathStrike and skill.leap and not skill.released:
-		if not RaidPositions.avoid_leap(field, actor, skill, delta):
+	if skill is DeathStrike and not skill.released and (skill.leap or skill.lightning):
+		if RaidPositions.avoid_circle(field, actor, skill, delta):
+			cancel()
+			actor.route.clear()
+			actor.repath_at = 0.0
+			_settle_until = field.clock + SETTLE
+			return true
+		# Ignore the airborne knight's shadow. During lightning, shooters
+		# outside the circles can keep their usual firing distance.
+		if skill.leap:
 			if retreating:
 				cancel()
 			return false
-		cancel()
-		actor.route.clear()
-		actor.repath_at = 0.0
-		_settle_until = field.clock + SETTLE
-		return true
 	# The usual archer stop distance sits exactly on the last dangerous pixel.
 	if skill is DeathStrike and skill.flurry and not skill.released:
 		threat = DeathStrike.Flurry.REACH

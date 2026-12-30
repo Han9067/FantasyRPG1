@@ -195,14 +195,31 @@ static func _reaction_delay(actor: Dictionary) -> float:
 	return 0.40 + (actor.ordinal % 5) * 0.08
 
 
-# Both rows dodge the locked impact point, not the knight's moving shadow.
-# The extra step keeps a pursuit or firing lane from leading straight back in.
-static func avoid_leap(field: Control, actor: Dictionary, strike: DeathStrike, delta: float) -> bool:
-	if field.clock - strike.started < _reaction_delay(actor):
+# Both rows react to each telegraph on its own clock. Ignore pending circles
+# that were not yet visible at the time this fighter could have reacted.
+static func avoid_circle(field: Control, actor: Dictionary, strike: DeathStrike, delta: float) -> bool:
+	var seen_at: float = field.clock - strike.started - _reaction_delay(actor)
+	if seen_at < 0:
 		return false
+	var center := strike.origin
 	var radius := DeathStrike.Leap.REACH + 12.0
+	if strike.lightning:
+		var seen: int = strike.lightning.visible_count(seen_at)
+		if seen <= strike.cuts:
+			return false
+		# The exit stays inside half the minimum spacing, so even the closest
+		# pair has a safe gap and neither circle pushes into its neighbour.
+		radius = floorf(DeathStrike.Lightning.SEPARATION * 0.5)
+		var nearest := INF
+		for i in range(strike.cuts, seen):
+			var point: Vector2 = strike.lightning.centers[i]
+			var d: float = actor.at.distance_squared_to(point)
+			if d < nearest:
+				nearest = d
+				center = point
+	# The extra step keeps pursuit from leading straight back into the circle.
 	var step: float = actor.combat.walkSpeed * delta
-	var offset: Vector2 = actor.at - strike.origin
+	var offset: Vector2 = actor.at - center
 	var distance := offset.length()
 	if distance > radius + step:
 		return false
@@ -230,8 +247,8 @@ static func avoid_leap(field: Control, actor: Dictionary, strike: DeathStrike, d
 func _retreat(field: Control, actor: Dictionary, strike: DeathStrike, delta: float) -> bool:
 	if not strike.active() or strike.released:
 		return false
-	if strike.leap:
-		return avoid_leap(field, actor, strike, delta)
+	if strike.leap or strike.lightning:
+		return avoid_circle(field, actor, strike, delta)
 	if field.clock - strike.started < _reaction_delay(actor):
 		return false
 	var offset: Vector2 = actor.at - strike.origin

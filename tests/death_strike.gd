@@ -12,6 +12,7 @@ func first_cast() -> bool:
 	guard.at = MID + Vector2.RIGHT * 150
 	archer.at = MID + Vector2.UP * 180
 	field.company.tactics.acquire(field, boss)
+	boss.technique.lightning_ready_at = INF  # Isolate the sword rotation.
 	# Isolate repeated sector attacks. The two-skill rotation has its own test.
 	strike.flurry_ready_at = INF
 	tick(7.99)

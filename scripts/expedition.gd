@@ -2700,10 +2700,10 @@ func _draw_world() -> void:
 			FieldLoot.draw_bag(world_view, entry, clock)
 	var order: Array[Dictionary] = []
 	for enemy: Dictionary in enemies:
-		# A leap may land on the player while the caster is off screen.
-		var leap_visible: bool = enemy.get("technique") is DeathStrike and enemy.technique.leap != null \
-				and monster_view.has_point(enemy.technique.origin)
-		if (enemy.hp > 0 or enemy.hit_until > clock) and (monster_view.has_point(enemy.at) or leap_visible):
+		# Keep remote warnings visible when the caster walks off camera.
+		var remote_cast: bool = enemy.get("technique") is DeathStrike and (enemy.technique.lightning != null \
+				or (enemy.technique.leap != null and monster_view.has_point(enemy.technique.origin)))
+		if (enemy.hp > 0 or enemy.hit_until > clock) and (monster_view.has_point(enemy.at) or remote_cast):
 			order.append(enemy)
 	for tree: Dictionary in floor_data.trees:
 		var at := Vector2(tree.x, tree.y)
