@@ -1032,11 +1032,12 @@ func test_npc_roster(popup: PopupPanel) -> void:
 	check(square.selected_id == "silverstella" and archer.button_pressed and not portraits[7].is_processing(),
 		"scrolling restores selection and stops hidden portrait animation")
 	var search := popup.find_child("NameSearch", true, false) as LineEdit
-	search.text = "스텔"
+	# "스텔" can also match the whole party of a generated 스텔라 or 에스텔.
+	search.text = "버스텔"
 	search.text_changed.emit(search.text)
 	await process_frame
 	var visible_rows: Array = local.get_children().filter(func(b): return b.is_visible_in_tree())
-	check(visible_rows[0].get_meta("npc_id") == "silverstella" and square.matches.all(func(n): return "스텔" in n.name),
+	check(visible_rows[0].get_meta("npc_id") == "silverstella" and square.matches.all(func(n): return "버스텔" in n.name),
 		"partial Korean name search")
 	var grade := square.rank_filter as OptionButton
 	var weapon := square.role_filter as OptionButton
@@ -1045,7 +1046,7 @@ func test_npc_roster(popup: PopupPanel) -> void:
 	weapon.select(square.WEAPONS.keys().find("bow") + 1)
 	weapon.item_selected.emit(weapon.selected)
 	check(square.selected_id == "silverstella" and square.matches.all(
-		func(n): return n.adventurerRank == "D" and game.data.items[n.equipment.left].kind == "bow" and "스텔" in n.name),
+		func(n): return n.adventurerRank == "D" and game.data.items[n.equipment.left].kind == "bow" and "버스텔" in n.name),
 		"grade, weapon and name filters combine")
 	search.text = "실버스텔라"
 	search.text_changed.emit(search.text)

@@ -204,7 +204,8 @@ func _retreat(field: Control, actor: Dictionary, strike: DeathStrike, delta: flo
 		actor.goal = actor.at
 		return true
 	var away := offset.normalized() if not offset.is_zero_approx() else strike.direction
-	var goal := strike.origin + away * (DeathStrike.Visuals.REACH + 12.0)
+	var reach := DeathStrike.Flurry.REACH if strike.flurry else DeathStrike.Visuals.REACH
+	var goal := strike.origin + away * (reach + 12.0)
 	if not field._open_segment(actor.at, goal):
 		actor.goal = actor.at
 		return true

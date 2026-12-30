@@ -1211,7 +1211,7 @@ func _engage(enemy: Dictionary) -> void:
 		return
 	enemy.behavior = Behavior.CHASE
 	if enemy.get("technique") is DeathStrike:
-		enemy.technique.ready_at = clock + DeathStrike.FIRST_DELAY
+		enemy.technique.engage(clock)
 	var special = enemy.get("animal_skills")
 	if special is Queen:
 		special.engage(clock)

@@ -31255,7 +31255,8 @@
       "raidBoss": true,
       "weaponDropChance": 0,
       "skills": [
-        "망자의 일격"
+        "망자의 일격",
+        "망자의 난무"
       ],
       "defaultWeapon": "death_knight_longsword",
       "armor": "DeathKnightArmor",

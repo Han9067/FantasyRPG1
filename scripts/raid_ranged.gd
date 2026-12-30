@@ -2,6 +2,7 @@ extends "res://scripts/party_ranged.gd"
 
 # A raid volunteer can be on the far side of the arena from the player.
 # Keep the ordinary weapon timing, but plan moves relative to the knight.
+const DeathStrike := preload("res://scripts/field_death_strike.gd")
 const FLIGHT := 320.0
 const RECOVER := 0.45
 const SETTLE := 0.085
@@ -99,8 +100,15 @@ func _escape(field: Control, actor: Dictionary, enemy: Dictionary, gap: float) -
 
 func _retreat(field: Control, actor: Dictionary, enemy: Dictionary, gap: float, delta: float) -> bool:
 	var marked: bool = field.Threat.current(enemy) == actor.id
+	var threat := targeted_danger if marked else danger
+	var clear_at := preferred if marked else safe
+	var skill = enemy.get("technique")
+	# The usual archer stop distance sits exactly on the last dangerous pixel.
+	if skill is DeathStrike and skill.flurry and not skill.released:
+		threat = DeathStrike.Flurry.REACH
+		clear_at = maxf(clear_at, threat + 12.0)
 	if not retreating:
-		if field.clock < _retreat_after or gap > (targeted_danger if marked else danger):
+		if field.clock < _retreat_after or gap > threat:
 			return false
 		cancel()
 		actor.route.clear()
@@ -108,7 +116,7 @@ func _retreat(field: Control, actor: Dictionary, enemy: Dictionary, gap: float, 
 		_remaining = FLIGHT
 		_heading = Vector2.ZERO
 		retreating = true
-	if (gap >= safe and not marked) or gap >= preferred or _remaining < 0.5:
+	if gap >= clear_at or _remaining < 0.5:
 		cancel()
 		_retreat_after = field.clock + RECOVER
 		return false
