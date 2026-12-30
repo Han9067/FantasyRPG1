@@ -59,9 +59,9 @@ func _header() -> void:
 	_text(header, 449, 0, 360, 58, "%s 모험가 길드" % Game.raid.city_name(), 23, SUB)
 	_text(header, 847, 0, 104, 58, "참여 인원", 22, SUB)
 	count = _text(header, 948, 0, 84, 58, "", 27,
-		PARTY_INK if matches.size() >= Game.raid.MINIMUM else BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
+		PARTY_INK if matches.size() >= Game.raid.capacity() else BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
 	_line(header, 1054, 17, 2, 24)
-	_text(header, 1076, 0, 125, 58, "최소 %d명" % Game.raid.MINIMUM, 22, SUB)
+	_text(header, 1076, 0, 125, 58, "기존 명단" if matches.size() > Game.raid.capacity() else "정원 %d명" % Game.raid.capacity(), 22, SUB)
 
 
 func _build_details() -> void:

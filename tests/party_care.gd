@@ -23,6 +23,7 @@ func run(s: SceneTree) -> void:
 	game.player = old.duplicate(true)
 	var p: Dictionary = game.player
 	p.party = {"members":["루크"]}
+	p.adventurerRank = "G"
 	p.companions = [{"kind":"wolf", "name":"눈", "hp":2}, {"kind":"wolf", "name":"눈", "hp":3}]
 	p.npcCompanions = {"luke":[{"kind":"boar", "hp":4}]}
 	for key in ["npcResources", "nextPetId", "potionCooldowns", "raid"]:
@@ -40,8 +41,7 @@ func run(s: SceneTree) -> void:
 	_recovery(s, f, pet)
 	_targeting(s, f, a, pet)
 	game.raid.start()
-	p.raid.joined = true
-	p.raid.allies = ["luke", "pet:0", "pet:1"]
+	s.check(game.raid.join() and p.raid.allies == ["luke"], "only a human companion registers")
 	var log_size: int = f.combat_log.rows.size()
 	var xp: int = p.experience
 	f._apply_bleed(pet, "test")
@@ -50,7 +50,7 @@ func run(s: SceneTree) -> void:
 	f._tick_companions(0)
 	f._hurt_companion(pet, 1)
 	s.check(p.companions.size() == 1 and p.companions[0].petId == id and pet.hp == 0, "bleed death removes one pet, once")
-	s.check(p.raid.allies == ["luke","pet:0"] and p.experience == xp and f.loot.is_empty(), "no reward or registration substitution")
+	s.check(p.raid.allies == ["luke"] and p.experience == xp and f.loot.is_empty(), "no reward or registration substitution")
 	s.check(f.combat_log.rows.size() == log_size + 1 and p.activities[0].title.contains("사망"), "single death in both logs")
 	p.erase("raid")
 	var before: int = survivor.hp

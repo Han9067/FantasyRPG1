@@ -140,8 +140,7 @@ func talk(candidate: Dictionary) -> Dictionary:
 func manage_block(in_city: bool) -> String:
 	if not in_city or Game.city(Game.player.get("city", 0)).is_empty():
 		return "동료 관리는 도시에서만 가능합니다."
-	var raid: Dictionary = Game.raid.state
-	if raid.get("joined", false) and raid.status in ["open", "standby"]:
+	if Game.raid.party_locked():
 		return "레이드에 참가한 동안은 일행을 변경할 수 없습니다."
 	return ""
 

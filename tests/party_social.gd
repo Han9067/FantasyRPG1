@@ -312,14 +312,14 @@ func _party_management() -> void:
 	suite.check(game.save_slot(3) == OK and game.load_slot(3) and social.human_ids() == ["ellian", "silverstella"]
 		and social.score("luke") == 62 and social.pets().size() == 1 and social.pets()[0].hp == 31
 		and social.offer(social.person("luke")).ok, "separation persists, affinity and local rehire stay intact")
-	suite.check(game.raid.start() and game.raid.join() and "pet:0" in game.raid.state.allies
+	suite.check(game.raid.start() and game.raid.join() and game.raid.state.allies == ["ellian", "silverstella"]
 		and not social.release_pet(0, social.pets()[0], true) and not social.recruit(social.person("luke"))
-		and game.raid.valid(game.player), "raid membership locks the registered lineup including indexed pets")
+		and game.raid.valid(game.player), "raid locks party changes and excludes pets")
 	game.raid.shorten(0)
 	var lineup: Array = game.raid.state.allies.duplicate()
 	suite.check(social.release_pet(0, social.pets()[0], true) and game.save_slot(3) == OK and game.load_slot(3)
 		and social.pets().is_empty() and game.raid.state.allies == lineup and game.raid.valid(game.player)
-		and game.raid.participants().back().actor.hp == 31,
+		and game.raid.participants().size() == 3,
 		"expired raid snapshot and post-expiry pet release survive reload")
 	suite.check(social.recruit(social.person("luke")) and social.pets("luke").size() == 1,
 		"after expiry the returning NPC retains their own monster")

@@ -34,18 +34,7 @@ func _init(field, participants: Array, slots: PackedVector2Array) -> void:
 			"route_goal":at, "repath_at":0.0, "facing":-1 if at.x < _boss.x else 1,
 			"motion":float(i % 4), "walking":false}
 		_extent = _extent.max((at - _leader).abs())
-		if Game.data.monsters.has(person.get("kind", "")):
-			# Only enrolled pets enter. Do not append them to the combat AI list.
-			var pet: Dictionary = field._spawn(person.kind, at, person.get("weapon", ""))
-			if pet.has("animal"):
-				actor.beast = pet.animal
-			elif pet.has("humanoid"):
-				actor.rig = pet.humanoid
-			elif person.kind == "slime":
-				actor.frames = field.SLIME_FRAMES
-			else:
-				actor.frames = [field._enemy_texture(pet)]
-		elif person.has_all(["appearance", "equipment", "gender", "hideHelmet"]):
+		if person.has_all(["appearance", "equipment", "gender", "hideHelmet"]):
 			var stats: Dictionary = field.party.Profiles.profile({"id":person.id, "npc":person})
 			actor.merge(field.party.combatant(preview, stats, i), true)
 			actor.raid_hold = false
@@ -215,15 +204,10 @@ func advance(field, delta: float) -> void:
 			_separate(field, actor, occupied, delta)
 		occupied.append(actor.at)
 		var moved: Vector2 = actor.at - before
-		if actor.has("beast"):
-			actor.beast.advance(moved, delta)
-		elif actor.has("rig"):
-			actor.rig.advance(before, actor.at, Rect2(), false, delta)
-		else:
-			actor.walking = moved.length_squared() > 0.01
-			if absf(moved.x) > 0.1:
-				actor.facing = -1 if moved.x > 0 else 1
-			actor.motion = fmod(actor.motion + delta * (12 if actor.walking else 6), 4.0)
+		actor.walking = moved.length_squared() > 0.01
+		if absf(moved.x) > 0.1:
+			actor.facing = -1 if moved.x > 0 else 1
+		actor.motion = fmod(actor.motion + delta * (12 if actor.walking else 6), 4.0)
 	for i in range(_paths_waiting.size() - 1, -1, -1):
 		if not _requested.has(_paths_waiting[i]):
 			_paths_waiting.remove_at(i)
@@ -231,12 +215,7 @@ func advance(field, delta: float) -> void:
 
 static func draw_shadow(canvas: CanvasItem, actor: Dictionary) -> void:
 	var at: Vector2 = actor.at.round()
-	if actor.has("beast"):
-		actor.beast.draw_shadow(canvas, at, SCALE)
-	elif actor.has("rig") and actor.rig.ground_shadow:
-		actor.rig.draw_ground_shadow(canvas, at)
-	elif actor.has("look") or (actor.has("rig") and not actor.rig.look.is_empty()):
-		Hero.draw_ground_shadow(canvas, at + Vector2.DOWN * SCALE, SCALE)
+	Hero.draw_ground_shadow(canvas, at + Vector2.DOWN * SCALE, SCALE)
 
 
 static func draw_fallen(canvas: CanvasItem, actor: Dictionary) -> void:
@@ -249,22 +228,12 @@ static func draw_fallen(canvas: CanvasItem, actor: Dictionary) -> void:
 
 static func draw_body(canvas: CanvasItem, actor: Dictionary, clock: float) -> void:
 	var at: Vector2 = actor.at.round()
-	if actor.has("beast"):
-		actor.beast.draw(canvas, at, SCALE, Color.WHITE)
-	elif actor.has("rig"):
-		actor.rig.draw(canvas, at, Color.WHITE)
-	elif actor.has("frames"):
-		var frame: Texture2D = actor.frames[int(clock * 4.0) % actor.frames.size()]
-		if frame:
-			var size := frame.get_size() * SCALE
-			canvas.draw_texture_rect(frame, Rect2(at - size * Vector2(0.5, 1), size), false)
-	else:
-		var pose := Transform2D(0, Vector2(actor.facing, 1) * SCALE, 0, at)
-		canvas.draw_set_transform_matrix(pose.translated_local(-Hero.FEET))
-		var age: float = clock - actor.get("taunt_started", -INF)
-		var lift := smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.22, 0.47, age)) if age < 0.47 else 0.0
-		Hero.draw_body(canvas, actor.look, int(actor.motion), actor.walking, Color.WHITE, -Vector2.ONE * lift)
-		if lift > 0:
-			canvas.draw_set_transform_matrix(pose.translated_local(-Hero.FEET + Vector2(1, -4) * lift))
-		Hero.draw_resting_equipment(canvas, actor.look, actor.second, int(actor.motion), actor.walking)
+	var pose := Transform2D(0, Vector2(actor.facing, 1) * SCALE, 0, at)
+	canvas.draw_set_transform_matrix(pose.translated_local(-Hero.FEET))
+	var age: float = clock - actor.get("taunt_started", -INF)
+	var lift := smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.22, 0.47, age)) if age < 0.47 else 0.0
+	Hero.draw_body(canvas, actor.look, int(actor.motion), actor.walking, Color.WHITE, -Vector2.ONE * lift)
+	if lift > 0:
+		canvas.draw_set_transform_matrix(pose.translated_local(-Hero.FEET + Vector2(1, -4) * lift))
+	Hero.draw_resting_equipment(canvas, actor.look, actor.second, int(actor.motion), actor.walking)
 	canvas.draw_set_transform(Vector2.ZERO)

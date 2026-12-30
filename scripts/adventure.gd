@@ -2,6 +2,7 @@ extends Control
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
 const QuestBoard := preload("res://scripts/quest_board.gd")
+const RaidApplication := preload("res://scripts/raid_application.gd")
 const RaidRoster := preload("res://scripts/raid_roster.gd")
 const RaidUI := preload("res://scripts/raid_ui.gd")
 const CompanionPanel := preload("res://scripts/companion_panel.gd")
@@ -84,6 +85,7 @@ const FIXED_POPUP_SIZES := {
 	"settlement": CompanionPanel.WINDOW_SIZE,
 	"square": TownSquare.WINDOW_SIZE,
 	"raid_roster": RaidRoster.WINDOW_SIZE,
+	"raid_apply": RaidApplication.WINDOW_SIZE,
 	"explore": EXPLORATION_SIZE,
 	"outfit": Vector2i(702, 444),
 	# Multiples of 6 keep the centered window on whole pixels at QHD (4/3).
@@ -1463,6 +1465,8 @@ func _fit_service(popup: PopupPanel) -> void:
 		return
 	popup.set_meta("fitted_section", section)
 	var fixed_size: Vector2i = FIXED_POPUP_SIZES.get(section, Vector2i.ZERO)
+	if section == "companions" and Game.raid.party_locked():
+		fixed_size.y += CompanionPanel.LOCK_HEIGHT
 	if fixed_size != Vector2i.ZERO:
 		popup.wrap_controls = false
 		popup.min_size = fixed_size
@@ -1494,6 +1498,9 @@ func _refresh_service(popup: PopupPanel) -> void:
 
 func _fill_service(popup: PopupPanel, section: String) -> void:
 	match section:
+		"raid_apply":
+			RaidApplication.new().setup(self, popup)
+			return
 		"raid_roster":
 			RaidRoster.new().setup(self, popup)
 			return

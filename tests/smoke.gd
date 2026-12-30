@@ -527,11 +527,23 @@ func test_raid() -> void:
 	list.hide()
 	await process_frame
 	await process_frame
-	check(raid.join() and not raid.join() and raid.count() == 1, "player registers exactly once")
+	var apply: Button = board.find_child("RaidApply", true, false)
+	apply.pressed.emit()
+	await process_frame
+	popup = adventure._top_modal()
+	var submit: Button = popup.find_child("SubmitRaid", true, false)
+	check(popup.get_meta("section") == "raid_apply" and not submit.disabled and not raid.party_locked(), "application awaits confirmation")
+	submit.pressed.emit()
+	await process_frame
+	check(raid.party_locked() and not raid.join() and raid.count() == 1, "player registers exactly once")
+	check(popup.find_child("ReviewParty", true, false) != null and popup.find_child("SubmitRaid", true, false) == null, "read-only confirmation")
+	popup.hide()
+	await process_frame
+	await process_frame
 	check(game.save_slot(1) == OK, "save before recruitment")
 	game._advance_days(45, false, true)
 	var ids: Array = raid.state.npcs.duplicate()
-	check(raid.ready() and raid.count() >= 12 and raid.count() <= 15 and not raid.recruit(), "whole teams stop recruiting at threshold")
+	check(raid.ready() and raid.count() == 12 and not raid.recruit(), "whole teams stop recruiting at threshold")
 	check(raid.valid(game.player) and raid.notice() == "ready" and not raid.departure_due(), "consistent party lineup and pending announcement")
 	check(game.load_slot(1) and raid.count() == 1, "restore before recruitment")
 	game._advance_days(45, true)
@@ -584,19 +596,35 @@ func test_raid() -> void:
 	check(raid.start(), "reset frees test contract")
 	while raid.recruit():
 		pass
-	var recruited: int = raid.count()
-	check(raid.notice().is_empty() and not raid.departure_due(), "NPC-only raid waits for player")
+	check(raid.count() == 12 and raid.closed_to_player() and not raid.join() and not raid.recruit(),
+		"NPCs may fill the last seat, no late registration")
+	check(raid.notice().is_empty() and not raid.departure_due() and not raid.party_locked(), "no alert or lock for bystander")
+	check(game.save_slot(2) == OK and game.load_slot(2) and raid.closed_to_player(), "closed roster persists on closing day")
+	adventure.show_city("guild")
+	guild = adventure._top_modal()
+	adventure._service_popup("raid_board", guild)
+	board = adventure._top_modal()
+	var closed: Button = board.find_child("RaidApply", true, false)
+	check(closed.disabled and closed.text == "인원 마감", "closed board rejects enrollment")
+	board.hide()
+	guild.hide()
+	await process_frame
+	game._advance_days(1, false, true)
+	check(raid.state.is_empty() and not raid.local(), "closed NPC quest vanishes the following day during exploration")
+	check(raid.start(), "next test after automatic cleanup")
 	game.player.companions = [{"kind":"wolf", "name":"늑대", "hp":3}, {"kind":"wolf", "name":"늑대", "hp":4}]
 	game.player.party = {"members":["동료"]}
-	check(raid.join() and raid.count() == recruited + 4 and raid.participants()[0].is_player, "late player party fits without displacing NPCs")
-	check(raid.valid(game.player) and raid.participants()[3].actor.hp == 4, "same-name pets keep distinct identities")
+	check(raid.join() and raid.count() == 2 and raid.state.allies == ["member:0"], "legacy name-only adventurer can join without pets")
+	while raid.recruit():
+		pass
+	check(raid.valid(game.player) and raid.count() == 12 and raid.participants()[0].is_player, "exact human roster")
 	raid.acknowledge("ready")
 	var pending: Dictionary = game.player.raid.duplicate(true)
-	check(raid.depart(), "late registration can depart")
+	check(raid.depart(), "registered party can depart")
 	adventure._enter_field(adventure.Expedition.RAID_TEST)
 	var trial = adventure.field
-	check(trial.field_companions.is_empty() and trial.company.actors.size() == recruited + 3, "registered companions only, no duplicates")
-	check(trial.company.actors[1].has("beast") and trial.company.actors[2].has("beast"), "registered wolves both drawn")
+	check(trial.field_companions.is_empty() and trial.company.actors.size() == 11, "human registrations only, no pets")
+	check(trial.company.actors.all(func(a): return a.has("look")), "all human actors")
 	adventure.show_city()
 	game.player.raid = pending
 	var today: int = game.player.elapsedDays

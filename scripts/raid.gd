@@ -5,7 +5,8 @@ extends RefCounted
 const Muster := preload("res://scripts/raid_muster.gd")
 const BOSS := "death_knight"
 const TITLE := "죽음의 기사 토벌"
-const MINIMUM := 12
+const CAPACITIES := {BOSS: 12}
+const PREVIOUS_MINIMUM := 12
 const LEGACY_MINIMUM := 16
 const DAYS := 60
 const CHANCES := [35, 45, 60, 75, 100, 100]
@@ -20,7 +21,7 @@ func start() -> bool:
 		return false
 	var today := int(Game.player.elapsedDays)
 	Game.player.raid = {
-		"boss": BOSS, "recruitLimit": MINIMUM, "city": int(Game.player.city), "started": today, "deadline": today + DAYS,
+		"boss": BOSS, "capacity": CAPACITIES[BOSS], "city": int(Game.player.city), "started": today, "deadline": today + DAYS,
 		"seed": randi(), "status": "open", "npcs": [], "joined": false, "allies": [],
 		"announced": false, "warning": 0, "failureSeen": false,
 	}
@@ -60,20 +61,57 @@ func participants() -> Array:
 	return Muster.participants()
 
 
+func capacity() -> int:
+	return CAPACITIES[state.get("boss", BOSS)]
+
+
+func vacancies() -> int:
+	return maxi(0, capacity() - count())
+
+
+func closed_to_player() -> bool:
+	return active() and not state.joined and vacancies() == 0
+
+
+func party_locked() -> bool:
+	return state.get("joined", false) and state.status in ["open", "standby"]
+
+
 func ready() -> bool:
-	return active() and state.joined and count() >= MINIMUM
+	return active() and state.joined and vacancies() == 0
 
 
 func departure_due() -> bool:
 	return ready() and state.announced and local()
 
 
-func join() -> bool:
-	if not active() or not local() or state.joined or Guild.rank_index() < 0:
+func can_apply() -> bool:
+	return active() and local() and not state.joined and vacancies() > 0 and Guild.rank_index() >= 0
+
+
+func companion_slots(eligible: Array) -> int:
+	return mini(eligible.size(), mini(Muster.MAX_ALLIES, maxi(0, vacancies() - 1)))
+
+
+func join(selection: Variant = null) -> bool:
+	if not can_apply():
 		return false
-	state.allies = Muster.allies()
+	var eligible := Muster.allies()
+	var required := companion_slots(eligible)
+	# Never silently choose among several companions on a partial admission.
+	if selection == null:
+		selection = [] if required == 0 else eligible
+	if not selection is Array or selection.size() != required:
+		return false
+	var chosen := []
+	for id: String in eligible:
+		if id in selection and id not in state.npcs and id not in chosen:
+			chosen.append(id)
+	if chosen.size() != required:
+		return false
+	state.allies = chosen
 	state.joined = true
-	Game.add_activity("guild", "레이드 참여", "%s · 일행 %d명" % [TITLE, 1 + state.allies.size()])
+	Game.add_activity("guild", "레이드 참여", "%s · 일행 %d명" % [TITLE, 1 + chosen.size()])
 	if ready():
 		_log_ready()
 	return true
@@ -89,51 +127,60 @@ func restore_enrollment() -> void:
 	var r := state
 	if r.get("status") not in ["open", "standby"]:
 		return
+	var was_full := vacancies() == 0
 	var excluded := {}
 	for id: String in r.npcs:
 		if not Muster.accepts_raid(id):
 			excluded[id] = true
-	if excluded.is_empty():
-		return
-	for team: Array in Game.player.npcParties:
-		if team.any(func(id): return excluded.has(id)):
-			for id: String in team:
-				excluded[id] = true
-	var was_full := count() >= MINIMUM
-	r.npcs = r.npcs.filter(func(id): return not excluded.has(id))
+	if not excluded.is_empty():
+		for team: Array in Game.player.npcParties:
+			if team.any(func(id): return excluded.has(id)):
+				for id: String in team:
+					excluded[id] = true
+		r.npcs = r.npcs.filter(func(id): return not excluded.has(id))
+	# Pets stay with their owners. Only the raid references are removed.
+	r.allies = r.allies.filter(func(id): return not id.begins_with("pet:"))
+	if count() <= capacity():
+		r.erase("recruitLimit")
+		r.capacity = capacity()
 	if not was_full:
 		return
-	# Keep an earned departure available without rerolling the whole list,
-	# spending days, drawing from the global RNG or repeating the ready alert.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([r.seed, "raid_replacements", r.npcs])
-	while count() < MINIMUM:
-		var ids := Muster.recruit(r.npcs, rng)
+	while vacancies() > 0:
+		var ids := Muster.recruit(r.npcs, rng, vacancies())
 		if ids.is_empty():
 			r.announced = false
+			r.erase("closedDay")
 			r.status = "open" if r.deadline > Game.player.elapsedDays else "expired"
 			return
 		r.npcs.append_array(ids)
+	if closed_to_player():
+		r.get_or_add("closedDay", int(Game.player.elapsedDays))
 
 
 # Rolls depend only on the saved seed, the day and the number already recruited.
 # Loading a save or opening a board never advances the random sequence.
 func recruit(observer := -1, manual := true) -> bool:
-	if not active() or count() >= MINIMUM:
+	if not active() or vacancies() == 0:
 		return false
 	var elapsed := int(Game.player.elapsedDays) - int(state.started)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([state.seed, elapsed, state.npcs.size()])
 	if not manual and (elapsed < 1 or rng.randi_range(1, 100) > CHANCES[floori((elapsed - 1) / 10.0)]):
 		return false
-	var ids := Muster.recruit(state.npcs, rng)
+	var ids := Muster.recruit(state.npcs, rng, vacancies())
 	if ids.is_empty():
 		return false
 	state.npcs.append_array(ids)
+	if closed_to_player():
+		state.closedDay = int(Game.player.elapsedDays)
 	if (observer == -1 and local()) or observer == state.city:
 		var leader: String = Game.npc_roster(state.city).filter(func(npc): return npc.id == ids[0])[0].name
 		var who := "%s 파티 %d명" % [leader, ids.size()] if ids.size() > 1 else leader
 		Game.add_activity("guild", "레이드 합류", "%s · 총 %d명" % [who, count()])
+		if closed_to_player():
+			Game.add_activity("guild", "레이드 인원 마감", "%s · %d명" % [TITLE, count()])
 	if ready():
 		_log_ready()
 	return true
@@ -141,6 +188,10 @@ func recruit(observer := -1, manual := true) -> bool:
 
 func advance_day(observer: int) -> void:
 	if not active():
+		return
+	if closed_to_player():
+		if Game.player.elapsedDays > state.closedDay:
+			reset()
 		return
 	if remaining() == 0:
 		_expire(observer)
@@ -152,7 +203,7 @@ func advance_day(observer: int) -> void:
 
 # Debug controls shorten only this contract, never world time or markets.
 func shorten(days: int) -> void:
-	if not active() or days < 0 or days >= remaining():
+	if not active() or closed_to_player() or days < 0 or days >= remaining():
 		return
 	state.deadline = int(Game.player.elapsedDays) + days
 	if days == 0:
@@ -170,7 +221,7 @@ func _expire(observer: int) -> void:
 
 # Re-use the original standby snapshot, including saves from before RAID 09.
 func can_enter() -> bool:
-	return local() and state.status == "standby" and state.joined and count() >= MINIMUM
+	return local() and state.status == "standby" and state.joined and vacancies() == 0
 
 
 func depart() -> bool:
@@ -249,7 +300,7 @@ func remove_pet(index: int) -> void:
 			state.allies.remove_at(i)
 		elif slot > index:
 			state.allies[i] = "pet:%d" % (slot - 1)
-	if count() < MINIMUM:
+	if vacancies() > 0:
 		state.announced = false
 		state.status = "open"
 
@@ -296,12 +347,21 @@ func valid(saved: Dictionary) -> bool:
 		return false
 	if (r.status == "standby" and not r.announced) or (r.failureSeen and r.status != "expired"):
 		return false
-	if r.announced and 1 + r.allies.size() + r.npcs.size() < MINIMUM:
+	var size: int = r.npcs.size() + (1 + r.allies.size() if r.joined else 0)
+	if r.announced and size < CAPACITIES[r.boss]:
 		return false
-	# An earlier contract could finish recruitment with a team of four at 15,
-	# then admit the player and three allies. Never truncate a saved team.
+	# Old contracts could contain a complete extra team and late applicants.
+	# Their original recruitment bounds are used only when reading those saves.
 	var limit: Variant = r.get("recruitLimit", LEGACY_MINIMUM)
-	if not limit is int or limit not in [MINIMUM, LEGACY_MINIMUM]:
+	if r.has("capacity"):
+		if not r.capacity is int or r.capacity != CAPACITIES[r.boss] or r.has("recruitLimit") or size > r.capacity:
+			return false
+		limit = r.capacity
+		if r.status == "open" and not r.joined and size == limit and not r.has("closedDay"):
+			return false
+	elif not limit is int or limit not in [PREVIOUS_MINIMUM, LEGACY_MINIMUM]:
+		return false
+	if r.has("closedDay") and (not r.closedDay is int or r.closedDay != saved.elapsedDays or r.joined or r.status != "open" or size < CAPACITIES[r.boss]):
 		return false
 	if r.allies.size() > Muster.MAX_ALLIES or r.npcs.size() > limit + 3:
 		return false
@@ -312,6 +372,8 @@ func valid(saved: Dictionary) -> bool:
 	var used := {}
 	for id in r.allies:
 		if not id is String or not allies.has(id) or used.has(id):
+			return false
+		if r.has("capacity") and (id.begins_with("pet:") or Game.data.monsters.has(allies[id].get("kind", ""))):
 			return false
 		used[id] = true
 	var locals := {}

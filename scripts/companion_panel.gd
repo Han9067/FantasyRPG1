@@ -3,6 +3,7 @@ extends "res://scripts/pet_details.gd"
 const Profiles := preload("res://scripts/companion_profiles.gd")
 const SettlementPanel := preload("res://scripts/settlement_panel.gd")
 const Dialog := preload("res://scripts/square_dialog.gd")
+const LOCK_HEIGHT := 67
 const WINDOW_SIZE := Vector2i(1326, 938)
 
 # Only the player and hired adventurers have party slots. Pet indices are local
@@ -19,7 +20,7 @@ func setup(adventure: Control) -> void:
 	pet_changed.connect(_render)
 	name = "CompanionPanel"
 	texture_filter = TEXTURE_FILTER_NEAREST
-	custom_minimum_size = Vector2(1284, 821)
+	custom_minimum_size = Vector2(1284, 821 + (LOCK_HEIGHT if Game.raid.party_locked() else 0))
 	_read_party()
 	show_member(1 if members.size() > 1 else 0)
 
@@ -61,11 +62,21 @@ func _render() -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
+	var offset := 0
+	if Game.raid.party_locked():
+		offset = LOCK_HEIGHT
+		var bar := _panel(self, 0, 0, 1284, 55, PALE, TRIM)
+		bar.name = "RaidPartyLock"
+		_mark(bar, 20, 13, "lock", BRASS)
+		_text(bar, 57, 0, 180, 55, "파티 편성 잠금", 23, BRASS)
+		_line(bar, 245, 11, 2, 33)
+		_text(bar, 269, 0, 752, 55, "%s이 끝날 때까지 영입과 헤어지기가 제한됩니다." % Game.raid.TITLE, 21, SUB)
+		_text(bar, 1024, 0, 240, 55, "레이드 참여  %d명" % (1 + Game.raid.state.allies.size()), 22, GREEN, RIGHT)
 	for i in 2:
 		var pet := i == 1
 		var chosen := monster_tab == pet
 		var action := show_pet.bind(0, 0) if pet else show_member.bind(selected)
-		var button := _button(self, i * 648, 0, 636, 55, "", action, "gold" if chosen else "normal")
+		var button := _button(self, i * 648, offset, 636, 55, "", action, "gold" if chosen else "normal")
 		button.name = "MonsterTab" if pet else "PartyTab"
 		var foreground := DARK if chosen else LIGHT
 		var x := 261 if pet else 273
@@ -75,7 +86,7 @@ func _render() -> void:
 		if pet and Growth.available():
 			_pet_dot(button, 388, 18)
 	board = Control.new()
-	_place(self, board, 0, 68, 1284, 753)
+	_place(self, board, 0, 68 + offset, 1284, 753)
 	var details := _panel(board, 824, 0, 460, 753, PAPER, DARK)
 	if monster_tab:
 		_monsters()
@@ -104,7 +115,7 @@ func _party() -> void:
 			_line(empty, 167, 101, 48, 6)
 			_line(empty, 188, 80, 6, 48)
 			_text(empty, 0, 146, 382, 47, "빈자리", 28, SUB, CENTER)
-			_text(empty, 0, 205, 382, 38, "광장에서 동료를 영입하세요.", 21, SUB, CENTER)
+			_text(empty, 0, 205, 382, 38, "레이드 참여 중에는 영입할 수 없습니다." if Game.raid.party_locked() else "광장에서 동료를 영입하세요.", 21, SUB, CENTER)
 
 
 func _member_card(card: Panel, index: int) -> void:
@@ -116,7 +127,13 @@ func _member_card(card: Panel, index: int) -> void:
 		var badge := _panel(card, 60 + 29 * hero.name.length(), 15, 88, 35, Color("#fae5b2"), TRIM)
 		_text(badge, 0, -1, 88, 35, "파티장", 18, BRASS, CENTER)
 	_line(card, 17, 62, 348, 2)
-	Profiles.avatar(card, hero, 7, 65, 170, 193, 5)
+	if Game.raid.party_locked():
+		var key_id: String = hero.id if not hero.id.is_empty() else "member:%d" % (index - 1)
+		var enrolled: bool = hero.me or key_id in Game.raid.state.allies
+		_tag(card, 17, 69, 142, "레이드 참여" if enrolled else "레이드 불참", enrolled)
+		Profiles.avatar(card, hero, 7, 106, 170, 147, 4)
+	else:
+		Profiles.avatar(card, hero, 7, 65, 170, 193, 5)
 	if hero.known:
 		for i in 3:
 			var y := 74 + 61 * i

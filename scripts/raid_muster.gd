@@ -27,7 +27,7 @@ static func ally_map(player: Dictionary, residents: Array) -> Dictionary:
 				result[person.id] = person
 			elif member.get("name", "") != "":
 				result["member:%d" % i] = member
-	# The party is locked during enrollment. Identical pets still have distinct slots.
+	# Only used for validating pre-capacity saves and reading expired archives.
 	var pets: Array = player.get("companions", [])
 	for i in pets.size():
 		result["pet:%d" % i] = pets[i]
@@ -47,18 +47,18 @@ static func registered(player: Dictionary, residents: Array) -> Dictionary:
 	return result
 
 
-# Human party members take precedence over tamed companions.
+# Use the same stable keys as ally_map, even for a name-only legacy party.
+static func member_key(row: Dictionary) -> String:
+	return row.id if not row.id.is_empty() else "member:%d" % row.index
+
+
 static func allies() -> Array:
 	var selected := []
-	var available := ally_map(Game.player, Game.npc_roster())
-	for id: String in available:
-		var actor: Dictionary = available[id]
-		if id.begins_with("pet:") and not Game.data.monsters.has(actor.get("kind", "")):
-			continue
-		if _fit(actor):
-			selected.append(id)
-			if selected.size() == MAX_ALLIES:
-				break
+	for row: Dictionary in Game.social.member_rows():
+		var actor: Dictionary = row.npc if not row.npc.is_empty() else (row.entry if row.entry is Dictionary else {})
+		var meters: Dictionary = Game.player.get("npcResources", {}).get(row.id, {})
+		if _fit(actor) and meters.get("hp", 1) > 0 and not Game.data.monsters.has(actor.get("kind", "")):
+			selected.append(member_key(row))
 	return selected
 
 
@@ -69,7 +69,9 @@ static func accepts_raid(id: String) -> bool:
 
 
 # One weighted draw per team. The leader decides and all members join together.
-static func recruit(enrolled: Array, rng: RandomNumberGenerator) -> Array:
+static func recruit(enrolled: Array, rng: RandomNumberGenerator, seats: int) -> Array:
+	if seats <= 0:
+		return []
 	var locals := Game.npc_roster(Game.player.raid.city)
 	var parties := Game.npc_party_index(locals)
 	var reserved := ally_map(Game.player, locals)
@@ -77,7 +79,7 @@ static func recruit(enrolled: Array, rng: RandomNumberGenerator) -> Array:
 	var weights := PackedFloat32Array()
 	for actor: Dictionary in locals:
 		var team: Array = parties.get(actor.id, [actor])
-		if team[0].id != actor.id:
+		if team[0].id != actor.id or team.size() > seats:
 			continue
 		var ids := []
 		for member: Dictionary in team:
@@ -87,6 +89,23 @@ static func recruit(enrolled: Array, rng: RandomNumberGenerator) -> Array:
 		if ids.size() == team.size():
 			teams.append(ids)
 			weights.append(WEIGHT.get(actor.personality, 100))
+	# Do not spend the last solo on an early draw if that would leave
+	# an unfillable remainder. Bit k represents an achievable total of k.
+	var totals := 1
+	for team: Array in teams:
+		totals |= totals << team.size()
+	if totals & (1 << seats):
+		var allowed := {}
+		for i in teams.size():
+			var n: int = teams[i].size()
+			if not allowed.has(n):
+				var rest := 1
+				for j in teams.size():
+					if j != i:
+						rest |= rest << teams[j].size()
+				allowed[n] = (rest & (1 << (seats - n))) != 0
+			if not allowed[n]:
+				weights[i] = 0
 	return [] if teams.is_empty() else teams[rng.rand_weighted(weights)]
 
 

@@ -35,7 +35,7 @@ func lineup(trial: int, mastery: int, potion: String) -> Array:
 		var group := []
 		var split := false
 		while group.size() < 15:
-			var ids: Array = game.raid.Muster.recruit(group, rng)
+			var ids: Array = game.raid.Muster.recruit(group, rng, 15 - group.size())
 			if ids.is_empty():
 				break
 			group.append_array(ids)

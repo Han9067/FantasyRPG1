@@ -28,11 +28,11 @@ func run(s: SceneTree) -> void:
 	var reserved := locals.map(func(npc): return npc.id).filter(func(id):
 		return id not in [companion.id, guest, volunteer] and id not in team)
 	var rng := RandomNumberGenerator.new()
-	s.check(raid.Muster.recruit(reserved, rng) == [volunteer], "one pet allowed and two pets block a guest")
+	s.check(raid.Muster.recruit(reserved, rng, 12) == [volunteer], "one pet allowed and two pets block a guest")
 	reserved.append(volunteer)
-	s.check(raid.Muster.recruit(reserved, rng).is_empty(), "ineligible member blocks the whole external party")
+	s.check(raid.Muster.recruit(reserved, rng, 12).is_empty(), "ineligible member blocks the whole external party")
 	owned[team[-1]].pop_back()
-	s.check(raid.Muster.recruit(reserved, rng) == team, "external party returns together after pet loss")
+	s.check(raid.Muster.recruit(reserved, rng, 12) == team, "external party returns together after pet loss")
 	owned[team[-1]].append(pet.duplicate())
 
 	# Simulate a registration from before the restriction. Keep identities,
@@ -59,3 +59,21 @@ func run(s: SceneTree) -> void:
 	var archived: Array = raid.state.npcs.duplicate()
 	raid.restore_enrollment()
 	s.check(raid.state.status == "expired" and raid.state.npcs == archived and guest in archived, "expired rosters preserve their original history")
+
+	# A partial party is a selection from the current party, never a dismissal.
+	game.player.party = {"members":["루크", "리아", "실버스텔라"]}
+	var members: Array = game.social.human_ids()
+	var available: Array = singles.filter(func(npc): return npc.id not in members and raid.Muster.accepts_raid(npc.id)).map(func(npc): return npc.id)
+	for taken in [8, 9, 10, 11]:
+		raid.reset()
+		s.check(raid.start(), "partial admission setup")
+		raid.state.npcs = available.slice(0, taken)
+		if taken in [9, 10]:
+			s.check(not raid.join() and not raid.join([]) and not raid.join(members)
+				and not raid.join(["pet:0"]) and not raid.join(["lia", "lia"]), "reject ambiguous, invalid or oversized selection")
+		var selected: Array = members.slice(taken - 8)
+		s.check(raid.join(selected) and raid.ready() and raid.count() == 12 and raid.state.allies == selected
+			and raid.party_locked() and game.social.human_ids() == members, "only selected humans enroll at %d/12" % taken)
+		s.check(raid.valid(game.player) and not raid.recruit() and not raid.join(), "roster capped after application")
+		raid.shorten(0)
+		s.check(not raid.party_locked(), "unlock after expiration")

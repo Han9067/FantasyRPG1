@@ -55,8 +55,8 @@ func _status() -> Array:
 	match raid.state.status:
 		"standby": return ["출발 대기", BLUE]
 		"expired": return ["기한 만료", RED]
-	if raid.count() >= raid.MINIMUM:
-		return ["출발 준비 완료" if raid.state.joined else "모집 완료", GREEN]
+	if raid.vacancies() == 0:
+		return ["출발 준비 완료" if raid.state.joined else "인원 마감", GREEN]
 	return ["참여 중", BLUE] if raid.state.joined else ["모집 중", GOLD]
 
 
@@ -94,19 +94,24 @@ func _summary(body: VBoxContainer) -> void:
 	badge.custom_minimum_size.x = 170
 	ui._separator(panel)
 	var progress: HBoxContainer = ui._row(panel)
-	_line(progress, "참여 %d명  /  최소 %d명" % [raid.count(), raid.MINIMUM], 25, ui.INK)
+	var seats := "참여 %d명  /  정원 %d명" % [raid.count(), raid.capacity()]
+	if raid.count() > raid.capacity():
+		seats = "기존 참여 명단  %d명" % raid.count()
+	_line(progress, seats, 25, ui.INK)
 	ui._spacer(progress)
-	if raid.active():
+	if raid.closed_to_player():
+		_line(progress, "공략 중", 25, GREEN)
+	elif raid.active():
 		_line(progress, "남은 기한  %d일" % raid.remaining(), 25, RED if raid.remaining() <= 10 else ui.INK)
 	else:
 		_line(progress, "기한 정지" if raid.state.status == "standby" else "모집 종료", 25, status[1])
 	var meter := ProgressBar.new()
 	meter.show_percentage = false
 	meter.custom_minimum_size.y = 19
-	meter.max_value = raid.MINIMUM
-	meter.value = mini(raid.count(), raid.MINIMUM)
+	meter.max_value = raid.capacity()
+	meter.value = mini(raid.count(), raid.capacity())
 	meter.add_theme_stylebox_override("background", ui._style(Color("#dec7a5"), Color("#a77745"), 0))
-	var fill := Color("#538456") if raid.count() >= raid.MINIMUM else Color("#d39a3d")
+	var fill := Color("#538456") if raid.vacancies() == 0 else Color("#d39a3d")
 	meter.add_theme_stylebox_override("fill", ui._style(fill, fill, 0))
 	panel.add_child(meter)
 
@@ -117,38 +122,38 @@ func board(body: VBoxContainer, popup: PopupPanel) -> void:
 	body.custom_minimum_size.x = 680
 	_summary(body)
 	var info := _paper(body)
-	if raid.state.status == "expired":
+	if raid.closed_to_player():
+		_line(info, "참여 인원이 모두 차 신청이 마감되었습니다.", 24, GREEN)
+		_line(info, "이 퀘스트는 내일 목록에서 사라집니다.", 22)
+	elif raid.state.status == "expired":
 		_line(info, "출발 기한이 지나 토벌이 종료되었습니다.", 25, RED)
 		_line(info, "레이드 테스트에서 초기화할 수 있습니다.")
 	elif raid.state.status == "standby":
 		_line(info, "푸른 봉인실에서 전장 배치를 시험할 수 있습니다.", 25, GREEN)
 		_line(info, "귀환하면 명단은 유지되고 소모품과 체력은 복구됩니다.", 22)
 	else:
-		_line(info, "모험가들과 함께 죽음의 기사를 처치하세요.", 25, ui.INK)
-		_line(info, "참여 등급 제한 없음  ·  신청 후 취소 불가", 22)
+		if raid.state.joined:
+			_line(info, "내 일행 %d명 참여  ·  파티 편성 잠금" % (raid.state.allies.size() + 1), 24, GREEN)
+			_line(info, "길드에서 출발을 결정하세요." if raid.ready() else "남은 자리 %d명은 길드에서 모집합니다." % raid.vacancies(), 22)
+		else:
+			_line(info, "모험가들과 함께 죽음의 기사를 처치하세요.", 25, ui.INK)
+			_line(info, "길들인 몬스터는 레이드에 참여할 수 없습니다.", 22, RED)
 		ui._separator(info)
 		_line(info, "예상 보상   50,000실링   ·   공헌도 500   ·   평판 300", 22, GOLD)
 		_line(info, "테스트 중에는 보상과 불이익이 적용되지 않습니다.", 20)
 	var actions: HBoxContainer = ui._row(body)
 	_action(actions, "참여 모험가 목록", ui._service_popup.bind("raid_roster", popup))
+	if raid.party_locked():
+		_action(actions, "참여 현황", ui._service_popup.bind("raid_apply", popup), not raid.can_enter())
+		if not raid.can_enter():
+			return
 	if raid.can_enter():
 		_action(actions, "전장 입장", ui.enter_raid, true)
 		return
-	var caption := "참여 신청"
-	if raid.state.joined:
-		caption = "참여 중"
-	elif raid.active():
-		var allies := raid.Muster.allies().size()
-		if allies > 0:
-			caption += "  (%d명)" % (1 + allies)
-	if not raid.active():
-		caption = _status()[0]
-	var apply := _action(actions, caption, func():
-		if popup.visible and Game.raid.join():
-			ui._refresh_service(popup)
-			Toast.post("죽음의 기사 토벌에 참여했습니다.")
-	, raid.active() and not raid.state.joined)
-	apply.disabled = not raid.active() or raid.state.joined
+	var caption: String = "참여 신청" if raid.can_apply() else _status()[0]
+	var apply := _action(actions, caption, ui._service_popup.bind("raid_apply", popup), raid.can_apply())
+	apply.name = "RaidApply"
+	apply.disabled = not raid.can_apply()
 
 
 func controls(body: VBoxContainer, popup: PopupPanel) -> void:
@@ -159,20 +164,22 @@ func controls(body: VBoxContainer, popup: PopupPanel) -> void:
 	var hint := "%s 길드의 특수 퀘스트에서 참여를 신청하세요." % raid.city_name()
 	if raid.state.status == "standby":
 		hint = "같은 명단으로 푸른 봉인실에 다시 입장할 수 있습니다." if raid.local() else "%s에서 전장에 입장할 수 있습니다." % raid.city_name()
+	elif raid.closed_to_player():
+		hint = "인원 마감  ·  내일 특수 퀘스트 목록에서 사라집니다."
 	elif not raid.active():
 		hint = "다시 시험하려면 레이드를 초기화하세요."
 	elif raid.state.joined:
-		hint = "%s 길드에서 출발할 수 있습니다." % raid.city_name() if raid.ready() else "최소 인원이 모이면 출발 준비를 알려드립니다."
+		hint = "%s 길드에서 출발할 수 있습니다." % raid.city_name() if raid.ready() else "정원이 차면 출발 준비를 알려드립니다."
 	_line(body, hint, 23, ui.INK)
 	var row: HBoxContainer = ui._row(body)
-	var full := not raid.active() or raid.count() >= raid.MINIMUM
+	var full := not raid.active() or raid.vacancies() == 0
 	_action(row, "한 팀 추가", _test_action.bind(popup, "one")).disabled = full
-	_action(row, "최소 인원 충족", _test_action.bind(popup, "fill")).disabled = full
+	_action(row, "정원 채우기", _test_action.bind(popup, "fill")).disabled = full
 	_action(row, "참여 모험가 목록", ui._service_popup.bind("raid_roster", popup))
 	row = ui._row(body)
 	for n: int in [10, 1, 0]:
 		var label := "%d일 남기기" % n if n else "기한 만료"
-		_action(row, label, _test_action.bind(popup, "shorten", n)).disabled = raid.remaining() <= n
+		_action(row, label, _test_action.bind(popup, "shorten", n)).disabled = raid.closed_to_player() or raid.remaining() <= n
 	_line(body, "레이드 기한만 변경됩니다. 월드맵의 날짜는 그대로 유지됩니다.", 20)
 	ui._separator(body)
 	row = ui._row(body)
@@ -187,7 +194,7 @@ func _test_action(popup: PopupPanel, action: String, days := 0) -> void:
 		return
 	match action:
 		"one", "fill":
-			while Game.raid.count() < Game.raid.MINIMUM:
+			while Game.raid.vacancies() > 0:
 				if not Game.raid.recruit():
 					Toast.post("현재 추가할 수 있는 모험가가 없습니다.")
 					break
