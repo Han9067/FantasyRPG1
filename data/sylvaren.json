@@ -32826,6 +32826,8 @@
     {
       "id": "luke",
       "name": "루크",
+      "combatStyle": "melee",
+      "preferredWeapon": "sword_shield",
       "english": "Luke",
       "title": "",
       "gender": "남",
@@ -32882,6 +32884,8 @@
     {
       "id": "theoreon",
       "name": "디오렌",
+      "combatStyle": "melee",
+      "preferredWeapon": "polearm",
       "english": "Theoreon",
       "title": "",
       "gender": "남",
@@ -32933,6 +32937,8 @@
     {
       "id": "ellian",
       "name": "엘리안",
+      "combatStyle": "melee",
+      "preferredWeapon": "polearm",
       "english": "Ellian",
       "title": "",
       "gender": "남",
@@ -32984,6 +32990,8 @@
     {
       "id": "silverstella",
       "name": "실버스텔라",
+      "combatStyle": "ranged",
+      "preferredWeapon": "bow",
       "english": "Silverstella",
       "title": "은빛 궁수",
       "gender": "여",
@@ -33036,6 +33044,8 @@
     {
       "id": "lia",
       "name": "리아",
+      "combatStyle": "magic",
+      "preferredWeapon": "staff",
       "english": "Lia",
       "title": "",
       "gender": "여",
@@ -33099,6 +33109,8 @@
     {
       "id": "gallon",
       "name": "갤런",
+      "combatStyle": "melee",
+      "preferredWeapon": "spear",
       "english": "Gallon",
       "title": "오크 사냥꾼",
       "gender": "남",
@@ -33150,6 +33162,8 @@
     {
       "id": "serafina",
       "name": "세라피나",
+      "combatStyle": "magic",
+      "preferredWeapon": "staff",
       "english": "Serafina",
       "title": "",
       "gender": "여",
@@ -33217,6 +33231,8 @@
     {
       "id": "russ",
       "name": "러스",
+      "combatStyle": "melee",
+      "preferredWeapon": "sword",
       "english": "Russ",
       "title": "",
       "gender": "남",
@@ -33268,6 +33284,8 @@
     {
       "id": "dohyun",
       "name": "도현",
+      "combatStyle": "",
+      "preferredWeapon": "",
       "english": "Dohyun",
       "title": "",
       "gender": "남",
@@ -33304,6 +33322,8 @@
     {
       "id": "elena",
       "name": "엘레나",
+      "combatStyle": "",
+      "preferredWeapon": "",
       "english": "Elena",
       "title": "",
       "gender": "여",
@@ -33340,6 +33360,8 @@
     {
       "id": "hobun",
       "name": "호번",
+      "combatStyle": "",
+      "preferredWeapon": "",
       "english": "Hobun",
       "title": "",
       "gender": "남",
@@ -33376,6 +33398,8 @@
     {
       "id": "madeline",
       "name": "매들린",
+      "combatStyle": "",
+      "preferredWeapon": "",
       "english": "Madeline",
       "title": "",
       "gender": "여",
@@ -33412,6 +33436,8 @@
     {
       "id": "renwood",
       "name": "렌우드",
+      "combatStyle": "",
+      "preferredWeapon": "",
       "english": "Renwood",
       "title": "",
       "gender": "남",

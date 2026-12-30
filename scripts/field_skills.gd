@@ -235,6 +235,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	if skill.resource == "sp" and Game.player.sp <= 0:
 		Game.player.spRecovering = true
 	field.cooldowns[id] = float(skill.cooldown)
+	field.combat_activity.notice()
 	if id not in ["return", "meditation", "dash", "heal", "taming"]:
 		field.party.orders.offensive_input(field.clock)
 	Toast.post(skill.name)

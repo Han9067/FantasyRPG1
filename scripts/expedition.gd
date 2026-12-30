@@ -151,6 +151,7 @@ var region_boss := ""
 var dominant_species := ""
 var cooldowns: Dictionary
 var skills := FieldSkills.new(self)
+var combat_activity := preload("res://scripts/combat_activity.gd").new()
 var shortcuts := preload("res://scripts/field_shortcuts.gd").new()
 var action_fx := FieldActionFx.new()
 var cooldown_labels: Array[Label] = []
@@ -220,6 +221,8 @@ func _ready() -> void:
 		original_log = Game.log_entries
 		Game.player = original_player.duplicate(true)
 		Game.log_entries = original_log.duplicate()
+	else:
+		combat_activity.begin(Game.player, Game.data.items)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if raid_test:
 		meadow = load("res://assets/terrain/blue_seal.png")
@@ -443,6 +446,8 @@ func _add_slot(parent: Control, index: int) -> void:
 
 
 func refresh_slots() -> void:
+	if not testing:
+		combat_activity.equip(Game.player, Game.data.items)
 	for actor: Dictionary in party.actors:
 		actor.potion_counts = Game.Potions.counts(actor.id)
 	if quest_hud:
@@ -739,6 +744,10 @@ func _process(delta: float) -> void:
 	else:
 		locomotion_time = fmod(locomotion_time + delta * (18 if running else (12 if walking else 6)), 4.0)
 	_tick_basic_attack(delta)
+	if not testing:
+		if moved:
+			combat_activity.notice()
+		combat_activity.advance(Game.player, delta)
 	exits.visible = _is_exit()
 	# New clutches join the update on the following frame.
 	var expired_brood := false
@@ -1659,6 +1668,7 @@ func _begin_weapon_motion(slot: String, aim_at: Vector2, kind: String, duration:
 	practiced_swing = false
 	last_attack = clock
 	last_combat = clock
+	combat_activity.notice()
 	skill_swing = visual_only
 	attack_elapsed = 0.0
 	attack_slot = slot

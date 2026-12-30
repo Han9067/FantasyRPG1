@@ -844,10 +844,12 @@ func test_generated_adventurers() -> void:
 	var portrait = adventure.AdventurerPreview.new()
 	for npc: Dictionary in game.player.randomNpcs:
 		var shield_user: bool = npc.adventurerRank != "G" and npc.equipment.has("left") and game.data.items.get(npc.equipment.get("right", ""), {}).get("weaponClass") == "방패"
-		var skills := [{"id":"taunt", "level":1}] if shield_user else [{"id":"magic_arrow", "level":1}] if npc.role == "staff" else []
-		if not game.social.pets(npc.id).is_empty():
-			skills.append({"id":"taming", "level":1})
-		check(npc.skills == skills, "rank, equipment and pet skills " + npc.id)
+		var skills := {}
+		for skill: Dictionary in npc.skills:
+			check(skill.id in game.data.active and skill.id not in skills and skill.level in range(1, 11), "unique legal skill " + npc.id)
+			skills[skill.id] = skill.level
+		check(skills.has("taunt") == shield_user and skills.has("magic_arrow") == (npc.role == "staff")
+			and skills.has("taming") == (not game.social.pets(npc.id).is_empty()), "rank, equipment and pet skills " + npc.id)
 		check(npc.appearance.skin < 6 or npc.appearance.eye == 1, "generated rare head uses eyes 1 " + npc.id)
 		ranks[npc.adventurerRank] = ranks.get(npc.adventurerRank, 0) + 1
 		var total := 0
@@ -857,12 +859,18 @@ func test_generated_adventurers() -> void:
 		var gear: Dictionary = npc.equipment
 		var weapon: Dictionary = game.data.items[gear.left]
 		check(weapon.kind == npc.role and game.weapon_sprites.has(gear.left) and gear.body in game.armor_types.values(), "wearable role and body " + npc.name)
+		check(npc.preferredWeapon == game.AdventurerRoster.CombatStyle.loadout(gear, game.data.items)
+			and npc.combatStyle == game.AdventurerRoster.CombatStyle.style(npc.preferredWeapon), "starting combat profile " + npc.id)
 		if npc.role == "bow":
 			check(gear.get("right") == "arrow", "archer has ammunition " + npc.name)
 		elif weapon.hands == 2 or game.weapon_sprites[gear.left].family.begins_with("two_"):
 			check(not gear.has("right"), "two-handed weapon has no offhand " + npc.name + " " + gear.left)
-		else:
+		elif npc.preferredWeapon.ends_with("_shield"):
 			check(gear.has("right") and game.data.items[gear.right].shield, "one-handed weapon and shield " + npc.name)
+		elif npc.preferredWeapon == "dual":
+			check(gear.has("right") and game.data.items[gear.right].hands == 1 and game.npc_stats(npc).attacks.size() == 2, "dual wielding " + npc.name)
+		else:
+			check(not gear.has("right"), "solo one-handed weapon " + npc.name)
 		for slot: String in gear:
 			var item: Dictionary = game.data.items[gear[slot]]
 			check(slot in item.slots and game.meets_requirements(item, npc.attributes)

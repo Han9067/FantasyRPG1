@@ -35,6 +35,8 @@ const STRENGTH_SHARE := {
 }
 const CONSUMABLE_KEYS := ["F1", "F2", "F3", "F4"]
 const FOOD_COOLDOWN := 2.0
+const CombatStyle := preload("res://scripts/combat_style.gd")
+const CombatActivity := preload("res://scripts/combat_activity.gd")
 const AdventurerRoster := preload("res://scripts/adventurer_roster.gd")
 const NpcParties := preload("res://scripts/npc_parties.gd")
 const JourneyStore := preload("res://scripts/journey_store.gd")
@@ -413,6 +415,7 @@ func start(identity: Dictionary, city_id: int, world_seed := RandomNumberGenerat
 		else:
 			add_item(type)
 	_sync_worn_helmet()
+	CombatActivity.ensure(player, data.items)
 	player.city = city_id
 	player.start_city = city_id
 	_prepare_residents(world_seed)
@@ -1820,8 +1823,10 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 	for pets: Variant in saved.get("npcCompanions", {}).values():
 		if not pets is Array or not _prepare_pets(pets):
 			return false
+	CombatActivity.ensure(saved, data.items)
 	# Old residents keep their original heads. Only correct incompatible eye layers.
 	for npc: Dictionary in saved.get("randomNpcs", []):
+		CombatStyle.ensure_npc(npc, data.items)
 		AdventurerRoster.apply_eye_rule(npc.appearance)
 		AdventurerRoster.grant_starting_skill(npc, data.items)
 		if not saved.get("npcCompanions", {}).get(npc.id, []).is_empty():
