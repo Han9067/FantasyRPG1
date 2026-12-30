@@ -76,6 +76,28 @@ func radius(bounds: Rect2, feet: Vector2, ray: Vector2) -> float:
 	return maxf(36.0, floorf(shortest * 0.82 + extra))
 
 
+# Bounds and station offset here are both relative to the enemy's feet.
+# Keep the shorter hand in reach and predict tip contact only for choosing
+# a station. Actual damage always uses the animated weapon sweep.
+func fits(actor: Dictionary, offset: Vector2, box: Rect2) -> bool:
+	for hand in hands:
+		var origin: Vector2 = offset + hand.center(actor) - actor.at.round()
+		if origin.distance_to(origin.clamp(box.position, box.end)) > hand.reach + 1:
+			return false
+	return true
+
+
+func tip_penalty(actor: Dictionary, offset: Vector2, box: Rect2) -> float:
+	var hand := hands[0]
+	var origin: Vector2 = offset + hand.center(actor) - actor.at.round()
+	var split := origin + origin.direction_to(box.get_center()) * hand.length * Weapon.SCALE * Weapon.POLEARM_TIP_START
+	var bounds := box.grow(hand.width)
+	var entry := Weapon.bounds_entry(origin, box.get_center(), bounds)
+	if entry.is_finite() and origin.distance_squared_to(entry) >= origin.distance_squared_to(split):
+		return 0.0
+	return 0.0 if bounds.has_point(split) else 32.0
+
+
 func _ready_to_strike(field: Control, actor: Dictionary, hand: Hand, bounds: Rect2) -> bool:
 	var center := hand.center(actor)
 	if center.distance_to(center.clamp(bounds.position, bounds.end)) > hand.reach + 1:
@@ -90,7 +112,20 @@ func _ready_to_strike(field: Control, actor: Dictionary, hand: Hand, bounds: Rec
 	# just to restore the ideal weapon distance.
 	var offset: Vector2 = actor.at - actor.focus.at
 	var desired: Vector2 = actor.station.offset
-	return offset.dot(desired.normalized()) >= 0 and absf(offset.cross(desired.normalized())) <= 14.0
+	var axis := desired.normalized()
+	if offset.dot(axis) < 0:
+		return false
+	if absf(offset.cross(axis)) <= 14.0:
+		return true
+	# A polearm following a moving party may already have a clean tip strike
+	# before lining up with the reserved ray. Never reach through a blocker
+	# or keep swinging from an ally's feet. Resume the approach in recovery.
+	if actor.has("member") or actor.tactic != Positions.Tactics.Role.POLEARM or field.clock < actor.next_attack:
+		return false
+	for other: Dictionary in field.party.actors:
+		if not is_same(actor, other) and other.hp > 0 and actor.at.distance_squared_to(other.at) < 40 * 40:
+			return false
+	return tip_penalty(actor, Vector2.ZERO, Rect2(bounds.position - actor.at, bounds.size)) == 0.0
 
 
 func advance(field: Control, actor: Dictionary, delta: float) -> void:

@@ -42,10 +42,6 @@ func _init(field, participants: Array, slots: PackedVector2Array) -> void:
 			var stats: Dictionary = field.party.Profiles.profile({"id":person.id, "npc":person})
 			actor.merge(field.party.combatant(preview, stats, i, Rear), true)
 			actor.raid_hold = false
-			actor.review_at = 0.0
-			if not actor.ranged:
-				actor.renew = false
-				actor.long_reach = actor.combat.attacks[0].kind in ["spear", "polearm"]
 			if actor.hp <= 0:
 				actor.fallen_here = true
 			field.party.actors.append(actor)

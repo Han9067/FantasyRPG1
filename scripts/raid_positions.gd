@@ -3,6 +3,7 @@ extends RefCounted
 # Claims are local to one battle. Only the offset follows a moving target.
 const DeathStrike := preload("res://scripts/field_death_strike.gd")
 const Positions := preload("res://scripts/party_positions.gd")
+const Tactics := Positions.Tactics
 const Evasion := preload("res://scripts/raid_evasion.gd")
 const INNER := 53.0
 const OUTER := 84.0
@@ -83,15 +84,12 @@ func _fit(actor: Dictionary, i: int) -> bool:
 	# occupy the inner row, never a position beyond the shorter hand.
 	if i >= 8 and not actor.long_reach:
 		return false
-	var box := _bounds
-	for hand in actor.melee.hands:
-		var origin: Vector2 = offsets[i] + hand.center(actor) - actor.at.round()
-		if origin.distance_to(origin.clamp(box.position, box.end)) > hand.reach + 1:
-			return false
-	return true
+	return actor.melee.fits(actor, offsets[i], _bounds)
 
 
-func _claim(actor: Dictionary, center: Vector2, outer_only := false) -> void:
+func _claim(field: Control, actor: Dictionary, boss: Dictionary, outer_only := false) -> void:
+	var center: Vector2 = boss.at
+	var forward := Tactics.front(field, actor, boss)
 	var best := -1
 	var score := INF
 	for i in range(8 if outer_only else 0, SLOTS):
@@ -100,6 +98,13 @@ func _claim(actor: Dictionary, center: Vector2, outer_only := false) -> void:
 		var cost: float = actor.at.distance_to(center + offsets[i])
 		if actor.long_reach and i < 8:
 			cost += 200
+		if cost >= score:
+			continue
+		cost += Tactics.penalty(actor, forward, offsets[i].normalized())
+		if actor.tactic == Tactics.Role.POLEARM:
+			cost += actor.melee.tip_penalty(actor, offsets[i], _bounds)
+		if cost < score and not field._open_segment(actor.at, center + offsets[i]):
+			cost += 128.0
 		if cost < score:
 			score = cost
 			best = i
@@ -161,13 +166,13 @@ func plan(field: Control, boss: Dictionary, delta: float) -> void:
 	for actor in _queue:
 		if field.clock >= actor.retry_at:
 			actor.retry_at = field.clock + 0.2 + (actor.ordinal % 5) * 0.025
-		_claim(actor, boss.at)
+		_claim(field, actor, boss)
 	# A spear that filled a gap at the wall can make room for a short
 	# weapon once the outer row opens. Move only one, after its swing.
 	if _queue.any(func(a): return not a.long_reach and not a.has("station")):
 		for actor: Dictionary in field.party.actors:
 			if actor.has("station") and actor.long_reach and actor.station.index < 8 and not actor.melee.active:
-				_claim(actor, boss.at, true)
+				_claim(field, actor, boss, true)
 				if actor.station.index >= 8:
 					break
 

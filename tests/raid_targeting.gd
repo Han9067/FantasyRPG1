@@ -166,6 +166,21 @@ func rescue() -> void:
 	check(not boss.has("taunt_until") and boss.guard_after==field.clock+5,"early fall starts immunity")
 
 
+func cover_after_swing() -> void:
+	reset()
+	var tactics = field.company.tactics
+	field.threat.record(field, boss, archer, 100)
+	guard.melee.active = guard.melee.hands[0]
+	guard.melee.elapsed = guard.melee.active.duration - 0.04
+	var sp: float = guard.sp
+	tactics.protect(field, boss)
+	check(not boss.has("taunt_until") and guard.sp == sp, "a rescue cannot cancel a paid swing")
+	guard.melee.cancel()
+	field.clock += 0.21
+	tactics.protect(field, boss)
+	check(field.Threat.current(boss) == guard.id and guard.sp < sp, "recheck after the swing at the normal guard interval")
+
+
 func rotation() -> void:
 	reset()
 	var second: Dictionary = field.party.actors[3]
@@ -216,6 +231,7 @@ func run() -> void:
 	archer = field.party.actors[0]
 	targeting()
 	obstructions()
+	cover_after_swing()
 	rescue()
 	rotation()
 	print("Raid targeting failures ",failures)

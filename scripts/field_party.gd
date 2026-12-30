@@ -83,6 +83,13 @@ static func _apply_loadout(actor: Dictionary, preview: Preview, stats: Dictionar
 	actor.max_hp = stats.maxima[0]
 	actor.combatBehavior = Game.CombatStyle.behavior(stats.equipment, Game.data.items, stats.npc.get("combatStyle", ""))
 	actor.ranged = actor.combatBehavior in ["ranged", "magic", "support", "healer"]
+	actor.tactic = Positions.Tactics.role(actor.combatBehavior, actor.combat.attacks)
+	actor.long_reach = actor.tactic in [Positions.Tactics.Role.SPEAR, Positions.Tactics.Role.POLEARM]
+	actor.renew = false
+	actor.review_at = 0.0
+	if actor.has("member"):
+		actor.erase("retry_at")
+		actor.erase("bench")
 	actor.hand = 0
 	if actor.ranged:
 		actor.erase("melee")

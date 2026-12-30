@@ -28,6 +28,7 @@ func run(s: SceneTree) -> void:
 	f.position_on_map = BASE + Vector2(-190,70)
 	team = f.party.actors
 	orc = _spawn(BASE)
+	_tactics(s)
 	_positions(s)
 	_contacts(s)
 	_hands(s)
@@ -52,6 +53,58 @@ func _tick(count: int) -> void:
 	for i in count:
 		f.clock += STEP
 		f._tick_companions(STEP)
+
+
+func _tactics(s: SceneTree) -> void:
+	const roles = Positions.Tactics.Role
+	var preview := Melee.Preview.new()
+	var npc: Dictionary = s.game.data.npcs.filter(func(n): return n.id == "luke")[0].duplicate(true)
+	var fighter := {"member":{}, "at":BASE + Vector2.UP * 220, "motion":0.0, "walking":false, "id":"probe"}
+	for spec in [
+		["bronze_decorated_staff", "", roles.NONE], ["boar_spear", "", roles.SPEAR],
+		["fauchard", "", roles.POLEARM], ["claymore", "", roles.TWO_HAND],
+		["falchion", "", roles.ONE_HAND], ["falchion", "kite_shield", roles.GUARD],
+		["falchion", "footman_axe", roles.DUAL],
+	]:
+		npc.equipment = {"left":spec[0]}
+		if spec[1]:
+			npc.equipment.right = spec[1]
+		var stats: Dictionary = f.party.Profiles.profile({"id":npc.id, "npc":npc})
+		f.party._apply_loadout(fighter, preview, stats)
+		s.check(fighter.tactic == spec[2], "live gear determines role " + spec[0])
+		s.check(fighter.long_reach == (spec[2] in [roles.SPEAR, roles.POLEARM]) and not fighter.renew, "weapon swap resets reach and rest")
+	preview.free()
+	const positions = Positions.Tactics
+	var ray := Vector2.RIGHT
+	var costs := []
+	for sector in 5:
+		costs.append(positions.penalty(fighter, ray, ray.rotated(sector * PI / 4)))
+	s.check(costs[3] < costs[2] and costs[2] < costs[4] and costs[4] < costs[1] and costs[1] < costs[0], "dual rear quarter, side, rear, diagonal, front")
+	s.check(costs[0] <= fighter.combat.walkSpeed * 0.4, "dual approach budget")
+	var prior: Vector2 = f.position_on_map
+	f.position_on_map = BASE + Vector2.RIGHT * 225
+	var chosen := Positions.find(f, fighter, orc)
+	s.check(chosen.index in [5,6], "dual takes an accessible north flank")
+	var box: Rect2 = f._enemy_bounds(orc, true)
+	box.position -= orc.at
+	s.check(fighter.melee.fits(fighter, chosen.offset, box), "both hands reach from the selected station")
+	var enemy := {"at":BASE, "pursuit":f.Threat.Pursuit.new()}
+	enemy.pursuit.key = fighter.id
+	s.check(positions.front(f, fighter, enemy) == Vector2.ZERO, "targeted dual does not orbit")
+	fighter.at = BASE + Vector2.RIGHT * 105
+	var direct := Positions.find(f, fighter, orc)
+	s.check(direct.index in [0,1,7], "no long detour through an enemy")
+	var guard := team[0]
+	guard.at = BASE + Vector2(190, -50)
+	s.check(Positions.find(f, guard, orc).index == 0, "guard claims the approach between target and enemy")
+	var archer := {"ranged":true,"hp":50,"at":BASE + Vector2.LEFT * 115}
+	f.threat.units["protected"] = archer
+	enemy.pursuit.key = "protected"
+	s.check(positions.protection(f, guard, enemy) > 0.0, "guard prioritizes a threat to a nearby archer")
+	archer.hp = 0
+	s.check(positions.protection(f, guard, enemy) == 0.0, "ignore a fallen archer")
+	f.threat.units.erase("protected")
+	f.position_on_map = prior
 
 
 func _positions(s: SceneTree) -> void:

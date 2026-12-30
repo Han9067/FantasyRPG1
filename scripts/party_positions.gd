@@ -2,6 +2,7 @@ extends RefCounted
 
 # Each fighter owns at most one claim. A claim contains no actor references.
 # It travels with the target, and PartyOrders releases it with the focus.
+const Tactics := preload("res://scripts/melee_tactics.gd")
 const Pets := preload("res://scripts/pet_approach.gd")
 const GAP := 60.0
 const REVIEW := Pets.REVIEW
@@ -105,7 +106,10 @@ static func _score(field: Control, actor: Dictionary, index: int, point: Vector2
 			if difference == 0:
 				return INF
 			if difference == 1 or difference == SECTORS - 1:
-				cost += 10.0 if actor.has("companion") else 96.0
+				# The hard gap above still applies to all fighters. Dual wielders
+				# can share a flank without a second, unbounded spacing penalty.
+				if actor.get("tactic") != Tactics.Role.DUAL:
+					cost += 10.0 if actor.has("companion") else 96.0
 	return cost
 
 
@@ -155,6 +159,9 @@ static func _reserve(field: Control, actor: Dictionary) -> void:
 # Probe an alternate foe without clearing the current order or path.
 static func find(field: Control, actor: Dictionary, foe: Dictionary, skip := -1) -> Dictionary:
 	var bounds: Rect2 = field._enemy_bounds(foe, true) if actor.has("melee") else Rect2()
+	var role: int = actor.get("tactic", Tactics.Role.NONE)
+	var forward := Tactics.front(field, actor, foe) if role != Tactics.Role.NONE else Vector2.ZERO
+	var box := Rect2(bounds.position - foe.at, bounds.size)
 	var best := INF
 	var choice := -1
 	var offset := Vector2.ZERO
@@ -169,6 +176,13 @@ static func find(field: Control, actor: Dictionary, foe: Dictionary, skip := -1)
 		if actor.at.distance_squared_to(point) >= best * best:
 			continue
 		var cost := _score(field, actor, index, point, foe)
+		if cost >= best:
+			continue
+		if role == Tactics.Role.DUAL and not actor.melee.fits(actor, point - foe.at, box):
+			continue
+		if role == Tactics.Role.POLEARM:
+			cost += actor.melee.tip_penalty(actor, point - foe.at, box)
+		cost += Tactics.penalty(actor, forward, ray)
 		if cost >= best:
 			continue
 		if not field._open_segment(actor.at, point):

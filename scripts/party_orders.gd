@@ -293,6 +293,9 @@ func _choose(field: Control, actor: Dictionary, now: float, ranged: bool, player
 			and (now < actor.get("split_until", -INF) or Positions.Pets.attacking(actor)) \
 			and not _entry(current).is_empty() and player.distance_squared_to(current.at) <= MELEE * MELEE:
 		return current
+	var guard: bool = actor.get("tactic") == Positions.Tactics.Role.GUARD and command == Command.AUTO
+	if guard and actor.melee.active and _valid(current, now) and not _entry(current).is_empty() and player.distance_squared_to(current.at) <= MELEE * MELEE:
+		return current
 	var key := _key(actor)
 	var choice := {}
 	var best := -INF
@@ -313,6 +316,8 @@ func _choose(field: Control, actor: Dictionary, now: float, ranged: bool, player
 		var score := maxf(0, 20 - actor.at.distance_to(enemy.at) / 20.0)
 		if entry.focus_until > now:
 			score += 100
+		if guard and threats.size() > 1:
+			score += Positions.Tactics.protection(field, actor, enemy)
 		if entry.victims.get("player", -INF) > now:
 			score += 80
 		if entry.victims.get(key, -INF) > now:
