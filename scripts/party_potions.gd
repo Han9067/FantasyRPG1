@@ -8,10 +8,12 @@ const FONT := preload("res://assets/fonts/game_font.tres")
 
 
 static func counts(id: String) -> Dictionary:
+	return _counts(Game.gear.items(id)) if Game.player.get("npcBags", {}).has(id) else {"hp":0, "mp":0}
+
+
+static func _counts(items: Array) -> Dictionary:
 	var result := {"hp":0, "mp":0}
-	if not Game.player.get("npcBags", {}).has(id):
-		return result
-	for item: Dictionary in Game.gear.items(id):
+	for item: Dictionary in items:
 		if not item.has("slot") and Game.is_potion(item.type):
 			var key: String = Game.data.items[item.type].heal
 			if result.has(key):
@@ -19,13 +21,40 @@ static func counts(id: String) -> Dictionary:
 	return result
 
 
+# Volunteers have no party trading UI. Only those with no private inventory
+# bring a field kit. An empty bag is a real choice, and remains empty.
+static func prepare_raid(actor: Dictionary) -> void:
+	if not actor.member.is_ally:
+		var bag: Dictionary = Game.player.get("npcBags", {}).get(actor.id, {})
+		var supplies := []
+		if bag.get("items") is Array:
+			supplies = bag.items
+		elif bag.get("items") is Dictionary:
+			# Legacy stacks cannot be migrated by gear.items until recruitment.
+			for type: String in bag.items:
+				if Game.is_potion(type) and int(bag.items[type]) > 0:
+					supplies.append({"type":type, "quantity":int(bag.items[type])})
+		else:
+			supplies.append({"type":"health_greater", "quantity":3})
+			for skill in actor.skills:
+				if skill is Dictionary and skill.get("id") == "magic_arrow" and skill.get("level", 0) > 0:
+					supplies.append({"type":"magic_lesser", "quantity":2})
+					break
+		actor.raid_supplies = supplies
+	refresh(actor)
+
+
+static func refresh(actor: Dictionary) -> void:
+	actor.potion_counts = _counts(actor.raid_supplies) if actor.has("raid_supplies") else counts(actor.id)
+
+
 # Pick the smallest dose that reaches the target, or the largest available
 # smaller dose. Keep very expensive over-heals for emergencies.
-static func _choose(id: String, key: String, current: int, maximum: int, emergency: bool) -> Dictionary:
+static func _choose(items: Array, key: String, current: int, maximum: int, emergency: bool, target: int) -> Dictionary:
 	var best := {}
 	var dose := 0
-	var need := ceili(maximum * int(TARGET[key]) / 100.0) - current
-	for item: Dictionary in Game.gear.items(id):
+	var need := ceili(maximum * target / 100.0) - current
+	for item: Dictionary in items:
 		if item.has("slot") or not Game.is_potion(item.type):
 			continue
 		var def: Dictionary = Game.data.items[item.type]
@@ -37,13 +66,15 @@ static func _choose(id: String, key: String, current: int, maximum: int, emergen
 	return best
 
 
-static func try_drink(field: Control, actor: Dictionary, key: String, spell_cost := 0) -> void:
+static func try_drink(field: Control, actor: Dictionary, key: String, spell_cost := 0, early_guard := false) -> void:
 	if not actor.has("potion_counts") or actor.potion_counts[key] <= 0 or actor.hp <= 0:
 		return
 	var now: float = field.clock
 	var current: int = actor[key]
 	var maximum: int = actor.combat[key]
-	if maximum <= 0 or current * 100 > maximum * int(TRIGGER[key]) or now < actor.get("stun_until", 0.0):
+	var early := early_guard and key == "hp"
+	var threshold: int = 80 if early else TRIGGER[key]
+	if maximum <= 0 or current * 100 > maximum * threshold or now < actor.get("stun_until", 0.0):
 		return
 	var timer := key + "_potion_until"
 	if now < actor.get(timer, 0.0) or now < actor.get(key + "_check_at", 0.0):
@@ -54,10 +85,11 @@ static func try_drink(field: Control, actor: Dictionary, key: String, spell_cost
 	elif spell_cost <= 0:
 		return
 	actor[key + "_check_at"] = now + 0.2
-	if not Game.social.joined(actor.id):
+	if not actor.has("raid_supplies") and not Game.social.joined(actor.id):
 		return
+	var items: Array = actor.raid_supplies if actor.has("raid_supplies") else Game.gear.items(actor.id)
 	var emergency := current * 5 <= maximum if key == "hp" else current < spell_cost
-	var item := _choose(actor.id, key, current, maximum, emergency)
+	var item := _choose(items, key, current, maximum, emergency, 90 if early else TARGET[key])
 	if item.is_empty():
 		return
 	var def: Dictionary = Game.data.items[item.type]
@@ -65,7 +97,7 @@ static func try_drink(field: Control, actor: Dictionary, key: String, spell_cost
 	if gain <= 0:
 		return
 	if item.quantity == 1:
-		Game.gear.items(actor.id).erase(item)
+		items.erase(item)
 	else:
 		item.quantity -= 1
 	actor.potion_counts[key] -= 1

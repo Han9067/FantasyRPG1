@@ -148,7 +148,8 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 		return
 	if actor.has("station"):
 		actor.station.blocked = 0.0
-	if delta <= 0 or field.clock - actor.get("taunt_started", -INF) < 0.47:
+	# Only the next swing waits. Movement, an ongoing swing and evasion continue.
+	if delta <= 0 or field.clock - actor.get("taunt_started", -INF) < 0.47 or field.clock < actor.get("cover_until", -INF):
 		return
 	if not field.party.orders.can_hit(enemy, field.clock):
 		return

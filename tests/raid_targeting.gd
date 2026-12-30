@@ -32,6 +32,7 @@ func reset() -> void:
 	guard.sp = guard.combat.sp
 	guard.spRecovering = false
 	guard.order = field.party.orders.State.ENGAGE
+	guard.erase("cover_until")
 	guard.erase("taunt_started")
 	guard.erase("taunt_ready")
 	guard.erase("stun_until")
@@ -175,10 +176,39 @@ func cover_after_swing() -> void:
 	var sp: float = guard.sp
 	tactics.protect(field, boss)
 	check(not boss.has("taunt_until") and guard.sp == sp, "a rescue cannot cancel a paid swing")
+	check(is_equal_approx(guard.get("cover_until", 0.0), field.clock + 0.2), "hold the next swing for one review only")
 	guard.melee.cancel()
 	field.clock += 0.21
 	tactics.protect(field, boss)
 	check(field.Threat.current(boss) == guard.id and guard.sp < sp, "recheck after the swing at the normal guard interval")
+
+
+func shield_pressure() -> void:
+	reset()
+	var tactics = field.company.tactics
+	var hit: int = tactics.incoming(boss.combat.damage, guard.combat.defense)
+	# A newly equipped guard has not yet used taunt. Shield handoff should
+	# depend on the current equipment and the next two hits, not cast history.
+	var second: Dictionary = field.party.actors[3]
+	var other := guard.duplicate(false)
+	other.id = second.id
+	other.at = MID + Vector2.LEFT * 55
+	field.party.actors[3] = other
+	field.threat.register(other)
+	field.threat.record(field, boss, guard, 100)
+	guard.hp = 2 * hit + 1
+	check(tactics.at_risk(field, boss, guard), "focused guard cannot survive three high rolls")
+	other.hp = guard.hp
+	check(not tactics.at_risk(field, boss, other), "unfocused guard keeps normal potion threshold")
+	other.hp = other.max_hp
+	tactics.protect(field, boss)
+	check(not boss.has("taunt_until"), "no early swap with two hits in reserve")
+	guard.hp = 2 * hit
+	field.clock += 0.21
+	tactics.protect(field, boss)
+	check(field.Threat.current(boss) == other.id and boss.has("taunt_until"), "swap before a second lethal hit")
+	field.party.actors[3] = second
+	field.threat.register(second)
 
 
 func rotation() -> void:
@@ -232,6 +262,7 @@ func run() -> void:
 	targeting()
 	obstructions()
 	cover_after_swing()
+	shield_pressure()
 	rescue()
 	rotation()
 	print("Raid targeting failures ",failures)

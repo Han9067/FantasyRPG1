@@ -15,6 +15,10 @@ const STARTS := {
 	"corner":Vector2(182, 506), "brazier":Vector2(352, 412),
 }
 const WINDOW := 3 * HZ
+# Optional third argument for RAID 11-5. Run an identical driver on both builds.
+# "equal" changes only the mace's outgoing power to the sword's. "dry" removes
+# private consumables. "stock" supplies each adventurer from a private test bag.
+var experiment := ""
 var traced := true
 var base: Dictionary
 var scene: GDScript
@@ -27,6 +31,7 @@ func run() -> void:
 	await process_frame
 	ui.hide()
 	var args := OS.get_cmdline_user_args()
+	experiment = args[2] if args.size() > 2 else ""
 	traced = args.is_empty() or args[0] == "trace"
 	var repeats := int(args[1]) if args.size() > 1 else 11
 	scene = load("res://tests/party20_field.gd" if traced else "res://scripts/expedition.gd")
@@ -102,6 +107,13 @@ func _trial(terrain: String, turn: int) -> bool:
 		var kit: Array = WEAPONS[(i + turn) % 11]
 		var npc: Dictionary = people[i + 1].actor
 		_equip(npc, kit)
+		if experiment in ["dry", "stock"]:
+			var bag := []
+			if experiment == "stock":
+				bag.append({"type":"health_greater","quantity":3})
+				if kit[0] == "staff":
+					bag.append({"type":"magic_lesser","quantity":3})
+			game.player.get_or_add("npcBags", {})[npc.id] = {"items":bag}
 		var dist := 155 if i < 5 else 235
 		var angle := (i - 2) * 0.39 if i < 5 else (i - 7.5) * 0.32
 		slots.append(center + line.rotated(angle) * dist)
@@ -119,6 +131,18 @@ func _trial(terrain: String, turn: int) -> bool:
 	for actor: Dictionary in actors:
 		if actor.hp != actor.max_hp or actor.combat.attacks.size() != (2 if results[actor.id].role == "dual" else 1):
 			return false
+	if not experiment.is_empty():
+		var reference := 0.0
+		for a: Dictionary in actors:
+			if results[a.id].role == "sword_shield":
+				reference = a.combat.attacks[0].power
+		for a: Dictionary in actors:
+			var row: Dictionary = results[a.id]
+			if experiment == "equal" and row.role == "mace_shield":
+				a.combat.attacks[0].power = reference
+			row.merge({"ally":a.member.is_ally,"power":a.combat.attacks[0].power,
+				"target":0,"provoke":0,"hits_taken":[], "hp_used":0,"mp_used":0,
+				"hp_left":a.get("potion_counts", {}).get("hp", 0),"mp_left":a.get("potion_counts", {}).get("mp", 0)})
 	field.clock = 3.0
 	field._set_destination(center + line * 315)
 	var times := PackedInt32Array()
@@ -142,6 +166,8 @@ func _trial(terrain: String, turn: int) -> bool:
 			continue
 		for actor: Dictionary in actors:
 			var row: Dictionary = results[actor.id]
+			if not experiment.is_empty():
+				_sample(field, boss, actor, row, frame)
 			var hits: int = field.counters.get(actor.id, {}).get("hits", 0)
 			if hits > row.get("hits", 0):
 				if not row.has("last") or row.last != floori(float(frame) / WINDOW):
@@ -178,3 +204,24 @@ func _trial(terrain: String, turn: int) -> bool:
 	print("TRIAL ", JSON.stringify(run_data))
 	field.free()
 	return worst <= 2 and frames > 0
+
+
+func _sample(field: Control, boss: Dictionary, actor: Dictionary, row: Dictionary, frame: int) -> void:
+	var now: float = field.clock
+	if field.threat.current(boss) == actor.id:
+		row.target += 1
+	if actor.get("taunt_started", -INF) == now:
+		row.provoke += 1
+	if actor.has("potion_counts"):
+		for kind in ["hp", "mp"]:
+			var count: int = actor.potion_counts[kind]
+			if count > row[kind + "_left"]:
+				push_error("Unexplained potion refill")
+			row[kind + "_used"] += row[kind + "_left"] - count
+			row[kind + "_left"] = count
+	var received: int = field.counters.get(actor.id, {}).get("received", 0)
+	if received > row.hits_taken.size():
+		var phase := "lock" if boss.has("taunt_until") else ("grace" if boss.get("guard_after", 0) > now else "free")
+		var source := "skill" if boss.technique.active() else "attack"
+		while row.hits_taken.size() < received:
+			row.hits_taken.append([frame, int(actor.hp), phase, source, row.hp_left, actor.get("hp_potion_until", -INF) > now])

@@ -449,7 +449,7 @@ func refresh_slots() -> void:
 	if not testing:
 		combat_activity.equip(Game.player, Game.data.items)
 	for actor: Dictionary in party.actors:
-		actor.potion_counts = Game.Potions.counts(actor.id)
+		Game.Potions.refresh(actor)
 	if quest_hud:
 		quest_hud.refresh()
 	shortcuts.refresh_consumables()

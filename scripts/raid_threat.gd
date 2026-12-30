@@ -2,6 +2,7 @@ extends RefCounted
 
 # One death knight per chamber. Store only keys, numbers and timed events,
 # never actors (an actor's focus already references the knight).
+const Tactics := preload("res://scripts/melee_tactics.gd")
 const PLAYER := "player"
 const MARGIN := 15.0
 const BLOCKED := 2.0
@@ -135,6 +136,13 @@ static func endurance(actor: Dictionary, attack: float) -> int:
 	return floori(maxf(0, actor.hp - 1) / actor.guard_hit)
 
 
+# A focused shield user can take three more blows during a potion cooldown.
+# Start the timer early only if the current health cannot absorb those blows.
+static func at_risk(field: Control, boss: Dictionary, actor: Dictionary) -> bool:
+	return actor.tactic == Tactics.Role.GUARD and actor.hp * 5 <= actor.max_hp * 4 \
+			and field.threat.current(boss) == actor.id and endurance(actor, boss.combat.damage) < 3
+
+
 func protect(field: Control, boss: Dictionary, hero_stats: Dictionary = {}) -> void:
 	var now: float = field.clock
 	if now < _guard or boss.hp <= 0 or boss.has("taunt_until") or now < boss.get("guard_after", 0.0):
@@ -152,17 +160,24 @@ func protect(field: Control, boss: Dictionary, hero_stats: Dictionary = {}) -> v
 	if stats.is_empty():
 		stats = Game.stats()
 	var fraction: float = float(victim.hp) / maxf(1, stats.hp)
-	var threshold := 0.4 if hero else (0.35 if victim.has("taunt_started") else 0.3)
+	# Judge a guard by the equipped shield, including before their first cast.
+	# A fresh blow may already be aimed at them; leave time for the next
+	# guard to finish a swing. Never preempt a healthy low-level volunteer.
+	var tank: bool = not hero and victim.get("tactic") == Tactics.Role.GUARD
+	var threshold := 0.4 if hero else (0.35 if tank else 0.3)
+	var attack: float = boss.combat.damage
+	var exposed := tank and fraction <= 0.6 and endurance(victim, attack) < 2
 	var ranged: bool = victim.get("ranged", false)
 	if hero:
 		var weapon: String = Game.item_at_slot("left").get("type", "")
 		ranged = Game.data.items.get(weapon, {}).get("kind", "") in ["bow", "staff"]
 	var skill: Dictionary = Game.data.active.taunt
 	var radius2: float = skill.radius * skill.radius
-	if fraction > threshold and not (ranged and boss.at.distance_squared_to(field.target_feet(boss)) <= radius2):
+	if not exposed and fraction > threshold and not (ranged and boss.at.distance_squared_to(field.target_feet(boss)) <= radius2):
 		return
-	var attack: float = boss.combat.damage
 	var minimum := 2 if victim.hp <= incoming(attack, stats.defense) else 3
+	var finishing := {}
+	var reserve_hits := 0
 	var chosen := {}
 	var cost := 0
 	var best_hits := 0
@@ -172,7 +187,7 @@ func protect(field: Control, boss: Dictionary, hero_stats: Dictionary = {}) -> v
 		if actor.id == key or actor.hp < 0.6 * actor.max_hp or not tracker._eligible(actor, now):
 			continue
 		var level: int = tracker.taunt_level(actor)
-		if level < 1 or not actor.has("melee") or actor.melee.active:
+		if level < 1 or not actor.has("melee"):
 			continue
 		var sp: int = field.skills.resource_cost(skill, level)
 		var d: float = actor.at.distance_squared_to(boss.at)
@@ -189,6 +204,13 @@ func protect(field: Control, boss: Dictionary, hero_stats: Dictionary = {}) -> v
 				continue
 		if not field._clear_line(actor.at, boss.at):
 			continue
+		if actor.melee.active:
+			# Retain at most one fallback until the next regular review. No
+			# charge, cancellation or promise to cast; recheck all conditions.
+			if hits > reserve_hits and actor.melee.active.duration - actor.melee.elapsed <= GUARD_REVIEW:
+				finishing = actor
+				reserve_hits = hits
+			continue
 		chosen = actor
 		cost = sp
 		best_hits = hits
@@ -196,3 +218,5 @@ func protect(field: Control, boss: Dictionary, hero_stats: Dictionary = {}) -> v
 		nearest = d
 	if not chosen.is_empty():
 		tracker.cast_guard(field, chosen, cost, [boss])
+	elif not finishing.is_empty():
+		finishing.cover_until = _guard

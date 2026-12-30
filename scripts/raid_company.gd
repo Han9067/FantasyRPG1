@@ -41,6 +41,7 @@ func _init(field, participants: Array, slots: PackedVector2Array) -> void:
 		if person.has_all(["appearance", "equipment", "gender", "hideHelmet"]):
 			var stats: Dictionary = field.party.Profiles.profile({"id":person.id, "npc":person})
 			actor.merge(field.party.combatant(preview, stats, i, Rear), true)
+			Game.Potions.prepare_raid(actor)
 			actor.raid_hold = false
 			if actor.hp <= 0:
 				actor.fallen_here = true
@@ -151,6 +152,8 @@ func _prepare(field: Control, boss: Dictionary, delta: float, hero_stats: Dictio
 		else:
 			actor.order = Orders.State.FOLLOW
 			actor.erase("focus")
+		if engaged and delta > 0 and actor.potion_counts.hp > 0:
+			Game.Potions.try_drink(field, actor, "hp", 0, tactics.at_risk(field, boss, actor))
 	if engaged:
 		tactics.protect(field, boss, hero_stats)
 		aim_point = visible_center(field, field._enemy_bounds(boss))
