@@ -182,7 +182,7 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 				step = minf(step, gap - preferred)
 			field._pursue_point(actor, enemy.at, step)
 		return
-	if not fixed and not actor.has("member"):
+	if not fixed:
 		var before: Vector2 = actor.at
 		field.party.formation.yield_space(field, actor)
 		if not before.is_equal_approx(actor.at):
@@ -201,6 +201,12 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 					return
 				actor.at = before
 				from = before + Vector2.UP * 20
+	_fire(field, actor, delta, from, target)
+
+
+# Normal parties and raid formations share wind-up, payment and projectile rules.
+func _fire(field: Control, actor: Dictionary, delta: float, from: Vector2, target: Vector2) -> void:
+	var now: float = field.clock
 	aiming = true
 	aim = from.direction_to(target)
 	if absf(aim.x) > 0.01:

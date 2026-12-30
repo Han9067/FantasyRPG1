@@ -519,7 +519,10 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 		if enemy.hp <= 0 or enemy in shot.struck or (npc_shot and not path.has_point(enemy.at) and not enemy.has("king")):
 			continue
 		var bounds: Rect2 = field._enemy_bounds(enemy)
-		if not overlaps(sweep, Vector2(distance + width, height), bounds) or not field._clear_line(previous, bounds.get_center()):
+		if not overlaps(sweep, Vector2(distance + width, height), bounds):
+			continue
+		var impact_at: Vector2 = field.company.visible_center(field, bounds) if npc_shot and field.company else bounds.get_center()
+		if not field._clear_line(previous, impact_at):
 			continue
 		if npc_shot and not field.party.orders.can_hit(enemy, field.clock, shot.epoch):
 			continue

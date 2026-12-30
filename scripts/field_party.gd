@@ -62,7 +62,7 @@ func enemy_max_hp(base_hp: int, boss: bool) -> int:
 	return floori(base_hp * percent / 100.0)
 
 
-static func combatant(preview: Preview, stats: Dictionary, index: int) -> Dictionary:
+static func combatant(preview: Preview, stats: Dictionary, index: int, shooter_type: GDScript = Ranged) -> Dictionary:
 	var npc: Dictionary = stats.npc
 	var actor := {"id": npc.id, "name": npc.name, "kind": "party_member",
 		"skills": npc.get("skills", []).duplicate(true),
@@ -70,11 +70,11 @@ static func combatant(preview: Preview, stats: Dictionary, index: int) -> Dictio
 		"last_attack":-INF, "last_combat":-INF, "next_attack":0.0,
 		"hp":stats.current[0], "sp":stats.stamina, "mp":stats.current[2],
 		"spRecovering":stats.stamina <= 0}
-	_apply_loadout(actor, preview, stats)
+	_apply_loadout(actor, preview, stats, shooter_type)
 	return actor
 
 
-static func _apply_loadout(actor: Dictionary, preview: Preview, stats: Dictionary) -> void:
+static func _apply_loadout(actor: Dictionary, preview: Preview, stats: Dictionary, shooter_type: GDScript = Ranged) -> void:
 	preview.use_npc(stats.npc)
 	actor.look = preview.appearance
 	actor.second = preview.offhand_weapon
@@ -85,7 +85,7 @@ static func _apply_loadout(actor: Dictionary, preview: Preview, stats: Dictionar
 	actor.hand = 0
 	if actor.ranged:
 		actor.erase("melee")
-		actor.shooter = Ranged.new(actor)
+		actor.shooter = shooter_type.new(actor)
 	else:
 		actor.erase("shooter")
 		actor.melee = Melee.new(actor.combat.attacks)
@@ -122,7 +122,7 @@ func _refresh_member(field: Control, id: String, gear_changed: bool) -> void:
 		# A gear change cancels wind-up and the old position claim, not paid cooldowns.
 		var preview := Preview.new()
 		Positions.clear(actor)
-		_apply_loadout(actor, preview, Profiles.profile({"id":id, "npc":npc}))
+		_apply_loadout(actor, preview, Profiles.profile({"id":id, "npc":npc}), field.company.Rear if field.company else Ranged)
 		preview.free()
 		actor.route.clear()
 		actor.repath_at = 0.0

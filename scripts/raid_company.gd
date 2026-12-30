@@ -6,9 +6,11 @@ const SPACING := 54.0
 const SPEED := 220.0
 const Orders := preload("res://scripts/party_orders.gd")
 const Front := preload("res://scripts/raid_positions.gd")
+const Rear := preload("res://scripts/raid_ranged.gd")
 const PATH_BUDGET := 2
 
 var front := Front.new()
+var aim_point := Vector2.ZERO
 var engaged := false
 var command := Orders.Command.AUTO
 var _paths := 0
@@ -36,7 +38,7 @@ func _init(field, participants: Array, slots: PackedVector2Array) -> void:
 		_extent = _extent.max((at - _leader).abs())
 		if person.has_all(["appearance", "equipment", "gender", "hideHelmet"]):
 			var stats: Dictionary = field.party.Profiles.profile({"id":person.id, "npc":person})
-			actor.merge(field.party.combatant(preview, stats, i), true)
+			actor.merge(field.party.combatant(preview, stats, i, Rear), true)
 			actor.raid_hold = false
 			actor.review_at = 0.0
 			if not actor.ranged:
@@ -153,7 +155,17 @@ func _prepare(field: Control, boss: Dictionary, delta: float) -> void:
 			actor.order = Orders.State.FOLLOW
 			actor.erase("focus")
 	if engaged:
+		aim_point = visible_center(field, field._enemy_bounds(boss))
 		front.plan(field, boss, delta)
+
+
+# At the north ledge or a brazier the centre of a tall body may be inside
+# the scenery even when its feet are on open floor. Aim within its hit box.
+static func visible_center(field: Control, bounds: Rect2) -> Vector2:
+	var point := bounds.get_center()
+	if not field._clear_line(point, point):
+		point.y = bounds.end.y - 1.0
+	return point
 
 
 func _separate(field: Control, actor: Dictionary, occupied: PackedVector2Array, delta: float) -> void:
@@ -187,14 +199,17 @@ func advance(field, delta: float) -> void:
 	var occupied := PackedVector2Array([player, boss])
 	for actor in actors:
 		if actor.get("hp", 1) <= 0:
+			if actor.has("shooter"):
+				actor.shooter.cancel()
 			continue
 		var before: Vector2 = actor.at
 		var order := command if actor.member.is_ally else Orders.Command.AUTO
 		var stunned: bool = field.clock < actor.get("stun_until", 0.0)
 		var fixed: bool = order in [Orders.Command.STOP, Orders.Command.HOLD] or stunned
+		if actor.has("shooter") and (stunned or not actor.has("focus")):
+			actor.shooter.cancel()
 		if actor.has("focus") and actor.focus.hp > 0 and not stunned:
 			if actor.ranged:
-				actor.goal = actor.focus.at
 				actor.shooter.advance(field, actor, delta)
 			else:
 				front.advance(field, actor, delta)

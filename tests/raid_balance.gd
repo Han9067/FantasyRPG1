@@ -7,6 +7,7 @@ const CITIES := [1, 4, 6, 9]
 const ARMAMENT := ["plate_armor", "gauntlet", "greave", "bascinet", "warhammer", "kite_shield"]
 var game: Node
 var ui: Control
+var ranged_trial := false
 
 
 func _initialize() -> void:
@@ -27,8 +28,15 @@ func lineup(trial: int, mastery: int, potion: String) -> Array:
 	for i in 12:
 		if not game.add_item(potion):
 			return []
+	if ranged_trial:
+		game.player.party = {"members":["실버스텔라", "리아"]}
 	game.raid.start()
 	game.raid.join()
+	if ranged_trial:
+		game.raid.state.seed = 10017 + trial * 13
+		while game.raid.recruit(0):
+			pass
+		return game.raid.state.npcs if game.raid.ready() else []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world + trial * 397
 	for attempt in 150:
@@ -72,6 +80,9 @@ func battle(group: Array, trial: int, mastery: int, potion: String) -> void:
 	field._set_destination(Vector2(1152, 615))
 	var timings := []
 	var strikes := {}
+	var close_frames := 0
+	var alive_frames := 0
+	var max_paths := 0
 	var changes := 0
 	var target := "player"
 	var stock: int = game.quantity(potion)
@@ -83,6 +94,13 @@ func battle(group: Array, trial: int, mastery: int, potion: String) -> void:
 		field._process(1.0 / HZ)
 		if field.company.engaged:
 			timings.append(Time.get_ticks_usec() - start)
+			if ranged_trial:
+				max_paths = maxi(max_paths, field.company._paths)
+				for actor: Dictionary in field.party.actors:
+					if actor.ranged and actor.hp > 0:
+						alive_frames += 1
+						if actor.at.distance_to(boss.at) <= 100:
+							close_frames += 1
 		if boss.has("pursuit"):
 			for hit: Dictionary in boss.pursuit.hits:
 				strikes[hit.key] = true
@@ -92,7 +110,13 @@ func battle(group: Array, trial: int, mastery: int, potion: String) -> void:
 	timings.sort()
 	strikes.erase("player")
 	var actors: Array = field.party.actors
-	print("RESULT ", JSON.stringify({"trial":trial, "mastery":mastery, "size":group.size()+1,
+	if ranged_trial:
+		var shooters := actors.filter(func(a): return a.ranged)
+		print("RANGED ", JSON.stringify({"trial":trial, "shooters":shooters.size(),
+			"ranged_hits":shooters.filter(func(a): return strikes.has(a.id)).size(),
+			"survive":shooters.filter(func(a): return a.hp > 0).size(), "paths":max_paths,
+			"close":close_frames, "total":alive_frames}))
+	print("RESULT ", JSON.stringify({"trial":trial, "mastery":mastery, "size":raid.count(),
 		"potion":potion, "count":stock - game.quantity(potion), "changed":changes,
 		"hitters":strikes.size(), "win":boss.hp <= 0, "hp":maxf(0, boss.hp),
 		"fallen":actors.filter(func(a): return a.hp <= 0).size(), "hero":game.player.hp,
@@ -105,13 +129,20 @@ func run() -> void:
 	ui = load("res://scenes/adventure.tscn").instantiate()
 	root.add_child(ui)
 	await process_frame
-	for scenario in [[20, "health_superior"], [0, "health_superior"], [0, "health_supreme"]]:
+	# --ranged exercises the live 12-seat team. The default keeps the legacy
+	# 12 versus 16 comparison available for earlier balance reports.
+	ranged_trial = "--ranged" in OS.get_cmdline_user_args()
+	var scenarios := [[20, "health_superior"]]
+	if not ranged_trial:
+		scenarios.append_array([[0, "health_superior"], [0, "health_supreme"]])
+	for scenario in scenarios:
 		for trial in 8:
 			var group := lineup(trial, scenario[0], scenario[1])
 			if group.is_empty():
 				printerr("Missing loadout or matched team ", trial)
 				quit(1)
 				return
-			battle(group.slice(0, 11), trial, scenario[0], scenario[1])
+			if not ranged_trial:
+				battle(group.slice(0, 11), trial, scenario[0], scenario[1])
 			battle(group, trial, scenario[0], scenario[1])
 	quit()
