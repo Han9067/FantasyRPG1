@@ -92,6 +92,8 @@ func record(field: Control, enemy: Dictionary, source: Dictionary, amount: int) 
 	while not state.hits.is_empty() and field.clock - state.hits.front().time >= memory:
 		state.hits.pop_front()
 	state.hits.append({"key":key, "time":field.clock, "amount":amount})
+	if field.raid_test and enemy.behavior != field.Behavior.CHASE:
+		field.company.tactics.acquire(field, enemy)
 
 
 static func _switch(enemy: Dictionary, state: Pursuit, key: String, now: float) -> void:
@@ -148,7 +150,7 @@ func review(field: Control, enemy: Dictionary) -> void:
 			enemy.notice_until = -1.0
 	state.review = now + REVIEW
 	# Distance alone (0..20) cannot beat retention (15) by the 20-point margin.
-	if valid and state.hits.is_empty():
+	if not field.raid_test and valid and state.hits.is_empty():
 		state.challenger = ""
 		return
 	# Damage is per victim and expires even if the attacker stopped fighting.
@@ -164,6 +166,9 @@ func review(field: Control, enemy: Dictionary) -> void:
 		peak = maxi(peak, damage[hit.key])
 		if now - hit.time < 2.0:
 			recent[hit.key] = true
+	if field.raid_test:
+		field.company.tactics.choose(field, enemy, state, valid, locked, damage, recent, peak)
+		return
 	var best := -INF
 	var retained := -INF
 	var choice := PLAYER
@@ -192,7 +197,13 @@ func review(field: Control, enemy: Dictionary) -> void:
 			choice = key
 	if not valid or (is_boss and locked):
 		_switch(enemy, state, choice, now)
-	elif best < retained + MARGIN:
+	else:
+		consider(enemy, state, choice, now, best - retained, MARGIN, is_boss)
+
+
+static func consider(enemy: Dictionary, state: Pursuit, choice: String, now: float,
+		lead: float, margin: float, is_boss: bool) -> void:
+	if lead < margin:
 		state.challenger = ""
 	else:
 		if state.challenger != choice:
@@ -311,7 +322,13 @@ func auto_taunt(field: Control) -> void:
 			nearest = distance
 	if chosen.is_empty():
 		return
-	chosen.sp -= chosen_cost
+	cast_guard(field, chosen, chosen_cost, targets)
+
+
+func cast_guard(field: Control, chosen: Dictionary, cost: int, targets: Array) -> void:
+	var now: float = field.clock
+	var skill: Dictionary = Game.data.active.taunt
+	chosen.sp -= cost
 	chosen.spRecovering = chosen.sp <= 0
 	chosen.last_combat = now
 	chosen.last_attack = now

@@ -713,7 +713,7 @@ func _process(delta: float) -> void:
 		else:
 			movement = position_on_map.direction_to(walk_target)
 	var previous := position_on_map
-	# Sample after satiety changes. Share only speed and resource stats for this tick.
+	# Share this frame’s stats for movement, recovery and raid rescue estimates.
 	# Attacks and incoming hits still recalculate power/defense after passive gains.
 	var stats := Game.stats()
 	var dashing := skills.dash_left > 0
@@ -761,7 +761,7 @@ func _process(delta: float) -> void:
 		return
 	skills.advance(delta)
 	if company:
-		company.advance(self, delta)
+		company.advance(self, delta, stats)
 	else:
 		_tick_companions(delta, stats.walkSpeed)
 	_separate_monsters()
@@ -1229,11 +1229,17 @@ func commit_aim(enemy: Dictionary) -> Vector2:
 	return enemy.cast_at
 
 
+# Raid warnings use a fixed point until the action completes or is cancelled.
+func release_aim(enemy: Dictionary) -> void:
+	enemy.erase("cast_key")
+	enemy.erase("cast_at")
+
+
 func cast_feet(enemy: Dictionary) -> Vector2:
 	if not enemy.has("cast_key"):
 		return target_feet(enemy)
 	var key: String = enemy.cast_key
-	if threat.alive(key):
+	if not raid_test and threat.alive(key):
 		enemy.cast_at = position_on_map if key == Threat.PLAYER else threat.units[key].at
 	return enemy.cast_at
 
@@ -1262,6 +1268,8 @@ func _tick_enemy(enemy: Dictionary, delta: float) -> void:
 func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	if enemy.has("status"):
 		skills.tick_status(enemy)
+	if raid_test and enemy.behavior != Behavior.CHASE:
+		company.tactics.acquire(self, enemy)
 	if enemy.hp > 0 and (enemy.has("taunt_until") or (enemy.get("behavior") == Behavior.CHASE \
 			and (threat.units.size() > 1 or Threat.current(enemy) != Threat.PLAYER))):
 		threat.review(self, enemy)
@@ -1343,7 +1351,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	if _advance_strike(enemy, delta):
 		return
 	var before: Vector2 = enemy.at
-	# Initial sight is player-only. An already committed swing keeps its victim
+	# Normal fields detect the player. A committed swing keeps its victim
 	# while the next pursuit may have changed due to a taunt.
 	var swinging: bool = enemy.has("humanoid") and enemy.humanoid.duration > 0
 	var key: String = enemy.get("swing_key", Threat.PLAYER) if swinging else Threat.current(enemy)
@@ -1358,7 +1366,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	# alert animation or reset a boss windup while the lock is active.
 	if enemy.has("taunt_until"):
 		enemy.behavior = Behavior.CHASE
-	elif enemy.behavior != Behavior.CHASE and visible:
+	elif not raid_test and enemy.behavior != Behavior.CHASE and visible:
 		var detect := BOSS_DETECTION_DISTANCE if enemy.boss else DETECTION_DISTANCE
 		var reacted_until := maxf(enemy.hit_until, enemy.tame_reaction_until)
 		var provoked := reacted_until > 0.0 and clock < reacted_until + 1.5

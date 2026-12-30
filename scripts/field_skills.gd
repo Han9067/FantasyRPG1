@@ -107,6 +107,8 @@ static func heal_amount(skill: Dictionary, magic_attack: float, level: int) -> i
 func _heal(ally: Dictionary, amount: int) -> void:
 	var self_cast := is_same(ally, Game.player)
 	ally.hp += amount
+	if field.raid_test:
+		field.company.tactics.healing(field, "player", amount)
 	if not self_cast:
 		field._track_aim(ally.at)
 		if ally.has("roster_index"):

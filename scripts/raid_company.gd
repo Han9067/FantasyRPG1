@@ -12,6 +12,7 @@ const PATH_BUDGET := 2
 var front := Front.new()
 var aim_point := Vector2.ZERO
 var engaged := false
+var tactics := preload("res://scripts/raid_threat.gd").new()
 var command := Orders.Command.AUTO
 var _paths := 0
 var _paths_waiting: Array[int] = []
@@ -124,13 +125,11 @@ func toggle(field: Control, order: int) -> void:
 		actor.erase("waiting_since")
 
 
-func _prepare(field: Control, boss: Dictionary, delta: float) -> void:
+func _prepare(field: Control, boss: Dictionary, delta: float, hero_stats: Dictionary) -> void:
 	if command == Orders.Command.RALLY and field.party.orders._offense > _called_at:
 		command = Orders.Command.AUTO
-	if not engaged and boss.hp > 0 and field.clock >= 3.0 and (boss.behavior == field.Behavior.CHASE or boss.hp < boss.combat.max):
+	if not engaged and boss.hp > 0 and field.clock >= 3.0 and boss.behavior == field.Behavior.CHASE:
 		engaged = true
-		if boss.behavior != field.Behavior.CHASE:
-			field._engage(boss)
 		field.party.orders._register(boss, field.clock)
 		for actor: Dictionary in field.party.actors:
 			actor.review_at = field.clock + (actor.ordinal % 5) * 0.04
@@ -155,6 +154,7 @@ func _prepare(field: Control, boss: Dictionary, delta: float) -> void:
 			actor.order = Orders.State.FOLLOW
 			actor.erase("focus")
 	if engaged:
+		tactics.protect(field, boss, hero_stats)
 		aim_point = visible_center(field, field._enemy_bounds(boss))
 		front.plan(field, boss, delta)
 
@@ -187,12 +187,12 @@ func _separate(field: Control, actor: Dictionary, occupied: PackedVector2Array, 
 			actor.at = next
 
 
-func advance(field, delta: float) -> void:
+func advance(field, delta: float, hero_stats: Dictionary = {}) -> void:
 	_paths = 0
 	_requested.clear()
 	var player: Vector2 = field.position_on_map
 	var boss: Vector2 = field.enemies[0].at
-	_prepare(field, field.enemies[0], delta)
+	_prepare(field, field.enemies[0], delta, hero_stats)
 	if (not engaged or command == Orders.Command.RALLY or actors.size() > field.party.actors.size()) and (
 			player.distance_squared_to(_leader) >= 36 or boss.distance_squared_to(_boss) >= 144):
 		_targets(field, player, boss)

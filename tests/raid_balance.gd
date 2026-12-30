@@ -20,9 +20,15 @@ func lineup(trial: int, mastery: int, potion: String) -> Array:
 	game.start({"name":"레온", "age":20, "gender":0, "skin":1, "eye":1, "armor":"Shirt",
 		"hair":1, "color":0, "attributes":stats, "weapon":ui.sheet.weapons.TrainingSword}, CITIES[trial % 4], world)
 	game.player.adventurerRank = "G"
+	# Free the main hand. Otherwise the new one-handed weapon goes into
+	# the offhand, where the shield subsequently replaces it.
+	if not game.unequip(game.item_at_slot("left")):
+		return []
 	for key in ARMAMENT:
 		if not game.add_item(key) or not game.equip(game.player.items[-1]):
 			return []
+	if game.attack_weapon("left").get("type") != "warhammer" or game.item_at_slot("right").get("type") != "kite_shield":
+		return []
 	for skill in ["mace", "heavy_armor", "shield"]:
 		game.player.skills[skill].level = mastery
 	for i in 12:
