@@ -11,8 +11,6 @@ const ROW_GAP := 7
 const CONTENT_HEIGHT := 672 # Seven 90 px rows with six 7 px gaps.
 const STRIDE := ROW_HEIGHT + ROW_GAP
 const CARD_COUNT := 8 # Seven full rows, or six full rows with two clipped edges.
-const WEAPONS := {"sword":"검", "axe":"도끼", "mace":"둔기", "spear":"창", "polearm":"폴암",
-	"bow":"활", "staff":"지팡이", "unarmed":"맨손"}
 const SLOTS := {"left": "무기 1", "right": "무기 2", "head": "투구", "body": "갑옷", "hands": "장갑", "feet": "신발"}
 const PARTY_INK := Color("#27583e")
 
@@ -25,6 +23,7 @@ var count: Label
 var scroll := ScrollContainer.new()
 var roster := Control.new()
 var rank_filter: OptionButton
+var style_filter: OptionButton
 var role_filter: OptionButton
 var party_filter: OptionButton
 var party_index: Dictionary
@@ -35,6 +34,8 @@ var face := AdventurerPreview.new()
 var heading: Label
 var title_label: Label
 var level_label: Label
+var style_value: Label
+var pref_value: Label
 var party_role: Label
 var party_button: Button
 var party_count: Label
@@ -99,12 +100,13 @@ func _build_roster(adventure: Control) -> void:
 func _header() -> void:
 	search = LineEdit.new()
 	rank_filter = OptionButton.new()
+	style_filter = OptionButton.new()
 	role_filter = OptionButton.new()
 	party_filter = OptionButton.new()
 	search.name = "NameSearch"
-	search.placeholder_text = "이름 또는 파티명 검색"
+	search.placeholder_text = "이름 · 파티명 검색"
 	search.clear_button_enabled = true
-	search.add_theme_font_size_override("font_size", 23)
+	search.add_theme_font_size_override("font_size", 21)
 	for key in ["font_color", "caret_color", "clear_button_color", "clear_button_color_pressed"]:
 		search.add_theme_color_override(key, ui.INK)
 	search.add_theme_color_override("font_placeholder_color", Color("#876846"))
@@ -112,7 +114,7 @@ func _header() -> void:
 		var skin: StyleBoxFlat = ui._style(ui.IVORY, SUB if state == "normal" else BRASS, 8, 2)
 		skin.content_margin_left = 62
 		search.add_theme_stylebox_override(state, skin)
-	_place(self, search, 0, 1, LIST_WIDTH, 56)
+	_place(self, search, 0, 1, 253, 56)
 	search.text_changed.connect(_filter)
 	var lens := Control.new()
 	lens.mouse_filter = MOUSE_FILTER_IGNORE
@@ -126,21 +128,24 @@ func _header() -> void:
 	for rank: String in Game.AdventurerRoster.RANKS:
 		rank_filter.add_item(rank + "등급")
 		rank_filter.set_item_metadata(rank_filter.item_count - 1, rank)
+	style_filter.name = "StyleFilter"
 	role_filter.name = "RoleFilter"
-	role_filter.add_item("전체 무기")
-	for key: String in WEAPONS:
-		role_filter.add_item(WEAPONS[key])
-		role_filter.set_item_metadata(role_filter.item_count - 1, key)
+	_add_preferences(style_filter, "전투 성향", Game.CombatStyle.STYLES)
+	_add_preferences(role_filter, "선호하는 무기", Game.CombatStyle.WEAPONS)
 	party_filter.name = "PartyFilter"
 	for caption in ["전체 소속", "단독 활동", "파티 소속", "파티장", "영입 가능"]:
 		party_filter.add_item(caption)
-	for menu: OptionButton in [rank_filter, role_filter, party_filter]:
+	for menu: OptionButton in [rank_filter, style_filter, role_filter, party_filter]:
+		menu.add_theme_font_size_override("font_size", 21)
+		menu.get_popup().add_theme_font_size_override("font_size", 21)
+		menu.fit_to_longest_item = false
 		menu.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		menu.item_selected.connect(func(_index): _filter(search.text))
 		menu.get_popup().add_theme_constant_override("v_separation", 12)
-	_place(self, rank_filter, 426, 1, 140, 56)
-	_place(self, role_filter, 574, 1, 140, 56)
-	_place(self, party_filter, 722, 1, 144, 56)
+	_place(self, rank_filter, 261, 1, 125, 56)
+	_place(self, style_filter, 394, 1, 145, 56)
+	_place(self, role_filter, 547, 1, 171, 56)
+	_place(self, party_filter, 726, 1, 140, 56)
 	var reset := Button.new()
 	reset.name = "ResetFilters"
 	reset.text = "초기화"
@@ -152,9 +157,21 @@ func _header() -> void:
 	count = _text(self, 1155, 0, 61, 58, "", 24, BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
+func _add_preferences(menu: OptionButton, caption: String, choices: Dictionary) -> void:
+	menu.add_item(caption)
+	for key: String in choices:
+		if key in ["support", "healer"]:
+			continue # Reserved until support adventurers are introduced.
+		menu.add_item(choices[key])
+		menu.set_item_metadata(menu.item_count - 1, key)
+	menu.add_item("미정")
+	menu.set_item_metadata(menu.item_count - 1, "")
+
+
 func _reset_filters() -> void:
 	search.text = ""
 	rank_filter.select(0)
+	style_filter.select(0)
 	role_filter.select(0)
 	party_filter.select(0)
 	_filter("")
@@ -170,12 +187,16 @@ func refresh_social() -> void:
 func _filter(query: String, preserve := false) -> void:
 	var name_filter := query.strip_edges().to_lower()
 	var rank: String = rank_filter.get_selected_metadata() if rank_filter.selected > 0 else ""
-	var weapon: String = role_filter.get_selected_metadata() if role_filter.selected > 0 else ""
+	# A null selection matches everyone, an empty key only those still unassigned.
+	var style: Variant = style_filter.get_selected_metadata()
+	var weapon: Variant = role_filter.get_selected_metadata()
 	matches.clear()
 	for npc in residents:
 		if rank and rank != npc.adventurerRank:
 			continue
-		if weapon and weapon != Game.data.items.get(npc.equipment.get("left", ""), {}).get("kind", "unarmed"):
+		if style != null and style != npc.get("combatStyle", ""):
+			continue
+		if weapon != null and weapon != npc.get("preferredWeapon", ""):
 			continue
 		var party: Array = party_index.get(npc.id, [])
 		match party_filter.selected:
@@ -206,7 +227,7 @@ func _filter(query: String, preserve := false) -> void:
 	_show_matches(preserve)
 	if matches.is_empty():
 		empty_message.text = "%s에 머무는 인물이 없습니다." % place.text if residents.is_empty() else "검색 결과가 없습니다."
-		empty_hint.text = "" if residents.is_empty() else "검색어나 등급, 무기, 소속 조건을 변경해 주세요."
+		empty_hint.text = "" if residents.is_empty() else "검색어나 등급, 전투 성향, 선호하는 무기, 소속 조건을 변경해 주세요."
 
 
 func _show_matches(preserve := false) -> void:
@@ -253,7 +274,8 @@ func _visible_portraits(offset: float) -> void:
 			card.set_meta("npc_id", npc.id)
 			_portrait(portrait, npc)
 			card.get_node("Name").text = npc.name
-			card.get_node("Weapon").text = Game.data.items[npc.equipment.left].name if npc.equipment.has("left") else npc.get("unarmed", "맨손")
+			card.get_node("Weapon").text = "%s  ·  %s" % [
+				Game.CombatStyle.style_name(npc), Game.CombatStyle.weapon_name(npc)]
 			card.get_node("Level").text = "Lv.%d" % npc.level if npc.level else ""
 			card.get_node("Rank").text = "%s등급" % npc.adventurerRank if npc.adventurerRank else ""
 			_affiliation(npc, card.get_node("PartyRole"), card.get_node("PartyName"), card.get_node("PartyCount"))
@@ -282,7 +304,7 @@ func _row(slot: int) -> void:
 	portrait.fixed_zoom = 2
 	_place(row, portrait, 5, 2, 88, 86)
 	_text(row, 101, 4, 168, 29, "", 26, ui.INK).name = "Name"
-	_text(row, 101, 33, 192, 24, "", 20, SUB).name = "Weapon"
+	_text(row, 101, 33, 212, 24, "", 20, PARTY_INK).name = "Weapon"
 	_text(row, 101, 58, 86, 25, "", 19, SUB).name = "PartyRole"
 	for spec in [["Level", 5, 84, 22, ui.DARK_BROWN], ["Rank", 32, 84, 20, BRASS], ["PartyCount", 58, 50, 19, SUB]]:
 		var label := _text(row, 0, spec[1], spec[2], 26, "", spec[3], spec[4], HORIZONTAL_ALIGNMENT_RIGHT)
@@ -396,6 +418,8 @@ func _select(npc: Dictionary) -> void:
 	selected_npc = npc
 	_portrait(face, npc)
 	heading.text = npc.name
+	style_value.text = Game.CombatStyle.style_name(npc)
+	pref_value.text = Game.CombatStyle.weapon_name(npc)
 	title_label.text = npc.title
 	var name_width := mini(216, ceili(heading.get_theme_font("font").get_string_size(npc.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x))
 	heading.size.x = 348 if npc.title.is_empty() else name_width
@@ -529,17 +553,22 @@ func _profile() -> void:
 	face.name = "Portrait"
 	face.fixed_zoom = 5
 	_place(box, face, 0, 2, 205, 204)
-	heading = _text(details, 251, 15, 348, 48, "", 36, ui.INK)
-	title_label = _text(details, 267, 21, 332, 42, "", 22, BRASS)
-	level_label = _text(details, 615, 17, 150, 46, "", 28, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_RIGHT)
-	_line(details, 251, 68, 515, 2)
+	heading = _text(details, 251, 6, 348, 46, "", 36, ui.INK)
+	title_label = _text(details, 267, 10, 332, 42, "", 22, BRASS)
+	level_label = _text(details, 615, 6, 150, 46, "", 28, ui.DARK_BROWN, HORIZONTAL_ALIGNMENT_RIGHT)
+	var band := _panel(details, 251, 54, 515, 42, Color("#f8e6bd"), TRIM)
+	_text(band, 12, 0, 96, 42, "전투 성향", 20, SUB)
+	style_value = _text(band, 109, 0, 125, 42, "", 22, PARTY_INK)
+	_line(band, 238, 9, 2, 24)
+	_text(band, 254, 0, 132, 42, "선호하는 무기", 20, SUB)
+	pref_value = _text(band, 395, 0, 115, 42, "", 22, PARTY_INK)
 	var rows := [["체류 도시", "등급"], ["신분", "성격"], ["나이", "명성"]]
 	for i in rows.size():
-		var y := 75 + i * 36
-		_text(details, 251, y, 101, 35, rows[i][0], 20, SUB)
-		profile_values.append(_text(details, 365, y, 148, 35, "", 22, ui.INK))
-		_text(details, 540, y, 80, 35, rows[i][1], 20, SUB)
-		profile_values.append(_text(details, 623, y, 146, 35, "", 22, ui.INK))
+		var y := 97 + i * 30
+		_text(details, 251, y, 101, 30, rows[i][0], 20, SUB)
+		profile_values.append(_text(details, 365, y, 148, 30, "", 22, ui.INK))
+		_text(details, 540, y, 80, 30, rows[i][1], 20, SUB)
+		profile_values.append(_text(details, 623, y, 146, 30, "", 22, ui.INK))
 	_text(details, 251, 186, 101, 42, "소속", 20, SUB)
 	party_role = _text(details, 365, 186, 106, 42, "", 22, ui.INK)
 	party_button = ui._button(details, "", func(): _show_party(selected_id), true)

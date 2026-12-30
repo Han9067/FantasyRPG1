@@ -131,10 +131,13 @@ func _member_card(card: Panel, index: int) -> void:
 		var key_id: String = hero.id if not hero.id.is_empty() else "member:%d" % (index - 1)
 		var enrolled: bool = hero.me or key_id in Game.raid.state.allies
 		_tag(card, 17, 69, 142, "레이드 참여" if enrolled else "레이드 불참", enrolled)
-		Profiles.avatar(card, hero, 7, 106, 170, 147, 4)
+		Profiles.avatar(card, hero, 7, 95 if hero.me else 107, 170, 88, 3)
 	else:
-		Profiles.avatar(card, hero, 7, 65, 170, 193, 5)
+		Profiles.avatar(card, hero, 7, 45 if hero.me else 66, 170, 133, 4)
 	if hero.known:
+		var person: Dictionary = Game.player if hero.me else hero.npc
+		_text(card, 7, 195, 170, 26, Game.CombatStyle.style_name(person), 19, SUB, CENTER)
+		_text(card, 7, 220, 170, 28, Game.CombatStyle.weapon_name(person), 21, GREEN, CENTER)
 		for i in 3:
 			var y := 74 + 61 * i
 			_text(card, 188, y, 46, 31, ["HP", "SP", "MP"][i], 21, METER_COLORS[i][3])
@@ -162,22 +165,29 @@ func _member_info(p: Panel, hero: Dictionary) -> void:
 	if hero.known and not hero.me and hero.current[0] == 0:
 		role = "전투 불능"
 	_tag(p, 332, 14, 106, role, hero.me)
-	var photo := _panel(p, 20, 66, 186, 168, PALE, TRIM)
-	Profiles.avatar(photo, hero, 4, 0, 178, 168, 4)
-	_text(p, 226, 59, 211, 55, hero.name, 32, ui.INK)
+	var photo := _panel(p, 20, 60, 186, 138, PALE, TRIM)
+	Profiles.avatar(photo, hero, 4, 0, 178, 114 if hero.me else 138, 4)
+	_text(p, 226, 54, 211, 44, hero.name, 32, ui.INK)
 	if hero.known:
-		_text(p, 226, 110, 210, 40, "Lv.%d" % hero.level, 24, SUB)
-		_line(p, 226, 157, 210, 2)
+		_text(p, 226, 96, 210, 35, "Lv.%d" % hero.level, 24, SUB)
+		_line(p, 226, 132, 210, 2)
 		var grade := "모험가 %s등급" % hero.adventurerRank if hero.adventurerRank in Game.GRADES and hero.adventurerRank.length() == 1 else "길드 미가입"
-		_text(p, 226, 160, 210, 40, grade, 23, BLUE)
+		_text(p, 226, 134, 210, 35, grade, 23, BLUE)
 		var age := "%d세" % hero.age
-		_text(p, 226, 195, 210, 40, age if hero.me else age + " · " + hero.personality, 22, SUB)
-		_text(p, 24, 236, 128, 34, "경험치", 21, SUB)
-		_text(p, 158, 236, 278, 34, str(hero.experience), 22, ui.INK, RIGHT).name = "MemberExperience"
+		_text(p, 226, 166, 210, 35, age if hero.me else age + " · " + hero.personality, 22, SUB)
+		var person: Dictionary = Game.player if hero.me else hero.npc
+		var band := _panel(p, 20, 207, 420, 40, Color("#f8e6bd"), TRIM)
+		_text(band, 9, 0, 78, 40, "전투 성향", 17, SUB)
+		_text(band, 89, 0, 100, 40, Game.CombatStyle.style_name(person), 19, GREEN).name = "MemberStyle"
+		_line(band, 191, 8, 2, 24)
+		_text(band, 201, 0, 116, 40, "선호하는 무기", 17, SUB)
+		_text(band, 319, 0, 99, 40, Game.CombatStyle.weapon_name(person), 19, GREEN).name = "MemberPreference"
+		_text(p, 24, 248, 128, 34, "경험치", 21, SUB)
+		_text(p, 158, 248, 278, 34, str(hero.experience), 22, ui.INK, RIGHT).name = "MemberExperience"
 		if hero.me:
-			_resource(p, 272, "체력", hero.current[0], hero.maxima[0])
+			_resource(p, 282, "체력", hero.current[0], hero.maxima[0])
 		else:
-			_resource(p, 272, "호감도", Game.social.score(hero.id), 100)
+			_resource(p, 282, "호감도", Game.social.score(hero.id), 100)
 		_gear(p, hero.equipment)
 		var link := _button(p, 20, 584, 293, 57, "", show_pet.bind(selected, 0), "ivory")
 		link.name = "MemberPets"
@@ -204,7 +214,7 @@ func _member_info(p: Panel, hero: Dictionary) -> void:
 
 
 func _gear(p: Panel, gear: Dictionary) -> void:
-	_heading(p, "주요 장비", 345)
+	_heading(p, "주요 장비", 348)
 	_line(p, 170, 364, 267, 2)
 	var offhand: bool = gear.has("right") and gear.right != "arrow"
 	for i in 3:

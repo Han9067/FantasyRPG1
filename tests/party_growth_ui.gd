@@ -20,6 +20,12 @@ func _open() -> void:
 	info = popup.find_child("CharacterInfo", true, false)
 
 
+func _check_profile(style: String, weapon: String) -> void:
+	var band: Node = info.page.find_child("CombatProfile", true, false)
+	suite.check(band != null and band.find_children("*", "Label", true, false).map(
+		func(label): return label.text) == ["전투 성향", style, "선호하는 무기", weapon], "selected adventurer combat preferences")
+
+
 func run(s: SceneTree) -> void:
 	suite = s
 	var game: Node = s.game
@@ -27,6 +33,9 @@ func run(s: SceneTree) -> void:
 	var journal: Array = game.log_entries.duplicate()
 	var p := original.duplicate(true)
 	game.player = p
+	# Style and preferred weapon have independent activity totals.
+	p.combatStyle = "melee"
+	p.preferredWeapon = "bow"
 	p.party = {"members":["루크", "실버스텔라", "리아"]}
 	p.npcExperience = {"luke":60000, "lia":1000000}
 	p.npcBags = {}
@@ -36,6 +45,7 @@ func run(s: SceneTree) -> void:
 	s.adventure.show_city()
 	await s.process_frame
 	await _open()
+	_check_profile("근접 무기", "활")
 	s.check(info.selected_id == "player" and info.members.get_child_count() == 5, "four adventurers and party heading")
 	var menu: TextureRect = s.adventure.personal_notices.character
 	s.check(menu.visible and info.growth_dots.player.visible and info.growth_dots.luke.visible
@@ -46,6 +56,7 @@ func run(s: SceneTree) -> void:
 				and dot.get_parent().get_global_rect().encloses(dot.get_global_rect()), "native dots fit inside cards")
 	await suite.click_window(Vector2(popup.position) + info.growth_dots.luke.get_global_rect().get_center())
 	s.check(info.selected_id == "luke", "growth notice does not intercept a card click")
+	_check_profile("근접 무기", "검/방패")
 	await _click("Add_vit")
 	await _click("Add_end")
 	s.check(info.proposal.remaining == 1510 and info.proposal.combat.hp == 92 and info.proposal.combat.sp == 84
@@ -53,6 +64,7 @@ func run(s: SceneTree) -> void:
 	s.check(info.growth_dots.luke.visible, "a fully allocated preview is still unspent")
 	await _click("Remove_end")
 	await _click("CharacterMember_lia")
+	_check_profile("마법 공격", "지팡이")
 	await _click("Add_cha")
 	info.show_tab(2)
 	await s.process_frame

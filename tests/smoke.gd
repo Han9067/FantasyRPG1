@@ -524,6 +524,8 @@ func test_raid() -> void:
 	adventure._service_popup("raid_roster", board)
 	var list: PopupPanel = adventure._top_modal()
 	check(list.find_child("RaidRoster", true, false).empty.visible, "empty participant list")
+	for key in ["melee", "ranged", "magic"]:
+		check(list.find_child("RaidStyle_" + key, true, false).text == "0명", "no phantom participants before enrollment")
 	list.hide()
 	await process_frame
 	await process_frame
@@ -548,6 +550,20 @@ func test_raid() -> void:
 	check(game.load_slot(1) and raid.count() == 1, "restore before recruitment")
 	game._advance_days(45, true)
 	check(raid.state.npcs == ids and raid.remaining() == 15, "replayable after travel and month changes")
+	adventure._service_popup("raid_roster", board)
+	list = adventure._top_modal()
+	var roster: Control = list.find_child("RaidRoster", true, false)
+	var totals := {"melee":0, "ranged":0, "magic":0}
+	for member: Dictionary in raid.participants():
+		var style: String = member.actor.get("combatStyle", "")
+		var key := style if game.CombatStyle.STYLES.has(style) else "unknown"
+		totals[key] = totals.get(key, 0) + 1
+	for key: String in totals:
+		check(roster.find_child("RaidStyle_" + key, true, false).text == "%d명" % totals[key], "counts include registered player and NPCs " + key)
+	check(roster.matches.size() == 12 and roster.matches[0].is_player and roster.pref_value.text == game.CombatStyle.weapon_name(game.player), "raid leader profile")
+	list.hide()
+	await process_frame
+	await process_frame
 	var bad: Dictionary = game.player.duplicate(true)
 	bad.raid.npcs[1] = bad.raid.npcs[0]
 	check(not raid.valid(bad), "duplicate registration rejected")
@@ -1014,6 +1030,8 @@ func test_npc_roster(popup: PopupPanel) -> void:
 	check(square.matches.size() == game.AdventurerRoster.POPULATION[1] + 7 and square.matches[0].id == "luke",
 		"fixed capital residents precede generated residents")
 	check(cards.size() == 8 and square.active_portraits.size() == 7, "seven full cards and one reserved for partial rows")
+	check(square.style_value.text == "근접 무기" and square.pref_value.text == "검/방패"
+		and cards[0].get_node("Weapon").text == "근접 무기  ·  검/방패", "same preference in card and profile")
 	var archer := local.get_child(2) as Button
 	archer.pressed.emit()
 	await process_frame
@@ -1035,6 +1053,7 @@ func test_npc_roster(popup: PopupPanel) -> void:
 			var row := cards[j % 8] as Button
 			var npc: Dictionary = square.matches[j]
 			check(row.visible and row.get_meta("npc_id") == npc.id and row.get_node("Name").text == npc.name
+				and row.get_node("Weapon").text == "%s  ·  %s" % [game.CombatStyle.style_name(npc), game.CombatStyle.weapon_name(npc)]
 				and row.button_pressed == (npc.id == "silverstella"), "card follows resident " + npc.name)
 	square.scroll.scroll_vertical = 0
 	check(square.selected_id == "silverstella" and archer.button_pressed and not portraits[7].is_processing(),
@@ -1048,28 +1067,42 @@ func test_npc_roster(popup: PopupPanel) -> void:
 	check(visible_rows[0].get_meta("npc_id") == "silverstella" and square.matches.all(func(n): return "버스텔" in n.name),
 		"partial Korean name search")
 	var grade := square.rank_filter as OptionButton
+	var style := square.style_filter as OptionButton
 	var weapon := square.role_filter as OptionButton
+	check(style.text == "전투 성향" and weapon.text == "선호하는 무기", "combat profile filters")
+	style.select(game.CombatStyle.STYLES.keys().find("ranged") + 1)
+	style.item_selected.emit(style.selected)
 	grade.select(game.AdventurerRoster.RANKS.find("D") + 1)
 	grade.item_selected.emit(grade.selected)
-	weapon.select(square.WEAPONS.keys().find("bow") + 1)
+	weapon.select(game.CombatStyle.WEAPONS.keys().find("bow") + 1)
 	weapon.item_selected.emit(weapon.selected)
 	check(square.selected_id == "silverstella" and square.matches.all(
-		func(n): return n.adventurerRank == "D" and game.data.items[n.equipment.left].kind == "bow" and "버스텔" in n.name),
-		"grade, weapon and name filters combine")
+		func(n): return n.adventurerRank == "D" and n.combatStyle == "ranged" and n.preferredWeapon == "bow" and "버스텔" in n.name),
+		"grade, style, preferred weapon and name filters combine")
 	search.text = "실버스텔라"
 	search.text_changed.emit(search.text)
 	grade.select(1)
 	grade.item_selected.emit(grade.selected)
 	check(square.active_portraits.is_empty() and not details.visible and square.count.text == "0명", "no stale details on filter mismatch")
 	grade.select(0)
-	weapon.select(square.WEAPONS.keys().find("unarmed") + 1)
 	search.text = ""
+	weapon.select(game.CombatStyle.WEAPONS.keys().find("sword_shield") + 1)
+	weapon.item_selected.emit(weapon.selected)
+	check(square.matches.is_empty(), "ranged and sword/shield do not overlap")
+	style.select(game.CombatStyle.STYLES.keys().find("melee") + 1)
+	style.item_selected.emit(style.selected)
+	check(square.selected_id == "luke" and square.matches == square.residents.filter(
+		func(n): return n.preferredWeapon == "sword_shield"), "shield preference excludes solo swords and dual wielding")
+	style.select(style.item_count - 1)
+	weapon.select(weapon.item_count - 1)
 	search.text_changed.emit(search.text)
-	check(square.matches.size() == 4 and square.matches.all(func(n): return not n.equipment.has("left")), "unarmed fixed residents")
+	check(square.matches.size() == 4 and square.matches.all(func(n): return not n.equipment.has("left"))
+		and square.style_value.text == "미정" and square.pref_value.text == "미정", "unassigned fixed residents")
 	check(square.gear_icons.values().all(func(icon): return icon.get_meta("item") == "" and icon.text == "-")
 		and square.face.appearance.weapon.is_empty(), "reused gear slots and portrait clear on an unarmed resident")
 	var reset := popup.find_child("ResetFilters", true, false) as Button
 	reset.pressed.emit()
+	check(style.selected == 0 and weapon.selected == 0 and square.matches == square.residents, "reset clears both preferences")
 	search.text = "디오렌"
 	search.text_changed.emit(search.text)
 	await process_frame

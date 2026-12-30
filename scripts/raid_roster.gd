@@ -43,7 +43,7 @@ func _member(member: Dictionary) -> Dictionary:
 	return {
 		"id": str(matches.size()), "role": member.role, "party": member.party,
 		"is_player": member.is_player, "actor": actor, "kind": kind,
-		"unarmed": "맨손" if beast.is_empty() else "길들인 몬스터",
+		"combatStyle": actor.get("combatStyle", ""), "preferredWeapon": actor.get("preferredWeapon", ""),
 		"name": actor.get("name", beast.get("name", "동료")), "title": job,
 		"level": Game.level() if member.is_player else actor.get("level", beast.get("level", 0)),
 		"adventurerRank": actor.get("adventurerRank", beast.get("grade", "")),
@@ -54,14 +54,35 @@ func _member(member: Dictionary) -> Dictionary:
 func _header() -> void:
 	var header := _panel(self, 0, 0, 1216, 58, PALE, TRIM)
 	ui._texture_rect(header, ui.PLACE_ICONS.guild, Vector2(32, 32)).position = Vector2(18, 13)
-	_text(header, 65, 0, 350, 58, Game.raid.TITLE, 28, ui.DARK_BROWN)
-	_line(header, 425, 13, 2, 32)
-	_text(header, 449, 0, 360, 58, "%s 모험가 길드" % Game.raid.city_name(), 23, SUB)
+	_text(header, 65, 0, 250, 58, Game.raid.TITLE, 26, ui.DARK_BROWN)
+	_line(header, 322, 13, 2, 32)
+	_style_counts(header)
+	_line(header, 833, 13, 2, 32)
 	_text(header, 847, 0, 104, 58, "참여 인원", 22, SUB)
 	count = _text(header, 948, 0, 84, 58, "", 27,
 		PARTY_INK if matches.size() >= Game.raid.capacity() else BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
 	_line(header, 1054, 17, 2, 24)
 	_text(header, 1076, 0, 125, 58, "기존 명단" if matches.size() > Game.raid.capacity() else "정원 %d명" % Game.raid.capacity(), 22, SUB)
+
+
+# Count only registered participants, including the player once enrolled.
+# Use a second row for legacy, unassigned or future support roles.
+func _style_counts(header: Panel) -> void:
+	var totals := {"melee":0, "ranged":0, "magic":0}
+	for person: Dictionary in matches:
+		var key: String = person.combatStyle if Game.CombatStyle.STYLES.has(person.combatStyle) else "unknown"
+		totals[key] = totals.get(key, 0) + 1
+	var height := 58 if totals.size() <= 3 else 27
+	var offset := 342
+	var y := 0 if height == 58 else 2
+	for key: String in totals:
+		var width := 117 if key == "ranged" else 96
+		_text(header, offset, y, width, height, Game.CombatStyle.STYLES.get(key, "미정"), 20, SUB)
+		_text(header, offset + width, y, 50, height, "%d명" % totals[key], 23, PARTY_INK).name = "RaidStyle_" + key
+		offset += width + 62
+		if key == "magic":
+			offset = 342
+			y += height
 
 
 func _build_details() -> void:

@@ -278,6 +278,8 @@ func _party_management() -> void:
 	suite.check(panel != null and panel.members.size() == 4 and not panel.monster_tab, "four adventurer cards")
 	if panel:
 		await _press(panel, "Member1")
+		suite.check(panel.find_child("MemberStyle", true, false).text == "근접 무기"
+			and panel.find_child("MemberPreference", true, false).text == "검/방패", "companion shield preference")
 		await _press(panel, "MemberDetail")
 		var detail: PopupPanel = ui._top_modal()
 		suite.check(detail != window and detail.find_children("*", "Label", true, false).any(

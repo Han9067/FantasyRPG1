@@ -131,8 +131,19 @@ func _identity() -> void:
 		cells.append(["소지 한도", "%.1fkg" % stats.capacityKg, "%.1fkg" % old.capacityKg])
 	for i in cells.size():
 		var value: Array = cells[i]
-		_metric(panel, Rect2(173 + 393 * (i % 3), 6 + 44 * floori(i / 3.0), 354, 44),
+		_metric(panel, Rect2(161 + 289 * (i % 3), 6 + 44 * floori(i / 3.0), 267, 44),
 				value[0], str(value[1]), value[2] if value.size() > 2 else "")
+	var band := Panel.new()
+	band.name = "CombatProfile"
+	panel.add_child(band)
+	band.position = Vector2(1021, 13)
+	band.size = Vector2(310, 120)
+	band.add_theme_stylebox_override("panel", ui._style(Color("#f8e6bd"), Color("#b08950"), 0, 2))
+	_block(band, Rect2(16, 59, 278, 2), Color("#cfac6d"))
+	_text(band, Rect2(14, 1, 146, 57), "전투 성향", 22, ui.MUTED)
+	_text(band, Rect2(161, 1, 135, 57), Game.CombatStyle.style_name(actor), 25, GREEN, RIGHT)
+	_text(band, Rect2(14, 60, 146, 57), "선호하는 무기", 22, ui.MUTED)
+	_text(band, Rect2(161, 60, 135, 57), Game.CombatStyle.weapon_name(actor), 25, GREEN, RIGHT)
 
 
 func _values(stats: Dictionary) -> Array:

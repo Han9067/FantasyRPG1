@@ -12,6 +12,15 @@ const WEAPONS := {
 const ONE_HAND := ["sword", "axe", "mace"]
 
 
+# Both fields describe the person, even if loaned gear changes the current role.
+static func style_name(person: Dictionary) -> String:
+	return STYLES.get(person.get("combatStyle", ""), "미정")
+
+
+static func weapon_name(person: Dictionary) -> String:
+	return WEAPONS.get(person.get("preferredWeapon", ""), "미정")
+
+
 static func style(preference: String) -> String:
 	match preference:
 		"bow": return "ranged"
