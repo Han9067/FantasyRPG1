@@ -112,6 +112,11 @@ func lock(field: Control, enemy: Dictionary, key: String, duration: float) -> vo
 		return
 	if key != PLAYER and (not alive(key) or taunt_level(units[key]) <= 0 or not (is_boss or ordinary(field, enemy))):
 		return
+	if field.raid_test and is_boss:
+		var previous := current(enemy)
+		var rescued: bool = enemy.behavior == field.Behavior.CHASE and key != previous and alive(previous) \
+				and field.company.tactics.rescue_minimum(field, enemy, previous) > 0
+		field.raid_score.taunt(key, rescued)
 	enemy.taunt_until = now + duration
 	if is_boss or ordinary(field, enemy):
 		var state := _track(enemy, now)

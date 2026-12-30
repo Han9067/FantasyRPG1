@@ -104,7 +104,11 @@ const SLOT_COUNT := 10
 var region: Dictionary
 var testing := false
 var raid_test := false
+var raid_spectating := false
+var raid_id := ""
+var raid_report := {}
 var company: RaidCompany
+var raid_score := preload("res://scripts/raid_score.gd").new()
 var party := FieldParty.new()
 var pet_safety := preload("res://scripts/pet_safety.gd").new()
 var threat := Threat.new()
@@ -248,6 +252,11 @@ func _ready() -> void:
 	if not testing:
 		party.assemble()
 	_enter_floor(0, false)
+	if raid_test:
+		raid_id = Game.raid.battle_id()
+		raid_score.begin(self)
+		if Game.player.hp <= 0:
+			_watch_raid()
 	# The same departure roster and haul survive every floor change.
 	if not testing:
 		trip = Game.loot.begin(region.name, party.actors)
@@ -330,7 +339,7 @@ func _hud() -> void:
 			party_hud = PartyHUD.new()
 			overlay.add_child(party_hud)
 			party_hud.command_requested.connect(_party_command)
-	exits = _button(self, "도시 귀환", _return_to_city)
+	exits = _button(self, "레이드 철수" if raid_test else "도시 귀환", _return_to_city)
 	var exit_size := exits.get_combined_minimum_size() + Vector2(12, 12)
 	exits.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	exits.offset_left = -exit_size.x / 2
@@ -723,7 +732,8 @@ func _process(delta: float) -> void:
 	# Attacks and incoming hits still recalculate power/defense after passive gains.
 	var stats := Game.stats()
 	var dashing := skills.dash_left > 0
-	_move_adventurer(movement, Input.is_key_pressed(KEY_SHIFT), delta, stats)
+	if not raid_spectating:
+		_move_adventurer(movement, Input.is_key_pressed(KEY_SHIFT), delta, stats)
 	if not company:
 		party.orders.moved(self, previous, delta, dashing)
 	_update_camera()
@@ -735,7 +745,7 @@ func _process(delta: float) -> void:
 				_enter_floor(floor_index + 1, false)
 			else:
 				Toast.post("다음 층으로 가려면 이 층의 적을 모두 처치하세요.")
-	if attack_duration == 0.0:
+	if not raid_spectating and attack_duration == 0.0:
 		_track_aim(screen_to_world(get_local_mouse_position()))
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
@@ -743,7 +753,8 @@ func _process(delta: float) -> void:
 		locomotion_time = 0.0
 	else:
 		locomotion_time = fmod(locomotion_time + delta * (18 if running else (12 if walking else 6)), 4.0)
-	_tick_basic_attack(delta)
+	if not raid_spectating:
+		_tick_basic_attack(delta)
 	if not testing:
 		if moved:
 			combat_activity.notice()
@@ -772,6 +783,10 @@ func _process(delta: float) -> void:
 	skills.advance(delta)
 	if company:
 		company.advance(self, delta, stats)
+		# Resolve after all damage events in this tick, including in-flight shots.
+		if enemies[0].hp <= 0 or _raid_wiped():
+			_finish()
+			return
 	else:
 		_tick_companions(delta, stats.walkSpeed)
 	_separate_monsters()
@@ -785,7 +800,8 @@ func _process(delta: float) -> void:
 
 
 func _recover_resources(maximum: Dictionary = Game.stats()) -> void:
-	Game.recover_second(Game.player, maximum, clock - last_combat)
+	if not raid_spectating:
+		Game.recover_second(Game.player, maximum, clock - last_combat)
 	party.recover_second(clock)
 
 
@@ -1445,6 +1461,13 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 			target = _party_bounds(victim)
 		var reach := FieldHumanoid.BOW_RANGE if enemy.humanoid.ranged else FieldHumanoid.ATTACK_DISTANCE
 		var contact: bool = enemy.humanoid.advance(before, enemy.at, target, enemy.at.distance_to(goal) <= reach + 0.001, delta)
+		if raid_test and enemy.kind == "death_knight":
+			# Resolve at first contact (including a dodge) or at the end of
+			# a miss. Cancelled swings never reach either verdict.
+			if enemy.humanoid.committed:
+				raid_score.commit(key, clock < enemy.get("taunt_until", -INF))
+			if contact or ((swinging or enemy.humanoid.committed) and enemy.humanoid.duration == 0):
+				raid_score.resolve()
 		if not swinging and enemy.humanoid.duration > 0:
 			enemy.swing_key = key
 		elif swinging and enemy.humanoid.duration == 0:
@@ -1493,7 +1516,7 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 					var status := strike.roll_status()
 					if not status.is_empty():
 						var duration: float = MonsterAttack.SPIDER_STUN if status == "기절" else FieldSkills.STATUS_SECONDS[status]
-						skills.apply_status(victim, status, dealt, duration)
+						skills.apply_status(victim, status, dealt, duration, actor.get("id", ""))
 	if elapsed >= MonsterAttack.END:
 		actor.erase("strike")
 	if elapsed >= MonsterAttack.RETURNED:
@@ -1545,7 +1568,7 @@ func _adventurer_bounds(look: Dictionary, step: int, moving: bool) -> Rect2:
 
 
 func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := false, element := "normal") -> bool:
-	if clock < skills.dodge_until:
+	if raid_spectating or clock < skills.dodge_until:
 		return false
 	last_combat = clock
 	var stats := Game.stats()
@@ -1566,10 +1589,14 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := 
 
 
 func _hurt_player(taken: int) -> void:
+	if raid_spectating:
+		return
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
 	world_view.queue_redraw()
 	if int(Game.player.hp) == 0:
+		if raid_test:
+			raid_score.fall(Threat.PLAYER, clock)
 		_rescue(RescueCause.DEFEAT)
 
 
@@ -1859,7 +1886,8 @@ func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.
 	if companion and source.has("record"):
 		Game.PetGrowth.contact(self, enemy, source)
 		pet_name = source.get("name", "")
-	_deal_damage(enemy, dealt, DamageKind.DIRECT, companion, critical, pet_name)
+	_deal_damage(enemy, dealt, DamageKind.DIRECT, companion, critical, pet_name,
+			source.get("id", "") if companion else Threat.PLAYER)
 	if not companion or not source.is_empty():
 		threat.record(self, enemy, source, dealt)
 	if not companion:
@@ -1889,12 +1917,15 @@ func _damage_number(enemy: Dictionary, dealt: int, critical: bool, ground_fire: 
 		"color": Color("#ff3030") if critical else Color.WHITE, "outline": Color.BLACK})
 
 
-func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, companion := false, critical := false, pet_name := "") -> void:
+func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, companion := false,
+		critical := false, pet_name := "", source_id := Threat.PLAYER) -> void:
 	if dealt <= 0 or enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return
 	var target: String = "거미알" if enemy.has("egg") else Game.data.monsters[enemy.kind].name
 	if kind != DamageKind.STATUS:
 		combat_log.attack(target, dealt, companion, critical, pet_name)
+	if raid_test and enemy.kind == "death_knight":
+		raid_score.damage(source_id, mini(dealt, int(enemy.hp)))
 	enemy.hp -= dealt
 	enemy.hit_until = clock + HIT_FLASH_DURATION
 	last_combat = clock
@@ -1923,7 +1954,10 @@ func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, comp
 		var equipped: String = enemy.weapon
 		var drops: Array[String]
 		var previous_xp := int(Game.player.experience)
-		if testing:
+		if raid_test:
+			# Raid equipment goes into host-city stock only on a confirmed victory.
+			drops = []
+		elif testing:
 			# Test loot only lives in the arena's temporary player inventory.
 			drops = Game.roll_monster_drops(enemy.kind, equipped)
 		else:
@@ -2120,7 +2154,7 @@ func _tick_periodic_damage(state: Dictionary, ally: Dictionary, status: String) 
 			"color": Color("ceff74") if status == "중독" else Color("#ff9282"), "outline": Color("#401722")})
 		if ally.is_empty():
 			_hurt_player(state.damage)
-			if closed:
+			if closed or raid_spectating:
 				return
 		else:
 			_hurt_companion(ally, state.damage)
@@ -2152,6 +2186,8 @@ func _hurt_companion(ally: Dictionary, damage: int) -> void:
 		Care.engaged(ally, clock)
 		Care.sync(self, ally, damage)
 	if ally.hp == 0:
+		if raid_test:
+			raid_score.fall(ally.id, clock)
 		FieldParty.Positions.clear(ally)
 		Care.fall(self, ally)
 
@@ -2320,7 +2356,7 @@ func _update_cooldown_slots() -> void:
 	for index in quick_buttons.size():
 		var id := _slot_skill(index)
 		var tenths := ceili(float(cooldowns.get(id, 0)) * 10)
-		var disabled := clock < player_stun_until or id.is_empty() or tenths > 0
+		var disabled := raid_spectating or clock < player_stun_until or id.is_empty() or tenths > 0
 		if quick_buttons[index].disabled != disabled:
 			quick_buttons[index].disabled = disabled
 		if tenths == cooldown_tenths[index]:
@@ -2447,8 +2483,35 @@ func _is_exit() -> bool:
 	return raid_test or (floor_index == 0 and _city_exit_area().has_point(position_on_map))
 
 
+func _raid_wiped() -> bool:
+	return raid_spectating and not party.actors.any(func(actor): return actor.hp > 0)
+
+
+func _watch_raid() -> void:
+	raid_spectating = true
+	attack_held = false
+	attack_duration = 0.0
+	pending_offhand = {}
+	walking = false
+	running = false
+	skills.held_slot = -1
+	skills.aiming = ""
+	skills.dash_left = 0.0
+	player_bleed.clear()
+	player_poison.clear()
+	player_lift.clear()
+	player_stun_until = 0.0
+	company.command = RaidCompany.Orders.Command.AUTO
+	shortcuts.hide()
+	title_label.text = "전투 불능 · 관전 중"
+	_update_hud()
+
+
 func _return_to_city() -> void:
 	if not closed and _is_exit():
+		if raid_test and enemies[0].hp > 0 and not _raid_wiped():
+			shortcuts.menu_requested.emit("raid_retreat")
+			return
 		if not testing:
 			Game.record("탐험을 마치고 %s에 돌아왔습니다." % Game.city(Game.player.city).name)
 		_finish()
@@ -2457,8 +2520,11 @@ func _return_to_city() -> void:
 func _rescue(cause: RescueCause) -> void:
 	if closed:
 		return
+	if raid_test:
+		_watch_raid()
+		return
 	if testing:
-		Toast.post("레이드 전장 시험을 마치고 도시로 돌아왔습니다." if raid_test else "보스 테스트를 마치고 도시로 돌아왔습니다.")
+		Toast.post("보스 테스트를 마치고 도시로 돌아왔습니다.")
 		_finish()
 		return
 	var lose_bag: bool = cause == RescueCause.EXHAUSTION or Game.player.difficulty == Game.IRONMAN
@@ -2487,6 +2553,10 @@ func _finish(rescue_message := "", lose_bag := false) -> void:
 	if closed:
 		return
 	closed = true
+	if raid_test:
+		var outcome := "victory" if enemies[0].hp <= 0 else ("defeat" if _raid_wiped() else "retreat")
+		raid_report = {"id":raid_id, "city":Game.raid.state.city, "outcome":outcome,
+			"seconds":floori(clock), "rows":raid_score.finish(self)}
 	# The exit, return spell and scroll all finish here.
 	if not testing:
 		party.store_resources()
@@ -2550,7 +2620,7 @@ func _cast_wheel_skill(point: Vector2, portrait: Dictionary = {}) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and not closed:
+	if event is InputEventMouseButton and event.pressed and not closed and not raid_spectating:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
 			skills.aiming = ""
 			shortcuts.scroll_skills(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
@@ -2590,7 +2660,7 @@ func _party_command(order: int) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if closed or not event.pressed or event.is_echo():
+	if closed or not event.pressed or event.is_echo() or (raid_spectating and event.physical_keycode != KEY_ESCAPE):
 		return
 	match event.physical_keycode:
 		KEY_F, KEY_G, KEY_H:
@@ -2629,7 +2699,8 @@ func _update_camera() -> void:
 	# Center each axis that fits entirely on screen, and follow the player on larger axes.
 	var travel := world_size - visible_size
 	var origin := travel.min(Vector2.ZERO) / 2
-	camera = (position_on_map - visible_size / 2).clamp(origin, travel.max(origin))
+	var focus: Vector2 = enemies[0].at if raid_spectating else position_on_map
+	camera = (focus - visible_size / 2).clamp(origin, travel.max(origin))
 	camera = (camera * CAMERA_ZOOM).round() / CAMERA_ZOOM
 	world_view.transform = Transform2D(0, Vector2.ONE * CAMERA_ZOOM, 0, -camera * CAMERA_ZOOM)
 	world_view.queue_redraw()
@@ -2816,7 +2887,7 @@ func _draw_world() -> void:
 			enemy.technique.draw_front(world_view, clock)
 		if enemy.has("king") and enemy.king.phase == FieldSlimeKing.Phase.VOLLEY:
 			enemy.king.volley.draw_shots(world_view)
-	if raid_test or not party.actors.is_empty():
+	if not raid_spectating and (raid_test or not party.actors.is_empty()):
 		RaidSigns.draw_player(world_view, position_on_map.round())
 	skills.draw()
 	skills.healing.draw_front(world_view, position_on_map)
@@ -2863,6 +2934,9 @@ func _hit_tint(until: float, base := Color.WHITE) -> Color:
 
 
 func _draw_adventurer() -> void:
+	if raid_spectating:
+		RaidCompany.draw_fallen(world_view, {"at":position_on_map, "facing":facing, "look":Game.player.appearance})
+		return
 	var lift := WhiteMane.lift_offset(player_lift, clock)
 	var tint := _hit_tint(player_hit_until)
 	var dual := Game.dual_wielding()

@@ -376,6 +376,9 @@ func prepare(saved: Dictionary, occupied: Dictionary) -> bool:
 			return false
 		# Retire the 0.1.68 per-companion switches on the detached save only.
 		purse.erase("autoPotions")
+		# An outside raid participant can have a wallet before owning a bag.
+		if purse.size() == 1 and purse.has("gold"):
+			continue
 		if purse.get("items") is Array:
 			if not Game.gear.validate(purse, id, saved, slots):
 				return false

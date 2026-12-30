@@ -2,6 +2,7 @@ extends RefCounted
 
 # The journey owns the entire test contract. No pointers to a previous
 # character, UI nodes or NPC objects survive a slot change.
+const Settlement := preload("res://scripts/raid_settlement.gd")
 const Muster := preload("res://scripts/raid_muster.gd")
 const BOSS := "death_knight"
 const TITLE := "죽음의 기사 토벌"
@@ -20,6 +21,7 @@ func start() -> bool:
 	if Game.player.is_empty() or not state.is_empty() or Game.city(Game.player.city).is_empty():
 		return false
 	var today := int(Game.player.elapsedDays)
+	Game.player.raidSerial = int(Game.player.get("raidSerial", 0)) + 1
 	Game.player.raid = {
 		"boss": BOSS, "capacity": CAPACITIES[BOSS], "city": int(Game.player.city), "started": today, "deadline": today + DAYS,
 		"seed": randi(), "status": "open", "npcs": [], "joined": false, "allies": [],
@@ -27,6 +29,26 @@ func start() -> bool:
 	}
 	Game.add_activity("guild", "레이드 발생", "%s · %s" % [city_name(), TITLE])
 	return true
+
+
+func battle_id() -> String:
+	return "dk-%d" % int(Game.player.get("raidSerial", 0))
+
+
+func stock() -> Array:
+	var available := []
+	for item: Dictionary in Game.player.get("raidStock", []):
+		if item.city == Game.player.city and item.expires > Game.player.elapsedDays:
+			available.append(item)
+	return available
+
+
+func remove_listing(id: String) -> bool:
+	for item: Dictionary in stock():
+		if item.id == id:
+			Game.player.raidStock.erase(item)
+			return true
+	return false
 
 
 func reset() -> void:
@@ -127,6 +149,7 @@ func restore_enrollment() -> void:
 	var r := state
 	if r.get("status") not in ["open", "standby"]:
 		return
+	Game.player.get_or_add("raidSerial", 1)
 	var was_full := vacancies() == 0
 	var excluded := {}
 	for id: String in r.npcs:
@@ -187,6 +210,14 @@ func recruit(observer := -1, manual := true) -> bool:
 
 
 func advance_day(observer: int) -> void:
+	# Sales outlive the recruitment entry and expire even in distant towns.
+	var listings: Array = Game.player.get("raidStock", [])
+	for i in range(listings.size() - 1, -1, -1):
+		var item: Dictionary = listings[i]
+		if item.expires <= Game.player.elapsedDays:
+			listings.remove_at(i)
+			if item.city == observer:
+				Game.add_activity("guild", "길드 판매 종료", Game.data.items[item.type].name)
 	if not active():
 		return
 	if closed_to_player():
@@ -324,6 +355,8 @@ func _valid_archive(r: Dictionary) -> bool:
 # Validate detached slot data before it can replace the current journey.
 # A corrupt registration must go through the normal backup recovery path.
 func valid(saved: Dictionary) -> bool:
+	if not Settlement.valid(saved):
+		return false
 	if not saved.has("raid"):
 		return true
 	var r: Variant = saved.raid

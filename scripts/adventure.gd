@@ -1,8 +1,10 @@
 extends Control
 
 const AdventurerPreview := preload("res://scripts/adventurer_preview.gd")
+const GuildStore := preload("res://scripts/guild_store.gd")
 const QuestBoard := preload("res://scripts/quest_board.gd")
 const RaidApplication := preload("res://scripts/raid_application.gd")
+const RaidResult := preload("res://scripts/raid_result.gd")
 const RaidRoster := preload("res://scripts/raid_roster.gd")
 const RaidUI := preload("res://scripts/raid_ui.gd")
 const CompanionPanel := preload("res://scripts/companion_panel.gd")
@@ -85,12 +87,13 @@ const FIXED_POPUP_SIZES := {
 	"settlement": CompanionPanel.WINDOW_SIZE,
 	"square": TownSquare.WINDOW_SIZE,
 	"raid_roster": RaidRoster.WINDOW_SIZE,
+	"raid_result": RaidRoster.WINDOW_SIZE,
 	"raid_apply": RaidApplication.WINDOW_SIZE,
 	"explore": EXPLORATION_SIZE,
 	"outfit": Vector2i(702, 444),
 	# Multiples of 6 keep the centered window on whole pixels at QHD (4/3).
 	"guild_registration": Vector2i(630, 306),
-	"guild": Vector2i(576, 558),
+	"guild": Vector2i(576, 642),
 	"guild_board": QuestBoard.WINDOW_SIZE,
 	"rescue": Vector2i(614, 311),
 	"unarmed": Vector2i(670, 334),
@@ -764,6 +767,8 @@ func _preset_bar(bar: HBoxContainer, name_input: LineEdit, message: String) -> v
 
 
 func _personal_shortcut(event: InputEvent) -> String:
+	if path == "field" and is_instance_valid(field) and field.raid_spectating:
+		return ""
 	if not event is InputEventKey or not event.pressed or event.echo or fading:
 		return ""
 	if event.ctrl_pressed or event.alt_pressed or event.meta_pressed or path not in ["city", "field"]:
@@ -1376,7 +1381,7 @@ func _service_popup_body(popup: PopupPanel, title: String, large_header := false
 	popup.theme = theme.duplicate()
 	var section: String = popup.get_meta("section")
 	var layout := LARGE_LAYOUT if large_header else STANDARD_LAYOUT
-	if section in PERSONAL_SECTIONS or section == "shops":
+	if section in PERSONAL_SECTIONS or section in ["shops", "guild_store"]:
 		layout = LARGE_LAYOUT
 		popup.theme.set_constant("separation", "VBoxContainer", 14)
 		popup.theme.set_constant("separation", "HBoxContainer", 14)
@@ -1498,11 +1503,17 @@ func _refresh_service(popup: PopupPanel) -> void:
 
 func _fill_service(popup: PopupPanel, section: String) -> void:
 	match section:
+		"guild_store":
+			GuildStore.new().setup(self, popup)
+			return
 		"raid_apply":
 			RaidApplication.new().setup(self, popup)
 			return
 		"raid_roster":
 			RaidRoster.new().setup(self, popup)
+			return
+		"raid_retreat":
+			raid_ui.retreat(popup)
 			return
 		"raid_test":
 			raid_ui.controls(_service_popup_body(popup, "레이드 테스트", true), popup)
@@ -1958,6 +1969,10 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 			message = "%s 착용 해제" % item_name if Game.unequip(item) else "가방에 빈 공간이 부족합니다."
 		"use":
 			if definition.get("useEffect") == "return":
+				if path == "field" and field.raid_test:
+					popup.hide()
+					field._return_to_city.call_deferred()
+					return
 				if path == "field" and Game.discard(item, false):
 					popup.hide()
 					field._finish()
@@ -2252,6 +2267,8 @@ func _guild(body: VBoxContainer) -> void:
 	actions.add_theme_constant_override("separation", 14)
 	var quests := _button(actions, "길드 퀘스트", _service_popup.bind("guild_board", popup))
 	var special := _button(actions, "특수 퀘스트", _service_popup.bind("raid_board", popup))
+	var store := _button(actions, "거래", _service_popup.bind("guild_store", popup))
+	store.disabled = Game.raid.stock().is_empty()
 	special.disabled = not Game.raid.local()
 	if Game.raid.departure_due():
 		_place_notice(special, PLACE_ICON_SCALE, 10)
@@ -2491,7 +2508,14 @@ func _enter_field(region: Dictionary) -> void:
 
 func _field_returned(rescue_message: String) -> void:
 	var greeting: String = field.pet_greeting if field else ""
-	await _transition(_resume_world)
+	var report: Dictionary = field.raid_report
+	await _transition(_resume_world.bind(report))
+	if not report.is_empty():
+		if report.has("pool"):
+			_show_raid_result(report)
+		else:
+			Toast.post("레이드 참여 명단을 확인할 수 없어 정산을 보류했습니다.")
+		return
 	if rescue_message.is_empty():
 		if not greeting.is_empty():
 			Toast.post(greeting + " · 반가워하며 곁으로 달려옵니다.")
@@ -2508,7 +2532,26 @@ func _field_returned(rescue_message: String) -> void:
 	confirm.grab_focus()
 
 
-func _resume_world() -> void:
+func _show_raid_result(report: Dictionary) -> void:
+	var popup := _modal("raid_result")
+	_modal_scrim(screen, popup, Color(0, 0, 0, 0.75))
+	var body := _service_popup_body(popup, "레이드 결과", true)
+	var result := RaidResult.new()
+	body.add_child(result)
+	result.ui = self
+	result.setup(report)
+	result.confirmed.connect(popup.hide)
+	popup.popup_hide.connect(popup.queue_free)
+	_fit_service(popup)
+
+
+func _resume_world(report: Dictionary = {}) -> void:
+	if not report.is_empty():
+		# Removing the arena restores the original player and log synchronously.
+		# Settle before constructing the city sidebar and its activity feed.
+		screen.remove_child(field)
+		field.queue_free()
+		Game.raid.Settlement.settle(Game.raid, report)
 	selected_city = int(Game.player.city)
 	show_city()
 

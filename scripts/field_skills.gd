@@ -109,6 +109,8 @@ func _heal(ally: Dictionary, amount: int) -> void:
 	ally.hp += amount
 	if field.raid_test:
 		field.company.tactics.healing(field, "player", amount)
+		if not self_cast:
+			field.raid_score.heal("player", amount)
 	if not self_cast:
 		field._track_aim(ally.at)
 		if ally.has("roster_index"):
@@ -248,7 +250,10 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		progress.level += 1
 	match id:
 		"return":
-			field._finish()
+			if field.raid_test:
+				field._return_to_city()
+			else:
+				field._finish()
 		"meditation":
 			var fraction := minf(1, (skill.baseRecovery + level * skill.additionalDamage) / 100.0)
 			for meter in ["mp", "sp"]:
@@ -600,7 +605,7 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practic
 	apply_status(enemy, status, impact.base)
 
 
-func apply_status(enemy: Dictionary, status: String, dealt: int, duration := 0.0) -> void:
+func apply_status(enemy: Dictionary, status: String, dealt: int, duration := 0.0, source_id := "player") -> void:
 	var dot := 0
 	if status in ["출혈", "중독"]:
 		dot = maxi(1, floori(enemy.combat.max * 0.01))
@@ -614,7 +619,7 @@ func apply_status(enemy: Dictionary, status: String, dealt: int, duration := 0.0
 	if (duration > 0 or status == "중독") and previous.get("type") == status:
 		enemy.status.until = maxf(enemy.status.until, until)
 		return
-	enemy.status = {"type": status, "until": until, "next": field.clock + tick_interval(status), "damage": dot}
+	enemy.status = {"type": status, "until": until, "next": field.clock + tick_interval(status), "damage": dot, "source": source_id}
 
 
 static func tick_interval(status: String) -> float:
@@ -626,7 +631,7 @@ func tick_status(enemy: Dictionary) -> void:
 	if status.is_empty():
 		return
 	while status.damage > 0 and status.next <= minf(field.clock, status.until) and enemy.hp > 0:
-		field._deal_damage(enemy, status.damage, field.DamageKind.STATUS)
+		field._deal_damage(enemy, status.damage, field.DamageKind.STATUS, false, false, "", status.get("source", "player"))
 		status.next += tick_interval(status.type)
 	if field.clock >= status.until or enemy.hp <= 0:
 		enemy.erase("status")

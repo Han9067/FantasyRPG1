@@ -74,6 +74,7 @@ var aim := Vector2.LEFT
 var elapsed := 0.0
 var duration := 0.0
 var cooldown := 0.0
+var committed := false
 var landed := false
 var contact := Vector2.INF
 var swing: Weapon.Swing
@@ -195,6 +196,7 @@ func stop_attack() -> void:
 
 # Target geometry is passed in world coordinates for both wild and tamed fighters.
 func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, delta: float) -> bool:
+	committed = false
 	var previous_center := center(before)
 	var moving := not before.is_equal_approx(feet)
 	if moving != walking:
@@ -215,6 +217,7 @@ func advance(before: Vector2, feet: Vector2, target: Rect2, can_start: bool, del
 		cooldown = maxf(0.001, Game.data.items[weapon].get("attackInterval", 0.42))
 		duration = DRAW_TIME if ranged else Weapon.motion_duration(sprite(), cooldown)
 		swing = Weapon.basic_swing(sprite(), duration)
+		committed = true
 		contact = Vector2.INF
 		previous_center = center(feet)
 		elapsed = 0

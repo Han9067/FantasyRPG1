@@ -129,8 +129,8 @@ func board(body: VBoxContainer, popup: PopupPanel) -> void:
 		_line(info, "출발 기한이 지나 토벌이 종료되었습니다.", 25, RED)
 		_line(info, "레이드 테스트에서 초기화할 수 있습니다.")
 	elif raid.state.status == "standby":
-		_line(info, "푸른 봉인실에서 전장 배치를 시험할 수 있습니다.", 25, GREEN)
-		_line(info, "귀환하면 명단은 유지되고 소모품과 체력은 복구됩니다.", 22)
+		_line(info, "푸른 봉인실에서 죽음의 기사를 처치하세요.", 25, GREEN)
+		_line(info, "토벌 성공 시 기본 보상과 전리품 정산금을 받습니다.", 22)
 	else:
 		if raid.state.joined:
 			_line(info, "내 일행 %d명 참여  ·  파티 편성 잠금" % (raid.state.allies.size() + 1), 24, GREEN)
@@ -139,8 +139,8 @@ func board(body: VBoxContainer, popup: PopupPanel) -> void:
 			_line(info, "모험가들과 함께 죽음의 기사를 처치하세요.", 25, ui.INK)
 			_line(info, "길들인 몬스터는 레이드에 참여할 수 없습니다.", 22, RED)
 		ui._separator(info)
-		_line(info, "예상 보상   50,000실링   ·   공헌도 500   ·   평판 300", 22, GOLD)
-		_line(info, "테스트 중에는 보상과 불이익이 적용되지 않습니다.", 20)
+		_line(info, "토벌 성공 시 1인당 기본 10,000실링 + 전리품 정산금", 22, GOLD)
+		_line(info, "장비 가격의 60%를 레이드 공헌도에 따라 나눕니다.", 20)
 	var actions: HBoxContainer = ui._row(body)
 	_action(actions, "참여 모험가 목록", ui._service_popup.bind("raid_roster", popup))
 	if raid.party_locked():
@@ -163,7 +163,7 @@ func controls(body: VBoxContainer, popup: PopupPanel) -> void:
 	_summary(body)
 	var hint := "%s 길드의 특수 퀘스트에서 참여를 신청하세요." % raid.city_name()
 	if raid.state.status == "standby":
-		hint = "같은 명단으로 푸른 봉인실에 다시 입장할 수 있습니다." if raid.local() else "%s에서 전장에 입장할 수 있습니다." % raid.city_name()
+		hint = "등록한 명단으로 푸른 봉인실에 입장할 수 있습니다." if raid.local() else "%s에서 전장에 입장할 수 있습니다." % raid.city_name()
 	elif raid.closed_to_player():
 		hint = "인원 마감  ·  내일 특수 퀘스트 목록에서 사라집니다."
 	elif not raid.active():
@@ -210,6 +210,19 @@ func _test_action(popup: PopupPanel, action: String, days := 0) -> void:
 	ui._refresh_service(popup)
 
 
+func retreat(popup: PopupPanel) -> void:
+	var body: VBoxContainer = ui._service_popup_body(popup, "레이드 철수", true)
+	body.custom_minimum_size.x = 600
+	_line(_paper(body), "철수하면 레이드가 종료되고 보상을 받지 못합니다.\n도시로 돌아가시겠습니까?", 23, ui.INK)
+	var row: HBoxContainer = ui._row(body)
+	_action(row, "계속 전투", popup.hide)
+	_action(row, "철수하기", func():
+		if popup.visible and not ui.field.closed:
+			popup.hide()
+			ui.field._finish()
+	)
+
+
 func dialog(popup: PopupPanel, section: String) -> void:
 	var raid := Game.raid
 	var kind: String = raid.notice() if section == "raid_alert" else section
@@ -228,7 +241,7 @@ func dialog(popup: PopupPanel, section: String) -> void:
 			message = "%s 길드의 토벌 기한이 지났습니다.\n테스트 중에는 불이익이 적용되지 않습니다." % raid.city_name()
 			extra = raid.PENALTY_PREVIEW
 		"raid_depart":
-			message = "푸른 봉인실로 출발하시겠습니까?\n전장 시험 중에는 보상과 불이익이 없습니다."
+			message = "푸른 봉인실로 출발하시겠습니까?\n토벌에 성공하면 보상을 받습니다. 철수 시 종료됩니다."
 			extra = "참여 %d명   ·   남은 기한 %d일   ·   귀환 시 체력과 소모품 복구" % [raid.count(), raid.remaining()]
 	if section == "raid_alert":
 		popup.popup_hide.connect(raid.acknowledge.bind(kind))

@@ -143,17 +143,10 @@ static func at_risk(field: Control, boss: Dictionary, actor: Dictionary) -> bool
 			and field.threat.current(boss) == actor.id and endurance(actor, boss.combat.damage) < 3
 
 
-func protect(field: Control, boss: Dictionary, hero_stats: Dictionary = {}) -> void:
-	var now: float = field.clock
-	if now < _guard or boss.hp <= 0 or boss.has("taunt_until") or now < boss.get("guard_after", 0.0):
-		return
-	_guard = now + GUARD_REVIEW
+# A successful manual taunt and an automatic handoff use the same
+# definition of danger. Zero means no rescue is necessary.
+static func rescue_minimum(field: Control, boss: Dictionary, key: String, hero_stats: Dictionary = {}) -> int:
 	var tracker = field.threat
-	if boss.behavior != field.Behavior.CHASE or boss.has("cast_key") or tracker._committed(boss):
-		return
-	var key: String = tracker.current(boss)
-	if not tracker.alive(key):
-		return
 	var hero := key == PLAYER
 	var victim: Dictionary = Game.player if hero else tracker.units[key]
 	var stats: Dictionary = hero_stats if hero else victim.combat
@@ -174,8 +167,27 @@ func protect(field: Control, boss: Dictionary, hero_stats: Dictionary = {}) -> v
 	var skill: Dictionary = Game.data.active.taunt
 	var radius2: float = skill.radius * skill.radius
 	if not exposed and fraction > threshold and not (ranged and boss.at.distance_squared_to(field.target_feet(boss)) <= radius2):
+		return 0
+	return 2 if victim.hp <= incoming(attack, stats.defense) else 3
+
+
+func protect(field: Control, boss: Dictionary, hero_stats: Dictionary = {}) -> void:
+	var now: float = field.clock
+	if now < _guard or boss.hp <= 0 or boss.has("taunt_until") or now < boss.get("guard_after", 0.0):
 		return
-	var minimum := 2 if victim.hp <= incoming(attack, stats.defense) else 3
+	_guard = now + GUARD_REVIEW
+	var tracker = field.threat
+	if boss.behavior != field.Behavior.CHASE or boss.has("cast_key") or tracker._committed(boss):
+		return
+	var key: String = tracker.current(boss)
+	if not tracker.alive(key):
+		return
+	var minimum := rescue_minimum(field, boss, key, hero_stats)
+	if minimum == 0:
+		return
+	var attack: float = boss.combat.damage
+	var skill: Dictionary = Game.data.active.taunt
+	var radius2: float = skill.radius * skill.radius
 	var finishing := {}
 	var reserve_hits := 0
 	var chosen := {}

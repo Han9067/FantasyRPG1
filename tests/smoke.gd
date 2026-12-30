@@ -604,11 +604,41 @@ func test_raid() -> void:
 	while adventure.fading:
 		await process_frame
 	check(adventure.field.company.actors.size() == ids.size(), "same roster after load")
-	adventure.field._hurt_player(999999)
+	var fight = adventure.field
+	var starting_gold: int = game.player.gold
+	fight._hurt_player(999999)
+	fight._process(1.1)
+	check(fight.raid_spectating and not fight.closed and game.player.hp == 0, "fallen player watches remaining combatants without regenerating")
+	for actor: Dictionary in fight.party.actors:
+		fight._hurt_companion(actor, 999999)
+	fight._process(0.01)
 	while adventure.fading:
 		await process_frame
-	check(adventure.path == "city" and game.player.hp > 0 and raid.can_enter(), "test defeat restores player and standby")
-	raid.reset()
+	check(adventure.path == "city" and game.player.hp > 0 and raid.state.is_empty(), "wipe closes contract and restores player")
+	check(game.player.gold == starting_gold and raid.stock().is_empty(), "no rewards for defeat")
+	popup = adventure._top_modal()
+	check(popup and popup.find_child("RaidResult", true, false) != null, "defeat results shown")
+	popup.hide()
+	await process_frame
+	check(game.load_slot(2) and raid.can_enter(), "standby save remains playable")
+	adventure.enter_raid()
+	while adventure.fading:
+		await process_frame
+	adventure.field._return_to_city()
+	popup = adventure._top_modal()
+	check(popup and popup.get_meta("section") == "raid_retreat", "retreat requires confirmation")
+	popup.hide()
+	await process_frame
+	check(not adventure.field.closed, "cancel retreat resumes battle")
+	adventure.field._return_to_city()
+	popup = adventure._top_modal()
+	popup.find_children("*", "Button", true, false).filter(func(b): return b.text == "철수하기")[0].pressed.emit()
+	await process_frame
+	while adventure.fading:
+		await process_frame
+	check(raid.state.is_empty() and game.player.gold == starting_gold and raid.stock().is_empty(), "confirmed retreat pays nothing")
+	adventure._top_modal().hide()
+	await process_frame
 	check(raid.start(), "reset frees test contract")
 	while raid.recruit():
 		pass
@@ -691,12 +721,62 @@ func check_raid_field(ids: Array) -> void:
 		check(field._passable(actor.at), "NPC stays on walkable ground")
 	var original: Dictionary = field.original_player
 	var gold: int = original.gold
+	var raid = game.raid
+	var old: Dictionary = original.duplicate(true)
+	old.erase("raidSerial")
+	var store = game.JourneyStore.new(game.save_path, game._prepare_journey)
+	check(store.write(3, old, field.original_log) == OK, "write pre-settlement standby fixture")
+	var points: int = root.get_node("Guild").ledger().contribution
+	var purses := {}
+	for id: String in ids:
+		purses[id] = game.loot.wallet(id)
 	game.player.gold += 100
-	field._deal_damage(boss, 100000)
-	field._return_to_city()
+	field._deal_damage(boss, 1200)
+	field._hurt_player(999999)
+	field._deal_damage(boss, 100000, field.DamageKind.DIRECT, true, false, "", ids[0])
+	field._process(0.01)
+	var receipt: Dictionary = field.raid_report
 	while adventure.fading:
 		await process_frame
-	check(is_same(game.player, original) and game.player.gold == gold and game.raid.can_enter(), "return restores the original journey")
+	check(is_same(game.player, original) and not raid.can_enter() and raid.state.is_empty(), "victory restores world and consumes contract")
+	var result: Control = adventure._top_modal().find_child("RaidResult", true, false)
+	check(result and receipt.outcome == "victory" and result.rows.size() == 12, "victory shows all contributors")
+	var paid := 0
+	var damage := 0
+	for row: Dictionary in receipt.rows:
+		var received: int = game.loot.wallet(row.id) - (gold if row.id == "player" else purses[row.id])
+		check(row.base == 10000 and received == row.base + row.extra, "individual raid payment " + row.id)
+		if row.id == "player":
+			check(row.down and row.damage == 1200 and row.extra > 0, "downed contributor retains share")
+		elif row.id != ids[0]:
+			check(row.extra == 0, "zero score gets only base")
+		paid += row.extra
+		damage += row.damage
+	check(raid.stock().size() == 1 and raid.stock()[0].type == receipt.type, "one local listing per victory")
+	check(damage == boss.combat.max and paid == receipt.pool and paid * 100 == receipt.price * 60, "capped damage and conserved payout")
+	check(root.get_node("Guild").ledger().contribution == points, "raid score does not affect guild rank")
+	result.confirmed.emit()
+	await process_frame
+	check(game.save_slot(2) == OK and game.load_slot(2), "settled world save")
+	for id: String in ids:
+		if not old.get("npcBags", {}).has(id):
+			var volunteer := {"member":{"is_ally":false}, "id":id, "skills":[]}
+			game.Potions.prepare_raid(volunteer)
+			check(volunteer.potion_counts.hp == 3, "gold-only wallet preserves the next raid kit")
+			break
+	var shares := [{"total":2}, {"total":2}, {"total":1}]
+	raid.Settlement.split(shares, 13)
+	check(shares[0].extra == 5 and shares[1].extra == 5 and shares[2].extra == 3, "largest remainder conserves shillings")
+	var empty := [{"total":0}, {"total":0}]
+	raid.Settlement.split(empty, 10)
+	check(empty[0].extra == 5 and empty[1].extra == 5, "zero score fallback")
+	check(not raid.Settlement.settle(raid, receipt) and raid.stock().size() == 1 and game.player.gold == original.gold, "no repayment after load")
+	game._advance_days(59)
+	check(raid.stock().size() == 1, "one sale day left")
+	game._advance_days(1)
+	check(raid.stock().is_empty() and game.player.raidStock.is_empty(), "60 days expires even without active raid")
+	check(game.load_slot(3) and raid.can_enter() and raid.battle_id() == "dk-1", "legacy standby recovered without stock")
+	adventure.show_city()
 
 
 func test_roster_migration() -> void:
@@ -1758,13 +1838,14 @@ func test_slot_actions_and_guild() -> void:
 	var card_count: int = guild.board().size()
 	check(popup.get_meta("section") == "guild", "member opens guild directly")
 	await process_frame
-	check_fixed_popup(popup, Vector2i(576, 558), "길드")
+	check_fixed_popup(popup, Vector2i(576, 642), "길드")
 	var gauge := popup.find_children("*", "ProgressBar", true, false)[0] as ProgressBar
 	check(gauge.size.y == 40 and gauge.max_value == 200, "guild contribution bar and next threshold")
 	var quest_actions := popup.find_children("*", "Button", true, false).filter(func(b): return b.text.ends_with("퀘스트"))
 	check(quest_actions.size() == 2 and quest_actions.all(func(b): return b.size == Vector2(534, 70)), "equal full-width guild actions")
 	var guild_buttons := popup.find_children("*", "Button", true, false).map(func(b): return b.text)
-	check(guild_buttons == ["X", "승급", "길드 퀘스트", "특수 퀘스트"], "guild services only offer quests")
+	check(guild_buttons == ["X", "승급", "길드 퀘스트", "특수 퀘스트", "거래"], "guild services include raid equipment")
+	check(popup.find_children("*", "Button", true, false).back().disabled, "guild trade disabled without listings")
 	for caption in ["길드 퀘스트", "수락"]:
 		var buttons := popup.find_children("*", "Button", true, false).filter(func(b): return b.text == caption)
 		check(not buttons.is_empty(), "guild action available: " + caption)
