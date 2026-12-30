@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Claims are local to one battle. Only the offset follows a moving target.
+const DeathStrike := preload("res://scripts/field_death_strike.gd")
 const Positions := preload("res://scripts/party_positions.gd")
 const INNER := 53.0
 const OUTER := 84.0
@@ -190,9 +191,34 @@ func _standby(field: Control, actor: Dictionary, center: Vector2) -> Vector2:
 	return actor.at
 
 
+# During the warning keep the attack station reserved. Finish any paid swing
+# first. Only walkable, direct steps are allowed, without new path searches.
+func _retreat(field: Control, actor: Dictionary, strike: DeathStrike, delta: float) -> bool:
+	if not strike.active() or strike.released or field.clock - strike.started < 0.40 + (actor.ordinal % 5) * 0.08:
+		return false
+	var offset: Vector2 = actor.at - strike.origin
+	if not strike.contains(actor.at):
+		# Keep attacking from the safe wedge, but don't walk into the cut.
+		if actor.has("station") and not strike.contains(Positions.destination(actor)):
+			return false
+		actor.goal = actor.at
+		return true
+	var away := offset.normalized() if not offset.is_zero_approx() else strike.direction
+	var goal := strike.origin + away * (DeathStrike.Visuals.REACH + 12.0)
+	if not field._open_segment(actor.at, goal):
+		actor.goal = actor.at
+		return true
+	actor.goal = goal
+	actor.at = field._move(actor.at, (goal - actor.at).limit_length(actor.combat.walkSpeed * delta))
+	return true
+
+
 func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	if actor.melee.active or actor.raid_hold:
 		actor.melee.advance(field, actor, delta)
+		return
+	var strike = actor.focus.get("technique")
+	if strike is DeathStrike and _retreat(field, actor, strike, delta):
 		return
 	if not actor.has("station"):
 		actor.goal = _standby(field, actor, actor.focus.at)

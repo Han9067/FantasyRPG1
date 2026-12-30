@@ -31254,7 +31254,9 @@
       "bossAppearance": true,
       "raidBoss": true,
       "weaponDropChance": 0,
-      "skills": [],
+      "skills": [
+        "망자의 일격"
+      ],
       "defaultWeapon": "death_knight_longsword",
       "armor": "DeathKnightArmor",
       "gloves": "death_knight_gauntlet"

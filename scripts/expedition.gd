@@ -73,6 +73,7 @@ const SpiderSkills := preload("res://scripts/field_spider.gd")
 const FieldAnimal := preload("res://scripts/field_animal.gd")
 const BanditLeaderSkills := preload("res://scripts/field_bandit_leader.gd")
 const RedHoodSlam := preload("res://scripts/field_red_hood_slam.gd")
+const DeathStrike := preload("res://scripts/field_death_strike.gd")
 const KnightSmash := preload("res://scripts/field_knight_smash.gd")
 const HobgoblinSkills := preload("res://scripts/field_hobgoblin_skills.gd")
 const HumanoidDash := preload("res://scripts/field_hobgoblin_dash.gd")
@@ -1048,6 +1049,8 @@ func _reset_behavior(enemy: Dictionary) -> void:
 		enemy.technique = RedHoodSlam.new()
 	elif enemy.kind == "skeleton_knight":
 		enemy.technique = KnightSmash.new()
+	elif enemy.kind == "death_knight":
+		enemy.technique = DeathStrike.new()
 	elif enemy.kind == "queen_spider":
 		enemy.erase("flights")
 		enemy.animal_skills = Queen.new()
@@ -1207,6 +1210,8 @@ func _engage(enemy: Dictionary) -> void:
 	if enemy.behavior == Behavior.CHASE:
 		return
 	enemy.behavior = Behavior.CHASE
+	if enemy.get("technique") is DeathStrike:
+		enemy.technique.ready_at = clock + DeathStrike.FIRST_DELAY
 	var special = enemy.get("animal_skills")
 	if special is Queen:
 		special.engage(clock)
@@ -1325,7 +1330,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	var technique = enemy.get("technique")
 	if technique:
 		# A released projectile can still be travelling after its caster recovers.
-		var was_casting: bool = enemy.kind in ["bandit_leader", "skeleton_knight", "red_hood_bandit_leader"] and technique.active()
+		var was_casting: bool = enemy.kind in ["bandit_leader", "skeleton_knight", "red_hood_bandit_leader", "death_knight"] and technique.active()
 		technique.advance(self, enemy)
 		if closed or was_casting or technique.active():
 			return
@@ -1881,6 +1886,8 @@ func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, comp
 		if enemy.has("animal_skills"):
 			enemy.animal_skills.cancel()
 		if enemy.has("technique"):
+			if enemy.technique is DeathStrike:
+				enemy.technique.cancel(self, enemy)
 			enemy.technique = enemy.technique.get_script().new()
 		if enemy.has("king"):
 			enemy.king.phase = FieldSlimeKing.Phase.READY
