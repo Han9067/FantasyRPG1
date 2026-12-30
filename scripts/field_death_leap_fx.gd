@@ -1,5 +1,7 @@
 extends RefCounted
 
+const ATLAS := "res://assets/effects/death_leap.png"
+
 const Humanoid := preload("res://scripts/field_humanoid.gd")
 const Weapon := preload("res://scripts/field_weapon.gd")
 const Preview := preload("res://scripts/adventurer_preview.gd")
@@ -35,7 +37,7 @@ func _init(from: Vector2, target: Vector2, feet: Vector2) -> void:
 	center = target
 	landing = feet
 	_face = -1 if target.x < feet.x else 1
-	_sheet = Game.texture("assets/effects/death_leap.png")
+	_sheet = load(ATLAS)
 
 
 func airborne(age: float) -> bool:

@@ -23,6 +23,7 @@ var actors: Array[Dictionary] = []
 var _extent := Vector2.ZERO
 var _leader: Vector2
 var _boss: Vector2
+var _last_bounds := Rect2()
 
 
 func _init(field, participants: Array, slots: PackedVector2Array) -> void:
@@ -156,7 +157,10 @@ func _prepare(field: Control, boss: Dictionary, delta: float, hero_stats: Dictio
 			Game.Potions.try_drink(field, actor, "hp", 0, tactics.at_risk(field, boss, actor))
 	if engaged:
 		tactics.protect(field, boss, hero_stats)
-		aim_point = visible_center(field, field._enemy_bounds(boss))
+		var bounds: Rect2 = field._enemy_bounds(boss)
+		if bounds != _last_bounds:
+			_last_bounds = bounds
+			aim_point = visible_center(field, bounds)
 		front.plan(field, boss, delta)
 
 
@@ -173,18 +177,20 @@ func _separate(field: Control, actor: Dictionary, occupied: PackedVector2Array, 
 	# A passing player gets a small, local correction on the NPC side only.
 	# The 60 px party gap would break the two interleaved attack rows.
 	var gap := 32.0 if engaged else 40.0
-	for other in occupied:
-		var separation: Vector2 = actor.at - other
+	var at: Vector2 = actor.at
+	for other: Vector2 in occupied:
+		var separation := at - other
 		if separation.length_squared() >= gap * gap:
 			continue
 		var away := separation.normalized() if not separation.is_zero_approx() else Vector2.RIGHT
 		var push := away * minf(gap - separation.length(), SPEED * delta)
-		var course: Vector2 = actor.goal - actor.at
+		var course: Vector2 = actor.goal - at
 		if course.dot(away) < 0.0:
 			var side := away.orthogonal()
 			push += side * minf(SPEED * delta, 10) * (-1 if side.dot(course) < 0 else 1)
-		var next: Vector2 = field._move(actor.at, push)
-		if field._open_segment(actor.at, next):
+		var next: Vector2 = field._move(at, push)
+		if field._open_segment(at, next):
+			at = next
 			actor.at = next
 
 

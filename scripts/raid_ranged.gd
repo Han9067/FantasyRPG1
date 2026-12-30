@@ -13,6 +13,10 @@ var targeted_danger: float
 var _settle_until := 0.0
 var _side := 1.0
 var _heading := Vector2.ZERO
+var _last_origin := Vector2.INF
+var _last_feet: Vector2
+var _last_aim: Vector2
+var _visible := false
 
 
 func _init(actor: Dictionary) -> void:
@@ -28,7 +32,16 @@ func cancel() -> void:
 
 
 func _clear_shot(field: Control, point: Vector2, enemy: Dictionary) -> bool:
-	return field._clear_line(point, enemy.at) and field._clear_line(point + LAUNCH, field.company.aim_point)
+	# Each shooter belongs to one static arena. Check both rays again on
+	# any movement, including a leap that only changes the visual target.
+	var feet: Vector2 = enemy.at
+	var aim: Vector2 = field.company.aim_point
+	if point != _last_origin or feet != _last_feet or aim != _last_aim:
+		_last_origin = point
+		_last_feet = feet
+		_last_aim = aim
+		_visible = field._clear_line(point, feet) and field._clear_line(point + LAUNCH, aim)
+	return _visible
 
 
 func _free(field: Control, actor: Dictionary, point: Vector2) -> bool:

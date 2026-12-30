@@ -39,16 +39,21 @@ func _inspect(field: Control, boss: Dictionary, delta: float) -> void:
 	var player: Vector2 = field.position_on_map
 	var slow := player.distance_squared_to(_previous) < (40.0 * delta) ** 2
 	_previous = player
-	var refresh: bool = field.clock >= _next_check or center.distance_squared_to(_anchor) >= 144
-	if refresh:
+	var review: bool = field.clock >= _next_check or center.distance_squared_to(_anchor) >= 144
+	# The arena is static. A stationary knight can turn, changing the reach
+	# test below, but the walkability of its 16 offsets cannot change.
+	var moved := review and center != _anchor
+	if review:
 		_bounds = field._enemy_bounds(boss, true)
 		_bounds.position -= center
 		_anchor = center
 		_next_check = field.clock + REVIEW
 	for i in SLOTS:
 		var point := center + offsets[i]
-		if refresh:
-			available[i] = int(field._passable(point) and field._open_segment(center, point) and field._clear_line(center, point))
+		if moved:
+			# A raid movement segment includes both endpoints, with a wider
+			# margin than sight around the very same obstacles.
+			available[i] = int(field._open_segment(center, point))
 		var distance := player.distance_squared_to(point)
 		player_time[i] = player_time[i] + delta if slow and distance < 1600 else 0.0
 		if player_time[i] >= 0.25:

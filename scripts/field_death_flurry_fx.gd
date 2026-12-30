@@ -1,5 +1,7 @@
 extends RefCounted
 
+const ATLAS := "res://assets/effects/death_flurry.png"
+
 const Humanoid := preload("res://scripts/field_humanoid.gd")
 const Weapon := preload("res://scripts/field_weapon.gd")
 const REACH := 240.0
@@ -29,8 +31,7 @@ var _hits := PackedVector3Array()
 
 
 func _init() -> void:
-	# Decode the atlas once on the first telegraph, outside the hit loop.
-	_sheet = Game.texture("assets/effects/death_flurry.png")
+	_sheet = load(ATLAS)
 	if not _glow:
 		var image := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
 		for y in 64:

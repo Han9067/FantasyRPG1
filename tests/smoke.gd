@@ -32,7 +32,7 @@ func run() -> void:
 	for button: Button in menu_buttons:
 		check(button.get_theme_font_size("font_size") == 34, "main menu font size")
 		check(button.size == Vector2(180, 100), "menu button dimensions " + button.text)
-		check(button.disabled == (button.text == "종료하기"), "new game and load are reachable")
+		check(button.disabled == (button.text == "종료하기" and not OS.has_feature("windows")), "new game and load are reachable")
 	test_monster_data()
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
@@ -2436,7 +2436,7 @@ func test_world_menu() -> void:
 	var menu: PopupPanel = current_screen.find_children("*", "PopupPanel", true, false)[0]
 	var actions := menu.find_children("*", "Button", true, false)
 	check(actions.map(func(b): return b.text) == ["저장하기", "불러오기", "설정", "메인 화면으로", "게임 종료"], "world menu actions in order")
-	check(not actions[1].disabled and actions[2].disabled and actions[4].disabled, "world load is enabled")
+	check(not actions[1].disabled and actions[2].disabled and actions[4].disabled == (not OS.has_feature("windows")), "world load and platform quit")
 	actions[0].pressed.emit()
 	await process_frame
 	await process_frame

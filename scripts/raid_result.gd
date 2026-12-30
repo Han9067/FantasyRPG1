@@ -20,7 +20,13 @@ const ICONS := [
 var rows: Array
 var portraits := {}
 var selection: Panel
-var detail: Panel
+var selected_index := -1
+var detail_face: Profiles.Preview
+var missing_face: Label
+var detail_meter: Control
+var values := {}
+var descriptions: Array[Label] = []
+var points: Array[Label] = []
 
 
 # The finished battle owns the amounts and ranks. Opening this panel or
@@ -46,6 +52,7 @@ func setup(result: Dictionary) -> void:
 	_header(result)
 	_ranking(initial)
 	_footer(result)
+	_build_detail()
 	_select(initial)
 
 
@@ -70,7 +77,7 @@ func _header(result: Dictionary) -> void:
 	_text(top, 1117, 0, 85, 64, "%d명" % alive, 26, GREEN if alive else RUST)
 
 
-func _meter(parent: Control, x: int, y: int, w: int, h: int, row: Dictionary, limit: int) -> void:
+func _meter(parent: Control, x: int, y: int, w: int, h: int, row: Dictionary = {}, limit := 0) -> Control:
 	var meter := Control.new()
 	_place(parent, meter, x, y, w, h)
 	meter.draw.connect(func():
@@ -78,16 +85,20 @@ func _meter(parent: Control, x: int, y: int, w: int, h: int, row: Dictionary, li
 		meter.draw_rect(Rect2(1, 1, w - 2, h - 2), Color("#e8d3ac"))
 		var edge := 1
 		var summed := 0
-		var parts := [row.attack, row.defense, row.protection]
+		# The large meter follows selection, the small meters belong to fixed rows.
+		var source: Dictionary = rows[selected_index] if row.is_empty() else row
+		var maximum: int = source.total if row.is_empty() else limit
+		var parts := [source.attack, source.defense, source.protection]
 		for i in parts.size():
 			summed += parts[i]
-			var end := 1 + roundi((w - 2) * float(summed) / maxi(1, limit))
+			var end := 1 + roundi((w - 2) * float(summed) / maxi(1, maximum))
 			if end > edge:
 				meter.draw_rect(Rect2(edge, 1, end - edge, h - 2), DARKS[i])
 				meter.draw_rect(Rect2(edge, 1, end - edge, h - 4), HUES[i])
 				meter.draw_rect(Rect2(edge, 1, end - edge, 2), LITES[i])
 				edge = end
 	)
+	return meter
 
 
 func _ranking(initial: int) -> void:
@@ -149,48 +160,75 @@ func _icon(parent: Control, y: int, index: int) -> void:
 	)
 
 
-func _select(index: int) -> void:
-	selection.position.y = index * ROW_HEIGHT
-	if detail:
-		remove_child(detail)
-		detail.queue_free()
-	var row: Dictionary = rows[index]
-	var portrait: Dictionary = portraits[row.id]
-	detail = _panel(self, 750, 78, 466, 598, PAPER, ui.DARK_BROWN)
+# Build once per result popup. Selecting another row updates only the text,
+# portrait and chart. No controls are detached or queued for later deletion.
+func _build_detail() -> void:
+	var detail := _panel(self, 750, 78, 466, 598, PAPER, ui.DARK_BROWN)
 	var pic := _panel(detail, 19, 19, 141, 141, PALE, TRIM)
-	Profiles.avatar(pic, portrait, 0, 0, 141, 141, 3)
-	_text(detail, 181, 19, 176, 46, row.name, 28, DARK)
-	_text(detail, 358, 19, 85, 46, "%d위" % row.rank, 26, BRASS, RIGHT)
-	_text(detail, 182, 65, 115, 36, portrait.weapon, 21, SUB)
-	_text(detail, 290, 65, 153, 36, "참여 " + _time(row.seconds), 20, SUB, RIGHT)
+	detail_face = Profiles.Preview.new()
+	detail_face.fixed_zoom = 3
+	_place(pic, detail_face, 0, 0, 141, 141)
+	detail_face.set_process(false)
+	missing_face = _text(pic, 0, 0, 141, 141, "?", 32, Color("#755034"), CENTER)
+	values.name = _text(detail, 181, 19, 176, 46, "", 28, DARK)
+	values.rank = _text(detail, 358, 19, 85, 46, "", 26, BRASS, RIGHT)
+	values.weapon = _text(detail, 182, 65, 115, 36, "", 21, SUB)
+	values.time = _text(detail, 290, 65, 153, 36, "", 20, SUB, RIGHT)
 	_line(detail, 182, 107, 260, 2)
 	_text(detail, 181, 115, 165, 48, "레이드 공헌도", 22, DARK)
-	_text(detail, 337, 114, 106, 48, "%d점" % row.total, 30, GREEN, RIGHT)
-	_meter(detail, 20, 178, 426, 19, row, row.total)
-	var parts := [
-		["공격", "보스에게 준 피해 %d" % row.damage, row.attack],
-		["방어", "일반 공격 표적 %d회" % row.guards, row.defense],
-		["보호", "도발로 아군 보호 %d회" % row.rescues, row.protection],
-	]
-	for i in parts.size():
+	values.total = _text(detail, 337, 114, 106, 48, "", 30, GREEN, RIGHT)
+	detail_meter = _meter(detail, 20, 178, 426, 19)
+	var titles := ["공격", "방어", "보호"]
+	for i in titles.size():
 		var y := 204 + i * 64
 		_icon(detail, y + 17, i)
-		_text(detail, 71, y, 76, 64, parts[i][0], 24, DARKS[i])
-		_text(detail, 136, y, 232, 64, parts[i][1], 20, SUB)
-		_text(detail, 358, y, 84, 64, "%d점" % parts[i][2], 24, DARKS[i], RIGHT)
+		_text(detail, 71, y, 76, 64, titles[i], 24, DARKS[i])
+		descriptions.append(_text(detail, 136, y, 232, 64, "", 20, SUB))
+		points.append(_text(detail, 358, y, 84, 64, "", 24, DARKS[i], RIGHT))
 		if i < 2:
 			_line(detail, 22, y + 63, 422, 1)
 	var cash := _panel(detail, 19, 408, 428, 170, Color("#f9e9c9"), TRIM)
-	_amount(cash, 8, "기본 보상", row.base)
-	_amount(cash, 56, "전리품 정산금", row.extra)
+	values.base = _amount(cash, 8, "기본 보상")
+	values.extra = _amount(cash, 56, "전리품 정산금")
 	_line(cash, 18, 105, 392, 2)
-	_amount(cash, 113, "총 수령액", row.base + row.extra, true)
+	values.paid = _amount(cash, 113, "총 수령액", true)
 
 
-func _amount(parent: Control, y: int, title: String, value: int, total := false) -> void:
+func _amount(parent: Control, y: int, title: String, total := false) -> Label:
 	_text(parent, 20, y, 191, 46, title, 25 if total else 22, DARK if total else SUB)
-	_text(parent, 208, y, 157, 46, ui._guild_number(value), 28 if total else 23, GREEN if total else DARK, RIGHT)
 	ui._texture_rect(parent, COIN, Vector2(26, 26)).position = Vector2(380, y + 10)
+	return _text(parent, 208, y, 157, 46, "", 28 if total else 23, GREEN if total else DARK, RIGHT)
+
+
+func _select(index: int) -> void:
+	if selected_index == index:
+		return
+	selected_index = index
+	selection.position.y = index * ROW_HEIGHT
+	var row: Dictionary = rows[index]
+	var portrait: Dictionary = portraits[row.id]
+	detail_face.visible = portrait.me or portrait.known
+	missing_face.visible = not detail_face.visible
+	if portrait.me:
+		detail_face.use_equipped_appearance()
+		detail_face.queue_redraw()
+	elif portrait.known:
+		detail_face.use_npc(portrait.npc)
+	values.name.text = row.name
+	values.rank.text = "%d위" % row.rank
+	values.weapon.text = portrait.weapon
+	values.time.text = "참여 " + _time(row.seconds)
+	values.total.text = "%d점" % row.total
+	detail_meter.queue_redraw()
+	descriptions[0].text = "보스에게 준 피해 %d" % row.damage
+	descriptions[1].text = "일반 공격 표적 %d회" % row.guards
+	descriptions[2].text = "도발로 아군 보호 %d회" % row.rescues
+	points[0].text = "%d점" % row.attack
+	points[1].text = "%d점" % row.defense
+	points[2].text = "%d점" % row.protection
+	values.base.text = ui._guild_number(row.base)
+	values.extra.text = ui._guild_number(row.extra)
+	values.paid.text = ui._guild_number(row.base + row.extra)
 
 
 func _footer(result: Dictionary) -> void:

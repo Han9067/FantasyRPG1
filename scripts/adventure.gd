@@ -459,7 +459,8 @@ func show_menu() -> void:
 	title.position.y -= 100
 	var choices := _row(screen)
 	choices.add_theme_constant_override("separation", 18)
-	var actions := {"새게임": new_character, "불러오기": show_load, "종료하기": Callable()}
+	var quit_action := get_tree().quit if OS.has_feature("windows") else Callable()
+	var actions := {"새게임": new_character, "불러오기": show_load, "종료하기": quit_action}
 	for caption: String in actions:
 		var action: Callable = actions[caption]
 		var button := _button(choices, caption, action, action.is_valid())
@@ -2566,7 +2567,8 @@ func _world_menu() -> void:
 	_button(body, "불러오기", _show_save.bind(popup, true))
 	_button(body, "설정", Callable()).disabled = true
 	_button(body, "메인 화면으로", _confirm.bind(popup, "저장하지 않은 여정은 사라집니다. 메인 화면으로 돌아갈까요?", show_menu))
-	_button(body, "게임 종료", Callable()).disabled = true
+	var exit_game := _button(body, "게임 종료", _confirm.bind(popup, "저장하지 않은 여정은 사라집니다. 게임을 종료할까요?", get_tree().quit))
+	exit_game.disabled = not OS.has_feature("windows")
 	popup.popup_hide.connect(popup.queue_free)
 	popup.popup_centered(Vector2i(240, 1))
 	save.grab_focus()

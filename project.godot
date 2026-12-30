@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="실바렌 모험기"
-config/version="0.1.96"
+config/version="0.1.97"
 run/main_scene="res://scenes/adventure.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
@@ -15,6 +15,8 @@ Toast="*res://scripts/toast.gd"
 [display]
 window/size/viewport_width=1920
 window/size/viewport_height=1080
+window/size/window_width_override.windows=1280
+window/size/window_height_override.windows=720
 window/stretch/mode="canvas_items"
 
 [rendering]

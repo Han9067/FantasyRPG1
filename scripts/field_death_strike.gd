@@ -23,6 +23,10 @@ const LIGHTNING_DELAY := 15.0
 const LIGHTNING_COOLDOWN := 22.0
 const CAST_SPACING := 5.0
 
+# Hold the three large textures only for the lifetime of this knight.
+# Casts use load() on the same paths so they reuse Godot's resource cache.
+# This moves decoding out of combat without pinning them in Game._textures.
+var _atlases: Array[Texture2D] = [load(Flurry.ATLAS), load(Leap.ATLAS), load(Lightning.Effect.ATLAS)]
 var ready_at := INF
 var flurry_ready_at := INF
 var leap_ready_at := INF

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const ATLAS := "res://assets/effects/black_lightning.png"
+
 const Humanoid := preload("res://scripts/field_humanoid.gd")
 const Weapon := preload("res://scripts/field_weapon.gd")
 const Preview := preload("res://scripts/adventurer_preview.gd")
@@ -24,7 +26,7 @@ const WAVE_SIZE := [0.335, 0.616, 0.816, 0.938, 0.990, 0.997, 1.0]
 const WAVE_ALPHA := [0.35, 0.72, 1.0, 0.87, 0.60, 0.36, 0.19, 0.08, 0.03, 0.0]
 const CORE_ALPHA := [0.90, 0.96, 1.0, 1.0, 0.99, 0.99, 1.0, 1.0, 1.0, 0.995, 0.985, 0.977, 0.96, 0.91, 0.78, 0.63, 0.42, 0.21, 0.0]
 
-var _sheet: Texture2D = Game.texture("assets/effects/black_lightning.png")
+var _sheet: Texture2D = load(ATLAS)
 
 
 func _sample(values: Array, t: float) -> float:
