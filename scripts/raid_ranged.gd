@@ -3,7 +3,6 @@ extends "res://scripts/party_ranged.gd"
 # A raid volunteer can be on the far side of the arena from the player.
 # Keep the ordinary weapon timing, but plan moves relative to the knight.
 const DeathStrike := preload("res://scripts/field_death_strike.gd")
-const RaidPositions := preload("res://scripts/raid_positions.gd")
 const FLIGHT := 320.0
 const RECOVER := 0.45
 const SETTLE := 0.085
@@ -104,23 +103,21 @@ func _retreat(field: Control, actor: Dictionary, enemy: Dictionary, gap: float, 
 	var threat := targeted_danger if marked else danger
 	var clear_at := preferred if marked else safe
 	var skill = enemy.get("technique")
-	if skill is DeathStrike and not skill.released and (skill.leap or skill.lightning):
-		if RaidPositions.avoid_circle(field, actor, skill, delta):
+	if skill is DeathStrike and skill.active() and not skill.released:
+		var evasion = field.company.front.evasion
+		if evasion.retreat(field, actor, skill, delta) or evasion.waiting(actor, field.clock, DRAW_TIME - charge):
 			cancel()
-			actor.route.clear()
-			actor.repath_at = 0.0
 			_settle_until = field.clock + SETTLE
 			return true
-		# Ignore the airborne knight's shadow. During lightning, shooters
-		# outside the circles can keep their usual firing distance.
+		if evasion.hold_position(actor, field.clock):
+			if retreating:
+				cancel()
+			return false
+		# Ignore the airborne knight's shadow while the landing point is locked.
 		if skill.leap:
 			if retreating:
 				cancel()
 			return false
-	# The usual archer stop distance sits exactly on the last dangerous pixel.
-	if skill is DeathStrike and skill.flurry and not skill.released:
-		threat = DeathStrike.Flurry.REACH
-		clear_at = maxf(clear_at, threat + 12.0)
 	if not retreating:
 		if field.clock < _retreat_after or gap > threat:
 			return false

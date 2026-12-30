@@ -3,10 +3,12 @@ extends RefCounted
 # Claims are local to one battle. Only the offset follows a moving target.
 const DeathStrike := preload("res://scripts/field_death_strike.gd")
 const Positions := preload("res://scripts/party_positions.gd")
+const Evasion := preload("res://scripts/raid_evasion.gd")
 const INNER := 53.0
 const OUTER := 84.0
 const REVIEW := 0.25
 const SLOTS := 16
+var evasion := Evasion.new()
 var offsets := PackedVector2Array()
 var available := PackedByteArray()
 var reserved := PackedByteArray()
@@ -191,90 +193,25 @@ func _standby(field: Control, actor: Dictionary, center: Vector2) -> Vector2:
 	return actor.at
 
 
-static func _reaction_delay(actor: Dictionary) -> float:
-	return 0.40 + (actor.ordinal % 5) * 0.08
-
-
-# Both rows react to each telegraph on its own clock. Ignore pending circles
-# that were not yet visible at the time this fighter could have reacted.
-static func avoid_circle(field: Control, actor: Dictionary, strike: DeathStrike, delta: float) -> bool:
-	var seen_at: float = field.clock - strike.started - _reaction_delay(actor)
-	if seen_at < 0:
-		return false
-	var center := strike.origin
-	var radius := DeathStrike.Leap.REACH + 12.0
-	if strike.lightning:
-		var seen: int = strike.lightning.visible_count(seen_at)
-		if seen <= strike.cuts:
-			return false
-		# The exit stays inside half the minimum spacing, so even the closest
-		# pair has a safe gap and neither circle pushes into its neighbour.
-		radius = floorf(DeathStrike.Lightning.SEPARATION * 0.5)
-		var nearest := INF
-		for i in range(strike.cuts, seen):
-			var point: Vector2 = strike.lightning.centers[i]
-			var d: float = actor.at.distance_squared_to(point)
-			if d < nearest:
-				nearest = d
-				center = point
-	# The extra step keeps pursuit from leading straight back into the circle.
-	var step: float = actor.combat.walkSpeed * delta
-	var offset: Vector2 = actor.at - center
-	var distance := offset.length()
-	if distance > radius + step:
-		return false
-	actor.goal = actor.at
-	if distance >= radius:
-		return true
-	var away := offset.normalized() if not offset.is_zero_approx() else strike.direction
-	var side := PI / 4 if actor.ordinal % 2 else -PI / 4
-	for turn: int in [0, 1, -1, 2, -2]:
-		var heading := away.rotated(turn * side)
-		# Intersect the escape ray with the safe ring. At a wall, try a
-		# diagonal or tangent without crossing the centre or requesting A*.
-		var along := offset.dot(heading)
-		var length := sqrt(radius * radius - offset.length_squared() + along * along) - along
-		var goal: Vector2 = actor.at + heading * length
-		if field._open_segment(actor.at, goal):
-			actor.goal = goal
-			actor.at = field._move(actor.at, heading * minf(step, length))
-			break
-	return true
-
-
-# During the warning keep the attack station reserved. Finish any paid swing
-# first. Only walkable, direct steps are allowed, without new path searches.
 func _retreat(field: Control, actor: Dictionary, strike: DeathStrike, delta: float) -> bool:
-	if not strike.active() or strike.released:
-		return false
-	if strike.leap or strike.lightning:
-		return avoid_circle(field, actor, strike, delta)
-	if field.clock - strike.started < _reaction_delay(actor):
-		return false
-	var offset: Vector2 = actor.at - strike.origin
-	if not strike.contains(actor.at):
-		# Keep attacking from the safe wedge, but don't walk into the cut.
-		if actor.has("station") and not strike.contains(Positions.destination(actor)):
-			return false
-		actor.goal = actor.at
-		return true
-	var away := offset.normalized() if not offset.is_zero_approx() else strike.direction
-	var reach := DeathStrike.Flurry.REACH if strike.flurry else DeathStrike.Visuals.REACH
-	var goal := strike.origin + away * (reach + 12.0)
-	if not field._open_segment(actor.at, goal):
-		actor.goal = actor.at
-		return true
-	actor.goal = goal
-	actor.at = field._move(actor.at, (goal - actor.at).limit_length(actor.combat.walkSpeed * delta))
-	return true
+	return evasion.retreat(field, actor, strike, delta)
 
 
 func advance(field: Control, actor: Dictionary, delta: float) -> void:
-	if actor.melee.active or actor.raid_hold:
+	if actor.raid_hold:
 		actor.melee.advance(field, actor, delta)
 		return
 	var strike = actor.focus.get("technique")
-	if strike is DeathStrike and _retreat(field, actor, strike, delta):
+	if strike is DeathStrike and strike.active() and not strike.released:
+		if _retreat(field, actor, strike, delta):
+			return
+		if not actor.melee.active and evasion.hold_position(actor, field.clock):
+			actor.goal = actor.at
+			if actor.has("station") and not evasion.waiting(actor, field.clock, actor.melee.hands[actor.hand].duration):
+				actor.melee.advance(field, actor, delta)
+			return
+	if actor.melee.active:
+		actor.melee.advance(field, actor, delta)
 		return
 	if not actor.has("station"):
 		actor.goal = _standby(field, actor, actor.focus.at)

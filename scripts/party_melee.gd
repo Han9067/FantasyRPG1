@@ -129,6 +129,13 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 	_sweep(field, actor, delta)
 
 
+func contact_finished() -> bool:
+	if not active or not active.art:
+		return elapsed >= JAB_CONTACT
+	var end := active.swing.end if active.swing else Weapon.CUT_END
+	return elapsed >= active.duration * (Weapon.Thrust.END if active.thrust else end)
+
+
 func _sweep(field: Control, actor: Dictionary, delta: float) -> void:
 	var before := elapsed
 	elapsed = minf(elapsed + delta, active.duration)

@@ -7,6 +7,7 @@ const SPEED := 220.0
 const Orders := preload("res://scripts/party_orders.gd")
 const Front := preload("res://scripts/raid_positions.gd")
 const Rear := preload("res://scripts/raid_ranged.gd")
+const DeathStrike := preload("res://scripts/field_death_strike.gd")
 const PATH_BUDGET := 2
 
 var front := Front.new()
@@ -114,6 +115,7 @@ func toggle(field: Control, order: int) -> void:
 	for actor in actors:
 		if not actor.member.is_ally:
 			continue
+		front.evasion.forget(actor)
 		# Keep the reservation until the planner releases it this frame.
 		if actor.has("melee"):
 			actor.melee.cancel()
@@ -196,12 +198,17 @@ func advance(field, delta: float, hero_stats: Dictionary = {}) -> void:
 	if (not engaged or command == Orders.Command.RALLY or actors.size() > field.party.actors.size()) and (
 			player.distance_squared_to(_leader) >= 36 or boss.distance_squared_to(_boss) >= 144):
 		_targets(field, player, boss)
+	var warning = field.enemies[0].get("technique")
+	if not warning is DeathStrike or not warning.active() or warning.released:
+		warning = null
+		front.evasion.clear()
 	var occupied := PackedVector2Array([player])
 	# The knight's shadow can pass over a volunteer without pushing them.
 	if not field._airborne(field.enemies[0]):
 		occupied.append(boss)
 	for actor in actors:
 		if actor.get("hp", 1) <= 0:
+			front.evasion.forget(actor)
 			if actor.has("shooter"):
 				actor.shooter.cancel()
 			continue
@@ -219,7 +226,21 @@ func advance(field, delta: float, hero_stats: Dictionary = {}) -> void:
 		elif not fixed and (not engaged or order == Orders.Command.RALLY or not actor.has("id")) and before.distance_squared_to(actor.goal) > 1:
 			field._pursue_point(actor, actor.goal, SPEED * delta)
 		if not fixed:
+			var guard: bool = warning != null and actor.has("focus") and order == Orders.Command.AUTO
+			# Don't cross back into a warning on the way to an attack slot,
+			# or let a passing ally push an escaped fighter back inside.
+			if guard and actor.at != before and Front.Evasion.hazard(warning, actor.at, field.clock) >= 0 \
+					and Front.Evasion.hazard(warning, before, field.clock) < 0:
+				actor.at = before
+			var walked: Vector2 = actor.at
 			_separate(field, actor, occupied, delta)
+			if actor.at != walked:
+				# A turn made of two valid moves can cut across the lip
+				# of a brazier if interpolated as a single frame.
+				if not field._open_segment(before, actor.at) or (guard and \
+						Front.Evasion.hazard(warning, actor.at, field.clock) >= 0 and \
+						Front.Evasion.hazard(warning, walked, field.clock) < 0):
+					actor.at = walked
 		occupied.append(actor.at)
 		var moved: Vector2 = actor.at - before
 		actor.walking = moved.length_squared() > 0.01
