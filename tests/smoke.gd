@@ -2699,6 +2699,18 @@ func test_inventory_gear() -> void:
 	check(counts == {"신발": 6, "장갑": 8, "목걸이": 4, "반지": 4}, "packaged gear IDs")
 	check(game.data.items.death_knight_greave.inventoryId == "DeathKnightGreave"
 		and game.data.items.death_knight_gauntlet.inventoryId == "DeathKnightGauntlet", "distinct death knight hand and foot icons")
+	for type in ["death_knight_armor", "death_knight_greave", "death_knight_gauntlet"]:
+		var piece: Dictionary = game.data.items[type]
+		var body: bool = type == "death_knight_armor"
+		var strength := 36 if body else 30
+		var agility := 18 if body else 16
+		check(piece.grade == "B" and piece.price == (180000 if body else 156000)
+			and piece.defense == (80 if body else 30) and piece.magicDefense == (62 if body else 26),
+			"death knight equipment sheet " + type)
+		check(game.meets_requirements(piece, {"str":strength, "agi":agility})
+			and not game.meets_requirements(piece, {"str":strength - 1, "agi":agility})
+			and not game.meets_requirements(piece, {"str":strength, "agi":agility - 1}),
+			"death knight equipment requirements " + type)
 	# Dedicated inventory art is independent of wearable animation frames.
 	for type in ["shirt", "peasant_tunic", "carpenter_tunic", "merchant_tunic", "black_leather_vest", "gambeson",
 			"bandit_leather_armor", "hunter_gambeson", "bandit_gambeson", "death_knight_armor"]:
@@ -4995,7 +5007,7 @@ func check_monster_equipment(field: Control, at: Vector2) -> void:
 		["red_hood_bandit", "militia_bow", 23, 50, 24],
 		["red_hood_bandit_leader", "", 53, 70, 38],
 		["skeleton", "", 19, 50, 20], ["skeleton_elite", "", 33, 55, 22],
-		["skeleton_knight", "", 80, 64, 32], ["death_knight", "", 135, 144, 100],
+		["skeleton_knight", "", 80, 64, 32], ["death_knight", "", 135, 210, 168],
 		["gnoll", "iron_mace", 61, 30, 14], ["gnoll", "doubleheaded_axe", 50, 30, 14],
 		["lizardman", "", 35, 20, 18],
 	]:
