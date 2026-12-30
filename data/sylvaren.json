@@ -31256,7 +31256,8 @@
       "weaponDropChance": 0,
       "skills": [
         "망자의 일격",
-        "망자의 난무"
+        "망자의 난무",
+        "망자의 도약"
       ],
       "defaultWeapon": "death_knight_longsword",
       "armor": "DeathKnightArmor",

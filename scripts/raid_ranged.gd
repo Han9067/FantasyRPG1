@@ -3,6 +3,7 @@ extends "res://scripts/party_ranged.gd"
 # A raid volunteer can be on the far side of the arena from the player.
 # Keep the ordinary weapon timing, but plan moves relative to the knight.
 const DeathStrike := preload("res://scripts/field_death_strike.gd")
+const RaidPositions := preload("res://scripts/raid_positions.gd")
 const FLIGHT := 320.0
 const RECOVER := 0.45
 const SETTLE := 0.085
@@ -103,6 +104,16 @@ func _retreat(field: Control, actor: Dictionary, enemy: Dictionary, gap: float, 
 	var threat := targeted_danger if marked else danger
 	var clear_at := preferred if marked else safe
 	var skill = enemy.get("technique")
+	if skill is DeathStrike and skill.leap and not skill.released:
+		if not RaidPositions.avoid_leap(field, actor, skill, delta):
+			if retreating:
+				cancel()
+			return false
+		cancel()
+		actor.route.clear()
+		actor.repath_at = 0.0
+		_settle_until = field.clock + SETTLE
+		return true
 	# The usual archer stop distance sits exactly on the last dangerous pixel.
 	if skill is DeathStrike and skill.flurry and not skill.released:
 		threat = DeathStrike.Flurry.REACH

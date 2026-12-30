@@ -191,10 +191,48 @@ func _standby(field: Control, actor: Dictionary, center: Vector2) -> Vector2:
 	return actor.at
 
 
+static func _reaction_delay(actor: Dictionary) -> float:
+	return 0.40 + (actor.ordinal % 5) * 0.08
+
+
+# Both rows dodge the locked impact point, not the knight's moving shadow.
+# The extra step keeps a pursuit or firing lane from leading straight back in.
+static func avoid_leap(field: Control, actor: Dictionary, strike: DeathStrike, delta: float) -> bool:
+	if field.clock - strike.started < _reaction_delay(actor):
+		return false
+	var radius := DeathStrike.Leap.REACH + 12.0
+	var step: float = actor.combat.walkSpeed * delta
+	var offset: Vector2 = actor.at - strike.origin
+	var distance := offset.length()
+	if distance > radius + step:
+		return false
+	actor.goal = actor.at
+	if distance >= radius:
+		return true
+	var away := offset.normalized() if not offset.is_zero_approx() else strike.direction
+	var side := PI / 4 if actor.ordinal % 2 else -PI / 4
+	for turn: int in [0, 1, -1, 2, -2]:
+		var heading := away.rotated(turn * side)
+		# Intersect the escape ray with the safe ring. At a wall, try a
+		# diagonal or tangent without crossing the centre or requesting A*.
+		var along := offset.dot(heading)
+		var length := sqrt(radius * radius - offset.length_squared() + along * along) - along
+		var goal: Vector2 = actor.at + heading * length
+		if field._open_segment(actor.at, goal):
+			actor.goal = goal
+			actor.at = field._move(actor.at, heading * minf(step, length))
+			break
+	return true
+
+
 # During the warning keep the attack station reserved. Finish any paid swing
 # first. Only walkable, direct steps are allowed, without new path searches.
 func _retreat(field: Control, actor: Dictionary, strike: DeathStrike, delta: float) -> bool:
-	if not strike.active() or strike.released or field.clock - strike.started < 0.40 + (actor.ordinal % 5) * 0.08:
+	if not strike.active() or strike.released:
+		return false
+	if strike.leap:
+		return avoid_leap(field, actor, strike, delta)
+	if field.clock - strike.started < _reaction_delay(actor):
 		return false
 	var offset: Vector2 = actor.at - strike.origin
 	if not strike.contains(actor.at):

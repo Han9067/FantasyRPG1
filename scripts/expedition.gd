@@ -966,12 +966,18 @@ func _move(origin: Vector2, displacement: Vector2) -> Vector2:
 	return at
 
 
+func _airborne(actor: Dictionary) -> bool:
+	if actor.has("king"):
+		return actor.king.airborne(clock)
+	return actor.get("technique") is DeathStrike and actor.technique.airborne(clock)
+
+
 func _separate_monsters() -> void:
 	var living: Array[Dictionary] = []
 	var centers := PackedVector2Array()
 	var extents := PackedVector2Array()
 	for actor: Dictionary in enemies + field_companions:
-		if actor.hp > 0 and not (actor.has("king") and actor.king.airborne(clock)):
+		if actor.hp > 0 and not _airborne(actor):
 			living.append(actor)
 			centers.append(_contact_center(actor))
 			extents.append(actor.contact_half_size)
@@ -1787,6 +1793,8 @@ func _enemy_bounds(enemy: Dictionary, resting := false) -> Rect2:
 	if enemy.has("animal"):
 		return enemy.animal.bounds(enemy.at if resting else _visual_feet(enemy), OBJECT_SCALE)
 	if enemy.has("humanoid"):
+		if not resting and enemy.get("technique") is DeathStrike and enemy.technique.leap:
+			return enemy.humanoid.body_bounds(_visual_feet(enemy))
 		return enemy.humanoid.body_bounds(enemy.at)
 	var body := Transform2D(0, Vector2.ONE * OBJECT_SCALE, 0, enemy.at.round())
 	var art := _enemy_texture(enemy, resting)
@@ -2692,7 +2700,10 @@ func _draw_world() -> void:
 			FieldLoot.draw_bag(world_view, entry, clock)
 	var order: Array[Dictionary] = []
 	for enemy: Dictionary in enemies:
-		if (enemy.hp > 0 or enemy.hit_until > clock) and monster_view.has_point(enemy.at):
+		# A leap may land on the player while the caster is off screen.
+		var leap_visible: bool = enemy.get("technique") is DeathStrike and enemy.technique.leap != null \
+				and monster_view.has_point(enemy.technique.origin)
+		if (enemy.hp > 0 or enemy.hit_until > clock) and (monster_view.has_point(enemy.at) or leap_visible):
 			order.append(enemy)
 	for tree: Dictionary in floor_data.trees:
 		var at := Vector2(tree.x, tree.y)
@@ -2719,9 +2730,11 @@ func _draw_world() -> void:
 		if entity.kind in ["raid_member", "party_member"]:
 			RaidCompany.draw_shadow(world_view, entity)
 			continue
-		if raid_test and entity.kind == "death_knight" and entity.hp > 0:
+		if raid_test and entity.kind == "death_knight" and entity.hp > 0 and not _airborne(entity):
 			RaidSigns.draw_aura(world_view, entity.at.round(), clock)
-		if entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
+		if entity.get("technique") is DeathStrike and entity.technique.leap:
+			entity.technique.leap.draw_shadow(world_view, entity, clock - entity.technique.started)
+		elif entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			AdventurerPreview.draw_ground_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
 		elif entity.has("humanoid") and entity.humanoid.ground_shadow:
 			entity.humanoid.draw_ground_shadow(world_view, entity.at)
@@ -2765,7 +2778,7 @@ func _draw_world() -> void:
 			forest.draw_tree(world_view, entity, actor_positions)
 		elif entity.kind == "tree":
 			world_view.draw_texture_rect_region(tree_art, Rect2(entity.at - Vector2(48, 103) * OBJECT_SCALE, Vector2(96, 120) * OBJECT_SCALE), Rect2(float(entity.style) * 96, 0, 96, 120))
-		elif entity.has("king") and entity.king.airborne(clock):
+		elif _airborne(entity):
 			continue
 		elif entity.kind.is_empty():
 			_draw_adventurer()
@@ -2776,9 +2789,9 @@ func _draw_world() -> void:
 			if grassland and entity.hp > 0:
 				meadow_bodies.append(_enemy_bounds(entity))
 	for entity: Dictionary in order:
+		if _airborne(entity):
+			_draw_enemy(entity)
 		if entity.has("king") and entity.hp > 0:
-			if entity.king.airborne(clock):
-				_draw_enemy(entity)
 			entity.king.draw_front(world_view, clock)
 		# Foliage can cover a body but should never hide its combat indicators.
 		if grassland and entity.has("combat") and entity.kind != "party_member":
@@ -2970,6 +2983,8 @@ func _weapon_image(sprite: Dictionary) -> Texture2D:
 
 func _visual_feet(enemy: Dictionary) -> Vector2:
 	var at: Vector2 = enemy.at.round()
+	if enemy.get("technique") is DeathStrike and enemy.technique.leap:
+		at.y -= enemy.technique.leap.height(clock - enemy.technique.started)
 	if enemy.has("lift"):
 		at += WhiteMane.lift_offset(enemy.lift, clock)
 	if enemy.kind == "redmane_boar" and enemy.hp > 0:

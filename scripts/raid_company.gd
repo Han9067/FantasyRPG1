@@ -196,7 +196,10 @@ func advance(field, delta: float, hero_stats: Dictionary = {}) -> void:
 	if (not engaged or command == Orders.Command.RALLY or actors.size() > field.party.actors.size()) and (
 			player.distance_squared_to(_leader) >= 36 or boss.distance_squared_to(_boss) >= 144):
 		_targets(field, player, boss)
-	var occupied := PackedVector2Array([player, boss])
+	var occupied := PackedVector2Array([player])
+	# The knight's shadow can pass over a volunteer without pushing them.
+	if not field._airborne(field.enemies[0]):
+		occupied.append(boss)
 	for actor in actors:
 		if actor.get("hp", 1) <= 0:
 			if actor.has("shooter"):

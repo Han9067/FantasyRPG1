@@ -1,8 +1,9 @@
 extends RefCounted
 
-# Both sword skills share one committed cast, but recharge independently.
+# All three attacks commit to one telegraph and recharge independently.
 const Visuals := preload("res://scripts/field_death_strike_fx.gd")
 const Flurry := preload("res://scripts/field_death_flurry_fx.gd")
+const Leap := preload("res://scripts/field_death_leap_fx.gd")
 const SOUND := preload("res://assets/audio/death_strike.wav")
 const FIRST_DELAY := 4.0
 const TRIGGER := 150.0
@@ -12,10 +13,16 @@ const FLURRY_DELAY := 10.0
 const FLURRY_TRIGGER := 180.0
 const FLURRY_COOLDOWN := 24.0
 const FLURRY_DAMAGE := 0.20
+const LEAP_DELAY := 6.0
+const LEAP_MIN := 220.0
+const LEAP_MAX := 480.0
+const LEAP_COOLDOWN := 18.0
+const LEAP_DAMAGE := 1.15
 const CAST_SPACING := 5.0
 
 var ready_at := INF
 var flurry_ready_at := INF
+var leap_ready_at := INF
 var started := -1.0
 var origin := Vector2.ZERO
 var direction := Vector2.ZERO
@@ -23,30 +30,60 @@ var released := false
 var cuts := 0
 var fx: Visuals
 var flurry: Flurry
+var leap: Leap
+# The floor stays lit after the knight can act again. It never deals damage.
+var _embers: Leap
+var _embers_start := -1.0
 var sound: AudioStreamPlayer
 
 
 func engage(now: float) -> void:
 	ready_at = now + FIRST_DELAY
 	flurry_ready_at = now + FLURRY_DELAY
+	leap_ready_at = now + LEAP_DELAY
 
 
 func active() -> bool:
 	return started >= 0.0
 
 
+func airborne(now: float) -> bool:
+	return leap != null and leap.airborne(now - started)
+
+
+# Set the feet slightly behind the impact so the sword lands in the circle.
+# Try the opposite stance or a shorter offset near walls and braziers. Every
+# point along the jump must be walkable in case a stun interrupts it.
+func _landing(field: Control, from: Vector2, target: Vector2) -> Vector2:
+	var facing := -1.0 if target.x < from.x else 1.0
+	for scale: float in [1.0, 0.6, 0.25]:
+		for side: float in [facing, -facing]:
+			var feet: Vector2 = field._clamp_position(target - Vector2(57 * side, 12) * scale)
+			if field._open_segment(from, feet) and field._open_segment(feet, target):
+				return feet
+	return Vector2.INF
+
+
 func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	if active() or field.clock < actor.notice_until:
 		return false
 	var use_flurry: bool = field.clock >= flurry_ready_at and gap <= FLURRY_TRIGGER
-	if not use_flurry and (gap > TRIGGER or field.clock < ready_at):
+	var use_leap: bool = field.clock >= leap_ready_at and gap >= LEAP_MIN and gap <= LEAP_MAX \
+			and field.clock >= actor.get("taunt_until", -INF)
+	if not use_leap and not use_flurry and (gap > TRIGGER or field.clock < ready_at):
 		return false
 	if actor.humanoid.duration > 0 or actor.get("status", {}).get("type") == "기절":
 		return false
 	if not field.threat.alive(field.Threat.current(actor)):
 		return false
-	origin = actor.at
-	direction = origin.direction_to(field.commit_aim(actor))
+	var landing := Vector2.ZERO
+	if use_leap:
+		landing = _landing(field, actor.at, field.target_feet(actor))
+		if not landing.is_finite():
+			return false
+	var target: Vector2 = field.commit_aim(actor)
+	origin = target if use_leap else actor.at
+	direction = actor.at.direction_to(target)
 	if direction.is_zero_approx():
 		direction = Vector2(actor.humanoid.facing, 0)
 	started = field.clock
@@ -57,13 +94,19 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 	actor.humanoid.facing = -1 if direction.x < 0 else 1
 	actor.humanoid.walking = false
 	actor.humanoid.motion = 0.0
+	ready_at = maxf(ready_at, started + CAST_SPACING)
+	flurry_ready_at = maxf(flurry_ready_at, started + CAST_SPACING)
+	leap_ready_at = maxf(leap_ready_at, started + CAST_SPACING)
+	if use_leap:
+		leap_ready_at = started + LEAP_COOLDOWN
+		actor.humanoid.facing = -1 if target.x < landing.x else 1
+		leap = Leap.new(actor.at, target, landing)
+		return true
 	if use_flurry:
 		flurry_ready_at = started + FLURRY_COOLDOWN
-		ready_at = maxf(ready_at, started + CAST_SPACING)
 		flurry = Flurry.new()
 		return true
 	ready_at = started + COOLDOWN
-	flurry_ready_at = maxf(flurry_ready_at, started + CAST_SPACING)
 	fx = Visuals.new()
 	if not sound:
 		sound = AudioStreamPlayer.new()
@@ -75,6 +118,8 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 
 func contains(feet: Vector2) -> bool:
 	var offset := feet - origin
+	if leap:
+		return offset.length_squared() <= Leap.REACH * Leap.REACH
 	if flurry:
 		return offset.length_squared() <= Flurry.REACH * Flurry.REACH
 	# Include both edges and the outer rim despite float32 position rounding.
@@ -82,6 +127,7 @@ func contains(feet: Vector2) -> bool:
 
 
 func cancel(field: Control, actor: Dictionary) -> void:
+	_embers = null
 	if sound:
 		sound.stop()
 		sound.queue_free()
@@ -94,17 +140,20 @@ func _finish(field: Control, actor: Dictionary) -> void:
 	started = -1.0
 	fx = null
 	flurry = null
+	leap = null
 
 
 func _impact(feet: Vector2, age: float) -> void:
-	if flurry:
+	if leap:
+		leap.hit(feet)
+	elif flurry:
 		flurry.hit(feet, age)
 	else:
 		fx.hit(feet)
 
 
 func _strike(field: Control, actor: Dictionary, age: float) -> void:
-	var fraction := FLURRY_DAMAGE if flurry else DAMAGE
+	var fraction := LEAP_DAMAGE if leap else (FLURRY_DAMAGE if flurry else DAMAGE)
 	for ally: Dictionary in field.allied_units():
 		if ally.hp <= 0 or not contains(ally.at) or not field._clear_line(origin, ally.at):
 			continue
@@ -118,11 +167,16 @@ func _strike(field: Control, actor: Dictionary, age: float) -> void:
 
 
 func advance(field: Control, actor: Dictionary) -> void:
+	if _embers and field.clock >= _embers_start + Leap.FADE_END:
+		_embers = null
 	if not active():
 		return
 	var age: float = field.clock - started
 	if not released and actor.get("status", {}).get("type") == "기절":
 		cancel(field, actor)
+		return
+	if leap:
+		_advance_leap(field, actor, age)
 		return
 	# Only the timed cuts deal damage. Drawing the opening swing never hits.
 	var first := Flurry.CONTACT if flurry else Visuals.CONTACT
@@ -144,22 +198,53 @@ func advance(field: Control, actor: Dictionary) -> void:
 		_finish(field, actor)
 
 
+func _advance_leap(field: Control, actor: Dictionary, age: float) -> void:
+	actor.at = leap.ground_position(age)
+	var since := age - Leap.CONTACT
+	if since < -0.000001:
+		return
+	if not released:
+		actor.at = leap.landing
+		released = true
+		cuts = 1
+		_strike(field, actor, Leap.CONTACT)
+		if field.closed:
+			return
+	if since < 0.38:
+		var kick := Vector2(5 * sin(since * 117 + 0.8), 11 * cos(since * 105))
+		field.world_view.position += (kick * pow(1.0 - since / 0.38, 2)).round()
+	if age + 0.000001 >= Leap.DURATION:
+		_embers = leap
+		_embers_start = started
+		_finish(field, actor)
+
+
 func draw_ground(canvas: Node2D, _actor: Dictionary, now: float) -> void:
-	if flurry:
+	if _embers:
+		_embers.draw_warning(canvas, now - _embers_start)
+	if leap:
+		leap.draw_warning(canvas, now - started)
+	elif flurry:
 		flurry.draw_warning(canvas, origin, now - started)
 	elif fx:
 		fx.draw_warning(canvas, origin, direction, now - started)
 
 
 func draw_body(canvas: Node2D, actor: Dictionary, now: float, tint: Color) -> void:
-	if flurry:
+	if leap:
+		leap.draw_body(canvas, actor, now - started, tint)
+	elif flurry:
 		flurry.draw_body(canvas, actor, direction, now - started, tint)
 	elif fx:
 		fx.draw_body(canvas, actor, direction, now - started, tint)
 
 
 func draw_front(canvas: Node2D, now: float) -> void:
-	if flurry:
+	if _embers:
+		_embers.draw_slash(canvas, now - _embers_start)
+	if leap:
+		leap.draw_slash(canvas, now - started)
+	elif flurry:
 		flurry.draw_slash(canvas, origin, direction, now - started)
 	elif fx:
 		fx.draw_slash(canvas, origin, direction, now - started)
