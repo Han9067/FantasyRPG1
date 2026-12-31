@@ -1,10 +1,11 @@
 extends RefCounted
 
-# A single downstroke. The axe uses preview C. The mace overrides the
-# gesture and trail, but uses the same forward fan and contact test.
+# Shared downstroke for axes and maces. The fan and fixed circle both
+# use the equipped hand, blade dimensions and the same mirrored trail.
 const Weapon := preload("res://scripts/field_weapon.gd")
 const PIVOT := Vector2(0, -12)
 const FADE := 0.086
+const BLUE := [Color("#4388bf"), Color("#a0deed"), Color("#e0fcff"), Color("#aff0ff")]
 
 var definition: Dictionary
 var heavy: bool
@@ -24,8 +25,11 @@ func _init(skill: Dictionary, scale_factor: float, ray: Vector2, power: float, o
 	definition = skill
 	heavy = scale_factor > 1.0
 	aim = ray
-	reach = skill.width * scale_factor
-	half_angle = aperture(skill)
+	if skill.has("radius"):
+		reach = skill.radius * scale_factor
+	else:
+		reach = skill.width * scale_factor
+		half_angle = aperture(skill)
 	damage = power
 	epoch = order_epoch
 	var middle := 23.0 / 60 if heavy else 0.25
@@ -144,6 +148,10 @@ func pose(rest: Transform2D, center: Vector2, facing: int, t: float) -> Transfor
 	return Transform2D(y.orthogonal() * facing, y, rest.origin.lerp(cut.origin, weight))
 
 
+func mace_palette() -> Array:
+	return BLUE
+
+
 func draw_trail(canvas: CanvasItem, center: Vector2, facing: int, t: float, current: Transform2D,
 		art: Texture2D, sprite: Dictionary) -> void:
 	if t <= start or t >= end + FADE:
@@ -199,11 +207,12 @@ func draw_trail(canvas: CanvasItem, center: Vector2, facing: int, t: float, curr
 			streak.append((point + across * (0.35 * flare + 0.24 * sin(PI * flare))).round())
 	var tint := Color(1, 1, 1, sqrt(strength))
 	if mace:
-		canvas.draw_multiline(edge, Color("#4388bf") * tint, 3)
-		canvas.draw_multiline(ribbon, Color("#a0deed") * tint, 3)
-		canvas.draw_multiline(core, Color("#e0fcff") * tint, 3)
+		var palette := mace_palette()
+		canvas.draw_multiline(edge, palette[0] * tint, 3)
+		canvas.draw_multiline(ribbon, palette[1] * tint, 3)
+		canvas.draw_multiline(core, palette[2] * tint, 3)
 		if not streak.is_empty():
-			canvas.draw_multiline(streak, Color("#aff0ff") * tint, 2)
+			canvas.draw_multiline(streak, palette[3] * tint, 2)
 		return
 	canvas.draw_multiline(edge, Color("#ce1637") * tint, 3)
 	canvas.draw_multiline(ribbon, Color("#ff5269") * tint, 3)

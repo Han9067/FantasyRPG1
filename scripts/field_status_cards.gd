@@ -50,6 +50,9 @@ func refresh(field: Control, tired: bool) -> void:
 		_timed(rows, "중독", field.player_poison.until - field.clock, field.FieldSkills.STATUS_SECONDS["중독"])
 	_timed(rows, "기절", field.player_stun_until - field.clock, field.player_stun_duration)
 	_timed(rows, "회피", field.skills.dodge_until - field.clock, field.FieldSkills.DODGE_SECONDS, true)
+	if field.skills.guard:
+		var guard = field.skills.guard
+		_timed(rows, "반격 자세", guard.expires - field.clock, guard.expires - guard.started, true)
 	if rows == cards:
 		return
 	cards = rows

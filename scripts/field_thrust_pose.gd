@@ -14,6 +14,15 @@ func _init(direction: Vector2, two_handed: bool) -> void:
 	duration = 0.72 if two_handed else 0.64
 
 
+# Brace the hilt with the blade pointing forward. A short draw transitions
+# into the same lunge whether the incoming attack came from ahead or behind.
+static func brace(rest: Transform2D, center: Vector2, facing: int, amount: float) -> Transform2D:
+	var ray := Vector2(facing, -0.42).normalized()
+	var grip := center + Vector2(8 * facing, -1) * Weapon.SCALE
+	var lifted := Transform2D(-ray.orthogonal() * facing * Weapon.SCALE, -ray * Weapon.SCALE, grip)
+	return rest.interpolate_with(lifted, amount)
+
+
 func _pull(t: float) -> float:
 	return smoothstep(0.0, 0.072, t) - smoothstep(0.08, CONTACT - 0.01, t)
 
@@ -33,6 +42,7 @@ func lean(t: float) -> Vector2:
 
 
 func pose(rest: Transform2D, center: Vector2, facing: int, t: float) -> Transform2D:
+	rest = brace(rest, center, facing, 1.0 - smoothstep(0.0, 0.12, t))
 	var ready := smoothstep(0.0, 0.10, t) - smoothstep(CONTACT + 0.125, duration, t)
 	var extension := smoothstep(CONTACT - 0.10, CONTACT, t) - smoothstep(CONTACT + 0.02, CONTACT + 0.20, t)
 	var reach := (11.0 if _heavy else 10.0) + 5.0 * extension - 2.0 * _pull(t)

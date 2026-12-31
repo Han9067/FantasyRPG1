@@ -468,7 +468,7 @@ func refresh_slots() -> void:
 		var skill: Dictionary = Game.data.active.get(_slot_skill(index), {})
 		button.disabled = skill.is_empty()
 		button.icon = Game.texture(skill.get("icon", ""))
-		button.tooltip_text = "" if skill.is_empty() else "%s, %s" % [skill.name, skill.description]
+		button.tooltip_text = "" if skill.is_empty() else "%s, %s" % [skill.name, FieldSkills.tooltip_description(skill)]
 
 
 func _slot_skill(index: int) -> String:
@@ -539,8 +539,6 @@ func _enter_floor(index: int, right: bool) -> void:
 		# Discard pending telegraphs before this floor is cached.
 		for actor: Dictionary in enemies:
 			actor.erase("strike")
-			actor.erase("basic_end")
-			actor.erase("counter_order")
 			Threat.clear(actor)
 			actor.erase("party_protected_until")
 			actor.erase("party_protected_epoch")
@@ -1076,8 +1074,7 @@ func _separate_pair(a: Dictionary, b: Dictionary, offset: Vector2, overlap: Vect
 
 
 func _reset_behavior(enemy: Dictionary) -> void:
-	enemy.erase("basic_end")
-	enemy.erase("counter_order")
+	enemy.erase("armor_until")
 	enemy.erase("strike")
 	enemy.erase("knockback")
 	if "질주" in Game.data.monsters[enemy.kind].get("skills", []):
@@ -1472,8 +1469,6 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 			target = _party_bounds(victim)
 		var reach := FieldHumanoid.BOW_RANGE if enemy.humanoid.ranged else FieldHumanoid.ATTACK_DISTANCE
 		var contact: bool = enemy.humanoid.advance(before, enemy.at, target, enemy.at.distance_to(goal) <= reach + 0.001, delta)
-		if (swinging or enemy.humanoid.committed) and enemy.humanoid.duration == 0:
-			skills.basic_finished(enemy, key == Threat.PLAYER)
 		if raid_test and enemy.kind == "death_knight":
 			# Resolve at first contact (including a dodge) or at the end of
 			# a miss. Cancelled swings never reach either verdict.
@@ -1531,8 +1526,6 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 						var duration: float = MonsterAttack.SPIDER_STUN if status == "기절" else FieldSkills.STATUS_SECONDS[status]
 						skills.apply_status(victim, status, dealt, duration, actor.get("id", ""))
 	if elapsed >= MonsterAttack.END:
-		if strike.target.is_empty():
-			skills.basic_finished(actor, strike.victim_key == Threat.PLAYER)
 		actor.erase("strike")
 	if elapsed >= MonsterAttack.RETURNED:
 		return false
@@ -1600,6 +1593,8 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := 
 	party.orders.incoming(self, _source, {})
 	combat_log.hit(definition.name, taken)
 	_hurt_player(taken)
+	if skills.guard:
+		skills.counter_on_hit(_source)
 	return true
 
 
@@ -1657,7 +1652,7 @@ func _track_aim(target: Vector2) -> void:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.thrust or skills.leap or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
+	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.guard or skills.thrust or skills.leap or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
 	var left := Game.attack_weapon("left")
 	var right := Game.attack_weapon("right")
@@ -1883,11 +1878,28 @@ func npc_weapon_hit(actor: Dictionary, enemy: Dictionary, attack: Dictionary, ti
 	return dealt
 
 
+# The debuff belongs to the actor, never to its shared species or gear.
+func _physical_defense(enemy: Dictionary) -> float:
+	var defense := float(enemy.combat.get("defense", 0))
+	if clock < enemy.get("armor_until", -INF):
+		defense *= 1.0 - Game.data.active.armor_break.armorReduction
+	return defense
+
+
+func armor_break_hit(enemy: Dictionary, power: float, epoch: int) -> Dictionary:
+	var skill: Dictionary = Game.data.active.armor_break
+	var result := _direct_hit(enemy, power, false, 1.0, false, "normal", {}, epoch, {}, skill.armorPenetration)
+	if not result.is_empty() and enemy.hp > 0:
+		enemy.armor_until = clock + skill.armorSeconds
+	return result
+
+
 func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false,
-		element := "normal", caster: Dictionary = {}, launched := -1, source: Dictionary = {}) -> Dictionary:
+		element := "normal", caster: Dictionary = {}, launched := -1, source: Dictionary = {},
+		penetration := 0.0) -> Dictionary:
 	if enemy.hp <= 0 or (enemy.has("dash") and clock < enemy.dash.dodge_until):
 		return {}
-	var defense := float(enemy.combat.get("magicDefense" if magic else "defense", 0))
+	var defense := float(enemy.combat.get("magicDefense", 0)) if magic else _physical_defense(enemy) * (1.0 - penetration)
 	var base := _damage_roll(damage, defense)
 	if magic:
 		base *= Game.element_multiplier(enemy.combat, element)
@@ -2982,6 +2994,8 @@ func _draw_adventurer(player_step: Vector2) -> void:
 	_draw_field_weapons(false, tint, lift, dual)
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
 	var lean := -Vector2.ONE * maxf(skills.healing.gesture, skills.taunt.gesture)
+	if skills.guard:
+		lean = Vector2(-1, 1)
 	if attack_duration > 0:
 		var phase := _weapon_phase()
 		if attack_kind == "unarmed":
@@ -3060,6 +3074,10 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 			var extension := swing.extension(phase) if active and swing and not counter else 0.0
 			pose = _dual_wield_pose(pose, sprite, offhand, active, extension)
 			ready_in_front = offhand and extension < 0.35
+		if skills.guard and slot == skills.guard.slot:
+			var amount := smoothstep(0.0, 0.14, clock - skills.guard.started)
+			pose = FieldSkills.Thrust.Pose.brace(pose, center, facing, amount)
+			ready_in_front = true
 		if counter:
 			pose = counter.motion.pose(pose, center, facing, attack_elapsed)
 			ready_in_front = true
@@ -3268,6 +3286,8 @@ func _draw_enemy_indicators(enemy: Dictionary) -> void:
 	world_view.draw_set_transform(top, 0, Vector2.ONE / CAMERA_ZOOM)
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width, 5)), Color("#15251f"))
 	world_view.draw_rect(Rect2(Vector2(-width / 2, 0), Vector2(width * clampf(float(enemy.hp) / float(definition.max), 0, 1), 5)), Color("#8deaaf") if enemy.get("companion", false) else Color("#d17463"))
+	if clock < enemy.get("armor_until", -INF):
+		FieldSkills.ArmorBreak.draw_badge(world_view, Vector2(width / 2 + 15, 0))
 	# Auxiliary text stays below the bar so status changes never move it.
 	var tag: String = "동료" if enemy.has("companion") and clock >= reveal else enemy.get("status", {}).get("type", "")
 	if not tag.is_empty():

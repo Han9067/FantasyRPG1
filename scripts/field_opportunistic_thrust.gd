@@ -11,55 +11,44 @@ var dimensions: Vector2
 var shape: Transform2D
 var epoch: int
 var struck := false
-var _normal: float
-var _bonus: float
-var _window: float
-var _contact_time: float
+var damage: float
+var slot: String
+var started: float
+var expires: float
+var _weapon: String
+var _two_handed: bool
 
 
-# Only an attack aimed at the player can turn the player. The bonus itself
-# belongs to each individual opponent, including one fighting an ally.
-static func counter_direction(field, skill: Dictionary, scale_factor: float) -> Vector2:
-	var oldest := INF
-	var result := Vector2.ZERO
-	var reach: float = START + skill.width * scale_factor
-	for enemy: Dictionary in field.enemies:
-		if enemy.hp <= 0 or not enemy.has("counter_order") or enemy.counter_order >= oldest:
-			continue
-		if field.clock - enemy.basic_end > skill.openingSeconds:
-			continue
-		var offset: Vector2 = enemy.at - field.position_on_map
-		if offset.length_squared() < START * START or offset.length_squared() > reach * reach:
-			continue
-		if field._airborne(enemy) or not field._clear_line(field.position_on_map, enemy.at):
-			continue
-		oldest = enemy.counter_order
-		result = offset.normalized()
-	return result
-
-
-static func rectangle(origin: Vector2, ray: Vector2) -> Transform2D:
-	return Transform2D(ray.angle(), origin + PIVOT + ray * START)
-
-
-func _init(field, skill: Dictionary, slot: String, ray: Vector2, scale_factor: float, normal: float, attack: float) -> void:
-	direction = ray
+# Paying for the stance and releasing its attack are separate events. Only
+# the first direct hit commits the direction and the area on the ground.
+func _init(field, skill: Dictionary, hand: String, scale_factor: float, power: float) -> void:
+	slot = hand
+	_weapon = Game.item_at_slot(slot).type
+	damage = power
 	dimensions = Vector2(skill.width, skill.height) * scale_factor
-	shape = rectangle(field.position_on_map, ray)
+	started = field.clock
+	expires = started + skill.stanceSeconds
 	epoch = field.party.orders.epoch
-	_normal = normal
-	_bonus = attack * skill.openingBonus
-	_window = skill.openingSeconds
-	_contact_time = field.clock + Pose.CONTACT
-	motion = Pose.new(ray, scale_factor > 1.0)
+	_two_handed = scale_factor > 1.0
+	field.attack_held = false
+	field.pending_offhand = {}
+	field.attack_duration = 0.0
+
+
+func ready(field) -> bool:
+	return field.clock + 0.000001 < expires and Game.player.hp > 0 and not field.closed and not field.raid_spectating \
+		and Game.item_at_slot(slot).get("type", "") == _weapon
+
+
+func release(field, attacker: Dictionary) -> void:
+	direction = field.position_on_map.direction_to(attacker.at)
+	if direction == Vector2.ZERO:
+		direction = Vector2(field.facing, 0)
+	shape = Transform2D(direction.angle(), field.position_on_map + PIVOT + direction * START)
+	motion = Pose.new(direction, _two_handed)
 	var pivot: Vector2 = field._weapon_center(Game.player.appearance.weapon)
-	field.play_weapon_skill(slot, "sword", pivot + ray * dimensions.x, motion.duration)
+	field.play_weapon_skill(slot, "sword", pivot + direction * dimensions.x, motion.duration)
 	field.attack_duration = motion.duration
-
-
-func power(enemy: Dictionary, now: float) -> float:
-	var age: float = now - enemy.get("basic_end", -INF)
-	return _normal + _bonus if age >= 0.0 and age <= _window + 0.000001 else _normal
 
 
 func draw_ground(canvas: CanvasItem, elapsed: float) -> void:
@@ -93,7 +82,7 @@ func advance(field) -> void:
 			continue
 		if not field._clear_line(field.position_on_map, enemy.at):
 			continue
-		var impact: Dictionary = field._direct_hit(enemy, power(enemy, _contact_time), false, 1.0, false, "normal", {}, epoch)
+		var impact: Dictionary = field._direct_hit(enemy, damage, false, 1.0, false, "normal", {}, epoch)
 		if impact.is_empty():
 			continue
 		if not practiced:

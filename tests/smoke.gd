@@ -167,7 +167,9 @@ func run() -> void:
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
-	check(book_ids.size() == 29 and book_ids.has("SkillBook_OpportunisticThrust") and book_ids.has("SkillBook_KnockbackSwing") and book_ids.has("SkillBook_LeapingStrike"), "distinct skill books retain individual IDs")
+	check(book_ids.size() == 30 and book_ids.has("SkillBook_ArmorBreak") and book_ids.has("SkillBook_OpportunisticThrust")
+		and book_ids.has("SkillBook_KnockbackSwing") and book_ids.has("SkillBook_LeapingStrike"),
+		"distinct skill books retain individual IDs")
 	test_city_markets()
 	test_market_trades()
 	test_market_restock()
@@ -8800,6 +8802,8 @@ func test_character_info() -> void:
 				check(bounds.encloses(widget.get_global_rect()), "character tab content fits: " + str(widget.get_path()))
 			if tab in [1, 2]:
 				var grid: GridContainer = info.page.find_children("*", "GridContainer", true, false)[0]
+				if tab == 2:
+					check(grid.get_child_count() == game.data.active.size(), "every learned skill has a visible card")
 				check(grid.get_theme_constant("h_separation") == 10 and grid.get_theme_constant("v_separation") == 10, "consistent skill card gaps")
 				for skill_card: Button in info.page.find_children("*", "Button", true, false):
 					if skill_card.text.is_empty():
@@ -8808,6 +8812,11 @@ func test_character_info() -> void:
 						var bar: ProgressBar = skill_card.find_children("*", "ProgressBar", true, false)[0]
 						check(bar.size == Vector2(skill_card.size.x - 28, 9), "full-width skill progress")
 						check(not skill_card.tooltip_text.is_empty(), "skill tooltip")
+						if tab == 2:
+							var font := skill_card.get_theme_font("font", "TooltipLabel")
+							var size := skill_card.get_theme_font_size("font_size", "TooltipLabel")
+							var text_size := font.get_multiline_string_size(skill_card.tooltip_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
+							check(text_size.x + 28 <= bounds.size.x, "active skill tooltip fits popup")
 						for child: Control in skill_card.find_children("*", "Control", true, false):
 							if child is Label and child.clip_text:
 								var font := child.get_theme_font("font")

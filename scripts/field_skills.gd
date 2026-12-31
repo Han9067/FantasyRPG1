@@ -3,6 +3,7 @@ extends RefCounted
 # v318 field.js, spell-geometry.js and utility-skills.js use map pixels and milliseconds.
 # Store elapsed time in seconds throughout the Godot simulation.
 const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
+const ArmorBreak := preload("res://scripts/field_armor_break.gd")
 const Thrust := preload("res://scripts/field_opportunistic_thrust.gd")
 const LeapingStrike := preload("res://scripts/field_leaping_strike.gd")
 const HeavySwing := preload("res://scripts/field_heavy_swing.gd")
@@ -26,7 +27,7 @@ var held_slot := -1
 var melee: MeleeSkill
 var heavy_swing: HeavySwing
 var thrust: Thrust
-var _basic_order := 0
+var guard: Thrust
 var leap: LeapingStrike
 # A landing mark can outlast the recovery without locking other actions.
 var leap_mark: LeapingStrike
@@ -48,6 +49,7 @@ func _init(owner_field: Control) -> void:
 
 func interrupt_motion() -> void:
 	melee = null
+	guard = null
 	thrust = null
 	heavy_swing = null
 	if leap and not leap.landed:
@@ -186,18 +188,17 @@ func equipped_slot(kind: String) -> String:
 	return ""
 
 
-# Record completion rather than damage. A clean dodge still exposes the attacker.
-func basic_finished(enemy: Dictionary, against_player: bool) -> void:
-	enemy.basic_end = field.clock
-	if against_player:
-		_basic_order += 1
-		enemy.counter_order = _basic_order
-	else:
-		enemy.erase("counter_order")
+func counter_on_hit(attacker: Dictionary) -> void:
+	if not guard or attacker.is_empty():
+		return
+	if guard.ready(field):
+		thrust = guard
+		thrust.release(field, attacker)
+	guard = null
 
 
 func can_use(id: String) -> bool:
-	if field.closed or melee != null or heavy_swing != null or thrust != null or leap != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
+	if field.closed or melee != null or heavy_swing != null or guard != null or thrust != null or leap != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
 	if id == "taming":
 		var reason := Game.Pets.taming_block()
@@ -224,9 +225,6 @@ func select(id: String, from_button: bool) -> void:
 	if not can_use(id):
 		return
 	var skill: Dictionary = Game.data.active[id]
-	if id == Thrust.ID and Thrust.counter_direction(field, skill, melee_area_scale(skill)) != Vector2.ZERO:
-		cast(id, cursor())
-		return
 	var kind: String = skill.castType
 	if kind in ["area", "target", "meleeArea"] or (from_button and kind == "projectile"):
 		aiming = id
@@ -314,13 +312,12 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	var stats := Game.stats()
 	var damage := 0.0
 	var weapon_slot := ""
-	var weapon_power := 0.0
 	var school: String = MAGIC_PRACTICE.get(skill.school, "")
 	if skill.get("requiredWeapon") == "melee":
 		weapon_slot = equipped_slot("melee")
 	elif skill.category == "무기":
 		weapon_slot = equipped_slot(skill.requiredWeapon)
-		weapon_power = Game.attack_power(stats, weapon_slot)
+		var weapon_power := Game.attack_power(stats, weapon_slot)
 		damage = maxf(1, weapon_power * (skill.multiplier + level * skill.additionalDamage))
 	elif skill.category == "마법" and id != "heal":
 		damage = magic_power(skill, stats.magicAttack, level, Game.passive_percent(school))
@@ -396,9 +393,12 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 				else:
 					melee.impact(field)
 		Thrust.ID:
-			var factor := melee_area_scale(skill, weapon_slot)
-			var ray := thrust_direction(skill, point, factor)
-			thrust = Thrust.new(field, skill, weapon_slot, ray, factor, damage, weapon_power)
+			guard = Thrust.new(field, skill, weapon_slot, melee_area_scale(skill, weapon_slot), damage)
+		"armor_break":
+			var ray := direction(origin + HeavySwing.PIVOT, point)
+			heavy_swing = ArmorBreak.new(skill, melee_area_scale(skill, weapon_slot), ray, damage, field.party.orders.epoch, point)
+			field.play_weapon_skill(weapon_slot, skill.requiredWeapon, field._weapon_center() + ray * skill.radius, heavy_swing.duration)
+			field.attack_duration = heavy_swing.duration
 		"leaping_strike":
 			leap = LeapingStrike.new(field, point, leap_plan, weapon_slot, melee_radius(skill, weapon_slot), damage)
 			leap_mark = leap
@@ -485,11 +485,6 @@ func melee_targets(point: Vector2, radius: float) -> Array[Dictionary]:
 		if point.distance_to(closest) <= radius and field._clear_line(point, enemy.at):
 			targets.append(enemy)
 	return targets
-
-
-func thrust_direction(skill: Dictionary, point: Vector2, factor: float) -> Vector2:
-	var ray := Thrust.counter_direction(field, skill, factor)
-	return direction(field.position_on_map + Thrust.PIVOT, point) if ray == Vector2.ZERO else ray
 
 
 func melee_shape(point: Vector2) -> Transform2D:
@@ -591,6 +586,8 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 
 
 func advance(delta: float) -> void:
+	if guard and not guard.ready(field):
+		guard = null
 	if thrust:
 		thrust.advance(field)
 		if field.attack_duration <= 0.0:
@@ -1003,6 +1000,9 @@ func draw() -> void:
 
 
 func draw_effect(fx: Dictionary) -> void:
+	if fx.id == "armor_break":
+		ArmorBreak.draw_impact(field.world_view, fx, field.clock - fx.start)
+		return
 	if fx.id == "taming":
 		TamingFx.draw(field, fx)
 		return
@@ -1075,11 +1075,6 @@ func draw_aim(skill: Dictionary) -> void:
 		var origin: Vector2 = field.position_on_map + HeavySwing.PIVOT
 		HeavySwing.draw_aim(field.world_view, origin, direction(origin, point), skill, melee_area_scale(skill))
 		return
-	if skill.id == Thrust.ID:
-		var factor := melee_area_scale(skill)
-		var ray := thrust_direction(skill, point, factor)
-		Thrust.draw_range(field.world_view, Thrust.rectangle(field.position_on_map, ray), Vector2(skill.width, skill.height) * factor)
-		return
 	if skill.castType == "meleeArea":
 		var shape := melee_shape(point)
 		field.world_view.draw_set_transform(shape.origin, shape.get_rotation())
@@ -1110,6 +1105,13 @@ func draw_aim(skill: Dictionary) -> void:
 static func magic_power(skill: Dictionary, magic_attack: float, level: int, passive_percent := 0) -> float:
 	# Preserve fractional power through projectiles and area effects until _damage().
 	return magic_attack * skill.multiplier * (1.0 + level / (40.0 + level) + passive_percent / 100.0)
+
+
+# Keep the source description identical to the sheet, but fit long tooltips
+# inside both the character popup and the field viewport.
+static func tooltip_description(skill: Dictionary) -> String:
+	var text: String = skill.description
+	return text.replace(". ", ".\n") if text.length() > 60 else text
 
 
 static func resource_cost(skill: Dictionary, level: int) -> int:

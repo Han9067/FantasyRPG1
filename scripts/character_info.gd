@@ -8,6 +8,7 @@ const CAPTION_SIZE := 27
 const VALUE_SIZE := 30
 const BUTTON_HEIGHT := 59
 const SKILL_COLUMNS := 4
+const COMPACT_ROWS := 6
 const SKILL_CARD_SIZE := Vector2(213, 103)
 const COMPACT_CARD_HEIGHT := 91
 const SKILL_GRID_GAP := 10
@@ -258,6 +259,10 @@ func _skills(active: bool) -> void:
 		if filters[current_tab - 1] not in ["전체", category]:
 			continue
 		_skill_card(cards, skill, category, progress.get(id, {}), active, compact)
+	# The fixed-height page fits six compact rows. Count only visible skills
+	# so a category filter can still use the wider four-column layout.
+	if compact and cards.get_child_count() > SKILL_COLUMNS * COMPACT_ROWS:
+		cards.columns = SKILL_COLUMNS + 1
 	if cards.get_child_count() == 0:
 		ui._label(cards, "보유한 스킬이 없습니다.", VALUE_SIZE, ui.MUTED)
 
@@ -285,7 +290,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 
 	var is_aura: bool = not active and skill.id == "aura"
 	var locked: bool = is_aura and profile.me and not Game.aura_unlocked()
-	var tip: String = skill.description
+	var tip: String = FieldSkills.tooltip_description(skill) if active else skill.description
 	if active:
 		tip = "소모 %s %d, 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown), tip]
 		if skill.id == "heal":
@@ -385,5 +390,5 @@ func _pick_slot(id: String) -> void:
 		button.custom_minimum_size = Vector2(164, 92)
 		button.add_theme_font_size_override("font_size", 22)
 		if not skill.is_empty():
-			button.tooltip_text = skill.description
+			button.tooltip_text = FieldSkills.tooltip_description(skill)
 	ui._fit_service(popup)

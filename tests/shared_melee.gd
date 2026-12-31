@@ -323,13 +323,114 @@ func _check_leaping_strike(s: SceneTree) -> void:
 	s.check(skills.leap == null and field.effects.is_empty() and p.skills.axe.xp == 1, "stun cancels pending leap impact")
 
 
+func _check_armor_break(s: SceneTree) -> void:
+	var id := "armor_break"
+	var skills = field.skills
+	var p: Dictionary = s.game.player
+	var skill: Dictionary = s.game.data.active[id]
+	s.check(skill.grade == "D" and skill.requiredWeapon == "mace" and skill.castType == "area"
+		and skills.cast_distance(skill) == 128 and skill.multiplier == 1.25 and skill.additionalDamage == 0.02
+		and skill.additionalCost == 0.5 and skill.armorPenetration == 0.3 and skill.armorReduction == 0.2
+		and skill.armorSeconds == 5 and s.game.texture(skill.icon) != null, "Armor Break sheet and icon")
+	p.activeSkills.append(id)
+	field.position_on_map = ORIGIN
+	field.cooldowns.clear()
+	var aim := ORIGIN + Vector2.RIGHT * 400
+	var center := ORIGIN + Vector2.RIGHT * 128
+	p.items = [{"type":"axe", "slot":"left"}]
+	p.sp = 100
+	s.check(not skills.cast(id, aim) and p.sp == 100 and field.cooldowns.is_empty(), "Armor Break requires a mace")
+	p.items[0].type = "warhammer"
+	p.sp = 19
+	s.check(not skills.cast(id, aim) and p.sp == 19 and field.cooldowns.is_empty(), "insufficient SP for Armor Break")
+	for kit in [["warhammer", "", 64.0, 0.30], ["large_wooden_mallet", "", 76.8, 0.45], ["sword", "mace", 64.0, 0.30]]:
+		var label := str(kit)
+		var slot := "left" if kit[1] == "" else "right"
+		var level := 0 if slot == "left" else 2
+		p.items = [{"type":kit[0], "slot":"left"}]
+		if slot == "right":
+			p.items.append({"type":kit[1], "slot":"right"})
+		p.activeProgress[id] = {"level":level, "xp":0}
+		p.skills.mace = {"level":0, "xp":0}
+		p.sp = 100
+		field.enemies.clear()
+		field.effects.clear()
+		field.cooldowns.clear()
+		var edge := center + Vector2(kit[2], -10)
+		var inside := _edge_dummy(edge - Vector2.RIGHT * 0.1)
+		var outside := _edge_dummy(edge + Vector2.RIGHT * 0.1)
+		var entering := _dummy(250)
+		var leaving := _dummy(128)
+		s.check(skills.cast(id, aim) and skills.heavy_swing != null, "Armor Break starts: " + label)
+		if skills.heavy_swing == null:
+			return
+		var power: float = s.game.attack_power(s.game.stats(), slot) * (1.25 + level * 0.02)
+		s.check(field.attack_slot == slot and is_equal_approx(skills.heavy_swing.damage, power)
+			and is_equal_approx(skills.melee_radius(skill), kit[2]) and p.sp == 80 - level / 2.0
+			and field.cooldowns.get(id) == 10, "mace hand, reach, cost and cooldown: " + label)
+		_step(kit[3] - 0.01)
+		s.check(field.effects.is_empty() and not inside.has("armor_until"), "no early armor break: " + label)
+		entering.at = center
+		leaving.at = ORIGIN
+		_step(0.011)
+		s.check(inside.hp < HEALTH and entering.hp < HEALTH and outside.hp == HEALTH and leaving.hp == HEALTH
+			and inside.has("armor_until") and entering.has("armor_until") and not outside.has("armor_until")
+			and not inside.has("status") and not entering.has("status"), "only occupants hit and no stun: " + label)
+		_step(0.9)
+		s.check(field.effects.size() == 2 and p.skills.mace.xp == 1 and skills.heavy_swing == null,
+			"one mace practice and one hit per target: " + label)
+
+	field.cooldowns.clear()
+	field.effects.clear()
+	s.check(skills.cast(id, aim), "begin interruptible armor break")
+	_step(0.1)
+	field.stun_party_member({}, field.clock + 0.2)
+	_step(0.8)
+	s.check(field.effects.is_empty() and skills.heavy_swing == null, "stun interrupts Armor Break")
+
+	# The first impact ignores 30% before the 20% debuff applies. Repeated hits refresh the timer.
+	field.enemies.clear()
+	var target := _dummy(72)
+	var other := _dummy(96)
+	target.combat = target.combat.duplicate()
+	target.combat.defense = 100
+	target.combat.magicDefense = 120
+	other.combat = target.combat
+	for resistance: float in [70.0, 56.0]:
+		seed(106)
+		var expected := floori(field._damage_roll(200, resistance))
+		seed(106)
+		var impact: Dictionary = field.armor_break_hit(target, 200, field.party.orders.epoch)
+		s.check(impact.get("base") == expected and is_equal_approx(target.get("armor_until", 0.0), field.clock + 5),
+			"armor penetration before debuff, at impact defense " + str(resistance))
+		_step(1.0)
+		s.check(field._physical_defense(target) == 80 and field._physical_defense(other) == 100
+			and target.combat.defense == 100, "defense reduction is per target and does not stack")
+	seed(42)
+	var magic := floori(field._damage_roll(200, 120))
+	seed(42)
+	s.check(field._direct_hit(target, 200, true).base == magic, "Armor Break does not reduce magic defense")
+	_step(3.99)
+	s.check(field._physical_defense(target) == 80, "defense still reduced 4.99 s after refresh")
+	_step(0.02)
+	s.check(field._physical_defense(target) == 100, "normal physical defense restored after five seconds")
+
+
+func _incoming(enemy: Dictionary) -> void:
+	field._source = enemy
+	field._take_monster_hit(enemy.combat)
+	field._source = {}
+
+
 func _check_thrust(s: SceneTree) -> void:
 	var id := "opportunistic_thrust"
 	var skills = field.skills
 	var p: Dictionary = s.game.player
 	var skill: Dictionary = s.game.data.active[id]
 	var aim := ORIGIN + Vector2(200, -12)
-	s.check(skill.grade == "D" and skill.requiredWeapon == "sword" and skill.multiplier == 1.1
+	s.check(skill.grade == "D" and skill.requiredWeapon == "sword" and skill.multiplier == 1.5
+		and skill.castType == "stance" and skill.stanceSeconds == 5 and not skill.has("openingBonus")
+		and not skill.has("openingSeconds") and not skill.has("statusEffect")
 		and skill.additionalDamage == 0.02 and skill.additionalCost == 0.25 and s.game.texture(skill.icon) != null,
 		"Opportunistic Thrust sheet and icon")
 	p.activeSkills.append(id)
@@ -338,13 +439,30 @@ func _check_thrust(s: SceneTree) -> void:
 	p.sp = 100
 	field.position_on_map = ORIGIN
 	field.enemies.clear()
+	field.effects.clear()
 	field.cooldowns.clear()
 	s.check(not skills.cast(id, aim) and p.sp == 100 and field.cooldowns.is_empty(), "thrust requires a sword")
 	p.items[0].type = "sword"
 	p.sp = 9
 	s.check(not skills.cast(id, aim) and p.sp == 9 and field.cooldowns.is_empty(), "insufficient SP prevents a thrust")
 
-	# No incoming attack. Aim manually, then check both axes at contact, not on cast.
+	# Exercise the real slot and cooldown loop, including expiration without an attacker.
+	p.sp = 100
+	field.clock = 100.0
+	field._use_slot(0, true)
+	s.check(skills.guard != null and skills.thrust == null and skills.aiming.is_empty()
+		and field.cooldowns.get(id) == 12 and p.sp == 90, "skill button immediately arms the paid stance")
+	field._basic_attack()
+	s.check(field.attack_duration == 0 and not skills.cast(RUSH, aim), "guard blocks normal attacks and other skills")
+	for frame in 19:
+		field._process(0.25)
+	s.check(skills.guard != null and field.cooldowns[id] == 7.25, "cooldown runs during guard")
+	field._process(0.25)
+	s.check(skills.guard == null and skills.thrust == null and field.cooldowns[id] == 7 and not skills.cast(id, aim),
+		"five-second timeout consumes the stance but preserves the remaining cooldown")
+
+	p.hp = 300
+	var old_luck: int = p.attributes.luk
 	for kit in [["sword", "kite_shield", 128.0, 48.0], ["claymore", "", 153.6, 57.6], ["warhammer", "sword", 128.0, 48.0]]:
 		var label := str(kit)
 		var slot := "right" if kit[1] == "sword" else "left"
@@ -354,7 +472,9 @@ func _check_thrust(s: SceneTree) -> void:
 			p.items.append({"type":kit[1], "slot":"right"})
 		p.activeProgress[id] = {"level":level, "xp":0}
 		p.skills.sword = {"level":0, "xp":0}
+		p.attributes.luk = 55 if slot == "right" else 5
 		p.sp = 100
+		field.position_on_map = ORIGIN
 		field.enemies.clear()
 		field.effects.clear()
 		field.action_fx.reset()
@@ -368,65 +488,76 @@ func _check_thrust(s: SceneTree) -> void:
 		var entering := _dummy(250)
 		var leaving := _dummy(56)
 		var rear := _dummy(-60)
-		s.check(skills.cast(id, aim) and skills.thrust != null, "manual thrust: " + label)
-		if skills.thrust == null:
-			return
-		var attack: float = s.game.attack_power(s.game.stats(), slot)
-		s.check(field.attack_slot == slot and skills.thrust.direction.is_equal_approx(Vector2.RIGHT)
-			and is_equal_approx(skills.thrust.power(inside, field.clock), attack * (1.1 + level * 0.02)),
-			"manual thrust uses the equipped sword and its own attack power: " + label)
-		s.check(p.sp == (90 if level == 0 else 89) and field.cooldowns.get(id) == 6
-			and p.activeProgress[id].xp == 1 and not skills.cast(RUSH, aim), "exclusive cast and SP growth: " + label)
+		var power: float = s.game.attack_power(s.game.stats(), slot) * (1.5 + level * 0.02)
+		s.check(skills.cast(id, ORIGIN + Vector2.LEFT * 90) and skills.guard != null, "guard begins: " + label)
+		_step(0.5)
+		_incoming(leaving)
+		_incoming(rear)
+		s.check(skills.guard == null and skills.thrust != null and field.attack_slot == slot
+			and skills.thrust.direction.is_equal_approx(Vector2.RIGHT), "first real hit determines direction: " + label)
+		s.check(p.sp == (90 if level == 0 else 89) and field.cooldowns.get(id) == 12
+			and p.activeProgress[id].xp == 1 and not skills.cast(RUSH, aim), "one paid counter: " + label)
 		_step(0.17)
 		s.check(field.effects.is_empty() and p.skills.sword.xp == 0, "no early thrust contact: " + label)
 		entering.at = leaving.at
 		leaving.at = ORIGIN + Vector2.RIGHT * 250
+		# Reproduce the ordinary direct hit roll for the first target, including the caster's critical chance.
+		var luck: Dictionary = s.game.luck_stats()
+		var expected := 0
+		var critical := false
+		var roll := 106
+		for attempt in 100:
+			roll += 1
+			seed(roll)
+			var base: float = field._damage_roll(power, inside.combat.defense)
+			critical = randf() * 100.0 < luck.criticalChance
+			expected = maxi(1, floori(base * (luck.criticalRate if critical else 100.0) / 100.0))
+			if critical == (slot == "right"):
+				break
+		seed(roll)
 		_step(1.0 if slot == "right" else 0.01)
-		s.check(inside.hp < HEALTH and flank.hp < HEALTH and entering.hp < HEALTH
-			and outside.hp == HEALTH and missed.hp == HEALTH and leaving.hp == HEALTH and rear.hp == HEALTH
-			and field.action_fx.sparks.size() == 3, "thrust hits only current occupants with individual sparks: " + label)
+		s.check(HEALTH - inside.hp == expected and not field.effects.is_empty() and field.effects[0].critical == critical
+			and not inside.has("status"), "normal 150% damage, level growth and natural critical roll: " + label)
+		s.check(flank.hp < HEALTH and entering.hp < HEALTH and outside.hp == HEALTH and missed.hp == HEALTH
+			and leaving.hp == HEALTH and rear.hp == HEALTH and field.action_fx.sparks.size() == 3,
+			"one hit per current occupant of the rectangle: " + label)
 		_step(0.6)
 		s.check(skills.thrust == null and field.effects.size() == 3 and p.skills.sword.xp == 1
 			and not skills.cast(id, aim), "no repeat damage, extra practice or cooldown bypass: " + label)
+	p.attributes.luk = old_luck
 
-	# Put the second attacker first in the enemy array. A missed slime attack
-	# must still count, and a swing directed at an ally must not steal the aim.
 	field.enemies.clear()
 	field.effects.clear()
 	field.cooldowns.clear()
 	p.items = [{"type":"sword", "slot":"left"}]
-	p.activeProgress[id] = {"level":0, "xp":0}
 	var later := _dummy(50)
-	var ally_foe := _dummy(72)
 	var first := _dummy(80)
 	var axis := Vector2(-0.8, -0.6)
-	first.at = ORIGIN + axis * 80
+	first.at = ORIGIN + axis * 35
 	var neighbor := _dummy(120)
 	neighbor.at = ORIGIN + axis * 120
-	skills.basic_finished(ally_foe, false)
+	field._use_slot(0)
+	var before: int = p.hp
+	skills.dodge_until = field.clock + 0.1
+	_incoming(later)
+	s.check(p.hp == before and skills.guard != null, "dodged attacks do not trigger a counter")
+	for status in ["출혈", "중독"]:
+		field._tick_periodic_damage({"next":field.clock, "until":field.clock, "damage":1}, {}, status)
+	s.check(p.hp == before - 2 and skills.guard != null and skills.thrust == null,
+		"poison and bleeding do not trigger a counter")
+	_step(4.84)
+	# Use the real strike path, including source attribution, for a hit just before expiry.
 	first.strike = field.MonsterAttack.new(first, ORIGIN, ORIGIN, field.clock)
-	field.clock += 0.31
-	field._advance_strike(first, 0.31)
-	field.clock += 0.1
-	skills.basic_finished(later, true)
-	var finished: float = field.clock
-	field._use_slot(0, true)
-	s.check(skills.thrust != null and skills.aiming.is_empty() and skills.thrust.direction.is_equal_approx(axis),
-		"one key counters the first eligible attacker, including a whiff")
-	if skills.thrust == null:
-		return
-	var base: float = s.game.attack_power(s.game.stats(), "left")
-	s.check(is_equal_approx(skills.thrust.power(first, finished + 0.18), base * 1.55)
-		and is_equal_approx(skills.thrust.power(neighbor, finished + 0.18), base * 1.1)
-		and is_equal_approx(skills.thrust.power(later, finished + 0.799), base * 1.55)
-		and is_equal_approx(skills.thrust.power(later, finished + 0.801), base * 1.1),
-		"each target has its own 800 ms opening and 45 point bonus")
+	field.clock += 0.11
+	field._tick_enemy(first, 0.11)
+	s.check(skills.thrust != null and skills.thrust.direction.is_equal_approx(axis), "hit near stance end still counters")
 	_step(0.9)
-	s.check(first.hp < HEALTH and neighbor.hp < HEALTH and later.hp == HEALTH and ally_foe.hp == HEALTH,
-		"automatic diagonal thrust hits a rectangle, not every attacker")
+	s.check(first.hp < HEALTH and neighbor.hp < HEALTH and later.hp == HEALTH,
+		"counter completes past timeout in attacker direction")
+
+	field.enemies.clear()
 	field.cooldowns.clear()
 	field.effects.clear()
-	s.check(skills.cast(id, aim) and skills.thrust.direction.is_equal_approx(Vector2.RIGHT), "expired opening releases aim")
 	var wall := AStarGrid2D.new()
 	wall.region = Rect2i(0, 0, 38, 29)
 	wall.update()
@@ -435,31 +566,20 @@ func _check_thrust(s: SceneTree) -> void:
 	var behind_wall := _dummy(128)
 	var airborne := _dummy(32, "slime_king")
 	airborne.king.begin(airborne.at, airborne.at, field.clock - 0.5, false)
+	var source := _dummy(30)
+	s.check(skills.cast(id, aim), "begin counter with cover")
+	_incoming(source)
 	_step(0.7)
 	field.navigation = null
-	s.check(airborne.hp == HEALTH and behind_wall.hp == HEALTH and field.effects.is_empty(),
-		"no thrust through a dungeon wall or into the air")
+	s.check(airborne.hp == HEALTH and behind_wall.hp == HEALTH and source.hp < HEALTH, "no thrust through a wall or into the air")
 	field.cooldowns.clear()
+	field.effects.clear()
 	s.check(skills.cast(id, aim), "begin interruptible thrust")
+	_incoming(source)
 	_step(0.1)
 	field.stun_party_member({}, field.clock + 0.2)
 	_step(0.8)
 	s.check(skills.thrust == null and field.effects.is_empty(), "stun interrupts thrust before contact")
-
-	field.enemies.clear()
-	field.cooldowns.clear()
-	var goblin: Dictionary = field._spawn("goblin", ORIGIN + Vector2.LEFT * 48, "axe")
-	field.enemies.append(goblin)
-	skills.dodge_until = field.clock + 1.0
-	field._tick_enemy(goblin, 0.01)
-	s.check(goblin.humanoid.duration > 0 and not goblin.has("basic_end"), "no opening during enemy windup")
-	field.clock += 0.7
-	field._tick_enemy(goblin, 0.7)
-	field._use_slot(0)
-	s.check(skills.thrust != null and skills.thrust.direction.is_equal_approx(Vector2.LEFT),
-		"humanoid swing completion enables a counter on the skill key")
-	field._reset_behavior(goblin)
-	s.check(not goblin.has("counter_order") and not goblin.has("basic_end"), "respawn clears the opening")
 
 
 func run(s: SceneTree) -> void:
@@ -620,6 +740,7 @@ func run(s: SceneTree) -> void:
 	_check_heavy_swing(s)
 	_check_knockback_swing(s)
 	_check_leaping_strike(s)
+	_check_armor_break(s)
 	_check_thrust(s)
 	field.free()
 	game.player = original
