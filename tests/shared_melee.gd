@@ -91,6 +91,74 @@ func _check_areas(s: SceneTree) -> void:
 	s.check(s.game.data.active == original_skills, "area scaling leaves base skill data unchanged")
 
 
+func _check_heavy_swing(s: SceneTree) -> void:
+	var p: Dictionary = s.game.player
+	var skill: Dictionary = s.game.data.active.heavy_swing
+	s.check(skill.castType == "meleeArea" and is_equal_approx(skill.multiplier, 1.2)
+		and skill.statusEffect == "출혈" and is_equal_approx(skill.statusChance, 0.35),
+		"Heavy Swing is aimed and carries 120% physical damage and 35% bleed")
+	p.activeSkills.append("heavy_swing")
+	var pivot := ORIGIN + Vector2.UP * 12
+	var aim := pivot + Vector2.RIGHT * 400
+	field.position_on_map = ORIGIN
+	field.cooldowns.clear()
+	p.sp = 100
+	p.items = [{"type":"bardiche", "slot":"left"}]
+	s.check(not field.skills.cast("heavy_swing", aim) and p.sp == 100 and field.cooldowns.is_empty(),
+		"an axe-like polearm cannot cast Heavy Swing")
+	for kit in [["axe", "", 128.0], ["footman_longaxe", "", 153.6], ["sword", "axe", 128.0]]:
+		p.items = [{"type":kit[0], "slot":"left"}]
+		if kit[1] != "":
+			p.items.append({"type":kit[1], "slot":"right"})
+		p.sp = 100
+		field.enemies.clear()
+		field.effects.clear()
+		field.cooldowns.clear()
+		var edge := pivot + Vector2(kit[2], -10)
+		var inside := _edge_dummy(edge - Vector2.RIGHT * 0.1)
+		var outside := _edge_dummy(edge + Vector2.RIGHT * 0.1)
+		# Only the upper-right corner of this body clips the lower edge of the fan.
+		var wing := pivot + Vector2(64, 64 * tan(asin(0.75)))
+		var clipped := _edge_dummy(wing - Vector2.DOWN)
+		var missed := _edge_dummy(wing + Vector2.DOWN)
+		for enemy in [clipped, missed]:
+			enemy.at.x -= field._enemy_bounds(enemy).size.x
+		var rear := _edge_dummy(pivot + Vector2(-80, -10))
+		s.check(field.skills.cast("heavy_swing", aim) and p.sp == 80 and field.cooldowns.get("heavy_swing") == 6,
+			"Heavy Swing spends 20 SP and starts a six-second cooldown: " + str(kit))
+		s.check(field.attack_kind == "axe" and field.attack_slot == ("right" if kit[1] == "axe" else "left"),
+			"Heavy Swing uses the hand holding the axe: " + str(kit))
+		_step(0.1)
+		s.check(field.effects.is_empty(), "no Heavy Swing damage during windup")
+		_step(0.55)
+		s.check(inside.hp < HEALTH and clipped.hp < HEALTH and outside.hp == HEALTH
+			and missed.hp == HEALTH and rear.hp == HEALTH and field.effects.size() == 2,
+			"Heavy Swing hits each intersecting body once in the forward fan: " + str(kit))
+		_step(0.25)
+		s.check(field.effects.size() == 2, "no repeat damage during Heavy Swing recovery")
+
+	# Recheck occupants on the impact frame. A stunned caster loses the strike.
+	field.enemies.clear()
+	field.effects.clear()
+	field.cooldowns.clear()
+	p.sp = 100
+	var escaping := _dummy(68)
+	var entering := _dummy(240)
+	s.check(field.skills.cast("heavy_swing", aim), "Heavy Swing can start after recovery")
+	_step(0.1)
+	escaping.at = ORIGIN + Vector2.RIGHT * 240
+	entering.at = ORIGIN + Vector2.RIGHT * 68
+	_step(0.6)
+	s.check(escaping.hp == HEALTH and entering.hp < HEALTH, "only current occupants take damage")
+	field.cooldowns.clear()
+	field.effects.clear()
+	s.check(field.skills.cast("heavy_swing", aim), "begin interruption test")
+	_step(0.1)
+	field.stun_party_member({}, field.clock + 0.2)
+	_step(0.8)
+	s.check(field.skills.heavy_swing == null and field.effects.is_empty(), "no delayed hit after stun")
+
+
 func run(s: SceneTree) -> void:
 	var game: Node = s.game
 	var original: Dictionary = game.player
@@ -246,6 +314,7 @@ func run(s: SceneTree) -> void:
 	s.check(field.effects.size() == 1 and skills.melee == null and field.attack_duration == 0,
 		"stun cancels the second hit with no delayed damage")
 	_check_areas(s)
+	_check_heavy_swing(s)
 	field.free()
 	game.player = original
 	game.log_entries.assign(journal)

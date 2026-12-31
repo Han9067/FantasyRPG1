@@ -1640,7 +1640,7 @@ func _track_aim(target: Vector2) -> void:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or clock < player_stun_until or skills.melee or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
+	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
 	var left := Game.attack_weapon("left")
 	var right := Game.attack_weapon("right")
@@ -1721,7 +1721,7 @@ func _advance_attack(delta: float) -> void:
 		var phase := attack_elapsed / attack_duration
 		if skills.melee:
 			skills.melee.update_motion(self)
-		# Skill hits come from the confirmed circle, never from the blade sweep.
+		# Skill hits come from the skill area, never from the basic blade sweep.
 		if attack_kind == "unarmed":
 			if previous < JAB_CONTACT and attack_elapsed >= JAB_CONTACT:
 				_resolve_jab()
@@ -2797,7 +2797,9 @@ func _draw_world() -> void:
 				order.append(actor)
 	else:
 		party.visible_members(order, visible_area.grow(128))
-	order.append({"at": position_on_map, "kind": ""})
+	# Keep the short step, depth sort, bush occlusion and shadow together.
+	var player_step := skills.heavy_swing.step_offset(attack_elapsed) if skills.heavy_swing else Vector2.ZERO
+	order.append({"at": position_on_map + player_step, "kind": ""})
 	var actor_positions := PackedVector2Array()
 	if forest:
 		for actor in order:
@@ -2860,9 +2862,11 @@ func _draw_world() -> void:
 		elif _airborne(entity):
 			continue
 		elif entity.kind.is_empty():
-			_draw_adventurer()
+			_draw_adventurer(player_step)
 			if grassland:
-				meadow_bodies.append(_player_body_bounds())
+				var player_body := _player_body_bounds()
+				player_body.position += player_step
+				meadow_bodies.append(player_body)
 		else:
 			_draw_enemy(entity)
 			if grassland and entity.hp > 0:
@@ -2937,11 +2941,11 @@ func _weapon_phase() -> float:
 	return attack_elapsed / attack_duration
 
 
-func _draw_adventurer() -> void:
+func _draw_adventurer(player_step: Vector2) -> void:
 	if raid_spectating:
 		RaidCompany.draw_fallen(world_view, {"at":position_on_map, "facing":facing, "look":Game.player.appearance})
 		return
-	var lift := WhiteMane.lift_offset(player_lift, clock)
+	var lift := WhiteMane.lift_offset(player_lift, clock) + player_step
 	var tint := _hit_tint(player_hit_until)
 	var dual := Game.dual_wielding()
 	_draw_field_weapons(false, tint, lift, dual)
@@ -2952,6 +2956,8 @@ func _draw_adventurer() -> void:
 		if attack_kind == "unarmed":
 			var offset := _jab_pull() - 3 * _jab_extension()
 			lean = Vector2(roundf(offset * absf(attack_direction.x)), roundf(-offset * attack_direction.y))
+		elif skills.heavy_swing:
+			lean = skills.heavy_swing.lean(attack_elapsed)
 		elif swing:
 			lean = swing.lean(phase)
 		elif attack_sprite.get("family") == "two_spear":
@@ -3006,7 +3012,8 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 				continue
 		var center := _weapon_center(sprite) + lift
 		var image := _weapon_image(sprite)
-		var phase := _weapon_phase() if active else -1.0
+		var heavy := skills.heavy_swing if active else null
+		var phase := _weapon_phase() if active and not heavy else -1.0
 		var ranged: bool = sprite.get("family") == "two_bow"
 		var thrust: bool = sprite.get("family") == "two_spear"
 		var aim := attack_direction if active and not ranged else aim_direction
@@ -3016,6 +3023,9 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 			var extension := swing.extension(phase) if active and swing else 0.0
 			pose = _dual_wield_pose(pose, sprite, offhand, active, extension)
 			ready_in_front = offhand and extension < 0.35
+		if heavy:
+			pose = heavy.pose(pose, center, facing, attack_elapsed)
+			ready_in_front = pose.origin.x * facing >= center.x * facing
 		if ranged:
 			pose.origin -= aim * action_fx.recoil(clock)
 		var in_front := ready_in_front or ranged or thrust or (active and -pose.y.y > 0.0)
@@ -3031,7 +3041,9 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 						skills.healing.caster_point = pose * (Vector2.UP * (FieldWeapon.blade_length(image, sprite) - 2))
 					else:
 						skills.healing.caster_point = pose.origin
-				if active and not ranged:
+				if heavy:
+					heavy.draw_trail(world_view, center, facing, attack_elapsed, pose, image, sprite)
+				elif active and not ranged:
 					var length := FieldWeapon.blade_length(image, sprite)
 					FieldWeapon.draw_trail(world_view, pose, center, aim, facing, offhand, phase, length, thrust, swing)
 				world_view.draw_set_transform_matrix(pose)

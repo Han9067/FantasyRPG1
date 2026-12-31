@@ -34241,6 +34241,28 @@
       "description": "2타일 안을 지정해 물리 공격력의 150% 피해를 주고 적마다 50% 확률로 출혈을 부여합니다. 양손도끼는 타격 반경이 20% 넓습니다.",
       "icon": "assets/skills/chop.png"
     },
+    "heavy_swing": {
+      "id": "heavy_swing",
+      "name": "힘껏 휘두르기",
+      "englishName": "Heavy Swing",
+      "category": "무기",
+      "school": "도끼",
+      "grade": "E",
+      "castType": "meleeArea",
+      "width": 128,
+      "height": 192,
+      "requiredWeapon": "axe",
+      "resource": "sp",
+      "cost": 20,
+      "additionalCost": 0.5,
+      "cooldown": 6,
+      "multiplier": 1.2,
+      "additionalDamage": 0.02,
+      "statusEffect": "출혈",
+      "statusChance": 0.35,
+      "description": "도끼를 크게 휘둘러 전방 부채꼴 안의 적에게 물리 공격력의 120% 피해를 주고 각각 35% 확률로 출혈을 부여합니다. 양손도끼는 범위가 20% 넓습니다.",
+      "icon": "assets/skills/heavy_swing.png"
+    },
     "smash": {
       "id": "smash",
       "name": "강타",

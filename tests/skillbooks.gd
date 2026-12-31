@@ -7,6 +7,7 @@ func run(suite: SceneTree) -> void:
 	var journal: Array = game.log_entries.duplicate()
 	game.player = original.duplicate(true)
 	var p: Dictionary = game.player
+	p.quickSlots.fill(null)
 	p.gold = 100000
 	p.cityReputation[str(p.city)] = 200
 	var stock: Array = game.stock("bookstore")
@@ -16,21 +17,27 @@ func run(suite: SceneTree) -> void:
 	stock = game.stock("bookstore")
 	suite.check(stock.has("book_wide_slash") and stock.has("book_heavy_swing"), "E books at 201 reputation")
 	var tooltip = load("res://scripts/item_tooltip.gd").new()
-	for id: String in ["book_heavy_swing", "book_rapid_thrust"]:
-		tooltip.describe({"type":id}, "bookstore", true)
-		suite.check(tooltip.description.has(game.BOOK_PENDING_MESSAGE), "unavailable skill warning before purchase " + id)
-		var old_gold: int = p.gold
-		suite.check(game.buy("bookstore", id) and p.gold == old_gold - game.data.items[id].price, "book price " + id)
-		var before := p.duplicate(true)
-		suite.check(not game.use_item(p.items.back()) and p == before, "pending book is not consumed or assigned " + id)
-	tooltip.describe({"type":"book_smash"}, "bookstore", true)
-	suite.check(tooltip.rows == [["강타 스킬 획득", ""]] and tooltip.description.is_empty(), "Smash book matches ID and skill")
+	tooltip.describe({"type":"book_rapid_thrust"}, "bookstore", true)
+	suite.check(tooltip.description.has(game.BOOK_PENDING_MESSAGE), "Rapid Thrust still shows the pending warning")
+	var old_gold: int = p.gold
+	suite.check(game.buy("bookstore", "book_rapid_thrust") and p.gold == old_gold - game.data.items.book_rapid_thrust.price,
+		"Rapid Thrust book price")
+	var before := p.duplicate(true)
+	suite.check(not game.use_item(p.items.back()) and p == before, "pending book is not consumed or assigned")
+	for id: String in ["heavy_swing", "smash"]:
+		var book := "book_" + id
+		tooltip.describe({"type":book}, "bookstore", true)
+		suite.check(game.data.active.has(id) and tooltip.rows == [[game.data.active[id].name + " 스킬 획득", ""]]
+			and tooltip.description.is_empty(),
+			"available book matches skill without a pending warning: " + id)
+		old_gold = p.gold
+		suite.check(game.buy("bookstore", book) and p.gold == old_gold - game.data.items[book].price
+			and game.use_item(p.items.back()) and p.activeSkills.has(id) and p.quickSlots.has("skill:" + id)
+			and game.quantity(book) == 0, "book can be learned and assigned: " + id)
 	tooltip.free()
-	suite.check(game.buy("bookstore", "book_smash") and game.use_item(p.items.back())
-		and p.activeSkills.has("smash") and p.quickSlots.has("skill:smash") and game.quantity("book_smash") == 0,
-		"Smash can be learned once and assigned")
 	var copy := p.duplicate(true)
-	suite.check(game._prepare_journey(copy, game.log_entries) and copy.items == p.items and copy.activeSkills == p.activeSkills,
+	suite.check(game._prepare_journey(copy, game.log_entries) and copy.items == p.items and copy.activeSkills == p.activeSkills
+		and copy.quickSlots.has("skill:heavy_swing"),
 		"book inventory and learned skills survive slot validation")
 	game.player = original
 	game.log_entries.assign(journal)

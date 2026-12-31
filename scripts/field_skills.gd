@@ -3,6 +3,7 @@ extends RefCounted
 # v318 field.js, spell-geometry.js and utility-skills.js use map pixels and milliseconds.
 # Store elapsed time in seconds throughout the Godot simulation.
 const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
+const HeavySwing := preload("res://scripts/field_heavy_swing.gd")
 const TWO_HANDED_AREA_SCALE := 1.2
 const ActionFx := preload("res://scripts/field_action_fx.gd")
 const ChainLightning := preload("res://scripts/chain_lightning.gd")
@@ -17,6 +18,7 @@ var field: Control
 var aiming := ""
 var held_slot := -1
 var melee: MeleeSkill
+var heavy_swing: HeavySwing
 var dash_left := 0.0
 var dodge_until := 0.0
 var dash_direction := Vector2.ZERO
@@ -34,6 +36,7 @@ func _init(owner_field: Control) -> void:
 
 func interrupt_motion() -> void:
 	melee = null
+	heavy_swing = null
 	dash_left = 0
 	aiming = ""
 	held_slot = -1
@@ -164,7 +167,7 @@ func equipped_slot(kind: String) -> String:
 
 
 func can_use(id: String) -> bool:
-	if field.closed or melee != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
+	if field.closed or melee != null or heavy_swing != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
 	if id == "taming":
 		var reason := Game.Pets.taming_block()
@@ -346,6 +349,11 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 						field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
 				else:
 					melee.impact(field)
+		"heavy_swing":
+			var ray := direction(origin + HeavySwing.PIVOT, point)
+			heavy_swing = HeavySwing.new(skill, melee_area_scale(skill, weapon_slot), ray, damage, field.party.orders.epoch)
+			field.play_weapon_skill(weapon_slot, skill.requiredWeapon, field._weapon_center() + ray * skill.width, heavy_swing.duration)
+			field.attack_duration = heavy_swing.duration
 		"chop", "smash":
 			var duration: float = skill.get("effectDuration", 350) / 1000.0
 			field.play_weapon_skill(weapon_slot, skill.requiredWeapon, point, duration)
@@ -524,6 +532,10 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 
 
 func advance(delta: float) -> void:
+	if heavy_swing:
+		heavy_swing.advance(field)
+		if field.attack_duration <= 0.0:
+			heavy_swing = null
 	if melee:
 		melee.advance(field)
 		if field.clock - melee.started >= MeleeSkill.DURATION:
@@ -632,7 +644,7 @@ func finish_arrow(shot: Dictionary, contact: Vector2) -> void:
 	tail.ray = shot.ray
 
 
-func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictionary = {}, launched := -1) -> void:
+func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictionary = {}, launched := -1, spark := Vector2.INF) -> void:
 	var element: String = Game.MAGIC_ELEMENTS.get(str(skill.get("school", "")).trim_suffix(" 마법"), "normal")
 	var impact: Dictionary = field._direct_hit(enemy, damage, skill.category == "마법", 1.0, false, element, {}, launched)
 	if impact.is_empty():
@@ -640,6 +652,8 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictiona
 	if not practice.is_empty() and not practice.earned:
 		Game.practice(skill.requiredWeapon, 1)
 		practice.earned = true
+	if spark.is_finite():
+		field.action_fx.melee_hit(spark, field.attack_direction, field.clock, false)
 	if skill.get("id") in ["electric_shock", "chain_lightning", "lightning_bolt"]:
 		var popup: Dictionary = field.effects.back()
 		# Damage labels rise 62px from their origin. Keep them above the monster and its weapon.
@@ -972,6 +986,10 @@ func draw_aim(skill: Dictionary) -> void:
 		field.world_view.draw_arc(center, radius, 0, TAU, 64, edge, 2)
 		for axis in [Vector2.RIGHT, Vector2.DOWN]:
 			field.world_view.draw_line(center - axis * 7, center + axis * 7, edge, 2)
+		return
+	if skill.id == "heavy_swing":
+		var origin: Vector2 = field.position_on_map + HeavySwing.PIVOT
+		HeavySwing.draw_aim(field.world_view, origin, direction(origin, point), skill, melee_area_scale(skill))
 		return
 	if skill.castType == "meleeArea":
 		var shape := melee_shape(point)
