@@ -33694,6 +33694,28 @@
       "levelEffect": "전기 마법 직접 타격 배율",
       "bonusPercent": 2,
       "xpBase": 20
+    },
+    {
+      "id": "holy_magic",
+      "name": "신성 마법",
+      "englishName": "Holy Magic",
+      "type": "패시브",
+      "description": "신성 마법 직접 타격 배율을 높입니다.",
+      "experienceMethod": "신성 마법 시전에 성공하면 경험치 1 획득",
+      "levelEffect": "신성 마법 직접 타격 배율",
+      "bonusPercent": 2,
+      "xpBase": 20
+    },
+    {
+      "id": "aura",
+      "name": "오러",
+      "englishName": "Aura",
+      "type": "패시브",
+      "description": "오러를 사용하는 기술의 위력이나 효과를 강화합니다. 강화 효과는 기술마다 다릅니다.",
+      "experienceMethod": "오러를 사용하는 기술 시전에 성공하면 경험치 1 획득",
+      "levelEffect": "없음",
+      "bonusPercent": 0,
+      "xpBase": 20
     }
   ],
   "active": {
@@ -34437,6 +34459,14 @@
         "electric_magic": {
           "level": 0,
           "xp": 0
+        },
+        "holy_magic": {
+          "level": 0,
+          "xp": 0
+        },
+        "aura": {
+          "level": 0,
+          "xp": 0
         }
       },
       "fame": 0,
@@ -34611,6 +34641,14 @@
           "xp": 0
         },
         "electric_magic": {
+          "level": 0,
+          "xp": 0
+        },
+        "holy_magic": {
+          "level": 0,
+          "xp": 0
+        },
+        "aura": {
           "level": 0,
           "xp": 0
         }
@@ -34789,6 +34827,14 @@
         "electric_magic": {
           "level": 0,
           "xp": 0
+        },
+        "holy_magic": {
+          "level": 0,
+          "xp": 0
+        },
+        "aura": {
+          "level": 0,
+          "xp": 0
         }
       },
       "fame": 0,
@@ -34963,6 +35009,14 @@
           "xp": 0
         },
         "electric_magic": {
+          "level": 0,
+          "xp": 0
+        },
+        "holy_magic": {
+          "level": 0,
+          "xp": 0
+        },
+        "aura": {
           "level": 0,
           "xp": 0
         }
@@ -35146,6 +35200,14 @@
           "xp": 0
         },
         "electric_magic": {
+          "level": 0,
+          "xp": 0
+        },
+        "holy_magic": {
+          "level": 0,
+          "xp": 0
+        },
+        "aura": {
           "level": 0,
           "xp": 0
         }
@@ -35340,6 +35402,14 @@
           "xp": 0
         },
         "electric_magic": {
+          "level": 0,
+          "xp": 0
+        },
+        "holy_magic": {
+          "level": 0,
+          "xp": 0
+        },
+        "aura": {
           "level": 0,
           "xp": 0
         }

@@ -91,6 +91,8 @@ func apply(id: String, gains: Dictionary, expected_level: int, expected_cost: in
 	if offer.is_empty() or offer.base_level != expected_level or offer.spent != expected_cost or offer.spent <= 0:
 		return false
 	var p := Game.player
+	var actor := p if id == "player" else Game.social.person(id)
+	var unlocked := not Game.aura_unlocked(actor.attributes) and Game.aura_unlocked(offer.attributes)
 	if id == "player":
 		# Keep the existing reference shared with the adventurer's appearance.
 		p.attributes.merge(offer.attributes, true)
@@ -98,7 +100,7 @@ func apply(id: String, gains: Dictionary, expected_level: int, expected_cost: in
 	else:
 		# Before the very first increase, freeze any implicitly full meters
 		# at their old maxima. Legacy name-only members may have saved wounds.
-		var before := Game.npc_stats(Game.social.person(id))
+		var before := Game.npc_stats(actor)
 		var meters := Game.social.meters(id, before)
 		Game.gear.items(id)
 		var invested: Dictionary = p.npcBags[id].get_or_add("attributeGains", {})
@@ -107,5 +109,8 @@ func apply(id: String, gains: Dictionary, expected_level: int, expected_cost: in
 				invested[key] = invested.get(key, 0) + gains[key]
 		p.npcExperience[id] = offer.remaining
 		Game.store_npc_resources(id, meters)
+	if unlocked:
+		var owner := "" if id == "player" else "%s의 " % actor.name
+		Toast.post(owner + "오러 스킬이 해금되었습니다.")
 	Game.personal_notice_changed.emit("character")
 	return true

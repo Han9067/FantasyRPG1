@@ -100,3 +100,18 @@ func _player(s: SceneTree, p: Dictionary) -> void:
 		and game.advance_attribute("cha") and game.advance_attribute("cha")
 		and game.level() == draft.level and p.experience == draft.remaining,
 		"older journeys below 50 base points follow the existing level floor")
+	# Award the unlock on a confirmed threshold crossing, including a multi-point investment.
+	var toast := s.root.get_node("Toast")
+	toast.hide()
+	p.attributes["for"] = 23
+	p.experience = 100000
+	draft = game.growth.quote("player", {"for": 2})
+	s.check(not toast.visible and not game.aura_unlocked() and game.aura_unlocked(draft.attributes),
+		"preview does not unlock Aura")
+	s.check(not game.growth.apply("player", {"for": 2}, draft.base_level, draft.spent - 1) and not toast.visible,
+		"stale investment does not announce Aura")
+	s.check(game.growth.apply("player", {"for": 2}, draft.base_level, draft.spent)
+		and toast.visible and toast.caption.text == "오러 스킬이 해금되었습니다." and game.aura_unlocked(),
+		"confirmed investment past 24 announces Aura")
+	toast.hide()
+	s.check(game.advance_attribute("for") and not toast.visible, "later investments do not repeat the Aura toast")

@@ -12,7 +12,10 @@ const GroundFire := preload("res://scripts/field_ground_fire.gd")
 const TamingFx := preload("res://scripts/field_taming_fx.gd")
 const DODGE_SECONDS := 0.12
 const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
-const MAGIC_PRACTICE := {"일반 마법": "normal_magic", "화염 마법": "fire_magic", "얼음 마법": "ice_magic", "전기 마법": "electric_magic"}
+const MAGIC_PRACTICE := {
+	"일반 마법": "normal_magic", "화염 마법": "fire_magic", "얼음 마법": "ice_magic",
+	"전기 마법": "electric_magic", "신성 마법": "holy_magic",
+}
 const STATUS_SECONDS := {"출혈": 4.0, "중독": 5.0, "화상": 5.0, "동상": 3.0, "감전": 6.0, "기절": 2.0}
 
 var field: Control
@@ -183,6 +186,9 @@ func can_use(id: String) -> bool:
 		Toast.post("휴식이 필요합니다.")
 		return false
 	var skill: Dictionary = Game.data.active[id]
+	if skill.get("usesAura", false) and not Game.aura_unlocked():
+		Toast.post("오러를 사용하려면 기본 기력이 %d 이상이어야 합니다." % Game.AURA_REQUIREMENT)
+		return false
 	var required: String = skill.get("requiredWeapon", "")
 	if required != "" and equipped_slot(required).is_empty():
 		Toast.post("이 기술에 맞는 무기를 장착하세요.")
@@ -295,6 +301,8 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	Toast.post(skill.name)
 	if school != "":
 		Game.practice(school, 1)
+	if skill.get("usesAura", false):
+		Game.practice("aura", 1)
 	progress.xp += 1
 	var threshold := xp_needed(level)
 	if progress.xp >= threshold:

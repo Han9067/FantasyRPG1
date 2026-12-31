@@ -245,7 +245,7 @@ func _skills(active: bool) -> void:
 		for learned: Dictionary in profile.npc.get("skills", []):
 			progress[learned.id] = learned
 	else:
-		progress = profile.npc.get("passives", {})
+		progress = profile.combat.get("passives", {})
 	var compact: bool = active and (Game.player.activeSkills.size() if profile.me else progress.size()) > 5 * SKILL_COLUMNS
 	var definitions: Array = Game.data.active.values() if active else Game.data.skills
 	for skill: Dictionary in definitions:
@@ -283,6 +283,8 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		card.add_theme_stylebox_override(state, card_frame)
 
+	var is_aura: bool = not active and skill.id == "aura"
+	var locked: bool = is_aura and profile.me and not Game.aura_unlocked()
 	var tip: String = skill.description
 	if active:
 		tip = "소모 %s %d, 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown), tip]
@@ -296,9 +298,11 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 		else:
 			card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			card.pressed.connect(_pick_slot.bind(str(skill.id)))
+	elif is_aura:
+		tip = "기본 기력 %d 이상에서 해금됩니다.\n%s\n%s" % [Game.AURA_REQUIREMENT, tip, skill.experienceMethod]
 	elif Game.combat_passives.has(skill.id):
 		var unit := "%p" if category == "마법" else "%"
-		tip = "%s +%d%s (레벨당 %d%s)\n%s" % [skill.levelEffect, Game.passive_percent(skill.id, Game.player.skills if profile.me else profile.npc.passives),
+		tip = "%s +%d%s (레벨당 %d%s)\n%s" % [skill.levelEffect, Game.passive_percent(skill.id, Game.player.skills if profile.me else profile.combat.passives),
 			unit, skill.bonusPercent, unit, skill.experienceMethod]
 	else:
 		var effect: String = skill.levelEffect
@@ -328,7 +332,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	# Let the level reserve its width before fitting long names into the remaining space.
 	name_label.clip_text = true
 	name_label.resized.connect(_fit_skill_name.bind(name_label))
-	var rank: Label = ui._label(head, "Lv. %d" % level, 22, Color("#88491d"))
+	var rank: Label = ui._label(head, "잠김" if locked else "Lv. %d" % level, 22, Color("#88491d"))
 	rank.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var line: HBoxContainer = ui._row(content)
 	line.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -336,12 +340,14 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	kind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kind.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var status := "최대" if goal == 0 else "%d / %d" % [xp, goal]
+	if locked:
+		status = "기력 %d 필요" % Game.AURA_REQUIREMENT
 	var value: Label = ui._label(line, status if profile.me else "보유", 22, ui.MUTED)
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.max_value = maxi(1, goal)
-	bar.value = 1 if goal == 0 else xp
+	bar.value = 0 if locked else (1 if goal == 0 else xp)
 	bar.custom_minimum_size.y = 9
 	bar.add_theme_stylebox_override("background", xp_track)
 	bar.add_theme_stylebox_override("fill", xp_fill)

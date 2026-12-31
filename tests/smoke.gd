@@ -8166,11 +8166,16 @@ func test_combat_passives() -> void:
 	field.set_process(false)
 	var p: Dictionary = game.player
 	p.skills = game.data.templates.sword.skills.duplicate(true)
-	check(game.combat_passives.size() == 13, "only combat passives use the new curve")
+	check(game.combat_passives.size() == 15, "only combat passives use the new curve")
+	var original_spirit: int = p.attributes["for"]
+	p.attributes["for"] = 23
+	game.practice("aura", 20)
+	check(p.skills.aura.level == 0 and p.skills.aura.xp == 0, "locked Aura cannot earn practice")
+	p.attributes["for"] = 24
 	for id: String in game.combat_passives:
 		var armor := id in ["shield", "light_armor", "heavy_armor"]
-		var base := 10 if armor else (20 if id.ends_with("_magic") else 30)
-		var rate := (4 if id == "heavy_armor" else 3) if armor else 2
+		var base := 10 if armor else (20 if id.ends_with("_magic") or id == "aura" else 30)
+		var rate := (4 if id == "heavy_armor" else 3) if armor else (0 if id == "aura" else 2)
 		var progress: Dictionary = p.skills[id]
 		for level in 20:
 			var cost := base * (level + 1)
@@ -8181,6 +8186,7 @@ func test_combat_passives() -> void:
 			check(game.passive_percent(id) == rate * (level + 1) and progress.xp == 0, "passive growth " + id)
 		game.practice(id, 500)
 		check(progress.level == 20 and progress.xp == 0 and game.passive_xp_needed(id, 20) == 0, "passive cap " + id)
+	p.attributes["for"] = original_spirit
 	game.practice("reading", 110)
 	check(p.skills.reading.level == 1 and p.skills.reading.xp == 10, "life practice unchanged")
 	p.attributes.str = 8
@@ -8222,6 +8228,31 @@ func test_combat_passives() -> void:
 	check(field.skills.cast("magic_arrow", point) and is_equal_approx(field.skills.missiles.back().damage, 9.8), "add school and active growth")
 	check(not field.skills.cast("magic_arrow", point) and p.skills.normal_magic.xp == 1, "no XP for rejected cast")
 	check(field.skills.cast("fireball", point) and is_equal_approx(field.skills.missiles.back().damage, 7.0) and p.skills.fire_magic.xp == 1, "separate magic schools")
+	# Exercise future school tags without reclassifying any shipped skill.
+	game.player = p.duplicate(true)
+	var caster: Dictionary = game.player
+	var arrow: Dictionary = game.data.active.magic_arrow
+	game.data.active.magic_arrow = arrow.merged({"school": "신성 마법"}, true)
+	caster.skills.holy_magic.level = 5
+	field.cooldowns.clear()
+	check(field.skills.cast("magic_arrow", point) and is_equal_approx(field.skills.missiles.back().damage, 9.1),
+		"Holy Magic adds its own 10 percentage points to level 10 spell damage")
+	check(not field.skills.cast("magic_arrow", point) and caster.skills.holy_magic.xp == 1 and caster.skills.normal_magic.xp == 1,
+		"one Holy Magic XP per successful cast, independent of Normal Magic")
+	game.data.active.magic_arrow = arrow
+	var swing: Dictionary = game.data.active.heavy_swing
+	game.data.active.heavy_swing = swing.merged({"usesAura": true})
+	caster.items = [{"type": "axe", "slot": "left"}]
+	caster.activeSkills.append("heavy_swing")
+	caster.sp = 50
+	caster.attributes["for"] = 23
+	check(not field.skills.cast("heavy_swing", point) and caster.sp == 50 and caster.skills.aura.xp == 0,
+		"Aura technique locked at 23 without cost or practice")
+	caster.attributes["for"] = 24
+	check(field.skills.cast("heavy_swing", point) and not field.skills.cast("heavy_swing", point) and caster.skills.aura.xp == 1,
+		"Aura technique available at 24 with one XP per successful cast")
+	game.data.active.heavy_swing = swing
+	game.player = p
 	field.free()
 
 
@@ -8237,6 +8268,8 @@ func test_active_skills() -> void:
 	legacy.skillSchema = 2
 	legacy.skills.sword = {"level": 1, "xp": 5}
 	legacy.skills.reading = {"level": 3, "xp": 12}
+	legacy.skills.erase("holy_magic")
+	legacy.skills.erase("aura")
 	legacy.activeSkills = ["head_splitter", "double_slash"]
 	legacy.activeProgress = {"head_splitter": {"level": 4, "xp": 3}}
 	legacy.activeProgress.double_slash = {"level": 6, "xp": 13}
@@ -8264,6 +8297,8 @@ func test_active_skills() -> void:
 	slots.set_value("slot_3", "player", legacy)
 	check(slots.save(game.save_path) == OK and game.load_slot(3), "load old axe book before checking item definitions")
 	check(game.player.skillSchema == 3 and game.player.skills.sword.level == 2 and game.player.skills.sword.xp == 15, "convert 105 old sword XP")
+	for id in ["holy_magic", "aura"]:
+		check(game.player.skills[id].level == 0 and game.player.skills[id].xp == 0, "add missing progress for " + id)
 	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.skills.sword.xp == 15 and game.player.skills.sword.level == 2
 		and game.player.skills.reading.level == 3 and game.player.skills.reading.xp == 12, "migration runs once and preserves life skills")
 	clear_test_saves()

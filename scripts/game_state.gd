@@ -27,6 +27,7 @@ const UNARMED := {"kind":"unarmed", "attackInterval":0.6, "spCost":1}
 const NPC_JADE_STAFF := {"path":"NPC/JadeStaff", "family":"two_staff", "y":5, "equip_type":2, "draw_size":Vector2(14, 38)}
 const COMBAT_RECOVERY_DELAY := 4.0
 const COMBAT_PASSIVE_CAP := 20
+const AURA_REQUIREMENT := 24
 # STR share in tenths. AGI supplies the remaining tenths.
 const STRENGTH_SHARE := {
 	"one_sword": 7, "two_sword": 8, "one_axe": 8, "two_axe": 8,
@@ -509,6 +510,10 @@ func npc_stats(npc: Dictionary) -> Dictionary:
 	if not right.is_empty():
 		totals.attacks.append(attack_spec(totals, "right", right))
 	totals.passives = progress.duplicate(true)
+	if aura_unlocked(npc.attributes):
+		totals.passives.get_or_add("aura", {"level": 0, "xp": 0})
+	else:
+		totals.passives.erase("aura")
 	return totals
 
 
@@ -1559,12 +1564,7 @@ func level_cost(at_level: int = level()) -> int:
 
 
 func advance_attribute(key: String) -> bool:
-	if int(player.experience) < level_cost() or not player.attributes.has(key):
-		return false
-	player.experience -= level_cost()
-	player.attributes[key] += 1
-	personal_notice_changed.emit("character")
-	return true
+	return growth.apply("player", {key: 1}, level(), level_cost())
 
 
 func gain_experience(amount: int) -> void:
@@ -2065,8 +2065,13 @@ func passive_xp_needed(id: String, level: int) -> int:
 	return int(combat_passives[id].xpBase) * (level + 1)
 
 
+# Derive the unlock from committed base stats, including on older saves.
+func aura_unlocked(attributes: Dictionary = player.attributes) -> bool:
+	return int(attributes.get("for", 0)) >= AURA_REQUIREMENT
+
+
 func practice(id: String, amount: int) -> void:
-	if not player.skills.has(id) or amount <= 0:
+	if not player.skills.has(id) or amount <= 0 or (id == "aura" and not aura_unlocked()):
 		return
 	var progress: Dictionary = player.skills[id]
 	progress.xp += amount

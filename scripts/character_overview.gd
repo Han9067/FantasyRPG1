@@ -222,7 +222,9 @@ func _point_button(row: Control, key: String, caption: String, increase: bool) -
 	button.size = button.custom_minimum_size
 	_disabled(button, increase and offer.available == 0)
 	button.tooltip_text = "%s %s1 선택, Ctrl 클릭으로 최대 10점" % [caption, "+" if increase else "-"]
-	if key == "cha":
+	if key == "for":
+		button.tooltip_text += "\n기본 기력 %d 이상에서 오러 스킬이 해금됩니다." % Game.AURA_REQUIREMENT
+	elif key == "cha":
 		if profile.me:
 			button.tooltip_text += "\n길들이기 성공률과 대화 호감도에 반영됩니다."
 			button.tooltip_text += "\n기본 매력 12 · 24 · 36에서 1 · 2 · 3마리까지 길들일 수 있습니다."
