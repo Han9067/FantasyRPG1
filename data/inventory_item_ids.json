@@ -19,6 +19,7 @@
   "book_chop": "SkillBook_Chop",
   "book_heavy_swing": "SkillBook_HeavySwing",
   "book_smash": "SkillBook_Smash",
+  "book_knockback_swing": "SkillBook_KnockbackSwing",
   "book_rapid_thrust": "SkillBook_RapidThrust",
   "book_magic_arrow": "SkillBook_MagicArrow",
   "book_return": "SkillBook_Return",

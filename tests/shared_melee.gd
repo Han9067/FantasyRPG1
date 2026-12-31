@@ -91,22 +91,21 @@ func _check_areas(s: SceneTree) -> void:
 	s.check(s.game.data.active == original_skills, "area scaling leaves base skill data unchanged")
 
 
-func _check_heavy_swing(s: SceneTree) -> void:
+func _check_swing_kits(s: SceneTree, id: String, kind: String, kits: Array) -> void:
 	var p: Dictionary = s.game.player
-	var skill: Dictionary = s.game.data.active.heavy_swing
-	s.check(skill.castType == "meleeArea" and is_equal_approx(skill.multiplier, 1.2)
-		and skill.statusEffect == "출혈" and is_equal_approx(skill.statusChance, 0.35),
-		"Heavy Swing is aimed and carries 120% physical damage and 35% bleed")
-	p.activeSkills.append("heavy_swing")
+	var skill: Dictionary = s.game.data.active[id]
+	s.check(skill.castType == "meleeArea" and is_equal_approx(skill.multiplier, 1.2),
+		"aimed swing deals 120% physical damage: " + id)
+	p.activeSkills.append(id)
 	var pivot := ORIGIN + Vector2.UP * 12
 	var aim := pivot + Vector2.RIGHT * 400
 	field.position_on_map = ORIGIN
 	field.cooldowns.clear()
 	p.sp = 100
-	p.items = [{"type":"bardiche", "slot":"left"}]
-	s.check(not field.skills.cast("heavy_swing", aim) and p.sp == 100 and field.cooldowns.is_empty(),
-		"an axe-like polearm cannot cast Heavy Swing")
-	for kit in [["axe", "", 128.0], ["footman_longaxe", "", 153.6], ["sword", "axe", 128.0]]:
+	p.items = [{"type":"bardiche" if kind == "axe" else "axe", "slot":"left"}]
+	s.check(not field.skills.cast(id, aim) and p.sp == 100 and field.cooldowns.is_empty(),
+		"wrong weapon cannot cast " + id)
+	for kit in kits:
 		p.items = [{"type":kit[0], "slot":"left"}]
 		if kit[1] != "":
 			p.items.append({"type":kit[1], "slot":"right"})
@@ -117,6 +116,8 @@ func _check_heavy_swing(s: SceneTree) -> void:
 		var edge := pivot + Vector2(kit[2], -10)
 		var inside := _edge_dummy(edge - Vector2.RIGHT * 0.1)
 		var outside := _edge_dummy(edge + Vector2.RIGHT * 0.1)
+		var start: Vector2 = inside.at
+		var beyond: Vector2 = outside.at
 		# Only the upper-right corner of this body clips the lower edge of the fan.
 		var wing := pivot + Vector2(64, 64 * tan(asin(0.75)))
 		var clipped := _edge_dummy(wing - Vector2.DOWN)
@@ -124,18 +125,30 @@ func _check_heavy_swing(s: SceneTree) -> void:
 		for enemy in [clipped, missed]:
 			enemy.at.x -= field._enemy_bounds(enemy).size.x
 		var rear := _edge_dummy(pivot + Vector2(-80, -10))
-		s.check(field.skills.cast("heavy_swing", aim) and p.sp == 80 and field.cooldowns.get("heavy_swing") == 6,
-			"Heavy Swing spends 20 SP and starts a six-second cooldown: " + str(kit))
-		s.check(field.attack_kind == "axe" and field.attack_slot == ("right" if kit[1] == "axe" else "left"),
-			"Heavy Swing uses the hand holding the axe: " + str(kit))
+		s.check(field.skills.cast(id, aim) and p.sp == 80 and field.cooldowns.get(id) == 6,
+			"swing spends 20 SP and starts a six-second cooldown: " + str(kit))
+		s.check(field.attack_kind == kind and field.attack_slot == ("left" if kit[1] == "" else "right"),
+			"swing uses the hand holding the required weapon: " + str(kit))
 		_step(0.1)
-		s.check(field.effects.is_empty(), "no Heavy Swing damage during windup")
+		s.check(field.effects.is_empty(), "no windup damage: " + id)
 		_step(0.55)
 		s.check(inside.hp < HEALTH and clipped.hp < HEALTH and outside.hp == HEALTH
 			and missed.hp == HEALTH and rear.hp == HEALTH and field.effects.size() == 2,
-			"Heavy Swing hits each intersecting body once in the forward fan: " + str(kit))
-		_step(0.25)
-		s.check(field.effects.size() == 2, "no repeat damage during Heavy Swing recovery")
+			"swing hits each intersecting body once in the forward fan: " + str(kit))
+		_step(0.35)
+		s.check(field.effects.size() == 2, "no repeat damage during recovery: " + id)
+		if id == "knockback_swing":
+			s.check(not inside.has("status") and inside.at.is_equal_approx(start + ORIGIN.direction_to(start) * 64)
+				and outside.at == beyond, "one tile of radial push only on hit: " + str(kit))
+
+
+func _check_heavy_swing(s: SceneTree) -> void:
+	var p: Dictionary = s.game.player
+	var skill: Dictionary = s.game.data.active.heavy_swing
+	s.check(skill.statusEffect == "출혈" and is_equal_approx(skill.statusChance, 0.35), "Heavy Swing has 35% bleed")
+	_check_swing_kits(s, "heavy_swing", "axe",
+		[["axe", "", 128.0], ["footman_longaxe", "", 153.6], ["sword", "axe", 128.0]])
+	var aim := ORIGIN + Vector2(400, -12)
 
 	# Recheck occupants on the impact frame. A stunned caster loses the strike.
 	field.enemies.clear()
@@ -157,6 +170,52 @@ func _check_heavy_swing(s: SceneTree) -> void:
 	field.stun_party_member({}, field.clock + 0.2)
 	_step(0.8)
 	s.check(field.skills.heavy_swing == null and field.effects.is_empty(), "no delayed hit after stun")
+
+
+func _check_knockback_swing(s: SceneTree) -> void:
+	var id := "knockback_swing"
+	s.check(s.game.data.active[id].get("statusEffect", "") == "", "Knockback Swing deals no status")
+	_check_swing_kits(s, id, "mace",
+		[["mace", "", 128.0], ["large_wooden_mallet", "", 153.6], ["sword", "warhammer", 128.0]])
+	var aim := ORIGIN + Vector2(400, -12)
+	field.enemies.clear()
+	field.effects.clear()
+	field.cooldowns.clear()
+	var target := _dummy(68)
+	var origin: Vector2 = target.at
+	var boss: Dictionary = field._spawn("slime_king", ORIGIN + Vector2(68, -24), "", true)
+	boss.hp = HEALTH
+	field.enemies.append(boss)
+	s.check(field.skills.cast(id, aim), "begin gradual knockback")
+	for frame in 40:
+		_step(1.0 / 60)
+		if target.hp < HEALTH:
+			break
+	_step(0.12)
+	s.check(target.at.x > origin.x and target.at.x < origin.x + 64, "push is gradual after contact")
+	_step(0.18)
+	s.check(target.at.is_equal_approx(origin + Vector2.RIGHT * 64), "push finishes within 300 ms of contact")
+	_step(0.5)
+	s.check(boss.hp < HEALTH and boss.at == boss.home, "grounded bosses take damage without knockback")
+	field.enemies.erase(boss)
+	field.cooldowns.clear()
+	target.at = origin
+	target.hp = HEALTH
+	# Both endpoints are clear, but the trunk blocks the middle of the displacement.
+	field.floor_data.trees.append({"x":origin.x + 36, "y":origin.y, "style":0})
+	s.check(field.skills.cast(id, aim), "begin obstructed push")
+	_step(1.0)
+	s.check(target.hp < HEALTH and target.at.x > origin.x and target.at.x < origin.x + 36
+		and field._passable(target.at), "a long frame cannot push a target through the trunk")
+	field.floor_data.trees.pop_back()
+	field.cooldowns.clear()
+	target.at = origin
+	target.hp = HEALTH
+	s.check(field.skills.cast(id, aim), "begin interruptible knockback")
+	_step(0.1)
+	field.stun_party_member({}, field.clock + 0.2)
+	_step(0.9)
+	s.check(target.hp == HEALTH and target.at == origin, "stun before contact prevents damage and displacement")
 
 
 func run(s: SceneTree) -> void:
@@ -315,6 +374,7 @@ func run(s: SceneTree) -> void:
 		"stun cancels the second hit with no delayed damage")
 	_check_areas(s)
 	_check_heavy_swing(s)
+	_check_knockback_swing(s)
 	field.free()
 	game.player = original
 	game.log_entries.assign(journal)

@@ -12,10 +12,14 @@ func run(suite: SceneTree) -> void:
 	p.cityReputation[str(p.city)] = 200
 	var stock: Array = game.stock("bookstore")
 	suite.check(stock.has("book_smash") and stock.has("book_rapid_thrust") and stock.has("book_taunt")
-		and not stock.has("book_wide_slash") and not stock.has("book_heavy_swing"), "F books at 200 reputation")
+		and not stock.has("book_wide_slash") and not stock.has("book_heavy_swing")
+		and not stock.has("book_knockback_swing"), "F books at 200 reputation")
 	p.cityReputation[str(p.city)] = 201
 	stock = game.stock("bookstore")
-	suite.check(stock.has("book_wide_slash") and stock.has("book_heavy_swing"), "E books at 201 reputation")
+	suite.check(stock.has("book_wide_slash") and stock.has("book_heavy_swing")
+		and stock.has("book_knockback_swing"), "E books at 201 reputation")
+	var knockback: Dictionary = game.data.items.book_knockback_swing
+	suite.check(knockback.grade == "E" and knockback.price == 8000, "Knockback Swing book grade and price")
 	var tooltip = load("res://scripts/item_tooltip.gd").new()
 	tooltip.describe({"type":"book_rapid_thrust"}, "bookstore", true)
 	suite.check(tooltip.description.has(game.BOOK_PENDING_MESSAGE), "Rapid Thrust still shows the pending warning")
@@ -24,7 +28,7 @@ func run(suite: SceneTree) -> void:
 		"Rapid Thrust book price")
 	var before := p.duplicate(true)
 	suite.check(not game.use_item(p.items.back()) and p == before, "pending book is not consumed or assigned")
-	for id: String in ["heavy_swing", "smash"]:
+	for id: String in ["heavy_swing", "knockback_swing", "smash"]:
 		var book := "book_" + id
 		tooltip.describe({"type":book}, "bookstore", true)
 		suite.check(game.data.active.has(id) and tooltip.rows == [[game.data.active[id].name + " 스킬 획득", ""]]
@@ -37,7 +41,7 @@ func run(suite: SceneTree) -> void:
 	tooltip.free()
 	var copy := p.duplicate(true)
 	suite.check(game._prepare_journey(copy, game.log_entries) and copy.items == p.items and copy.activeSkills == p.activeSkills
-		and copy.quickSlots.has("skill:heavy_swing"),
+		and copy.quickSlots.has("skill:heavy_swing") and copy.quickSlots.has("skill:knockback_swing"),
 		"book inventory and learned skills survive slot validation")
 	game.player = original
 	game.log_entries.assign(journal)

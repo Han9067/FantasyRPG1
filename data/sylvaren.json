@@ -29579,6 +29579,23 @@
       "useEffect": "learnSkill",
       "learnSkill": "smash"
     },
+    "book_knockback_swing": {
+      "weight": 0.5,
+      "name": "스킬북 : 밀어치기",
+      "englishName": "Skill Book: Knockback Swing",
+      "itemClass": "책",
+      "grade": "E",
+      "price": 8000,
+      "craftValue": 0,
+      "effect": "밀어치기 스킬 획득",
+      "saleLocation": "서점",
+      "saleCity": "0",
+      "preferredLocation": "서점",
+      "description": "스킬북 : 밀어치기",
+      "category": "consumable",
+      "useEffect": "learnSkill",
+      "learnSkill": "knockback_swing"
+    },
     "book_rapid_thrust": {
       "weight": 0.5,
       "name": "스킬북 : 연속 찌르기",
@@ -34262,6 +34279,27 @@
       "statusChance": 0.35,
       "description": "도끼를 크게 휘둘러 전방 부채꼴 안의 적에게 물리 공격력의 120% 피해를 주고 각각 35% 확률로 출혈을 부여합니다. 양손도끼는 범위가 20% 넓습니다.",
       "icon": "assets/skills/heavy_swing.png"
+    },
+    "knockback_swing": {
+      "id": "knockback_swing",
+      "name": "밀어치기",
+      "englishName": "Knockback Swing",
+      "category": "무기",
+      "school": "둔기",
+      "grade": "E",
+      "castType": "meleeArea",
+      "width": 128,
+      "height": 192,
+      "requiredWeapon": "mace",
+      "resource": "sp",
+      "cost": 20,
+      "additionalCost": 0.5,
+      "cooldown": 6,
+      "multiplier": 1.2,
+      "additionalDamage": 0.02,
+      "knockbackDistance": 64,
+      "description": "둔기로 전방 부채꼴 안의 적에게 물리 공격력의 120% 피해를 주고 일반 적을 최대 1타일 밀어냅니다. 양손둔기는 공격 범위가 20% 넓습니다.",
+      "icon": "assets/skills/knockback_swing.png"
     },
     "smash": {
       "id": "smash",

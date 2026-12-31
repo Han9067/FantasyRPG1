@@ -4,6 +4,7 @@ extends RefCounted
 # Store elapsed time in seconds throughout the Godot simulation.
 const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
 const HeavySwing := preload("res://scripts/field_heavy_swing.gd")
+const KnockbackSwing := preload("res://scripts/field_knockback_swing.gd")
 const TWO_HANDED_AREA_SCALE := 1.2
 const ActionFx := preload("res://scripts/field_action_fx.gd")
 const ChainLightning := preload("res://scripts/chain_lightning.gd")
@@ -19,6 +20,7 @@ var aiming := ""
 var held_slot := -1
 var melee: MeleeSkill
 var heavy_swing: HeavySwing
+var pushed: Array[Dictionary] = []
 var dash_left := 0.0
 var dodge_until := 0.0
 var dash_direction := Vector2.ZERO
@@ -44,6 +46,9 @@ func interrupt_motion() -> void:
 
 func reset() -> void:
 	interrupt_motion()
+	for enemy in pushed:
+		enemy.erase("knockback")
+	pushed.clear()
 	dodge_until = 0.0
 	visuals.clear()
 	scheduled.clear()
@@ -349,9 +354,10 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 						field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
 				else:
 					melee.impact(field)
-		"heavy_swing":
+		"heavy_swing", "knockback_swing":
 			var ray := direction(origin + HeavySwing.PIVOT, point)
-			heavy_swing = HeavySwing.new(skill, melee_area_scale(skill, weapon_slot), ray, damage, field.party.orders.epoch)
+			var swing_type := KnockbackSwing if id == "knockback_swing" else HeavySwing
+			heavy_swing = swing_type.new(skill, melee_area_scale(skill, weapon_slot), ray, damage, field.party.orders.epoch)
 			field.play_weapon_skill(weapon_slot, skill.requiredWeapon, field._weapon_center() + ray * skill.width, heavy_swing.duration)
 			field.attack_duration = heavy_swing.duration
 		"chop", "smash":
@@ -536,6 +542,11 @@ func advance(delta: float) -> void:
 		heavy_swing.advance(field)
 		if field.attack_duration <= 0.0:
 			heavy_swing = null
+	for i in range(pushed.size() - 1, -1, -1):
+		var enemy := pushed[i]
+		if enemy.hp <= 0 or enemy.has("companion") or not enemy.has("knockback") or enemy.knockback.advance(field, enemy):
+			enemy.erase("knockback")
+			pushed.remove_at(i)
 	if melee:
 		melee.advance(field)
 		if field.clock - melee.started >= MeleeSkill.DURATION:
@@ -666,6 +677,8 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictiona
 		number.at.y -= 60
 	if enemy.hp <= 0:
 		return
+	if skill.get("id") == "knockback_swing":
+		KnockbackSwing.push(field, enemy, skill.knockbackDistance, field.attack_elapsed - heavy_swing.contact)
 	var charged: bool = element == "electric" and enemy.get("status", {}).get("type") == "감전"
 	var status: String = "기절" if charged else str(skill.get("statusEffect", ""))
 	if not STATUS_SECONDS.has(status) or (not charged and randf() >= float(skill.get("statusChance", 0))):
@@ -987,7 +1000,7 @@ func draw_aim(skill: Dictionary) -> void:
 		for axis in [Vector2.RIGHT, Vector2.DOWN]:
 			field.world_view.draw_line(center - axis * 7, center + axis * 7, edge, 2)
 		return
-	if skill.id == "heavy_swing":
+	if skill.id in ["heavy_swing", "knockback_swing"]:
 		var origin: Vector2 = field.position_on_map + HeavySwing.PIVOT
 		HeavySwing.draw_aim(field.world_view, origin, direction(origin, point), skill, melee_area_scale(skill))
 		return

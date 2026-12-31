@@ -1,11 +1,12 @@
 extends RefCounted
 
-# A single downstroke. Times and grip distances follow the one- and two-handed
-# poses in the C preview. Only the confirmed fan can deal damage.
+# A single downstroke. The axe uses preview C. The mace overrides the
+# gesture and trail, but uses the same forward fan and contact test.
 const Weapon := preload("res://scripts/field_weapon.gd")
 const PIVOT := Vector2(0, -12)
 const FADE := 0.086
 
+var definition: Dictionary
 var heavy: bool
 var aim: Vector2
 var reach: float
@@ -20,6 +21,7 @@ var struck := false
 
 
 func _init(skill: Dictionary, scale_factor: float, ray: Vector2, power: float, order_epoch: int) -> void:
+	definition = skill
 	heavy = scale_factor > 1.0
 	aim = ray
 	reach = skill.width * scale_factor
@@ -71,7 +73,6 @@ func advance(field) -> void:
 		return
 	struck = true
 	var origin: Vector2 = field.position_on_map + PIVOT
-	var skill: Dictionary = Game.data.active.heavy_swing
 	var practice := {"earned": false}
 	for enemy: Dictionary in field.enemies:
 		if enemy.hp <= 0 or field._airborne(enemy):
@@ -82,7 +83,7 @@ func advance(field) -> void:
 			var delta := body.get_center() - origin
 			if delta.length() <= reach and aim.dot(delta) >= delta.length() * cos(half_angle):
 				at = body.get_center()
-			field.skills.hit(enemy, skill, damage, practice, epoch, at)
+			field.skills.hit(enemy, definition, damage, practice, epoch, at)
 
 
 func extension(t: float) -> float:
@@ -115,12 +116,17 @@ func cut_angle(progress: float) -> float:
 	return deg_to_rad(lerpf(-152.0 if heavy else -145.0, 82.0 if heavy else 77.0, progress))
 
 
-func cut_pose(center: Vector2, facing: int, t: float) -> Transform2D:
-	var progress := smoothstep(start, end, t)
-	var ray := Vector2.from_angle(cut_angle(progress))
+func grip_at(ray: Vector2, progress: float, t: float) -> Vector2:
 	var grip := ray * (Vector2(12.1, 6.6) if heavy else Vector2(10.5, 5))
 	grip.x += 2.0 * (1.0 - progress) + 2.2 * drive(t)
 	grip.y += (1.7 if heavy else 0.7) * pull(t) - 0.5
+	return grip
+
+
+func cut_pose(center: Vector2, facing: int, t: float) -> Transform2D:
+	var progress := smoothstep(start, end, t)
+	var ray := Vector2.from_angle(cut_angle(progress))
+	var grip := grip_at(ray, progress, t)
 	var rotation := atan2(aim.y, absf(aim.x))
 	var mirror := Vector2(facing, 1) * Weapon.SCALE
 	ray = ray.rotated(rotation)
@@ -147,12 +153,18 @@ func draw_trail(canvas: CanvasItem, center: Vector2, facing: int, t: float, curr
 	var strength := smoothstep(0.03, 0.34, head) * (1.0 - fade)
 	if strength < 0.035:
 		return
-	# The equipped texture is mirrored about its handle. Sample inside the
-	# leading blade edge, not at the top of the handle or a fixed screen radius.
+	# Follow the visible weapon head in its mirrored grip coordinates.
+	var mace: bool = definition.requiredWeapon == "mace"
 	var width := floorf(art.get_width() * 0.5) - Weapon.visible_rect(art).position.x
 	var blade := Vector2(width - 1.5, 2.5 - Weapon.blade_length(art, sprite))
-	var tail := maxf(0, head - 0.69 * (1.0 - fade * 0.91))
-	var thickness := (12.8 if heavy else 10.7) * (0.36 + 0.64 * strength)
+	var span := 0.69
+	var thickness := 12.8 if heavy else 10.7
+	if mace:
+		blade.x = clampf(blade.x, 0.5, 3.5)
+		span = deg_to_rad(0.86 * 144) / (cut_angle(1.0) - cut_angle(0.0))
+		thickness = 8.76 if heavy else 7.3
+	var tail := maxf(0, head - span * (1.0 - fade * 0.91))
+	thickness *= 0.36 + 0.64 * strength
 	var steps := maxi(2, ceili(190 * (head - tail)))
 	var edge := PackedVector2Array()
 	var ribbon := PackedVector2Array()
@@ -169,8 +181,7 @@ func draw_trail(canvas: CanvasItem, center: Vector2, facing: int, t: float, curr
 		var taper := 1.0 - smoothstep(0.78, 1.0, u)
 		var outside := point - across * (0.43 * taper)
 		var inside := point + across * (0.57 * taper)
-		# Split the tail into tapered points as the red edge brightens.
-		inside = outside.lerp(inside, smoothstep(0.0, 0.28, u))
+		inside = outside.lerp(inside, smoothstep(0.0, 0.39 if mace else 0.28, u))
 		edge.append(outside.round())
 		edge.append(inside.round())
 		ribbon.append(outside.lerp(inside, 0.09).round())
@@ -178,11 +189,22 @@ func draw_trail(canvas: CanvasItem, center: Vector2, facing: int, t: float, curr
 		if u > 0.06:
 			core.append(outside.lerp(inside, 0.16).round())
 			core.append(outside.lerp(inside, 0.77 * smoothstep(0.06, 0.3, u) + 0.08).round())
-		if u < 0.38:
+		if mace and u > 0.14 and u < 0.81:
+			var glint := sin(PI * (u - 0.14) / 0.67)
+			streak.append((outside - across * 0.22 * glint).round())
+			streak.append((outside - across * 0.36 * glint).round())
+		elif not mace and u < 0.38:
 			var flare := 1.0 - u / 0.38
 			streak.append((point + across * 0.35 * flare).round())
 			streak.append((point + across * (0.35 * flare + 0.24 * sin(PI * flare))).round())
 	var tint := Color(1, 1, 1, sqrt(strength))
+	if mace:
+		canvas.draw_multiline(edge, Color("#4388bf") * tint, 3)
+		canvas.draw_multiline(ribbon, Color("#a0deed") * tint, 3)
+		canvas.draw_multiline(core, Color("#e0fcff") * tint, 3)
+		if not streak.is_empty():
+			canvas.draw_multiline(streak, Color("#aff0ff") * tint, 2)
+		return
 	canvas.draw_multiline(edge, Color("#ce1637") * tint, 3)
 	canvas.draw_multiline(ribbon, Color("#ff5269") * tint, 3)
 	canvas.draw_multiline(core, Color("#ff938e").lerp(Color.WHITE, smoothstep(0.21, 0.67, head)) * tint, 3)

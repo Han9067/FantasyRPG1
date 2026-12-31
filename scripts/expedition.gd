@@ -1070,6 +1070,7 @@ func _separate_pair(a: Dictionary, b: Dictionary, offset: Vector2, overlap: Vect
 
 func _reset_behavior(enemy: Dictionary) -> void:
 	enemy.erase("strike")
+	enemy.erase("knockback")
 	if "질주" in Game.data.monsters[enemy.kind].get("skills", []):
 		enemy.dash = HumanoidDash.new()
 	if enemy.kind in ["hobgoblin", "bandit_leader"]:
@@ -1418,7 +1419,10 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 		enemy.humanoid.stop_attack()
 		enemy.erase("swing_key")
 		return
-	if chasing:
+	# Hold pathfinding during displacement. Existing attacks, cooldowns and
+	# status timers keep advancing without applying a stun.
+	var pushed := enemy.has("knockback")
+	if chasing and not pushed:
 		if technique and visible and technique.try_skill(self, enemy, distance):
 			return
 		if dash and visible and dash.approach(self, enemy, distance, goal):
@@ -1448,7 +1452,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
 			enemy.strike = MonsterAttack.new(enemy, goal, _party_bounds(victim).get_center(), clock)
 			enemy.strike.victim_key = key
-	elif not raid_test:
+	elif not raid_test and not pushed:
 		_patrol(enemy, step, delta)
 
 	if enemy.has("animal"):
@@ -3087,6 +3091,8 @@ func _visual_feet(enemy: Dictionary) -> Vector2:
 		at.y -= enemy.technique.leap.height(clock - enemy.technique.started)
 	if enemy.has("lift"):
 		at += WhiteMane.lift_offset(enemy.lift, clock)
+	if enemy.has("knockback"):
+		at.y -= 6.0 * sin(PI * enemy.knockback.age(clock))
 	if enemy.kind == "redmane_boar" and enemy.hp > 0:
 		at += enemy.animal_skills.offset(clock)
 	return at.round()
