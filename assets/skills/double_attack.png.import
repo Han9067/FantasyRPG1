@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://buyasgxxjp1xf"
-path="res://.godot/imported/double_slash-sheet.png-d2a4f0d940c98da11542bd6a40bfbed3.ctex"
+uid="uid://joyw4ypmrvhc"
+path="res://.godot/imported/double_attack.png-b00481acad0367b8a12793e837212de5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/skills/double_slash-sheet.png"
-dest_files=["res://.godot/imported/double_slash-sheet.png-d2a4f0d940c98da11542bd6a40bfbed3.ctex"]
+source_file="res://assets/skills/double_attack.png"
+dest_files=["res://.godot/imported/double_attack.png-b00481acad0367b8a12793e837212de5.ctex"]
 
 [params]
 

@@ -29472,7 +29472,7 @@
       "useEffect": "learnSkill",
       "learnSkill": "taunt"
     },
-    "book_double_slash": {
+    "book_double_attack": {
       "weight": 0.5,
       "name": "스킬북 : 연속 공격",
       "englishName": "Skill Book: Double Attack",
@@ -29488,7 +29488,7 @@
       "itemSheet": true,
       "category": "consumable",
       "useEffect": "learnSkill",
-      "learnSkill": "double_slash"
+      "learnSkill": "double_attack"
     },
     "book_dash_attack": {
       "weight": 0.5,
@@ -34156,8 +34156,8 @@
       "frames": 8,
       "sheet": "assets/skills/dash-sheet.png"
     },
-    "double_slash": {
-      "id": "double_slash",
+    "double_attack": {
+      "id": "double_attack",
       "name": "연속 공격",
       "englishName": "Double Attack",
       "category": "일반",
@@ -34174,7 +34174,7 @@
       "multiplier": 1,
       "additionalDamage": 0.01,
       "description": "지정한 원 안의 적들을 근접 무기로 두 번 공격합니다. 한손 무기나 쌍수는 2타일, 양손 무기는 3타일까지 지정할 수 있습니다.",
-      "icon": "assets/skills/double_slash.png"
+      "icon": "assets/skills/double_attack.png"
     },
     "dash_attack": {
       "id": "dash_attack",

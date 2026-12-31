@@ -129,7 +129,7 @@ func _heal(ally: Dictionary, amount: int) -> void:
 
 
 func cast_distance(skill: Dictionary) -> float:
-	if skill.id == "double_slash":
+	if skill.id == "double_attack":
 		var sprite := MeleeSkill.sprite(equipped_slot("melee"))
 		if int(sprite.get("equip_type", 0)) > 0:
 			return 3.0 * field.TILE
@@ -320,7 +320,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			fx.front = 0.0
 			fx.epoch = field.party.orders.epoch
 			fx.struck = []
-		"double_slash", "dash_attack":
+		"double_attack", "dash_attack":
 			melee = MeleeSkill.new(field, skill, point, weapon_slot, stats, level, travel)
 			if melee.dash:
 				field.walk_target = Vector2(-1, -1)

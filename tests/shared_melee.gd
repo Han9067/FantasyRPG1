@@ -1,6 +1,6 @@
 extends RefCounted
 
-const DOUBLE := "double_slash"
+const DOUBLE := "double_attack"
 const RUSH := "dash_attack"
 const ORIGIN := Vector2(600, 600)
 const HEALTH := 10000
@@ -36,6 +36,9 @@ func run(s: SceneTree) -> void:
 	p.skillCooldowns = {}
 	p.gold = 6000
 	p.cityReputation[str(p.city)] = 0
+	s.check(game.data.items.book_double_attack.inventoryId == "SkillBook_DoubleAttack"
+		and game.data.items.book_double_attack.learnSkill == DOUBLE and game.data.active[DOUBLE].id == DOUBLE,
+		"Double Attack uses the sheet ID and one canonical local skill")
 	for id: String in [DOUBLE, RUSH]:
 		var skill: Dictionary = game.data.active[id]
 		var book := "book_" + id

@@ -1714,26 +1714,86 @@ func save_slot(slot: int) -> Error:
 	return JourneyStore.new(save_path, _prepare_journey).write(slot, player, log_entries)
 
 
+# These retired IDs are only read from detached saves. New and existing
+# journeys use the same catalog after this pass, including unclaimed loot.
+const RETIRED_SKILLS := {"head_splitter": "chop", "double_slash": "double_attack"}
+const RETIRED_BOOKS := {"book_head_splitter": "book_chop", "book_double_slash": "book_double_attack"}
+
+
 func _migrate_weapon_skills(saved: Dictionary) -> void:
-	# Keep old slots, skill experience and remaining cooldowns when replacing the axe skill.
 	var learned: Array = saved.get("activeSkills", [])
-	var old := learned.find("head_splitter")
-	if old >= 0:
-		if "chop" in learned:
-			learned.remove_at(old)
-		else:
-			learned[old] = "chop"
-	for key in ["activeProgress", "skillCooldowns"]:
-		var entries: Dictionary = saved.get(key, {})
-		if entries.has("head_splitter"):
-			entries.get_or_add("chop", entries.head_splitter)
-			entries.erase("head_splitter")
+	var progress: Dictionary = saved.get("activeProgress", {})
+	var cooldowns: Dictionary = saved.get("skillCooldowns", {})
+	for old: String in RETIRED_SKILLS:
+		var current: String = RETIRED_SKILLS[old]
+		for i in range(learned.size() - 1, -1, -1):
+			if learned[i] == old:
+				if current in learned:
+					learned.remove_at(i)
+				else:
+					learned[i] = current
+		if progress.has(old):
+			progress.get_or_add(current, progress[old])
+			progress.erase(old)
+		if cooldowns.has(old):
+			cooldowns.get_or_add(current, cooldowns[old])
+			cooldowns.erase(old)
 	var quick: Array = saved.get("quickSlots", [])
 	for i in quick.size():
-		if quick[i] in ["skill:dash", "dash"]:
+		if not quick[i] is String:
+			continue
+		var id: String = quick[i].trim_prefix("skill:")
+		if id == "dash":
 			quick[i] = null
-		elif quick[i] == "skill:head_splitter":
-			quick[i] = "skill:chop"
+		elif RETIRED_SKILLS.has(id):
+			quick[i] = "skill:" + RETIRED_SKILLS[id]
+	for npc: Dictionary in saved.get("randomNpcs", []):
+		for entry: Variant in npc.get("skills", []):
+			if entry is Dictionary and RETIRED_SKILLS.has(entry.get("id")):
+				entry.id = RETIRED_SKILLS[entry.id]
+
+
+func _migrate_book_counts(counts: Variant) -> void:
+	if not counts is Dictionary:
+		return
+	for old: String in RETIRED_BOOKS:
+		if not counts.has(old):
+			continue
+		var current: String = RETIRED_BOOKS[old]
+		# Leave malformed counts to the inventory validator.
+		if counts[old] is int and counts[old] > 0 and counts.get(current, 0) is int:
+			counts[current] = counts.get(current, 0) + counts[old]
+			counts.erase(old)
+
+
+func _migrate_books(saved: Dictionary) -> void:
+	_migrate_book_stacks(saved.get("items"))
+	if saved.get("npcBags") is Dictionary:
+		for bag: Variant in saved.npcBags.values():
+			if bag is Dictionary:
+				if bag.get("items") is Array:
+					_migrate_book_stacks(bag.items)
+				else:
+					_migrate_book_counts(bag.get("items"))
+	if saved.get("partyLoot") is Array:
+		for trip: Variant in saved.partyLoot:
+			if not trip is Dictionary:
+				continue
+			if trip.get("bags") is Dictionary:
+				for counts: Variant in trip.bags.values():
+					_migrate_book_counts(counts)
+			if trip.get("cells") is Dictionary:
+				_migrate_book_stacks(trip.cells.values())
+	if saved.get("activities") is Array:
+		for entry: Variant in saved.activities:
+			if entry is Dictionary and RETIRED_BOOKS.has(entry.get("item")):
+				entry.item = RETIRED_BOOKS[entry.item]
+
+
+func _migrate_book_stacks(stacks: Array) -> void:
+	for item: Variant in stacks:
+		if item is Dictionary and RETIRED_BOOKS.has(item.get("type")):
+			item.type = RETIRED_BOOKS[item.type]
 
 
 # Validate and upgrade a detached copy. Opening a slot list or rejecting a
@@ -1765,9 +1825,8 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 			return false
 	var used := {}
 	var displaced: Array[Dictionary] = []
+	_migrate_books(saved)
 	for item: Variant in saved.items:
-		if item is Dictionary and item.get("type") == "book_head_splitter":
-			item.type = "book_chop"
 		if item is Dictionary and item.get("type") == "nasal_helmet":
 			item.type = "bandit_leader_spangenhelm"
 		if not item is Dictionary or not data.items.has(item.get("type", "")):

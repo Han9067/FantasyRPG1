@@ -8243,6 +8243,17 @@ func test_active_skills() -> void:
 	legacy.skillCooldowns = {"head_splitter": 1.3, "double_slash": 2.25}
 	legacy.quickSlots[4] = "skill:double_slash"
 	legacy.items.append({"type": "book_double_slash", "x": 6, "y": 7, "quantity": 2})
+	var carrier: String = legacy.randomNpcs[0].id
+	var other: String = legacy.randomNpcs[1].id
+	legacy.randomNpcs[0].skills = [{"id":"double_slash", "level":5}]
+	legacy.npcBags = {
+		carrier:{"gold":0, "items":[{"type":"book_double_slash", "x":1, "y":0, "quantity":3}]},
+		other:{"gold":0, "items":{"book_double_slash":4}}}
+	legacy.partyLoot = [{"region":"grassland", "returned":true,
+		"members":[{"id":"player", "name":"Player", "rank":"G", "rate":90},
+			{"id":carrier, "name":"NPC", "rank":"F", "rate":10}],
+		"bags":{"player":{"book_double_slash":5}, carrier:{"book_double_slash":6}},
+		"cells":{Vector2i(5, 7):{"type":"book_double_slash", "quantity":5, "shared":true}}}]
 	legacy.quickSlots[0] = "skill:head_splitter"
 	legacy.quickSlots[7] = "skill:dash"
 	legacy.items.append({"type": "book_head_splitter", "x": 7, "y": 7, "count": 2})
@@ -8257,10 +8268,19 @@ func test_active_skills() -> void:
 		and game.player.skills.reading.level == 3 and game.player.skills.reading.xp == 12, "migration runs once and preserves life skills")
 	clear_test_saves()
 	game.save_path = original_path
-	check(game.player.activeSkills.count("double_slash") == 1 and "dash_attack" not in game.player.activeSkills
-		and game.player.quickSlots[4] == "skill:double_slash" and game.player.activeProgress.double_slash == {"level": 6, "xp": 13}
-		and game.player.skillCooldowns.double_slash == 2.25 and game.quantity("book_double_slash") == 2,
-		"old Double Slash skill, progress, cooldown, slot and book stack survive two loads without granting Dash Attack")
+	check(game.player.activeSkills.count("double_attack") == 1 and "dash_attack" not in game.player.activeSkills
+		and game.player.quickSlots[4] == "skill:double_attack" and game.player.activeProgress.double_attack == {"level": 6, "xp": 13}
+		and game.player.skillCooldowns.double_attack == 2.25 and game.quantity("book_double_attack") == 2,
+		"migrated Double Attack skill, progress, cooldown, slot and book stack survive two loads without granting Dash Attack")
+	check(not game.data.active.has("double_slash") and not game.data.items.has("book_double_slash")
+		and "double_slash" not in game.player.activeSkills and not game.player.activeProgress.has("double_slash")
+		and not game.player.skillCooldowns.has("double_slash"), "no second skill, book or progress after migration")
+	check(game.player.randomNpcs[0].skills[0] == {"id":"double_attack", "level":5}
+		and game.player.npcBags[carrier].items[0] == {"type":"book_double_attack", "quantity":3, "x":1, "y":0}
+		and game.player.npcBags[other].items == {"book_double_attack":4}, "resident skills and both NPC bag formats")
+	var pending: Dictionary = game.player.partyLoot[0]
+	check(pending.bags.player == {"book_double_attack":5} and pending.bags[carrier] == {"book_double_attack":6}
+		and pending.cells[Vector2i(5, 7)].type == "book_double_attack", "unclaimed books match reserved cells")
 	check(game.player.quickSlots[7] == null, "remove legacy numbered dash binding")
 	check(game.player.items.back().type == "book_chop" and game.player.items.back().count == 2, "old book stack becomes Chop")
 	check(game.player.activeSkills.has("chop") and game.player.quickSlots[0] == "skill:chop" and game.player.activeProgress.chop.level == 4 and game.player.skillCooldowns.chop == 1.3, "preserve learned axe skill")
@@ -8270,7 +8290,7 @@ func test_active_skills() -> void:
 	var skills = field.skills
 	game.player.activeSkills = game.data.active.keys()
 	game.player.skills.sword = {"level": 0, "xp": 0}
-	game.player.quickSlots[2] = "skill:double_slash"
+	game.player.quickSlots[2] = "skill:double_attack"
 	game.player.sp = 1000
 	game.player.mp = 1000
 	var origin: Vector2 = field.position_on_map
@@ -8280,12 +8300,12 @@ func test_active_skills() -> void:
 	var point: Vector2 = field._enemy_bounds(enemy).get_center()
 	var cost_before: int = game.player.sp
 	field._use_slot(2)
-	check(skills.aiming == "double_slash" and game.player.sp == cost_before and field.attack_duration == 0, "aiming the circle costs nothing and does not raise the sword")
+	check(skills.aiming == "double_attack" and game.player.sp == cost_before and field.attack_duration == 0, "aiming the circle costs nothing and does not raise the sword")
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_RIGHT
 	click.pressed = true
 	field._gui_input(click)
-	check(skills.aiming == "" and not field.cooldowns.get("double_slash", 0) and game.player.sp == cost_before, "cancel circle without cooldown or SP cost")
+	check(skills.aiming == "" and not field.cooldowns.get("double_attack", 0) and game.player.sp == cost_before, "cancel circle without cooldown or SP cost")
 	var second: Dictionary = field._spawn("slime", origin + Vector2(120, 20))
 	var outside: Dictionary = field._spawn("slime", origin + Vector2(20, 0))
 	second.hp = 10000
@@ -8297,7 +8317,7 @@ func test_active_skills() -> void:
 	click.position = field.world_view.transform * (origin + Vector2(310, 0))
 	field._gui_input(click)
 	check(skills.aiming == "" and not field.attack_held and field.skill_swing and skills.visuals.is_empty(), "start weapon motion without a remote slash animation")
-	check(not skills.cast("double_slash", point) and game.player.sp == cost_before - 8, "one SP payment and shared cooldown")
+	check(not skills.cast("double_attack", point) and game.player.sp == cost_before - 8, "one SP payment and shared cooldown")
 	field.clock += 0.12
 	field._tick_basic_attack(0.12)
 	skills.advance(0.12)
@@ -8620,7 +8640,7 @@ func test_active_skills() -> void:
 	check(game.player.activities.front().kind == "return", "return magic records the exploration return")
 	adventure._enter_field(game.data.regions[0])
 	check(adventure.field.cooldowns["return"] == 200, "reentering field cannot reset cooldown")
-	adventure.field.cooldowns.double_slash = 0.01
+	adventure.field.cooldowns.double_attack = 0.01
 	adventure.field._process(0.03)
 	check(not adventure.field.cooldown_labels[2].visible and not adventure.field.quick_buttons[2].disabled, "slot reactivates on expiry")
 	game.player = snapshot
@@ -8801,7 +8821,7 @@ func test_character_info() -> void:
 		slots[9].pressed.emit()
 		await process_frame
 		await process_frame
-		check(game.player.quickSlots[9] == "skill:double_slash", "assign active skill to key 0")
+		check(game.player.quickSlots[9] == "skill:double_attack", "assign active skill to key 0")
 		info.show_tab(3)
 		check(info.page.find_children("*", "Label", true, false).any(func(l): return l.text == "보유한 특성이 없습니다."), "empty traits")
 		popup.hide()
