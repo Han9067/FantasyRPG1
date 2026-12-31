@@ -29,11 +29,15 @@ func run(suite: SceneTree) -> void:
 	var before := p.duplicate(true)
 	suite.check(not game.use_item(p.items.back()) and p == before, "pending book is not consumed or assigned")
 	p.cityReputation[str(p.city)] = 500
-	suite.check(not game.stock("bookstore").has("book_leaping_strike"), "Leaping Strike locked below D stock")
+	stock = game.stock("bookstore")
+	suite.check(not stock.has("book_opportunistic_thrust") and not stock.has("book_leaping_strike"),
+		"D books locked at 500 reputation")
 	p.cityReputation[str(p.city)] = 501
 	suite.check(game.stock("bookstore").has("book_leaping_strike") and game.data.items.book_leaping_strike.price == 20000,
 		"Leaping Strike D stock")
-	for id: String in ["heavy_swing", "knockback_swing", "smash", "leaping_strike"]:
+	suite.check(game.stock("bookstore").has("book_opportunistic_thrust") and game.data.items.book_opportunistic_thrust.price == 20000,
+		"Opportunistic Thrust D stock")
+	for id: String in ["heavy_swing", "knockback_swing", "smash", "leaping_strike", "opportunistic_thrust"]:
 		var book := "book_" + id
 		tooltip.describe({"type":book}, "bookstore", true)
 		suite.check(game.data.active.has(id) and tooltip.rows == [[game.data.active[id].name + " 스킬 획득", ""]]
@@ -46,7 +50,8 @@ func run(suite: SceneTree) -> void:
 	tooltip.free()
 	var copy := p.duplicate(true)
 	suite.check(game._prepare_journey(copy, game.log_entries) and copy.items == p.items and copy.activeSkills == p.activeSkills
-		and copy.quickSlots.has("skill:leaping_strike") and copy.quickSlots.has("skill:heavy_swing") and copy.quickSlots.has("skill:knockback_swing"),
+		and copy.quickSlots.has("skill:opportunistic_thrust") and copy.quickSlots.has("skill:leaping_strike")
+		and copy.quickSlots.has("skill:heavy_swing") and copy.quickSlots.has("skill:knockback_swing"),
 		"book inventory and learned skills survive slot validation")
 	game.player = original
 	game.log_entries.assign(journal)

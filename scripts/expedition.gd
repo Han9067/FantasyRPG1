@@ -539,6 +539,8 @@ func _enter_floor(index: int, right: bool) -> void:
 		# Discard pending telegraphs before this floor is cached.
 		for actor: Dictionary in enemies:
 			actor.erase("strike")
+			actor.erase("basic_end")
+			actor.erase("counter_order")
 			Threat.clear(actor)
 			actor.erase("party_protected_until")
 			actor.erase("party_protected_epoch")
@@ -841,7 +843,7 @@ func stun_party_member(ally: Dictionary, until: float) -> void:
 
 
 func _move_adventurer(movement: Vector2, sprint: bool, delta: float, stats: Dictionary = Game.stats()) -> void:
-	if clock < player_stun_until:
+	if clock < player_stun_until or (skills.thrust and not skills.thrust.struck):
 		movement = Vector2.ZERO
 	var recovering := exhausted(stats.spExhaustionThreshold)
 	Game.player.spRecovering = recovering
@@ -1074,6 +1076,8 @@ func _separate_pair(a: Dictionary, b: Dictionary, offset: Vector2, overlap: Vect
 
 
 func _reset_behavior(enemy: Dictionary) -> void:
+	enemy.erase("basic_end")
+	enemy.erase("counter_order")
 	enemy.erase("strike")
 	enemy.erase("knockback")
 	if "질주" in Game.data.monsters[enemy.kind].get("skills", []):
@@ -1468,6 +1472,8 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 			target = _party_bounds(victim)
 		var reach := FieldHumanoid.BOW_RANGE if enemy.humanoid.ranged else FieldHumanoid.ATTACK_DISTANCE
 		var contact: bool = enemy.humanoid.advance(before, enemy.at, target, enemy.at.distance_to(goal) <= reach + 0.001, delta)
+		if (swinging or enemy.humanoid.committed) and enemy.humanoid.duration == 0:
+			skills.basic_finished(enemy, key == Threat.PLAYER)
 		if raid_test and enemy.kind == "death_knight":
 			# Resolve at first contact (including a dodge) or at the end of
 			# a miss. Cancelled swings never reach either verdict.
@@ -1525,6 +1531,8 @@ func _advance_strike(actor: Dictionary, delta: float) -> bool:
 						var duration: float = MonsterAttack.SPIDER_STUN if status == "기절" else FieldSkills.STATUS_SECONDS[status]
 						skills.apply_status(victim, status, dealt, duration, actor.get("id", ""))
 	if elapsed >= MonsterAttack.END:
+		if strike.target.is_empty():
+			skills.basic_finished(actor, strike.victim_key == Threat.PLAYER)
 		actor.erase("strike")
 	if elapsed >= MonsterAttack.RETURNED:
 		return false
@@ -1649,7 +1657,7 @@ func _track_aim(target: Vector2) -> void:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.leap or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
+	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.thrust or skills.leap or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
 	var left := Game.attack_weapon("left")
 	var right := Game.attack_weapon("right")
@@ -2810,6 +2818,8 @@ func _draw_world() -> void:
 		party.visible_members(order, visible_area.grow(128))
 	# Keep the short step, depth sort, bush occlusion and shadow together.
 	var player_step := skills.heavy_swing.step_offset(attack_elapsed) if skills.heavy_swing else Vector2.ZERO
+	if skills.thrust:
+		player_step = skills.thrust.motion.offset(attack_elapsed)
 	order.append({"at": position_on_map + player_step, "kind": ""})
 	var actor_positions := PackedVector2Array()
 	if forest:
@@ -2977,6 +2987,8 @@ func _draw_adventurer(player_step: Vector2) -> void:
 		if attack_kind == "unarmed":
 			var offset := _jab_pull() - 3 * _jab_extension()
 			lean = Vector2(roundf(offset * absf(attack_direction.x)), roundf(-offset * attack_direction.y))
+		elif skills.thrust:
+			lean = skills.thrust.motion.lean(attack_elapsed)
 		elif skills.leap:
 			lean = skills.leap.motion.lean(attack_elapsed)
 		elif skills.heavy_swing:
@@ -3037,16 +3049,20 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		var image := _weapon_image(sprite)
 		var leap := skills.leap if active else null
 		var heavy := skills.heavy_swing if active else null
-		var phase := _weapon_phase() if active and not heavy else -1.0
+		var counter := skills.thrust if active else null
+		var phase := _weapon_phase() if active and not heavy and not counter else -1.0
 		var ranged: bool = sprite.get("family") == "two_bow"
 		var thrust: bool = sprite.get("family") == "two_spear"
 		var aim := attack_direction if active and not ranged else aim_direction
 		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow", 0.0, thrust, swing if active else null)
 		var ready_in_front := false
 		if dual:
-			var extension := swing.extension(phase) if active and swing else 0.0
+			var extension := swing.extension(phase) if active and swing and not counter else 0.0
 			pose = _dual_wield_pose(pose, sprite, offhand, active, extension)
 			ready_in_front = offhand and extension < 0.35
+		if counter:
+			pose = counter.motion.pose(pose, center, facing, attack_elapsed)
+			ready_in_front = true
 		if heavy:
 			pose = heavy.pose(pose, center, facing, attack_elapsed)
 			ready_in_front = pose.origin.x * facing >= center.x * facing
@@ -3073,7 +3089,7 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 						skills.healing.caster_point = pose.origin
 				if heavy:
 					heavy.draw_trail(world_view, center, facing, attack_elapsed, pose, image, sprite)
-				elif active and not ranged and not leap:
+				elif active and not ranged and not leap and not counter:
 					var length := FieldWeapon.blade_length(image, sprite)
 					FieldWeapon.draw_trail(world_view, pose, center, aim, facing, offhand, phase, length, thrust, swing)
 				world_view.draw_set_transform_matrix(pose)
@@ -3085,6 +3101,8 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 				if two_handed:
 					AdventurerPreview.draw_hand(world_view, Game.player.appearance.skin, sprite, palm + AdventurerPreview.support_offset(sprite), false, tint)
 				world_view.draw_set_transform(Vector2.ZERO)
+				if counter:
+					counter.motion.draw_trail(world_view, pose, attack_elapsed, FieldWeapon.blade_length(image, sprite))
 		elif active and foreground == in_front:
 			_draw_free_hand(pose.origin, offhand, tint)
 		elif not active and foreground:

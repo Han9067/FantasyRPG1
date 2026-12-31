@@ -323,6 +323,145 @@ func _check_leaping_strike(s: SceneTree) -> void:
 	s.check(skills.leap == null and field.effects.is_empty() and p.skills.axe.xp == 1, "stun cancels pending leap impact")
 
 
+func _check_thrust(s: SceneTree) -> void:
+	var id := "opportunistic_thrust"
+	var skills = field.skills
+	var p: Dictionary = s.game.player
+	var skill: Dictionary = s.game.data.active[id]
+	var aim := ORIGIN + Vector2(200, -12)
+	s.check(skill.grade == "D" and skill.requiredWeapon == "sword" and skill.multiplier == 1.1
+		and skill.additionalDamage == 0.02 and skill.additionalCost == 0.25 and s.game.texture(skill.icon) != null,
+		"Opportunistic Thrust sheet and icon")
+	p.activeSkills.append(id)
+	p.quickSlots[0] = "skill:" + id
+	p.items = [{"type":"axe", "slot":"left"}]
+	p.sp = 100
+	field.position_on_map = ORIGIN
+	field.enemies.clear()
+	field.cooldowns.clear()
+	s.check(not skills.cast(id, aim) and p.sp == 100 and field.cooldowns.is_empty(), "thrust requires a sword")
+	p.items[0].type = "sword"
+	p.sp = 9
+	s.check(not skills.cast(id, aim) and p.sp == 9 and field.cooldowns.is_empty(), "insufficient SP prevents a thrust")
+
+	# No incoming attack. Aim manually, then check both axes at contact, not on cast.
+	for kit in [["sword", "kite_shield", 128.0, 48.0], ["claymore", "", 153.6, 57.6], ["warhammer", "sword", 128.0, 48.0]]:
+		var label := str(kit)
+		var slot := "right" if kit[1] == "sword" else "left"
+		var level := 4 if slot == "right" else 0
+		p.items = [{"type":kit[0], "slot":"left"}]
+		if kit[1] != "":
+			p.items.append({"type":kit[1], "slot":"right"})
+		p.activeProgress[id] = {"level":level, "xp":0}
+		p.skills.sword = {"level":0, "xp":0}
+		p.sp = 100
+		field.enemies.clear()
+		field.effects.clear()
+		field.action_fx.reset()
+		field.cooldowns.clear()
+		var inside := _dummy(20 + kit[2] - 0.1)
+		var outside := _dummy(20 + kit[2] + 0.1)
+		var flank := _dummy(90)
+		flank.at.y -= kit[3] - 0.1
+		var missed := _dummy(90)
+		missed.at.y += kit[3] + 0.1
+		var entering := _dummy(250)
+		var leaving := _dummy(56)
+		var rear := _dummy(-60)
+		s.check(skills.cast(id, aim) and skills.thrust != null, "manual thrust: " + label)
+		if skills.thrust == null:
+			return
+		var attack: float = s.game.attack_power(s.game.stats(), slot)
+		s.check(field.attack_slot == slot and skills.thrust.direction.is_equal_approx(Vector2.RIGHT)
+			and is_equal_approx(skills.thrust.power(inside, field.clock), attack * (1.1 + level * 0.02)),
+			"manual thrust uses the equipped sword and its own attack power: " + label)
+		s.check(p.sp == (90 if level == 0 else 89) and field.cooldowns.get(id) == 6
+			and p.activeProgress[id].xp == 1 and not skills.cast(RUSH, aim), "exclusive cast and SP growth: " + label)
+		_step(0.17)
+		s.check(field.effects.is_empty() and p.skills.sword.xp == 0, "no early thrust contact: " + label)
+		entering.at = leaving.at
+		leaving.at = ORIGIN + Vector2.RIGHT * 250
+		_step(1.0 if slot == "right" else 0.01)
+		s.check(inside.hp < HEALTH and flank.hp < HEALTH and entering.hp < HEALTH
+			and outside.hp == HEALTH and missed.hp == HEALTH and leaving.hp == HEALTH and rear.hp == HEALTH
+			and field.action_fx.sparks.size() == 3, "thrust hits only current occupants with individual sparks: " + label)
+		_step(0.6)
+		s.check(skills.thrust == null and field.effects.size() == 3 and p.skills.sword.xp == 1
+			and not skills.cast(id, aim), "no repeat damage, extra practice or cooldown bypass: " + label)
+
+	# Put the second attacker first in the enemy array. A missed slime attack
+	# must still count, and a swing directed at an ally must not steal the aim.
+	field.enemies.clear()
+	field.effects.clear()
+	field.cooldowns.clear()
+	p.items = [{"type":"sword", "slot":"left"}]
+	p.activeProgress[id] = {"level":0, "xp":0}
+	var later := _dummy(50)
+	var ally_foe := _dummy(72)
+	var first := _dummy(80)
+	var axis := Vector2(-0.8, -0.6)
+	first.at = ORIGIN + axis * 80
+	var neighbor := _dummy(120)
+	neighbor.at = ORIGIN + axis * 120
+	skills.basic_finished(ally_foe, false)
+	first.strike = field.MonsterAttack.new(first, ORIGIN, ORIGIN, field.clock)
+	field.clock += 0.31
+	field._advance_strike(first, 0.31)
+	field.clock += 0.1
+	skills.basic_finished(later, true)
+	var finished: float = field.clock
+	field._use_slot(0, true)
+	s.check(skills.thrust != null and skills.aiming.is_empty() and skills.thrust.direction.is_equal_approx(axis),
+		"one key counters the first eligible attacker, including a whiff")
+	if skills.thrust == null:
+		return
+	var base: float = s.game.attack_power(s.game.stats(), "left")
+	s.check(is_equal_approx(skills.thrust.power(first, finished + 0.18), base * 1.55)
+		and is_equal_approx(skills.thrust.power(neighbor, finished + 0.18), base * 1.1)
+		and is_equal_approx(skills.thrust.power(later, finished + 0.799), base * 1.55)
+		and is_equal_approx(skills.thrust.power(later, finished + 0.801), base * 1.1),
+		"each target has its own 800 ms opening and 45 point bonus")
+	_step(0.9)
+	s.check(first.hp < HEALTH and neighbor.hp < HEALTH and later.hp == HEALTH and ally_foe.hp == HEALTH,
+		"automatic diagonal thrust hits a rectangle, not every attacker")
+	field.cooldowns.clear()
+	field.effects.clear()
+	s.check(skills.cast(id, aim) and skills.thrust.direction.is_equal_approx(Vector2.RIGHT), "expired opening releases aim")
+	var wall := AStarGrid2D.new()
+	wall.region = Rect2i(0, 0, 38, 29)
+	wall.update()
+	wall.set_point_solid(Vector2i(10, 9))
+	field.navigation = wall
+	var behind_wall := _dummy(128)
+	var airborne := _dummy(32, "slime_king")
+	airborne.king.begin(airborne.at, airborne.at, field.clock - 0.5, false)
+	_step(0.7)
+	field.navigation = null
+	s.check(airborne.hp == HEALTH and behind_wall.hp == HEALTH and field.effects.is_empty(),
+		"no thrust through a dungeon wall or into the air")
+	field.cooldowns.clear()
+	s.check(skills.cast(id, aim), "begin interruptible thrust")
+	_step(0.1)
+	field.stun_party_member({}, field.clock + 0.2)
+	_step(0.8)
+	s.check(skills.thrust == null and field.effects.is_empty(), "stun interrupts thrust before contact")
+
+	field.enemies.clear()
+	field.cooldowns.clear()
+	var goblin: Dictionary = field._spawn("goblin", ORIGIN + Vector2.LEFT * 48, "axe")
+	field.enemies.append(goblin)
+	skills.dodge_until = field.clock + 1.0
+	field._tick_enemy(goblin, 0.01)
+	s.check(goblin.humanoid.duration > 0 and not goblin.has("basic_end"), "no opening during enemy windup")
+	field.clock += 0.7
+	field._tick_enemy(goblin, 0.7)
+	field._use_slot(0)
+	s.check(skills.thrust != null and skills.thrust.direction.is_equal_approx(Vector2.LEFT),
+		"humanoid swing completion enables a counter on the skill key")
+	field._reset_behavior(goblin)
+	s.check(not goblin.has("counter_order") and not goblin.has("basic_end"), "respawn clears the opening")
+
+
 func run(s: SceneTree) -> void:
 	var game: Node = s.game
 	var original: Dictionary = game.player
@@ -481,6 +620,7 @@ func run(s: SceneTree) -> void:
 	_check_heavy_swing(s)
 	_check_knockback_swing(s)
 	_check_leaping_strike(s)
+	_check_thrust(s)
 	field.free()
 	game.player = original
 	game.log_entries.assign(journal)

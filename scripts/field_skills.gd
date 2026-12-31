@@ -3,6 +3,7 @@ extends RefCounted
 # v318 field.js, spell-geometry.js and utility-skills.js use map pixels and milliseconds.
 # Store elapsed time in seconds throughout the Godot simulation.
 const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
+const Thrust := preload("res://scripts/field_opportunistic_thrust.gd")
 const LeapingStrike := preload("res://scripts/field_leaping_strike.gd")
 const HeavySwing := preload("res://scripts/field_heavy_swing.gd")
 const KnockbackSwing := preload("res://scripts/field_knockback_swing.gd")
@@ -24,6 +25,8 @@ var aiming := ""
 var held_slot := -1
 var melee: MeleeSkill
 var heavy_swing: HeavySwing
+var thrust: Thrust
+var _basic_order := 0
 var leap: LeapingStrike
 # A landing mark can outlast the recovery without locking other actions.
 var leap_mark: LeapingStrike
@@ -45,6 +48,7 @@ func _init(owner_field: Control) -> void:
 
 func interrupt_motion() -> void:
 	melee = null
+	thrust = null
 	heavy_swing = null
 	if leap and not leap.landed:
 		leap_mark = null
@@ -182,8 +186,18 @@ func equipped_slot(kind: String) -> String:
 	return ""
 
 
+# Record completion rather than damage. A clean dodge still exposes the attacker.
+func basic_finished(enemy: Dictionary, against_player: bool) -> void:
+	enemy.basic_end = field.clock
+	if against_player:
+		_basic_order += 1
+		enemy.counter_order = _basic_order
+	else:
+		enemy.erase("counter_order")
+
+
 func can_use(id: String) -> bool:
-	if field.closed or melee != null or heavy_swing != null or leap != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
+	if field.closed or melee != null or heavy_swing != null or thrust != null or leap != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
 	if id == "taming":
 		var reason := Game.Pets.taming_block()
@@ -209,7 +223,11 @@ func select(id: String, from_button: bool) -> void:
 	held_slot = -1
 	if not can_use(id):
 		return
-	var kind: String = Game.data.active[id].castType
+	var skill: Dictionary = Game.data.active[id]
+	if id == Thrust.ID and Thrust.counter_direction(field, skill, melee_area_scale(skill)) != Vector2.ZERO:
+		cast(id, cursor())
+		return
+	var kind: String = skill.castType
 	if kind in ["area", "target", "meleeArea"] or (from_button and kind == "projectile"):
 		aiming = id
 		field.attack_held = false
@@ -296,13 +314,14 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	var stats := Game.stats()
 	var damage := 0.0
 	var weapon_slot := ""
+	var weapon_power := 0.0
 	var school: String = MAGIC_PRACTICE.get(skill.school, "")
 	if skill.get("requiredWeapon") == "melee":
 		weapon_slot = equipped_slot("melee")
 	elif skill.category == "무기":
 		weapon_slot = equipped_slot(skill.requiredWeapon)
-		var power := Game.attack_power(stats, weapon_slot)
-		damage = maxf(1, power * (skill.multiplier + level * skill.additionalDamage))
+		weapon_power = Game.attack_power(stats, weapon_slot)
+		damage = maxf(1, weapon_power * (skill.multiplier + level * skill.additionalDamage))
 	elif skill.category == "마법" and id != "heal":
 		damage = magic_power(skill, stats.magicAttack, level, Game.passive_percent(school))
 	Game.player[skill.resource] -= cost
@@ -376,6 +395,10 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 						field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
 				else:
 					melee.impact(field)
+		Thrust.ID:
+			var factor := melee_area_scale(skill, weapon_slot)
+			var ray := thrust_direction(skill, point, factor)
+			thrust = Thrust.new(field, skill, weapon_slot, ray, factor, damage, weapon_power)
 		"leaping_strike":
 			leap = LeapingStrike.new(field, point, leap_plan, weapon_slot, melee_radius(skill, weapon_slot), damage)
 			leap_mark = leap
@@ -462,6 +485,11 @@ func melee_targets(point: Vector2, radius: float) -> Array[Dictionary]:
 		if point.distance_to(closest) <= radius and field._clear_line(point, enemy.at):
 			targets.append(enemy)
 	return targets
+
+
+func thrust_direction(skill: Dictionary, point: Vector2, factor: float) -> Vector2:
+	var ray := Thrust.counter_direction(field, skill, factor)
+	return direction(field.position_on_map + Thrust.PIVOT, point) if ray == Vector2.ZERO else ray
 
 
 func melee_shape(point: Vector2) -> Transform2D:
@@ -563,6 +591,10 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 
 
 func advance(delta: float) -> void:
+	if thrust:
+		thrust.advance(field)
+		if field.attack_duration <= 0.0:
+			thrust = null
 	if leap:
 		leap.impact(field)
 		if field.attack_duration <= 0.0:
@@ -825,6 +857,8 @@ func lightning_frame(fx: Dictionary) -> int:
 
 
 func draw_ground() -> void:
+	if thrust:
+		thrust.draw_ground(field.world_view, field.attack_elapsed)
 	if leap_mark:
 		leap_mark.fx.draw_ground(field.world_view, field.clock - leap_mark.started)
 	ground_fire.draw(field.world_view, field.clock, true)
@@ -1040,6 +1074,11 @@ func draw_aim(skill: Dictionary) -> void:
 	if skill.id in ["heavy_swing", "knockback_swing"]:
 		var origin: Vector2 = field.position_on_map + HeavySwing.PIVOT
 		HeavySwing.draw_aim(field.world_view, origin, direction(origin, point), skill, melee_area_scale(skill))
+		return
+	if skill.id == Thrust.ID:
+		var factor := melee_area_scale(skill)
+		var ray := thrust_direction(skill, point, factor)
+		Thrust.draw_range(field.world_view, Thrust.rectangle(field.position_on_map, ray), Vector2(skill.width, skill.height) * factor)
 		return
 	if skill.castType == "meleeArea":
 		var shape := melee_shape(point)

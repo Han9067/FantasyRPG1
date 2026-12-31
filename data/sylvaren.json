@@ -29579,6 +29579,23 @@
       "useEffect": "learnSkill",
       "learnSkill": "smash"
     },
+    "book_opportunistic_thrust": {
+      "weight": 0.5,
+      "name": "스킬북 : 빈틈 찌르기",
+      "englishName": "Skill Book: Opportunistic Thrust",
+      "itemClass": "책",
+      "grade": "D",
+      "price": 20000,
+      "craftValue": 0,
+      "effect": "빈틈 찌르기 스킬 획득",
+      "saleLocation": "서점",
+      "saleCity": "0",
+      "preferredLocation": "서점",
+      "description": "스킬북 : 빈틈 찌르기",
+      "category": "consumable",
+      "useEffect": "learnSkill",
+      "learnSkill": "opportunistic_thrust"
+    },
     "book_leaping_strike": {
       "weight": 0.5,
       "name": "스킬북 : 도약 공격",
@@ -34251,6 +34268,28 @@
       "additionalDamage": 0.01,
       "description": "최대 3타일을 질주하고 도착과 동시에 한 번 공격합니다. 양손 무기는 타격 반경이 20% 넓습니다.",
       "icon": "assets/skills/dash_attack.png"
+    },
+    "opportunistic_thrust": {
+      "id": "opportunistic_thrust",
+      "name": "빈틈 찌르기",
+      "englishName": "Opportunistic Thrust",
+      "category": "무기",
+      "school": "검",
+      "grade": "D",
+      "castType": "meleeArea",
+      "width": 128,
+      "height": 96,
+      "requiredWeapon": "sword",
+      "resource": "sp",
+      "cost": 10,
+      "additionalCost": 0.25,
+      "cooldown": 6,
+      "multiplier": 1.1,
+      "additionalDamage": 0.02,
+      "openingSeconds": 0.8,
+      "openingBonus": 0.45,
+      "description": "먼저 공격한 적을 향해 직사각형 안의 적들을 한 번 찌릅니다. 반격할 적이 없으면 방향을 직접 지정합니다. 기본 피해 110%, 각 적의 일반 공격 종료 후 0.8초 이내 적중 시 155%. 한손·쌍수 2×1.5타일, 양손 2.4×1.8타일.",
+      "icon": "assets/skills/opportunistic_thrust.png"
     },
     "wide_slash": {
       "id": "wide_slash",
