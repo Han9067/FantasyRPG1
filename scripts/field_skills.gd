@@ -5,6 +5,7 @@ extends RefCounted
 const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
 const ArmorBreak := preload("res://scripts/field_armor_break.gd")
 const Thrust := preload("res://scripts/field_thrust.gd")
+const Charge := preload("res://scripts/field_charge.gd")
 const LeapingStrike := preload("res://scripts/field_leaping_strike.gd")
 const HeavySwing := preload("res://scripts/field_heavy_swing.gd")
 const KnockbackSwing := preload("res://scripts/field_knockback_swing.gd")
@@ -28,6 +29,7 @@ var melee: MeleeSkill
 var heavy_swing: HeavySwing
 var thrust: Thrust
 var guard: Thrust
+var charge: Charge
 var leap: LeapingStrike
 # A landing mark can outlast the recovery without locking other actions.
 var leap_mark: LeapingStrike
@@ -55,6 +57,7 @@ func interrupt_motion() -> void:
 	if leap and not leap.landed:
 		leap_mark = null
 	leap = null
+	charge = null
 	dash_left = 0
 	aiming = ""
 	held_slot = -1
@@ -171,6 +174,13 @@ func melee_area_scale(skill: Dictionary, slot := "") -> float:
 	return TWO_HANDED_AREA_SCALE if MeleeSkill.two_handed(slot) else 1.0
 
 
+# Preview and cast share the same two-handed rectangle, clipped to open ground.
+func _charge_area(skill: Dictionary, ray: Vector2) -> Vector2:
+	var size := Vector2(skill.width, skill.height) * melee_area_scale(skill)
+	size.x = Charge.path_length(field, field.position_on_map, ray, size.x)
+	return size if size.x >= 8.0 else Vector2.ZERO
+
+
 func melee_radius(skill: Dictionary, slot := "") -> float:
 	return skill.radius * melee_area_scale(skill, slot)
 
@@ -198,7 +208,7 @@ func counter_on_hit(attacker: Dictionary) -> void:
 
 
 func can_use(id: String) -> bool:
-	if field.closed or melee != null or heavy_swing != null or guard != null or thrust != null or leap != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
+	if field.closed or melee != null or heavy_swing != null or guard != null or thrust != null or leap != null or charge != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
 	if id == "taming":
 		var reason := Game.Pets.taming_block()
@@ -284,6 +294,13 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	if skill.castType == "area" and (skill.category == "무기" or skill.get("requiredWeapon") == "melee"):
 		point = melee_center(point, cast_distance(skill))
 	var travel := 0.0
+	var charge_area := Vector2.ZERO
+	if id == Charge.ID:
+		movement = direction(origin, point)
+		charge_area = _charge_area(skill, movement)
+		if charge_area == Vector2.ZERO:
+			Toast.post("돌진할 수 있는 방향을 선택하세요.")
+			return false
 	var leap_plan := {}
 	if id == "leaping_strike":
 		leap_plan = LeapingStrike.plan(field, point, equipped_slot("axe"))
@@ -392,6 +409,8 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 						field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
 				else:
 					melee.impact(field)
+		Charge.ID:
+			charge = Charge.new(field, weapon_slot, movement, charge_area.x, charge_area.y, damage)
 		Thrust.PIERCING:
 			thrust = Thrust.new(field, skill, weapon_slot, melee_area_scale(skill, weapon_slot), damage)
 			thrust.release(field, melee_shape(point))
@@ -593,6 +612,8 @@ func advance(delta: float) -> void:
 		thrust.advance(field)
 		if field.attack_duration <= 0.0:
 			thrust = null
+	if charge and field.attack_duration <= 0.0:
+		charge = null
 	if leap:
 		leap.impact(field)
 		if field.attack_duration <= 0.0:
@@ -855,9 +876,17 @@ func lightning_frame(fx: Dictionary) -> int:
 
 
 func draw_ground() -> void:
-	if aiming == Thrust.PIERCING:
+	if aiming == Charge.ID:
+		var skill: Dictionary = Game.data.active[aiming]
+		var origin: Vector2 = field.position_on_map
+		var ray := direction(origin, cursor())
+		var area := _charge_area(skill, ray)
+		Charge.draw_range(field.world_view, origin, ray, area.x, area.y, field.clock)
+	elif aiming == Thrust.PIERCING:
 		var skill: Dictionary = Game.data.active[aiming]
 		Thrust.draw_range(field.world_view, melee_shape(cursor()), Vector2(skill.width, skill.height) * melee_area_scale(skill))
+	if charge:
+		charge.draw_ground(field.world_view, field.clock)
 	if thrust:
 		thrust.draw_ground(field.world_view, field.attack_elapsed)
 	if leap_mark:
@@ -1001,7 +1030,7 @@ func draw() -> void:
 		Thrust.SpearPose.draw_flash(field.world_view, thrust.shape, thrust.dimensions, field.attack_elapsed)
 	if aiming.begins_with("give:"):
 		field.world_view.draw_arc(field.position_on_map, field.Care.GIVE_RANGE, 0, TAU, 64, Color("#a7fcbeaa"), 2)
-	elif aiming != "" and aiming != Thrust.PIERCING:
+	elif aiming not in ["", Thrust.PIERCING, Charge.ID]:
 		draw_aim(Game.data.active[aiming])
 
 

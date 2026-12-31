@@ -456,6 +456,10 @@ func _add_slot(parent: Control, index: int) -> void:
 
 
 func refresh_slots() -> void:
+	# The inventory can pause a charge. Do not resume it with a different weapon.
+	if skills.charge and Game.item_at_slot(attack_slot).get("type") != skills.charge.weapon:
+		attack_duration = 0.0
+		skills.interrupt_motion()
 	if not testing:
 		combat_activity.equip(Game.player, Game.data.items)
 	for actor: Dictionary in party.actors:
@@ -733,11 +737,11 @@ func _process(delta: float) -> void:
 	# Share this frame’s stats for movement, recovery and raid rescue estimates.
 	# Attacks and incoming hits still recalculate power/defense after passive gains.
 	var stats := Game.stats()
-	var leaping := skills.leap != null
-	var dashing := skills.dash_left > 0 or leaping
+	var skill_moving := skills.leap != null or skills.charge != null
+	var dashing := skills.dash_left > 0 or skill_moving
 	if not raid_spectating:
-		if leaping:
-			# Advance the jump before the camera and formation sample our feet.
+		if skill_moving:
+			# Advance skill movement before the camera and formation sample our feet.
 			_tick_basic_attack(delta)
 			movement = Vector2.ZERO
 		_move_adventurer(movement, Input.is_key_pressed(KEY_SHIFT), delta, stats)
@@ -760,7 +764,10 @@ func _process(delta: float) -> void:
 		locomotion_time = 0.0
 	else:
 		locomotion_time = fmod(locomotion_time + delta * (18 if running else (12 if walking else 6)), 4.0)
-	if not raid_spectating and not leaping:
+	if skills.charge and skills.charge.driving(attack_elapsed):
+		running = moved
+		locomotion_time = fmod(skills.charge.traveled / 16.0, 4.0)
+	if not raid_spectating and not skill_moving:
 		_tick_basic_attack(delta)
 	if not testing:
 		if moved:
@@ -1654,7 +1661,7 @@ func _track_aim(target: Vector2) -> void:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.guard or skills.thrust or skills.leap or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
+	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.guard or skills.thrust or skills.leap or skills.charge or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
 	var left := Game.attack_weapon("left")
 	var right := Game.attack_weapon("right")
@@ -1740,6 +1747,8 @@ func _advance_attack(delta: float) -> void:
 			skills.melee.update_motion(self)
 		elif skills.leap:
 			skills.leap.move(self)
+		elif skills.charge:
+			skills.charge.move(self)
 		# Skill hits come from the skill area, never from the basic blade sweep.
 		if attack_kind == "unarmed":
 			if previous < JAB_CONTACT and attack_elapsed >= JAB_CONTACT:
@@ -1752,7 +1761,9 @@ func _advance_attack(delta: float) -> void:
 	if spear_attack or Game.player.appearance.weapon.get("family") == "two_spear":
 		# Skill poses retain their own windup, thrust and contact timeline.
 		var stage := -1.0
-		if spear_attack:
+		if skills.charge:
+			stage = skills.charge.phase(attack_elapsed)
+		elif spear_attack:
 			stage = 1.0 if skill_swing or attack_duration == 0.0 else attack_elapsed / attack_duration
 		# The next swing starts later in this tick, after the cooldown reaches zero.
 		var follow := attack_held and not skill_swing and clock >= player_stun_until and not exhausted()
@@ -2988,6 +2999,8 @@ func _hit_tint(until: float, base := Color.WHITE) -> Color:
 
 
 func _weapon_phase() -> float:
+	if skills.charge:
+		return skills.charge.phase(attack_elapsed)
 	if skills.melee:
 		return skills.melee.phase(attack_elapsed, swing, attack_direction)
 	return attack_elapsed / attack_duration
@@ -3017,6 +3030,8 @@ func _draw_adventurer(player_step: Vector2) -> void:
 		if attack_kind == "unarmed":
 			var offset := _jab_pull() - 3 * _jab_extension()
 			lean = Vector2(roundf(offset * absf(attack_direction.x)), roundf(-offset * attack_direction.y))
+		elif skills.charge and skills.charge.driving(attack_elapsed):
+			lean = Vector2(-3, 1)
 		elif skills.thrust:
 			lean = skills.thrust.motion.lean(attack_elapsed)
 		elif skills.leap:
@@ -3085,7 +3100,7 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		var thrust: bool = sprite.get("family") == "two_spear"
 		var aim := attack_direction if active and not ranged else aim_direction
 		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow", 0.0, thrust, swing if active else null)
-		if thrust and (not active or not skill_swing):
+		if thrust and (not active or not skill_swing or skills.charge):
 			pose = spear_carry.pose(pose, center, facing)
 		var ready_in_front := false
 		if dual:

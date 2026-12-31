@@ -29665,6 +29665,24 @@
       "useEffect": "learnSkill",
       "learnSkill": "piercing_thrust"
     },
+    "book_charge": {
+      "weight": 0.5,
+      "name": "스킬북 : 돌진",
+      "englishName": "Skill Book: Charge",
+      "itemClass": "책",
+      "grade": "E",
+      "price": 8000,
+      "craftValue": 0,
+      "effect": "돌진 스킬 획득",
+      "saleLocation": "서점",
+      "saleCity": "0",
+      "preferredLocation": "서점",
+      "description": "스킬북 : 돌진",
+      "itemSheet": true,
+      "category": "consumable",
+      "useEffect": "learnSkill",
+      "learnSkill": "charge"
+    },
     "black_iron_ore": {
       "category": "material",
       "itemSheet": true,
@@ -34479,6 +34497,26 @@
       "additionalDamage": 0.02,
       "description": "지정한 방향으로 창을 깊게 찔러 직사각형 안의 모든 적에게 한 번씩 피해를 준다. 양손 창의 실제 범위는 폭 1.2타일, 길이 4.8타일이다.",
       "icon": "assets/skills/piercing_thrust.png"
+    },
+    "charge": {
+      "id": "charge",
+      "name": "돌진",
+      "englishName": "Charge",
+      "category": "무기",
+      "school": "창",
+      "grade": "E",
+      "castType": "meleeArea",
+      "width": 320,
+      "height": 64,
+      "requiredWeapon": "spear",
+      "resource": "sp",
+      "cost": 22,
+      "additionalCost": 0.5,
+      "cooldown": 9,
+      "multiplier": 1.35,
+      "additionalDamage": 0.02,
+      "description": "창을 내밀고 지정한 방향으로 최대 6타일을 돌진해 경로에 있는 적마다 한 번씩 피해를 준다. 벽이나 장애물 앞에서 멈춘다.",
+      "icon": "assets/skills/charge.png"
     }
   },
   "templates": {

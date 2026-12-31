@@ -656,6 +656,139 @@ func _check_piercing_thrust(s: SceneTree) -> void:
 	s.check(skills.thrust == null and field.effects.is_empty(), "stun interrupts Piercing Thrust")
 
 
+func _check_charge(s: SceneTree) -> void:
+	var id := "charge"
+	var skills = field.skills
+	var p: Dictionary = s.game.player
+	var skill: Dictionary = s.game.data.active[id]
+	var point := ORIGIN + Vector2.RIGHT * 100
+	s.check(skill.school == "창" and skill.requiredWeapon == "spear" and skill.castType == "meleeArea"
+		and skill.multiplier == 1.35 and skill.additionalDamage == 0.02 and skill.additionalCost == 0.5
+		and s.game.texture(skill.icon) != null, "Charge skill, progression and icon")
+	field.position_on_map = ORIGIN
+	field.enemies.clear()
+	field.effects.clear()
+	field.cooldowns.clear()
+	p.activeSkills.append(id)
+	p.quickSlots[0] = "skill:" + id
+	p.activeProgress[id] = {"level":0, "xp":0}
+	p.items = [{"type":"bardiche", "slot":"left"}]
+	p.sp = 100
+	s.check(not skills.cast(id, point) and p.sp == 100, "polearms cannot charge")
+	p.items[0].type = "spear"
+	p.sp = 21
+	s.check(not skills.cast(id, point) and p.sp == 21 and field.cooldowns.is_empty(), "insufficient SP prevents Charge")
+	p.sp = 100
+	field._use_slot(0, true)
+	s.check(skills.aiming == id and skills.charge == null, "Charge slot aims before committing")
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_RIGHT
+	field._gui_input(click)
+	s.check(skills.aiming.is_empty() and p.sp == 100 and field.cooldowns.is_empty(), "cancel Charge aim for free")
+
+	# A near click sets direction only. The spear point crosses the targets
+	# before the player's feet, even when one frame covers the entire sweep.
+	for level: int in [0, 3]:
+		var ray := Vector2.RIGHT if level == 0 else Vector2(-0.8, 0.6)
+		p.items[0].type = "spear" if level == 0 else "partisan"
+		p.activeProgress[id] = {"level":level, "xp":0}
+		p.skills.spear = {"level":0, "xp":0}
+		p.sp = 100
+		field.position_on_map = ORIGIN
+		field.enemies.clear()
+		field.effects.clear()
+		field.cooldowns.clear()
+		var victims: Array[Dictionary] = []
+		for offset: Vector2 in [Vector2(124, 0), Vector2(216, 38.3), Vector2(330, 0),
+				Vector2(230, -38.5), Vector2(-10, 0), Vector2(385, 0)]:
+			var enemy := _dummy(0)
+			enemy.at = ORIGIN + ray * offset.x + ray.orthogonal() * offset.y
+			victims.append(enemy)
+		var power: float = s.game.attack_power(s.game.stats(), "left") * (1.35 + level * 0.02)
+		field._use_slot(0)
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = field.world_view.transform * (ORIGIN + ray * 100)
+		field._gui_input(click)
+		s.check(skills.charge != null and is_equal_approx(skills.charge.damage, power)
+			and p.sp == (78 if level == 0 else 77) and p.activeProgress[id].xp == 1 and field.cooldowns.get(id) == 9
+			and skills.dodge_until <= field.clock and not skills.cast(RUSH, point), "one paid Charge without dodge or skill overlap")
+		if level == 0:
+			_step(0.22)
+			s.check(field.position_on_map == ORIGIN and field.effects.is_empty(), "extend the spear before advancing")
+			_step(0.13)
+			s.check(field.position_on_map.x > ORIGIN.x and field.position_on_map.x < victims[0].at.x
+				and victims[0].hp < HEALTH and victims[1].hp == HEALTH and field.effects.size() == 1,
+				"first Charge contact follows the tip rather than the caster or the whole rectangle")
+			victims[4].at = ORIGIN + ray * 40
+		_step(1.0)
+		s.check(field.position_on_map.is_equal_approx(ORIGIN + ray * 384) and skills.charge == null
+			and field.effects.size() == 3 and p.skills.spear.xp == 1 and not skills.cast(id, point),
+			"six-tile Charge pierces the line with one practice and no cooldown bypass")
+		for i in victims.size():
+			s.check((victims[i].hp < HEALTH) == (i < 3), "Charge hits only targets on the traversed path %d" % i)
+
+	field.position_on_map = ORIGIN
+	field.enemies.clear()
+	field.effects.clear()
+	field.cooldowns.clear()
+	p.sp = 100
+	# A rushing enemy can move from just ahead of the spear to just behind
+	# its previous tip in one frame. Test width at the instant of crossing.
+	p.items[0].type = "spear"
+	field.floor_data.trees.append({"x":ORIGIN.x + 28, "y":ORIGIN.y, "style":0})
+	s.check(not skills.cast(id, point) and p.sp == 100 and field.cooldowns.is_empty(),
+		"a tree immediately ahead blocks Charge without spending SP or cooldown")
+	field.floor_data.trees.pop_back()
+	var approaching := _dummy(161)
+	var late := _dummy(161)
+	late.at.y += 50
+	s.check(skills.cast(id, point), "begin head-on Charge")
+	_step(0.35)
+	s.check(approaching.hp == HEALTH and late.hp == HEALTH, "no early hit before the tip reaches the target")
+	approaching.at.x -= 3
+	late.at = approaching.at
+	_step(1.0 / 60.0)
+	s.check(approaching.hp < HEALTH and late.hp == HEALTH, "moving Charge target crosses the tip inside the strip only")
+	_step(1.0)
+	s.check(field.effects.size() == 1, "moving Charge contact cannot repeat")
+	field.position_on_map = ORIGIN
+	field.enemies.clear()
+	field.effects.clear()
+	field.cooldowns.clear()
+	p.sp = 100
+	var protected := _dummy(240)
+	var wall := AStarGrid2D.new()
+	wall.region = Rect2i(0, 0, 38, 29)
+	wall.update()
+	wall.set_point_solid(Vector2i(12, 9))
+	field.navigation = wall
+	s.check(skills.cast(id, point), "Charge can approach a distant wall")
+	_step(1.0)
+	s.check(field.position_on_map.x > ORIGIN.x and field.position_on_map.x < 12 * field.TILE
+		and field._passable(field.position_on_map) and protected.hp == HEALTH, "Charge cannot cross or stab through a wall")
+	field.navigation = null
+	field.position_on_map = ORIGIN
+	field.cooldowns.clear()
+	s.check(skills.cast(id, point), "begin Charge before changing weapons")
+	_step(0.2)
+	p.items[0].type = "bardiche"
+	field.refresh_slots()
+	_step(0.5)
+	s.check(skills.charge == null and field.position_on_map == ORIGIN and protected.hp == HEALTH,
+		"removing a spear during windup cannot resume Charge with a polearm")
+	field.cooldowns.clear()
+	p.items[0].type = "spear"
+	p.sp = 100
+	s.check(skills.cast(id, point), "begin interruptible Charge")
+	_step(0.35)
+	var stop: Vector2 = field.position_on_map
+	field.stun_party_member({}, field.clock + 0.2)
+	_step(1.0)
+	s.check(skills.charge == null and field.position_on_map == stop and protected.hp == HEALTH,
+		"stun cancels residual Charge travel and damage")
+
+
 func run(s: SceneTree) -> void:
 	var game: Node = s.game
 	var original: Dictionary = game.player
@@ -817,6 +950,7 @@ func run(s: SceneTree) -> void:
 	_check_armor_break(s)
 	_check_thrust(s)
 	_check_piercing_thrust(s)
+	_check_charge(s)
 	field.free()
 	game.player = original
 	game.log_entries.assign(journal)

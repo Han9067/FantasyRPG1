@@ -8,7 +8,7 @@ func run(suite: SceneTree) -> void:
 	game.player = original.duplicate(true)
 	var p: Dictionary = game.player
 	p.quickSlots.fill(null)
-	p.gold = 100000
+	p.gold = 120000
 	p.cityReputation[str(p.city)] = 0
 	var spear_book: Dictionary = game.data.items.book_piercing_thrust
 	suite.check(game.stock("bookstore").count("book_piercing_thrust") == 1 and not game.data.items.has("book_rapid_thrust")
@@ -19,11 +19,15 @@ func run(suite: SceneTree) -> void:
 	var stock: Array = game.stock("bookstore")
 	suite.check(stock.has("book_smash") and stock.has("book_piercing_thrust") and stock.has("book_taunt")
 		and not stock.has("book_wide_slash") and not stock.has("book_heavy_swing")
-		and not stock.has("book_knockback_swing"), "F books at 200 reputation")
+		and not stock.has("book_knockback_swing") and not stock.has("book_charge"), "F books at 200 reputation")
 	p.cityReputation[str(p.city)] = 201
 	stock = game.stock("bookstore")
 	suite.check(stock.has("book_wide_slash") and stock.has("book_heavy_swing")
-		and stock.has("book_knockback_swing"), "E books at 201 reputation")
+		and stock.has("book_knockback_swing") and stock.count("book_charge") == 1, "E books at 201 reputation")
+	var charge_book: Dictionary = game.data.items.book_charge
+	suite.check(charge_book.inventoryId == "SkillBook_Charge" and charge_book.learnSkill == "charge"
+		and charge_book.grade == "E" and charge_book.price == 8000 and charge_book.weight == 0.5,
+		"Charge book matches the item sheet")
 	var knockback: Dictionary = game.data.items.book_knockback_swing
 	suite.check(knockback.grade == "E" and knockback.price == 8000, "Knockback Swing book grade and price")
 	var tooltip = load("res://scripts/item_tooltip.gd").new()
@@ -44,6 +48,16 @@ func run(suite: SceneTree) -> void:
 	suite.check(game._prepare_journey(legacy, game.log_entries) and legacy.items == before.items
 		and legacy.activeSkills == before.activeSkills and legacy.quickSlots == before.quickSlots,
 		"existing spear book keeps its position and quantity without granting a skill")
+	tooltip.describe({"type":"book_charge"}, "bookstore", true)
+	suite.check(tooltip.title == "스킬북 : 돌진" and tooltip.rows == [["돌진 스킬 획득", ""]]
+		and tooltip.description.is_empty(), "Charge book is available")
+	old_gold = p.gold
+	suite.check(game.buy("bookstore", "book_charge") and p.gold == old_gold - charge_book.price
+		and game.use_item(p.items.back()) and game.quantity("book_charge") == 0
+		and p.activeSkills.has("charge") and p.quickSlots[1] == "skill:charge"
+		and p.quickSlots[0] == "skill:piercing_thrust", "Charge uses the next available quick slot")
+	suite.check(game.buy("bookstore", "book_charge") and not game.use_item(p.items.back())
+		and game.quantity("book_charge") == 1, "duplicate Charge book is preserved")
 	p.cityReputation[str(p.city)] = 500
 	stock = game.stock("bookstore")
 	suite.check(not stock.has("book_opportunistic_thrust") and not stock.has("book_leaping_strike")
@@ -69,15 +83,17 @@ func run(suite: SceneTree) -> void:
 			and game.use_item(p.items.back()) and p.activeSkills.has(id) and p.quickSlots.has("skill:" + id)
 			and game.quantity(book) == 0, "book can be learned and assigned: " + id)
 	tooltip.free()
-	# Existing swordsmen keep their skill ID, investment and remaining cooldown under the new stance.
+	# Revalidate skill investment and remaining cooldowns for both weapon families.
 	p.activeProgress.opportunistic_thrust = {"level":4, "xp":7}
 	p.skillCooldowns.opportunistic_thrust = 3.5
+	p.activeProgress.charge = {"level":2, "xp":3}
+	p.skillCooldowns.charge = 4.25
 	var copy := p.duplicate(true)
 	suite.check(game._prepare_journey(copy, game.log_entries) and copy.items == p.items and copy.activeSkills == p.activeSkills
 		and copy.quickSlots.has("skill:opportunistic_thrust") and copy.quickSlots.has("skill:leaping_strike")
 		and copy.quickSlots.has("skill:heavy_swing") and copy.quickSlots.has("skill:knockback_swing")
 		and copy.quickSlots.has("skill:piercing_thrust") and copy.quickSlots.has("skill:armor_break") and copy.activeProgress == p.activeProgress
-		and copy.skillCooldowns == p.skillCooldowns,
+		and copy.quickSlots[1] == "skill:charge" and copy.skillCooldowns == p.skillCooldowns,
 		"book inventory and learned skills survive slot validation")
 	game.player = original
 	game.log_entries.assign(journal)
