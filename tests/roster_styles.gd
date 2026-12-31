@@ -50,6 +50,7 @@ func verify(npc: Dictionary) -> void:
 		check(id == "magic_arrow" or game.AdventurerRoster.RANKS.find(grade) in range(rank + 1), "skill rank " + id)
 		check(entry.level >= limits[2] and entry.level <= limits[3], "skill level " + id)
 		check(id in ["dash", "magic_arrow", "taunt"] or skill.get("requiredWeapon") == npc.role
+			or (skill.get("requiredWeapon") == "melee" and npc.role in ["sword", "axe", "mace", "spear", "polearm"])
 			or (npc.role == "staff" and id in game.AdventurerRoster.ATTACK_MAGIC), "skill role " + id)
 	check(known.has("taunt") == (rank > 0 and pref.ends_with("_shield")), "taunt " + npc.id)
 	check(known.has("magic_arrow") == (pref == "staff"), "magic arrow " + npc.id)

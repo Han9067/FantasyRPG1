@@ -54,9 +54,9 @@ func advance(now: float) -> void:
 			sparks.remove_at(i)
 
 
-func melee_hit(at: Vector2, aim: Vector2, now: float, thrust: bool) -> void:
+func melee_hit(at: Vector2, aim: Vector2, now: float, thrust: bool, center := Vector2.ZERO, radius := 0.0) -> void:
 	if at.is_finite():
-		sparks.append({"at": at, "aim": aim, "start": now, "thrust": thrust,
+		sparks.append({"at": at, "aim": aim, "start": now, "thrust": thrust, "center": center, "radius": radius,
 			"life": THRUST_SPARK_TIME if thrust else SPARK_TIME})
 
 
@@ -82,11 +82,19 @@ func _jab_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
 		canvas.draw_line((point - ray * (5 - 4 * t)).round(), point.round(), color, 2)
 
 
+# A skill may clip a target at the very edge of its circle. Keep the flecks
+# inside it, including the far corner of each small pixel square.
+static func _inside(hit: Dictionary, point: Vector2, size: int) -> bool:
+	return hit.radius <= 0 or point.distance_to(hit.center) + size * 1.42 <= hit.radius
+
+
 func _thrust_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
 	canvas.draw_set_transform(hit.at, hit.aim.angle())
 	var tint := Color("#fffce3")
 	tint.a = 1.0 - t * t
 	var radius := roundi(11 * (1.0 - 2.0 * t))
+	if hit.radius > 0:
+		radius = mini(radius, floori(hit.radius - hit.at.distance_to(hit.center)) - 2)
 	if radius > 0:
 		canvas.draw_rect(Rect2(-radius, -2, radius * 2, 4), tint)
 		canvas.draw_rect(Rect2(-2, -radius, 4, radius * 2), tint)
@@ -94,7 +102,8 @@ func _thrust_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
 	tint = Color("#fff3c1", tint.a)
 	for angle: float in [-1.4, -0.7, 0.18, 0.8, 1.45]:
 		var point := Vector2.from_angle(angle) * (4 + t * 23)
-		canvas.draw_rect(Rect2(point.round(), Vector2.ONE * size), tint)
+		if _inside(hit, hit.at + point.round().rotated(hit.aim.angle()), size):
+			canvas.draw_rect(Rect2(point.round(), Vector2.ONE * size), tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
@@ -110,7 +119,8 @@ func draw_sparks(canvas: Node2D, now: float) -> void:
 		var size := 4 if t < 0.55 else 2
 		for angle: float in [-1.6, -0.72, 0.28, 1.23]:
 			var point: Vector2 = hit.at + hit.aim.rotated(angle) * (6 + 20 * t)
-			canvas.draw_rect(Rect2(point.round(), Vector2.ONE * size), Color(1, 0.97, 0.84, 1.0 - t * t))
+			if _inside(hit, point.round(), size):
+				canvas.draw_rect(Rect2(point.round(), Vector2.ONE * size), Color(1, 0.97, 0.84, 1.0 - t * t))
 
 
 func draw_dash(canvas: Node2D, now: float) -> void:

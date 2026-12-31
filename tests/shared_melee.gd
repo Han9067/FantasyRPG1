@@ -1,0 +1,179 @@
+extends RefCounted
+
+const DOUBLE := "double_slash"
+const RUSH := "dash_attack"
+const ORIGIN := Vector2(600, 600)
+const HEALTH := 10000
+var field: Control
+
+
+# Advance the player's actions in field order without allowing the dummies to move.
+func _step(dt: float) -> void:
+	field.clock += dt
+	if field.skills.dash_left > 0.0:
+		field.skills.advance_dash(dt)
+	field._tick_basic_attack(dt)
+	field.skills.advance(dt)
+
+
+func _dummy(distance: float) -> Dictionary:
+	var enemy: Dictionary = field._spawn("slime", ORIGIN + Vector2.RIGHT * distance)
+	enemy.hp = HEALTH
+	field.enemies.append(enemy)
+	return enemy
+
+
+func run(s: SceneTree) -> void:
+	var game: Node = s.game
+	var original: Dictionary = game.player
+	var journal: Array = game.log_entries.duplicate()
+	game.player = original.duplicate(true)
+	var p: Dictionary = game.player
+	p.items.clear()
+	p.quickSlots.fill(null)
+	p.activeSkills.clear()
+	p.activeProgress = {}
+	p.skillCooldowns = {}
+	p.gold = 6000
+	p.cityReputation[str(p.city)] = 0
+	for id: String in [DOUBLE, RUSH]:
+		var skill: Dictionary = game.data.active[id]
+		var book := "book_" + id
+		s.check(skill.category == "일반" and skill.grade == "F" and skill.castType == "area"
+			and skill.radius == 48 and skill.cooldown == 4 and skill.resource == "sp"
+			and skill.cost == (8 if id == DOUBLE else 20) and skill.multiplier == (1.0 if id == DOUBLE else 1.1)
+			and skill.additionalDamage == 0.01 and skill.additionalCost == 0.25 and game.texture(skill.icon) != null,
+			"active sheet and icon for " + id)
+		s.check(game.data.items[book].name == "스킬북 : " + skill.name and game.buy("bookstore", book)
+			and game.use_item(p.items.back()) and id in p.activeSkills and ("skill:" + id) in p.quickSlots,
+			"F bookstore acquisition and quick slot for " + id)
+	s.check(p.gold == 0 and "dash" not in p.activeSkills, "both books cost 3000 and do not unlock Space dash")
+	field = load("res://scripts/expedition.gd").new()
+	field.region = game.data.regions.filter(func(r): return r.id == "grassland")[0]
+	field.size = Vector2(1920, 1080)
+	s.root.add_child(field)
+	field.set_process(false)
+	field.position_on_map = ORIGIN
+	field.enemies.clear()
+	var skills = field.skills
+	var far := ORIGIN + Vector2.RIGHT * 400
+	p.sp = 100
+	p.spRecovering = false
+	for type: String in ["", "bow", "staff", "kite_shield"]:
+		p.items = [] if type.is_empty() else [{"type":type, "slot":"right" if type == "kite_shield" else "left"}]
+		s.check(not skills.cast(DOUBLE, far) and not skills.cast(RUSH, far), "requires a melee weapon: " + type)
+	p.items = [{"type":"sword", "slot":"left"}]
+	s.check(not skills.dash_left and field.cooldowns.is_empty() and p.sp == 100, "weapon rejection costs nothing")
+	p.sp = 19
+	s.check(not skills.cast(RUSH, far) and p.sp == 19 and field.cooldowns.is_empty(), "insufficient SP cannot start a rush")
+	p.sp = 100
+	field._use_slot(1, true)
+	s.check(skills.aiming == RUSH, "numbered skill starts aimed Dash Attack")
+	var cancel := InputEventMouseButton.new()
+	cancel.button_index = MOUSE_BUTTON_RIGHT
+	cancel.pressed = true
+	field._gui_input(cancel)
+	s.check(skills.aiming.is_empty() and p.sp == 100 and field.cooldowns.is_empty(), "cancel before moving, spending or starting cooldown")
+	# A weapon swap changes only this user's reach, never the shared definition.
+	var reach := {"sword":128, "axe":128, "mace":128, "claymore":192, "partisan":192, "bardiche":192}
+	for type: String in reach:
+		field.enemies.clear()
+		field.cooldowns.clear()
+		field.effects.clear()
+		field.action_fx.reset()
+		p.items[0].type = type
+		p.sp = 100
+		var target := _dummy(reach[type])
+		var near := _dummy(20)
+		s.check(skills.cast_distance(game.data.active[DOUBLE]) == reach[type] and skills.cast_distance(game.data.active[RUSH]) == 192,
+			"one/two-handed reach for " + type)
+		s.check(skills.cast(DOUBLE, far), "Double Attack accepted for " + type)
+		_step(0.65)
+		s.check(field.effects.size() == 2 and target.hp < HEALTH and near.hp == HEALTH and p.sp == 92,
+			"both impacts survive a long frame and do not hit the gap: " + type)
+		var thrust: bool = game.data.items[type].kind == "spear"
+		var sparks: Array = field.action_fx.sparks
+		s.check(sparks.size() == 2 and sparks.all(func(spark):
+			return spark.thrust == thrust and spark.at.distance_to(target.at) <= 48),
+			"both weapon impacts confined to the designated circle: " + type)
+		field.enemies.clear()
+		field.effects.clear()
+		field.action_fx.reset()
+		var distant := _dummy(192)
+		s.check(skills.cast(RUSH, far), "Dash Attack accepted for " + type)
+		_step(0.65)
+		s.check(field.effects.size() == 1 and distant.hp < HEALTH and p.sp == 72
+			and sparks.size() == 1 and sparks[0].thrust == thrust, "one arrival impact: " + type)
+		field.position_on_map = ORIGIN
+	# Check pre-roll power per hand so damage variance and critical hits cannot affect the test.
+	p.items = [{"type":"sword", "slot":"left"}, {"type":"warhammer", "slot":"right"}]
+	field.enemies.clear()
+	field.cooldowns.clear()
+	field.effects.clear()
+	p.sp = 100
+	var first := _dummy(128)
+	s.check(skills.cast(DOUBLE, far) and not skills.cast(RUSH, far), "dual combo cannot be interrupted by a simultaneous rush")
+	_step(0.15)
+	var hands: Array = skills.melee.hands
+	s.check(hands.size() == 2 and hands[0].power == game.attack_power(game.stats(), "left")
+		and hands[1].power == game.attack_power(game.stats(), "right") and hands[1].power > hands[0].power,
+		"each hand gets its own total attack power")
+	var strike: int = HEALTH - first.hp
+	s.check(field.attack_slot == "left" and strike > 0 and field.effects.size() == 1, "first hand hits once")
+	_step(0.15)
+	s.check(field.attack_slot == "right" and field.swing and not field.swing.reverse_cut
+		and HEALTH - first.hp > strike, "stronger offhand swings in the normal direction")
+	_step(0.4)
+	s.check(field.effects.size() == 2 and p.sp == 92 and not first.has("status"), "no extra basic attack, weapon proc or SP expense")
+	# Intercept an enemy before the cursor. Set the farther one first so this also tests ordering.
+	field.enemies.clear()
+	field.cooldowns.clear()
+	field.effects.clear()
+	p.sp = 100
+	var beyond := _dummy(192)
+	var blocking := _dummy(110)
+	s.check(skills.cast(RUSH, far) and p.sp == 80 and field.cooldowns.get(RUSH) == 4 and skills.dodge_until <= field.clock,
+		"Dash Attack charges once without granting dodge frames")
+	s.check(skills.melee.hands.size() == 1 and is_equal_approx(skills.melee.hands[0].power, game.attack_power(game.stats(), "left") * 1.1),
+		"dual rush uses main-hand power once")
+	for frame in 18:
+		_step(1.0 / 60)
+		if skills.dash_left <= 0:
+			break
+		s.check(blocking.hp == HEALTH, "rush has no early damage")
+	var stop: Vector2 = field.position_on_map
+	s.check(stop.x > ORIGIN.x and stop.x < blocking.at.x and blocking.hp < HEALTH and beyond.hp == HEALTH
+		and field.effects.size() == 1, "first obstruction takes main-hand damage on the arrival frame")
+	_step(0.65)
+	s.check(field.position_on_map == stop and field.effects.size() == 1 and not skills.cast(RUSH, far) and p.sp == 80,
+		"no second strike, travel or repeat during cooldown")
+	field.position_on_map = ORIGIN
+	field.cooldowns.clear()
+	field.effects.clear()
+	field.floor_data.trees.append({"x":ORIGIN.x + 48, "y":ORIGIN.y, "style":0})
+	skills.cast(RUSH, far)
+	_step(0.65)
+	field.floor_data.trees.pop_back()
+	s.check(field.position_on_map.x < ORIGIN.x + 48 and field.effects.is_empty(), "no rush or damage through a tree")
+	field.enemies.clear()
+	field.position_on_map = ORIGIN
+	field.cooldowns.clear()
+	p.sp = 100
+	s.check(skills.cast(RUSH, far), "clear path allows the full dash")
+	_step(0.1)
+	s.check(field.position_on_map.is_equal_approx(ORIGIN + Vector2.RIGHT * 96), "midway through a full dash")
+	_step(0.1)
+	s.check(field.position_on_map.is_equal_approx(ORIGIN + Vector2.RIGHT * 192) and skills.melee.hits == 1
+		and field.swing.extension(field._weapon_phase()) >= 0.99, "attack already extended at maximum travel")
+	_step(0.4)
+	field.position_on_map = ORIGIN
+	_dummy(128)
+	s.check(skills.cast(DOUBLE, far), "can attack again after the dash")
+	_step(0.15)
+	field.stun_party_member({}, field.clock + 0.2)
+	_step(0.5)
+	s.check(field.effects.size() == 1 and skills.melee == null and field.attack_duration == 0,
+		"stun cancels the second hit with no delayed damage")
+	field.free()
+	game.player = original
+	game.log_entries.assign(journal)

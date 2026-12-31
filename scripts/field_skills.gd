@@ -2,6 +2,7 @@ extends RefCounted
 
 # v318 field.js, spell-geometry.js and utility-skills.js use map pixels and milliseconds.
 # Store elapsed time in seconds throughout the Godot simulation.
+const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
 const ActionFx := preload("res://scripts/field_action_fx.gd")
 const ChainLightning := preload("res://scripts/chain_lightning.gd")
 const GroundFire := preload("res://scripts/field_ground_fire.gd")
@@ -14,6 +15,7 @@ const STATUS_SECONDS := {"출혈": 4.0, "중독": 5.0, "화상": 5.0, "동상": 
 var field: Control
 var aiming := ""
 var held_slot := -1
+var melee: MeleeSkill
 var dash_left := 0.0
 var dodge_until := 0.0
 var dash_direction := Vector2.ZERO
@@ -29,10 +31,15 @@ func _init(owner_field: Control) -> void:
 	field = owner_field
 
 
-func reset() -> void:
+func interrupt_motion() -> void:
+	melee = null
+	dash_left = 0
 	aiming = ""
 	held_slot = -1
-	dash_left = 0
+
+
+func reset() -> void:
+	interrupt_motion()
 	dodge_until = 0.0
 	visuals.clear()
 	scheduled.clear()
@@ -121,7 +128,20 @@ func _heal(ally: Dictionary, amount: int) -> void:
 	healing.begin(field.clock, {} if self_cast else ally, amount)
 
 
+func cast_distance(skill: Dictionary) -> float:
+	if skill.id == "double_slash":
+		var sprite := MeleeSkill.sprite(equipped_slot("melee"))
+		if int(sprite.get("equip_type", 0)) > 0:
+			return 3.0 * field.TILE
+	return skill.castDistance
+
+
 func equipped_slot(kind: String) -> String:
+	if kind == "melee":
+		for hand: String in ["left", "right"]:
+			if MeleeSkill.kind(hand) in MeleeSkill.KINDS:
+				return hand
+		return ""
 	for slot: String in ["left", "right"]:
 		var item: Dictionary = Game.data.items.get(Game.item_at_slot(slot).get("type", ""), {})
 		if item.get("kind") == kind:
@@ -130,7 +150,7 @@ func equipped_slot(kind: String) -> String:
 
 
 func can_use(id: String) -> bool:
-	if field.closed or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
+	if field.closed or melee != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
 	if id == "taming":
 		var reason := Game.Pets.taming_block()
@@ -209,11 +229,19 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		if id == "taming" and (selected.has("egg") or Game.data.monsters[selected.kind].get("taming", 1) != 0):
 			Toast.post("길들일 수 없는 대상입니다.")
 			return false
-	if skill.castType == "area" and skill.category == "무기":
-		point = melee_center(point, skill.castDistance)
+	if skill.castType == "area" and (skill.category == "무기" or skill.get("requiredWeapon") == "melee"):
+		point = melee_center(point, cast_distance(skill))
+	var travel := 0.0
+	if id == "dash_attack":
+		var plan := MeleeSkill.dash_plan(field, point, equipped_slot("melee"))
+		if not plan.valid:
+			Toast.post("질주할 수 있는 경로를 선택하세요.")
+			return false
+		point = plan.point
+		travel = plan.travel
 	if id == "firestorm" and not Rect2(Vector2.ZERO, field.world_size).has_point(point):
 		return false
-	if skill.castType == "area" and (origin.distance_to(point) > skill.castDistance + 0.001 or not field._clear_line(origin, point)):
+	if skill.castType == "area" and (origin.distance_to(point) > cast_distance(skill) + 0.001 or not field._clear_line(origin, point)):
 		Toast.post("사거리와 시야 안의 지점을 선택하세요.")
 		return false
 	var learned: Dictionary = Game.player.get_or_add("activeProgress", {})
@@ -227,7 +255,9 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	var damage := 0.0
 	var weapon_slot := ""
 	var school: String = MAGIC_PRACTICE.get(skill.school, "")
-	if skill.category == "무기":
+	if skill.get("requiredWeapon") == "melee":
+		weapon_slot = equipped_slot("melee")
+	elif skill.category == "무기":
 		weapon_slot = equipped_slot(skill.requiredWeapon)
 		var power := Game.attack_power(stats, weapon_slot)
 		damage = maxf(1, power * (skill.multiplier + level * skill.additionalDamage))
@@ -290,23 +320,26 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			fx.front = 0.0
 			fx.epoch = field.party.orders.epoch
 			fx.struck = []
-		"double_slash", "chop", "smash":
+		"double_slash", "dash_attack":
+			melee = MeleeSkill.new(field, skill, point, weapon_slot, stats, level, travel)
+			if melee.dash:
+				field.walk_target = Vector2(-1, -1)
+				field.waypoints.clear()
+				dash_left = travel
+				dash_direction = origin.direction_to(point)
+				if dash_left > 0:
+					field.action_fx.begin_dash(field.clock, origin, dash_direction, field.facing,
+						field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
+				else:
+					melee.impact(field)
+		"chop", "smash":
 			var duration: float = skill.get("effectDuration", 350) / 1000.0
 			field.play_weapon_skill(weapon_slot, skill.requiredWeapon, point, duration)
 			var targets := melee_targets(point, skill.radius)
-			# Share credit between every target and both impacts of a single cast.
 			var practice := {"earned": false}
-			if id == "double_slash":
-				effect(id, point, duration)
-				# Both cuts use the same targets, even if they move between impacts.
-				for cut in 2:
-					scheduled.append({"id": id, "epoch":field.party.orders.epoch, "targets": targets, "damage": damage, "practice": practice,
-						"cut": cut, "due": field.clock + 0.07 + cut * 0.10})
-			else:
-				# Roll each target's status independently at the weapon's contact frame.
-				var swing = field.swing
-				var impact: float = duration * (swing.start + swing.end) / 2.0 if swing else 0.08
-				scheduled.append({"id": id, "epoch":field.party.orders.epoch, "targets": targets, "damage": damage, "practice": practice, "due": field.clock + impact})
+			var swing = field.swing
+			var impact: float = duration * (swing.start + swing.end) / 2.0 if swing else 0.08
+			scheduled.append({"id": id, "epoch":field.party.orders.epoch, "targets": targets, "damage": damage, "practice": practice, "due": field.clock + impact})
 		"chain_lightning":
 			var struck: Array[Dictionary] = []
 			var enemy := selected
@@ -334,7 +367,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 					effect(id, shape.origin, skill.effectDuration / 1000.0).angle = shape.get_rotation()
 					for enemy: Dictionary in field.enemies:
 						if enemy.hp > 0 and overlaps(shape, Vector2(skill.width, skill.height), field._enemy_bounds(enemy)) and field._clear_line(origin, enemy.at):
-							hit(enemy, skill, damage, -1, practice)
+							hit(enemy, skill, damage, practice)
 				"projectile":
 					emit(skill, point, damage)
 					for i in range(1, int(skill.get("burstCount", 1))):
@@ -410,7 +443,7 @@ func advance_breath(fx: Dictionary) -> void:
 			box.end, Vector2(box.position.x, box.end.y)])
 		if not Geometry2D.intersect_polygons(slice, body).is_empty() and field._clear_line(fx.origin, enemy.at):
 			fx.struck.append(enemy)
-			hit(enemy, skill, fx.damage, -1, {}, fx.epoch)
+			hit(enemy, skill, fx.damage, {}, fx.epoch)
 
 
 # The X axis runs from the near edge to the far edge. Test all four separating axes.
@@ -431,18 +464,23 @@ func advance_dash(delta: float) -> void:
 		var next: Vector2 = field.position_on_map + dash_direction * step
 		if not next.is_equal_approx(field._clamp_position(next)) or not field._can_step(field.position_on_map, next):
 			dash_left = 0
+			if melee:
+				field.attack_duration = 0.0
+				melee = null
 			dodge_until = 0.0
 			return
 		field.position_on_map = next
 		field.action_fx.dash_distance += step
 		dash_left = maxf(0, dash_left - step)
 		remaining -= step
+	if melee and melee.dash and dash_left == 0.0 and melee.hits == 0:
+		melee.impact(field)
 
 
 func area_hit(skill: Dictionary, point: Vector2, damage: float, launched := -1) -> void:
 	for enemy: Dictionary in field.enemies:
 		if enemy.hp > 0 and point.distance_to(enemy.at) <= skill.radius and field._clear_line(point, enemy.at):
-			hit(enemy, skill, damage, -1, {}, launched)
+			hit(enemy, skill, damage, {}, launched)
 
 
 func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, caster: Dictionary = {}) -> void:
@@ -468,6 +506,10 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 
 
 func advance(delta: float) -> void:
+	if melee:
+		melee.advance(field)
+		if field.clock - melee.started >= MeleeSkill.DURATION:
+			melee = null
 	healing.advance(field.clock)
 	taunt.advance(field.clock)
 	for i in range(missiles.size() - 1, -1, -1):
@@ -482,7 +524,7 @@ func advance(delta: float) -> void:
 		if event.has("targets"):
 			for target: Dictionary in event.targets:
 				if target.hp > 0 and target in field.enemies:
-					hit(target, skill, event.damage, event.get("cut", -1), event.practice, event.epoch)
+					hit(target, skill, event.damage, event.practice, event.epoch)
 		elif event.has("point"):
 			area_hit(skill, event.point, event.damage, event.epoch)
 		else:
@@ -535,7 +577,7 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 		if npc_shot and not field.party.orders.can_hit(enemy, field.clock, shot.epoch):
 			continue
 		if skill.get("piercing", false):
-			hit(enemy, skill, shot.damage, -1, {}, shot.epoch)
+			hit(enemy, skill, shot.damage, {}, shot.epoch)
 			shot.struck.append(enemy)
 		else:
 			var along := (bounds.get_center() - previous).dot(shot.ray)
@@ -557,7 +599,7 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 			if shot.caster.hp > 0:
 				field._direct_hit(nearest, shot.damage, true, 1.0, true, "normal", shot.launch_stats, shot.epoch, shot.caster)
 		else:
-			hit(nearest, skill, shot.damage, -1, {}, shot.epoch)
+			hit(nearest, skill, shot.damage, {}, shot.epoch)
 		return true
 	var blocked: bool = not field._clear_line(previous, shot.at)
 	if skill.id == "magic_arrow" and (blocked or shot.remaining <= 0):
@@ -572,7 +614,7 @@ func finish_arrow(shot: Dictionary, contact: Vector2) -> void:
 	tail.ray = shot.ray
 
 
-func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practice: Dictionary = {}, launched := -1) -> void:
+func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictionary = {}, launched := -1) -> void:
 	var element: String = Game.MAGIC_ELEMENTS.get(str(skill.get("school", "")).trim_suffix(" 마법"), "normal")
 	var impact: Dictionary = field._direct_hit(enemy, damage, skill.category == "마법", 1.0, false, element, {}, launched)
 	if impact.is_empty():
@@ -590,11 +632,6 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, cut := -1, practic
 		# Clear the shatter animation.
 		var number: Dictionary = field.effects.back()
 		number.at.y -= 60
-	if cut >= 0:
-		# Leave room for both numbers and let the tint clear before the return cut.
-		field.effects.back().at += Vector2(-16 if cut == 0 else 16, 0)
-		if cut == 0 and enemy.hp > 0:
-			enemy.hit_until = field.clock + 0.08
 	if enemy.hp <= 0:
 		return
 	var charged: bool = element == "electric" and enemy.get("status", {}).get("type") == "감전"
@@ -904,9 +941,13 @@ func draw_effect(fx: Dictionary) -> void:
 
 func draw_aim(skill: Dictionary) -> void:
 	var point := cursor()
-	if skill.castType == "area" and skill.category == "무기":
-		var center := melee_center(point, skill.castDistance)
+	if skill.castType == "area" and (skill.category == "무기" or skill.get("requiredWeapon") == "melee"):
+		var center := melee_center(point, cast_distance(skill))
 		var valid: bool = field._clear_line(field.position_on_map, center)
+		if skill.id == "dash_attack":
+			var plan := MeleeSkill.dash_plan(field, center, equipped_slot("melee"))
+			center = plan.point
+			valid = plan.valid
 		var edge := Color("#fff5c3") if valid else Color("#ff6753")
 		field.world_view.draw_circle(center, skill.radius, Color("#ffd43e35") if valid else Color("#ff473535"))
 		field.world_view.draw_arc(center, skill.radius, 0, TAU, 64, edge, 2)

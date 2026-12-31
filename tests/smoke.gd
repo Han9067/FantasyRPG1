@@ -167,7 +167,7 @@ func run() -> void:
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
-	check(book_ids.size() == 25, "distinct skill books retain individual IDs")
+	check(book_ids.size() == 26, "distinct skill books retain individual IDs")
 	test_city_markets()
 	test_market_trades()
 	test_market_restock()
@@ -384,6 +384,7 @@ func run() -> void:
 	test_luck()
 	test_element_damage()
 	test_active_skills()
+	load("res://tests/shared_melee.gd").new().run(self)
 	await test_taming_effect()
 	await test_skill_wheel()
 	await test_field_shortcuts()
@@ -8236,9 +8237,12 @@ func test_active_skills() -> void:
 	legacy.skillSchema = 2
 	legacy.skills.sword = {"level": 1, "xp": 5}
 	legacy.skills.reading = {"level": 3, "xp": 12}
-	legacy.activeSkills = ["head_splitter"]
+	legacy.activeSkills = ["head_splitter", "double_slash"]
 	legacy.activeProgress = {"head_splitter": {"level": 4, "xp": 3}}
-	legacy.skillCooldowns = {"head_splitter": 1.3}
+	legacy.activeProgress.double_slash = {"level": 6, "xp": 13}
+	legacy.skillCooldowns = {"head_splitter": 1.3, "double_slash": 2.25}
+	legacy.quickSlots[4] = "skill:double_slash"
+	legacy.items.append({"type": "book_double_slash", "x": 6, "y": 7, "quantity": 2})
 	legacy.quickSlots[0] = "skill:head_splitter"
 	legacy.quickSlots[7] = "skill:dash"
 	legacy.items.append({"type": "book_head_splitter", "x": 7, "y": 7, "count": 2})
@@ -8253,6 +8257,10 @@ func test_active_skills() -> void:
 		and game.player.skills.reading.level == 3 and game.player.skills.reading.xp == 12, "migration runs once and preserves life skills")
 	clear_test_saves()
 	game.save_path = original_path
+	check(game.player.activeSkills.count("double_slash") == 1 and "dash_attack" not in game.player.activeSkills
+		and game.player.quickSlots[4] == "skill:double_slash" and game.player.activeProgress.double_slash == {"level": 6, "xp": 13}
+		and game.player.skillCooldowns.double_slash == 2.25 and game.quantity("book_double_slash") == 2,
+		"old Double Slash skill, progress, cooldown, slot and book stack survive two loads without granting Dash Attack")
 	check(game.player.quickSlots[7] == null, "remove legacy numbered dash binding")
 	check(game.player.items.back().type == "book_chop" and game.player.items.back().count == 2, "old book stack becomes Chop")
 	check(game.player.activeSkills.has("chop") and game.player.quickSlots[0] == "skill:chop" and game.player.activeProgress.chop.level == 4 and game.player.skillCooldowns.chop == 1.3, "preserve learned axe skill")
@@ -8283,43 +8291,46 @@ func test_active_skills() -> void:
 	second.hp = 10000
 	outside.hp = 10000
 	field.enemies.append_array([second, outside])
+	enemy.at = origin + Vector2(110, 0)
 	field._use_slot(2)
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.position = field.world_view.transform * (origin + Vector2(310, 0))
 	field._gui_input(click)
-	check(skills.aiming == "" and not field.attack_held and field.skill_swing and field.swing != null, "confirm circle with one cosmetic sword swing")
-	check(skills.visuals.back().at.is_equal_approx(origin + Vector2(96, 0)) and skills.scheduled.size() == 2, "distant cursor clamps to 96 pixels, cuts scheduled")
+	check(skills.aiming == "" and not field.attack_held and field.skill_swing and skills.visuals.is_empty(), "start weapon motion without a remote slash animation")
 	check(not skills.cast("double_slash", point) and game.player.sp == cost_before - 8, "one SP payment and shared cooldown")
-	field.clock += 0.06
-	field._tick_basic_attack(0.06)
-	skills.advance(0.06)
-	check(enemy.hp == 10000 and second.hp == 10000 and outside.hp == 10000, "no extra basic hit during sword motion")
-	field.clock += 0.02
-	field._tick_basic_attack(0.02)
-	skills.advance(0.02)
+	field.clock += 0.12
+	field._tick_basic_attack(0.12)
+	skills.advance(0.12)
+	check(enemy.hp == 10000 and second.hp == 10000 and outside.hp == 10000, "no premature damage or extra basic hit during windup")
+	field.clock += 0.03
+	field._tick_basic_attack(0.03)
+	skills.advance(0.03)
 	var first_hp: float = enemy.hp
 	var other_hp: float = second.hp
-	check(first_hp < 10000 and other_hp < 10000 and outside.hp == 10000, "first cut hits only the captured group")
+	check(first_hp < 10000 and other_hp < 10000 and outside.hp == 10000, "first impact at the clamped circle only")
 	second.at += Vector2.RIGHT * 160
 	outside.at = enemy.at
-	field.clock += 0.08
-	skills.advance(0.08)
-	check(enemy.hp == first_hp and second.hp == other_hp and enemy.hit_until <= field.clock, "first flash clears before second cut")
-	field.clock += 0.02
-	skills.advance(0.02)
-	check(enemy.hp < first_hp and second.hp < other_hp and outside.hp == 10000, "second cut preserves targets despite movement")
+	field.clock += 0.12
+	field._tick_basic_attack(0.12)
+	skills.advance(0.12)
+	check(enemy.hp == first_hp and second.hp == other_hp and outside.hp == 10000, "no damage between strikes")
+	field.clock += 0.03
+	field._tick_basic_attack(0.03)
+	skills.advance(0.03)
+	check(enemy.hp < first_hp and second.hp == other_hp and outside.hp < 10000, "second impact rechecks who occupies the same circle")
 	check(game.player.skills.sword.xp == 1, "one sword XP across both cuts and multiple enemies")
-	check(field.effects[0].at.x < field.effects[2].at.x, "both damage numbers have space")
+	check(field.effects.size() == 4 and field.effects[0].at.x < field.effects[2].at.x, "both damage numbers have space")
 	var frost := Color("#8bcfff")
 	check(field._hit_tint(enemy.hit_until, frost).is_equal_approx(field.HIT_FLASH_COLOR), "damage flash overrides status tint")
 	field.clock += 0.15
 	var fading: Color = field._hit_tint(enemy.hit_until, frost)
 	check(fading != frost and fading != field.HIT_FLASH_COLOR, "damage tint fades before it expires")
 	check(field._hit_tint(field.clock, frost) == frost, "expired flash restores status tint")
-	field.clock += 0.03
-	field._tick_basic_attack(0.28)
-	skills.advance(0.18)
-	check(field.attack_duration == 0 and field.effects.size() == 4 and skills.visuals.is_empty(), "one motion, two hits per enemy and no blade contact damage")
+	field.clock += 0.20
+	field._tick_basic_attack(0.35)
+	skills.advance(0.35)
+	check(field.attack_duration == 0 and field.effects.size() == 4 and skills.visuals.is_empty(), "two motions with no extra weapon contact damage")
+	enemy.at = origin + Vector2(70, 0)
 	field.enemies.assign([enemy])
 	field._update_hud()
 	check(field.cooldown_labels[2].visible and field.cooldown_labels[2].text == "4.0", "cooldown displayed in slot")
@@ -8424,7 +8435,6 @@ func test_active_skills() -> void:
 	for strip: String in [recovery.sheet, recovery.groundSheet]:
 		var texture: Texture2D = game.texture(strip)
 		check(texture != null and texture.get_width() == texture.get_height() * recovery.frames, "meditation strip " + strip)
-	check(game.texture(game.data.active.double_slash.sheet).get_width() == 80 * 21, "crossed cuts animation strip")
 	game.player.mp = 2000
 	game.player.sp = 2000
 	game.player.skills.normal_magic = {"level": 0, "xp": 0}
@@ -8774,8 +8784,10 @@ func test_character_info() -> void:
 		info.show_tab(2)
 		check(not info.page.find_children("*", "Button", true, false).any(func(b): return b.text == "슬롯 비우기"), "no clear slot action")
 		check(info.page.find_children("*", "Label", true, false).any(func(l): return l.text == "질주"), "dash title without key suffix")
-		info._filter("무기")
-		var slash_label: Label = info.page.find_children("*", "Label", true, false).filter(func(l): return l.text == "연속 베기")[0]
+		info._filter("일반")
+		var general_labels: Array = info.page.find_children("*", "Label", true, false)
+		check(general_labels.any(func(l): return l.text == "질주 공격"), "Dash Attack in the general skills tab")
+		var slash_label: Label = general_labels.filter(func(l): return l.text == "연속 공격")[0]
 		var slash_card := slash_label.get_parent().get_parent().get_parent() as Button
 		slash_card.pressed.emit()
 		await process_frame

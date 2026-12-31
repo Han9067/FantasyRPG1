@@ -830,9 +830,7 @@ func stun_party_member(ally: Dictionary, until: float) -> void:
 		player_stun_duration = until - clock
 	attack_duration = 0.0
 	pending_offhand = {}
-	skills.dash_left = 0.0
-	skills.aiming = ""
-	skills.held_slot = -1
+	skills.interrupt_motion()
 	walk_target = Vector2(-1, -1)
 	waypoints.clear()
 
@@ -1642,7 +1640,7 @@ func _track_aim(target: Vector2) -> void:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or clock < player_stun_until or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
+	if closed or clock < player_stun_until or skills.melee or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
 	var left := Game.attack_weapon("left")
 	var right := Game.attack_weapon("right")
@@ -1721,6 +1719,8 @@ func _advance_attack(delta: float) -> void:
 		var previous := attack_elapsed
 		attack_elapsed = minf(attack_elapsed + delta, attack_duration)
 		var phase := attack_elapsed / attack_duration
+		if skills.melee:
+			skills.melee.update_motion(self)
 		# Skill hits come from the confirmed circle, never from the blade sweep.
 		if attack_kind == "unarmed":
 			if previous < JAB_CONTACT and attack_elapsed >= JAB_CONTACT:
@@ -2494,9 +2494,7 @@ func _watch_raid() -> void:
 	pending_offhand = {}
 	walking = false
 	running = false
-	skills.held_slot = -1
-	skills.aiming = ""
-	skills.dash_left = 0.0
+	skills.interrupt_motion()
 	player_bleed.clear()
 	player_poison.clear()
 	player_lift.clear()
@@ -2933,6 +2931,12 @@ func _hit_tint(until: float, base := Color.WHITE) -> Color:
 	return base.lerp(HIT_FLASH_COLOR, strength)
 
 
+func _weapon_phase() -> float:
+	if skills.melee:
+		return skills.melee.phase(attack_elapsed, swing, attack_direction)
+	return attack_elapsed / attack_duration
+
+
 func _draw_adventurer() -> void:
 	if raid_spectating:
 		RaidCompany.draw_fallen(world_view, {"at":position_on_map, "facing":facing, "look":Game.player.appearance})
@@ -2944,7 +2948,7 @@ func _draw_adventurer() -> void:
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
 	var lean := -Vector2.ONE * maxf(skills.healing.gesture, skills.taunt.gesture)
 	if attack_duration > 0:
-		var phase := attack_elapsed / attack_duration
+		var phase := _weapon_phase()
 		if attack_kind == "unarmed":
 			var offset := _jab_pull() - 3 * _jab_extension()
 			lean = Vector2(roundf(offset * absf(attack_direction.x)), roundf(-offset * attack_direction.y))
@@ -3002,7 +3006,7 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 				continue
 		var center := _weapon_center(sprite) + lift
 		var image := _weapon_image(sprite)
-		var phase := attack_elapsed / attack_duration if active else -1.0
+		var phase := _weapon_phase() if active else -1.0
 		var ranged: bool = sprite.get("family") == "two_bow"
 		var thrust: bool = sprite.get("family") == "two_spear"
 		var aim := attack_direction if active and not ranged else aim_direction

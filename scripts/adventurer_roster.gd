@@ -306,7 +306,9 @@ func _skill_pool(role: String, rank: int) -> Array:
 		var required := RANKS.find(grade)
 		if grade.is_empty() or required < 0 or required > rank:
 			continue
-		if id == "dash" or (role == "staff" and id in ATTACK_MAGIC) or skill.get("requiredWeapon") == role:
+		var weapon: String = skill.get("requiredWeapon", "")
+		if id == "dash" or (role == "staff" and id in ATTACK_MAGIC) or weapon == role \
+				or (weapon == "melee" and CombatStyle.style(role) == "melee"):
 			candidates.append(id)
 	skill_pools[key] = candidates
 	return candidates

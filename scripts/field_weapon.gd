@@ -26,6 +26,7 @@ static var mirrored_rects: Dictionary[Texture2D, Rect2] = {}
 # The legacy phase range is reserved for choreographed skill poses.
 class Swing:
 	var heavy: bool
+	var reverse_cut := false
 	var start: float
 	var end: float
 	var release: float
@@ -43,7 +44,8 @@ class Swing:
 		fade_end = end + (0.160 if heavy else 0.120) / span
 
 	func progress(phase: float) -> float:
-		return smoothstep(start, end, phase)
+		var fraction := smoothstep(start, end, phase)
+		return 1.0 - fraction if reverse_cut else fraction
 
 	func extension(phase: float) -> float:
 		return smoothstep(0.0, start, phase) - smoothstep(release, 1.0, phase)
@@ -64,7 +66,7 @@ class Swing:
 			return
 		var shrink := clampf(inverse_lerp(linger, fade_end, phase), 0, 1)
 		var tail := pow(shrink, 1.5)
-		var head := progress(phase)
+		var head := smoothstep(start, end, phase)
 		var mirror := Vector2(facing, 1)
 		var normal := Vector2(absf(aim.x), aim.y).orthogonal()
 		var origin := center + Vector2.RIGHT * (0.0 if offhand else PRIMARY_GRIP_OUTSET * facing * SCALE)
@@ -79,7 +81,7 @@ class Swing:
 			var width := (14.0 * pow(f, 0.69) if heavy else 7.0 * pow(maxf(0, sin(f * PI)), 0.8)) * (1.0 - shrink * 0.6)
 			if width < 0.5:
 				continue
-			var ray := Vector2.from_angle(angle + CUT_ANGLE * q)
+			var ray := Vector2.from_angle(angle + CUT_ANGLE * (1.0 - q if reverse_cut else q))
 			var tip := (grip(ray, normal) + ray * length) * mirror
 			var edge := tip.round() * SCALE
 			strokes.append(edge)
