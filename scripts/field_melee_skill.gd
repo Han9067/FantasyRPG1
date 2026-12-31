@@ -30,6 +30,13 @@ static func sprite(slot: String) -> Dictionary:
 	return Game.weapon_sprites.get(Game.item_at_slot(slot).get("type", ""), {})
 
 
+static func two_handed(slot: String) -> bool:
+	if slot.is_empty():
+		return false
+	var item := Game.item_at_slot(slot)
+	return Game.data.items.get(item.get("type", ""), {}).get("hands", 1) == 2
+
+
 # Clip the aimed segment against the first body, independent of spawn order.
 # A long blade stops farther away. Keep the same ring for preview and impact.
 static func dash_plan(field, point: Vector2, slot: String) -> Dictionary:
@@ -66,7 +73,8 @@ static func dash_plan(field, point: Vector2, slot: String) -> Dictionary:
 
 func _init(field, skill: Dictionary, point: Vector2, slot: String, stats: Dictionary, level: int, travel: float) -> void:
 	center = point
-	radius = skill.radius
+	# Both hits and the dash arrival keep the area confirmed at cast time.
+	radius = field.skills.melee_radius(skill, slot)
 	started = field.clock
 	epoch = field.party.orders.epoch
 	dash = skill.id == "dash_attack"

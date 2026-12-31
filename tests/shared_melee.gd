@@ -23,6 +23,74 @@ func _dummy(distance: float) -> Dictionary:
 	return enemy
 
 
+# A stationary humanoid has stable, subpixel bounds even between the two strikes.
+func _edge_dummy(top_left: Vector2) -> Dictionary:
+	var enemy: Dictionary = field._spawn("goblin", top_left, "axe")
+	enemy.at += top_left - field._enemy_bounds(enemy).position
+	enemy.hp = HEALTH
+	field.enemies.append(enemy)
+	return enemy
+
+
+func _check_areas(s: SceneTree) -> void:
+	var p: Dictionary = s.game.player
+	var original_skills: Dictionary = s.game.data.active.duplicate(true)
+	p.activeSkills.append_array(["wide_slash", "chop", "smash"])
+	# Swap back to light weapons after heavy casts to catch leaked or stacked bonuses.
+	for kit in [
+		["claymore", "", true, "wide_slash"], ["sword", "kite_shield", false, "wide_slash"],
+		["footman_longaxe", "", true, "chop"], ["axe", "warhammer", false, "chop", "smash"],
+		["large_wooden_mallet", "", true, "smash"], ["spear", "", true], ["bardiche", "", true],
+		["mace", "", false, "smash"], ["sword", "", false, "wide_slash"],
+	]:
+		p.items = [{"type":kit[0], "slot":"left"}]
+		if kit[1] != "":
+			p.items.append({"type":kit[1], "slot":"right"})
+		var heavy: bool = kit[2]
+		for id: String in [DOUBLE, RUSH] + kit.slice(3):
+			var skill: Dictionary = s.game.data.active[id]
+			field.position_on_map = ORIGIN
+			field.enemies.clear()
+			field.cooldowns.clear()
+			field.effects.clear()
+			p.sp = 100
+			var label := "%s with %s" % [id, kit.slice(0, 2)]
+			var scale_factor := 1.2 if heavy else 1.0
+			s.check(is_equal_approx(field.skills.melee_area_scale(skill), scale_factor), "area by weapon: " + label)
+			var point := ORIGIN + Vector2.RIGHT * 400
+			var edge: Vector2
+			var side := {}
+			if id == "wide_slash":
+				# The rectangle starts 20px in front of the pivot. Check both axes.
+				point.y -= 12
+				edge = ORIGIN + Vector2(20, -12) + (Vector2(153.6, 115.2) if heavy else Vector2(128, 96))
+				side = _edge_dummy(edge + Vector2(-1, 0.1))
+				edge.y -= 0.1
+			else:
+				var reach := 192 if id == RUSH or (heavy and id == DOUBLE) else 128
+				var radius := 57.6 if heavy else 48.0
+				if id == "chop" or id == "smash":
+					radius = 76.8 if heavy else 64.0
+				s.check(is_equal_approx(field.skills.cast_distance(skill), reach)
+					and is_equal_approx(field.skills.melee_radius(skill), radius), "aim radius and cast limit: " + label)
+				edge = ORIGIN + Vector2(reach + radius, -10)
+			var inside := _edge_dummy(edge - Vector2(0.1, 0))
+			var outside := _edge_dummy(edge + Vector2(0.1, 0))
+			s.check(field.skills.cast(id, point), "area cast accepted: " + label)
+			if id == "wide_slash":
+				s.check(not field.skills.visuals.is_empty() and is_equal_approx(field.skills.visuals.back().area_scale, scale_factor),
+					"slash visual: " + label)
+			elif id == DOUBLE or id == RUSH:
+				s.check(field.skills.melee != null and is_equal_approx(field.skills.melee.radius, field.skills.melee_radius(skill)),
+					"cast matches aim: " + label)
+			_step(0.65)
+			s.check(inside.hp < HEALTH and outside.hp == HEALTH and (side.is_empty() or side.hp == HEALTH)
+				and field.effects.size() == (2 if id == DOUBLE else 1), "exact area and hit count: " + label)
+			if id == RUSH:
+				s.check(field.position_on_map.is_equal_approx(ORIGIN + Vector2.RIGHT * 192), "area does not change dash travel: " + label)
+	s.check(s.game.data.active == original_skills, "area scaling leaves base skill data unchanged")
+
+
 func run(s: SceneTree) -> void:
 	var game: Node = s.game
 	var original: Dictionary = game.player
@@ -177,6 +245,7 @@ func run(s: SceneTree) -> void:
 	_step(0.5)
 	s.check(field.effects.size() == 1 and skills.melee == null and field.attack_duration == 0,
 		"stun cancels the second hit with no delayed damage")
+	_check_areas(s)
 	field.free()
 	game.player = original
 	game.log_entries.assign(journal)

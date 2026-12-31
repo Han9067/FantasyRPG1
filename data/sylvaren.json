@@ -34173,7 +34173,7 @@
       "cooldown": 4,
       "multiplier": 1,
       "additionalDamage": 0.01,
-      "description": "지정한 원 안의 적들을 근접 무기로 두 번 공격합니다. 한손 무기나 쌍수는 2타일, 양손 무기는 3타일까지 지정할 수 있습니다.",
+      "description": "지정한 원 안을 두 번 공격합니다. 한손·쌍수는 2타일, 양손은 3타일까지 지정하며 양손은 타격 반경이 20% 넓습니다.",
       "icon": "assets/skills/double_attack.png"
     },
     "dash_attack": {
@@ -34193,7 +34193,7 @@
       "cooldown": 4,
       "multiplier": 1.1,
       "additionalDamage": 0.01,
-      "description": "지정한 방향으로 최대 3타일을 질주하며 도착과 동시에 범위 안의 적들을 근접 무기로 한 번 공격합니다.",
+      "description": "최대 3타일을 질주하고 도착과 동시에 한 번 공격합니다. 양손 무기는 타격 반경이 20% 넓습니다.",
       "icon": "assets/skills/dash_attack.png"
     },
     "wide_slash": {
@@ -34214,7 +34214,7 @@
       "cooldown": 6,
       "multiplier": 1.2,
       "additionalDamage": 0.02,
-      "description": "전방 2×3타일 범위를 조준하고 클릭하여 적들을 한 번씩 베어냅니다.",
+      "description": "전방의 적을 한 번씩 베어냅니다. 한손·쌍수는 2×3타일, 양손은 2.4×3.6타일을 공격합니다.",
       "icon": "assets/skills/wide_slash.png",
       "frames": 8,
       "sheet": "assets/skills/wide-slash-uploaded.png"
@@ -34238,7 +34238,7 @@
       "additionalDamage": 0.02,
       "statusEffect": "출혈",
       "statusChance": 0.5,
-      "description": "도끼 장착 시 2타일 안의 원형 범위에 물리 공격력의 150% 피해를 주고, 적마다 50% 확률로 출혈 효과를 부여합니다.",
+      "description": "2타일 안을 지정해 물리 공격력의 150% 피해를 주고 적마다 50% 확률로 출혈을 부여합니다. 양손도끼는 타격 반경이 20% 넓습니다.",
       "icon": "assets/skills/chop.png"
     },
     "smash": {
@@ -34260,7 +34260,7 @@
       "additionalDamage": 0.02,
       "statusEffect": "기절",
       "statusChance": 0.5,
-      "description": "둔기 장착 시 2타일 안의 원형 범위에 물리 공격력의 150% 피해를 주고, 적마다 50% 확률로 기절 효과를 부여합니다.",
+      "description": "2타일 안을 지정해 물리 공격력의 150% 피해를 주고 적마다 50% 확률로 기절시킵니다. 양손둔기는 타격 반경이 20% 넓습니다.",
       "icon": "assets/skills/smash.png"
     }
   },

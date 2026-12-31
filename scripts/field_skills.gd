@@ -3,6 +3,7 @@ extends RefCounted
 # v318 field.js, spell-geometry.js and utility-skills.js use map pixels and milliseconds.
 # Store elapsed time in seconds throughout the Godot simulation.
 const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
+const TWO_HANDED_AREA_SCALE := 1.2
 const ActionFx := preload("res://scripts/field_action_fx.gd")
 const ChainLightning := preload("res://scripts/chain_lightning.gd")
 const GroundFire := preload("res://scripts/field_ground_fire.gd")
@@ -129,11 +130,24 @@ func _heal(ally: Dictionary, amount: int) -> void:
 
 
 func cast_distance(skill: Dictionary) -> float:
-	if skill.id == "double_attack":
-		var sprite := MeleeSkill.sprite(equipped_slot("melee"))
-		if int(sprite.get("equip_type", 0)) > 0:
-			return 3.0 * field.TILE
+	if skill.id == "double_attack" and MeleeSkill.two_handed(equipped_slot("melee")):
+		return 3.0 * field.TILE
 	return skill.castDistance
+
+
+# Scale the footprint only. Use the hand that actually casts the skill, including
+# weapon-specific offhand casts, and keep the shared skill definitions unchanged.
+func melee_area_scale(skill: Dictionary, slot := "") -> float:
+	var required: String = skill.get("requiredWeapon", "")
+	if required != "melee" and required not in MeleeSkill.KINDS:
+		return 1.0
+	if slot.is_empty():
+		slot = equipped_slot(required)
+	return TWO_HANDED_AREA_SCALE if MeleeSkill.two_handed(slot) else 1.0
+
+
+func melee_radius(skill: Dictionary, slot := "") -> float:
+	return skill.radius * melee_area_scale(skill, slot)
 
 
 func equipped_slot(kind: String) -> String:
@@ -335,7 +349,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		"chop", "smash":
 			var duration: float = skill.get("effectDuration", 350) / 1000.0
 			field.play_weapon_skill(weapon_slot, skill.requiredWeapon, point, duration)
-			var targets := melee_targets(point, skill.radius)
+			var targets := melee_targets(point, melee_radius(skill, weapon_slot))
 			var practice := {"earned": false}
 			var swing = field.swing
 			var impact: float = duration * (swing.start + swing.end) / 2.0 if swing else 0.08
@@ -364,9 +378,13 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 				"meleeArea":
 					var practice := {"earned": false}
 					var shape := melee_shape(point)
-					effect(id, shape.origin, skill.effectDuration / 1000.0).angle = shape.get_rotation()
+					var scale_factor := melee_area_scale(skill, weapon_slot)
+					var dimensions := Vector2(skill.width, skill.height) * scale_factor
+					var fx := effect(id, shape.origin, skill.effectDuration / 1000.0)
+					fx.angle = shape.get_rotation()
+					fx.area_scale = scale_factor
 					for enemy: Dictionary in field.enemies:
-						if enemy.hp > 0 and overlaps(shape, Vector2(skill.width, skill.height), field._enemy_bounds(enemy)) and field._clear_line(origin, enemy.at):
+						if enemy.hp > 0 and overlaps(shape, dimensions, field._enemy_bounds(enemy)) and field._clear_line(origin, enemy.at):
 							hit(enemy, skill, damage, practice)
 				"projectile":
 					emit(skill, point, damage)
@@ -936,7 +954,7 @@ func draw_effect(fx: Dictionary) -> void:
 				draw_sheet(skill.flightSheet, floori(age * 24) % 8, point, tangent.angle())
 				return
 			frame = clampi(floori(8 * (age - flight_time) / (fx.duration - flight_time)), 0, 7)
-	draw_sheet(skill.sheet, frame, at, angle, anchor, frames)
+	draw_sheet(skill.sheet, frame, at, angle, anchor, frames, fx.get("area_scale", 1.0))
 
 
 func draw_aim(skill: Dictionary) -> void:
@@ -949,8 +967,9 @@ func draw_aim(skill: Dictionary) -> void:
 			center = plan.point
 			valid = plan.valid
 		var edge := Color("#fff5c3") if valid else Color("#ff6753")
-		field.world_view.draw_circle(center, skill.radius, Color("#ffd43e35") if valid else Color("#ff473535"))
-		field.world_view.draw_arc(center, skill.radius, 0, TAU, 64, edge, 2)
+		var radius := melee_radius(skill)
+		field.world_view.draw_circle(center, radius, Color("#ffd43e35") if valid else Color("#ff473535"))
+		field.world_view.draw_arc(center, radius, 0, TAU, 64, edge, 2)
 		for axis in [Vector2.RIGHT, Vector2.DOWN]:
 			field.world_view.draw_line(center - axis * 7, center + axis * 7, edge, 2)
 		return
@@ -963,7 +982,8 @@ func draw_aim(skill: Dictionary) -> void:
 			outline.append(outline[0])
 			field.world_view.draw_polyline(outline, Color("#ff5a52cc"), 2)
 		else:
-			var rect := Rect2(0, -skill.height / 2.0, skill.width, skill.height)
+			var dimensions := Vector2(skill.width, skill.height) * melee_area_scale(skill)
+			var rect := Rect2(Vector2(0, -dimensions.y / 2.0), dimensions)
 			field.world_view.draw_rect(rect, Color("#d943434d"))
 			field.world_view.draw_rect(rect, Color("#ff5a52cc"), false, 2)
 		field.world_view.draw_set_transform(Vector2.ZERO)
