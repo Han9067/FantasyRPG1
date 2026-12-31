@@ -1717,7 +1717,11 @@ func save_slot(slot: int) -> Error:
 # These retired IDs are only read from detached saves. New and existing
 # journeys use the same catalog after this pass, including unclaimed loot.
 const RETIRED_SKILLS := {"head_splitter": "chop", "double_slash": "double_attack"}
-const RETIRED_BOOKS := {"book_head_splitter": "book_chop", "book_double_slash": "book_double_attack"}
+const RETIRED_BOOKS := {
+	"book_head_splitter": "book_chop",
+	"book_double_slash": "book_double_attack",
+	"book_rapid_thrust": "book_piercing_thrust",
+}
 
 
 func _migrate_weapon_skills(saved: Dictionary) -> void:

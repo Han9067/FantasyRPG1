@@ -9,9 +9,15 @@ func run(suite: SceneTree) -> void:
 	var p: Dictionary = game.player
 	p.quickSlots.fill(null)
 	p.gold = 100000
+	p.cityReputation[str(p.city)] = 0
+	var spear_book: Dictionary = game.data.items.book_piercing_thrust
+	suite.check(game.stock("bookstore").count("book_piercing_thrust") == 1 and not game.data.items.has("book_rapid_thrust")
+		and spear_book.inventoryId == "SkillBook_PiercingThrust" and spear_book.learnSkill == "piercing_thrust"
+		and spear_book.grade == "F" and spear_book.price == 3000 and spear_book.weight == 0.5,
+		"Piercing Thrust replaces Rapid Thrust in the starting bookstore")
 	p.cityReputation[str(p.city)] = 200
 	var stock: Array = game.stock("bookstore")
-	suite.check(stock.has("book_smash") and stock.has("book_rapid_thrust") and stock.has("book_taunt")
+	suite.check(stock.has("book_smash") and stock.has("book_piercing_thrust") and stock.has("book_taunt")
 		and not stock.has("book_wide_slash") and not stock.has("book_heavy_swing")
 		and not stock.has("book_knockback_swing"), "F books at 200 reputation")
 	p.cityReputation[str(p.city)] = 201
@@ -21,13 +27,19 @@ func run(suite: SceneTree) -> void:
 	var knockback: Dictionary = game.data.items.book_knockback_swing
 	suite.check(knockback.grade == "E" and knockback.price == 8000, "Knockback Swing book grade and price")
 	var tooltip = load("res://scripts/item_tooltip.gd").new()
-	tooltip.describe({"type":"book_rapid_thrust"}, "bookstore", true)
-	suite.check(tooltip.description.has(game.BOOK_PENDING_MESSAGE), "Rapid Thrust still shows the pending warning")
+	tooltip.describe({"type":"book_piercing_thrust"}, "bookstore", true)
+	suite.check(tooltip.title == "스킬북 : 관통 찌르기" and tooltip.rows == [["관통 찌르기 스킬 획득", ""]]
+		and tooltip.description.has(game.BOOK_PENDING_MESSAGE), "Piercing Thrust tooltip identifies the pending skill")
 	var old_gold: int = p.gold
-	suite.check(game.buy("bookstore", "book_rapid_thrust") and p.gold == old_gold - game.data.items.book_rapid_thrust.price,
-		"Rapid Thrust book price")
+	suite.check(game.buy("bookstore", "book_piercing_thrust") and p.gold == old_gold - spear_book.price,
+		"Piercing Thrust book price")
 	var before := p.duplicate(true)
 	suite.check(not game.use_item(p.items.back()) and p == before, "pending book is not consumed or assigned")
+	var legacy := before.duplicate(true)
+	legacy.items.back().type = "book_rapid_thrust"
+	suite.check(game._prepare_journey(legacy, game.log_entries) and legacy.items == before.items
+		and legacy.activeSkills == before.activeSkills and legacy.quickSlots == before.quickSlots,
+		"existing spear book keeps its position and quantity without granting a skill")
 	p.cityReputation[str(p.city)] = 500
 	stock = game.stock("bookstore")
 	suite.check(not stock.has("book_opportunistic_thrust") and not stock.has("book_leaping_strike")

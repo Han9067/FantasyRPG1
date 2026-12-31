@@ -29647,23 +29647,23 @@
       "useEffect": "learnSkill",
       "learnSkill": "armor_break"
     },
-    "book_rapid_thrust": {
+    "book_piercing_thrust": {
       "weight": 0.5,
-      "name": "스킬북 : 연속 찌르기",
-      "englishName": "Skill Book: Rapid Thrust",
+      "name": "스킬북 : 관통 찌르기",
+      "englishName": "Skill Book: Piercing Thrust",
       "itemClass": "책",
       "grade": "F",
       "price": 3000,
       "craftValue": 0,
-      "effect": "연속 찌르기 스킬 획득",
+      "effect": "관통 찌르기 스킬 획득",
       "saleLocation": "서점",
       "saleCity": "0",
       "preferredLocation": "서점",
-      "description": "스킬북 : 연속 찌르기",
+      "description": "스킬북 : 관통 찌르기",
       "itemSheet": true,
       "category": "consumable",
       "useEffect": "learnSkill",
-      "learnSkill": "rapid_thrust"
+      "learnSkill": "piercing_thrust"
     },
     "black_iron_ore": {
       "category": "material",
