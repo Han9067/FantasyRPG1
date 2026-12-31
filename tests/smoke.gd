@@ -2864,6 +2864,32 @@ func test_inventory_gear() -> void:
 func test_thrust_geometry() -> void:
 	const Weapon = preload("res://scripts/field_weapon.gd")
 	const Thrust = Weapon.Thrust
+	var carry := Weapon.SpearCarry.new()
+	for direction: int in [-1, 1]:
+		var pivot := Vector2(180, 120)
+		var aim := Vector2.RIGHT * direction
+		var level := Weapon.pose(pivot, aim, direction, -1.0, false, false, true, 0, true)
+		for sample in [[false, false, 4], [true, false, 8], [true, true, 20]]:
+			carry.advance(0.5, -1, false, 0, sample[0], sample[1])
+			var pose := carry.pose(level, pivot, direction)
+			var axis := Vector2.UP.rotated(deg_to_rad(sample[2] * direction))
+			check((-pose.y).normalized().is_equal_approx(axis) and pose.origin == pivot + Vector2(18 * direction, -10), "carry angle and grip")
+		carry.begin()
+		carry.advance(0.0525, Thrust.START / 2, false, 0, false, false)
+		check(is_equal_approx(carry.upright, 0.5), "lower the shaft during windup")
+		carry.advance(0.0525, Thrust.START, false, 0, false, false)
+		check(carry.pose(level, pivot, direction) == level, "carry does not affect the active thrust")
+		carry.advance(0.30, -1, true, 0, false, false)
+		carry.begin()
+		carry.advance(0.04, 0.08, true, 0, false, false)
+		check(carry.upright == 0, "no vertical flicker on repeated thrusts")
+		carry.advance(0.13, -1, false, 0, false, false)
+		check(is_equal_approx(carry.upright, 0.5), "raise through the midpoint")
+		carry.begin()
+		carry.advance(0.0, 0.0, false, 0, false, false)
+		check(is_equal_approx(carry.upright, 0.5), "new input can interrupt the rise smoothly")
+		carry.advance(0.26, -1, false, 0, false, false)
+		check(carry.upright == 1.0, "back to carry after release")
 	check(is_equal_approx(Thrust.DURATION, 0.460), "spear returns in 460 ms")
 	for sample in [[-1, 8], [0, 8], [105, 4], [160, 20], [255, 20], [460, 8]]:
 		var phase: float = sample[0] / 460.0
@@ -3728,6 +3754,7 @@ func test_new_weapons(sheet: Node) -> void:
 			check(is_equal_approx(field.attack_delay, game.data.items[type].attackInterval), "original thrust cooldown " + id)
 			check(is_equal_approx(field.attack_duration, 0.460), "fast thrust gesture " + id)
 			field._tick_basic_attack(0.104)
+			check(field.spear_carry.upright < 0.001, "spear lowered before first contact " + id)
 			check(foe.hp == 10000 and field.action_fx.sparks.is_empty(), "no early damage or sparks " + id)
 			field._tick_basic_attack(0.057)
 			var struck_hp: float = foe.hp
@@ -3736,6 +3763,8 @@ func test_new_weapons(sheet: Node) -> void:
 			check(field.attack_duration == 0 and field.attack_delay > 0 and foe.hp == struck_hp, "return is harmless and respects cooldown " + id)
 			field.action_fx.advance(field.clock + 0.106)
 			check(field.action_fx.sparks.is_empty(), "thrust flash expires " + id)
+			field._tick_basic_attack(0.26)
+			check(field.spear_carry.upright == 1.0 and field.attack_delay > 0, "single thrust recovers before cooldown " + id)
 		if is_bow:
 			check(identity.weapon.equip_type == 3 and identity.weapon.y == 0
 				and game.texture(game.data.items[type].image).get_size() == Vector2(32, 36), "bow artwork and grip " + id)
@@ -3812,6 +3841,31 @@ func test_new_weapons(sheet: Node) -> void:
 			check(game.player.skills.polearm.xp == 2, "no polearm practice on miss " + id)
 		if thrust:
 			check(side.hp == game.data.monsters.slime.max, "thrust misses target to the side")
+			if id == "ShortSpear":
+				field.enemies.clear()
+				game.player.sp = 100
+				field._tick_basic_attack(0.04)
+				var mouse := InputEventMouseButton.new()
+				mouse.button_index = MOUSE_BUTTON_LEFT
+				mouse.pressed = true
+				Input.parse_input_event(mouse)
+				Input.flush_buffered_events()
+				field._gui_input(mouse)
+				for repeat in 3:
+					field._tick_basic_attack(0.46)
+					field._tick_basic_attack(0.29)
+					check(field.spear_carry.upright == 0.0 and field.attack_duration == 0.0, "keep level through the cooldown")
+					field._tick_basic_attack(0.011)
+					check(field.spear_carry.upright == 0.0 and field.attack_duration > 0.0, "follow-up starts level")
+				mouse = mouse.duplicate()
+				mouse.pressed = false
+				Input.parse_input_event(mouse)
+				Input.flush_buffered_events()
+				field._input(mouse)
+				field._tick_basic_attack(0.46)
+				check(field.spear_carry.upright == 0.0, "finish retracting even after early release")
+				field._tick_basic_attack(0.26)
+				check(field.spear_carry.upright == 1.0, "raise only once after four attacks")
 		if id in ["Swordstaff", "Poleaxe"]:
 			var queen: Dictionary = field._spawn("queen_spider", start + Vector2.RIGHT * 82, "", true)
 			var egg: Dictionary = field._spawn("giant_spider", start + Vector2.RIGHT * 56)

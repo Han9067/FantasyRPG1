@@ -247,6 +247,8 @@ func advance(field: Control, delta: float, speed: float) -> void:
 		if absf(moved.x) > 0.1:
 			actor.facing = -1 if moved.x > 0 else 1
 		actor.motion = fmod(actor.motion + (moved.length() / 12.5 if actor.walking else delta * 6), 4.0)
+		if actor.has("melee") and actor.melee.spear_carry:
+			actor.melee.advance_spear(actor, moved, delta)
 
 
 func visible_members(order: Array[Dictionary], view: Rect2) -> void:

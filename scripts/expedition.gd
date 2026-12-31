@@ -175,6 +175,7 @@ var attack_elapsed := 0.0
 var attack_duration := 0.0
 var attack_sprite: Dictionary
 var swing: FieldWeapon.Swing
+var spear_carry := FieldWeapon.SpearCarry.new()
 var attack_kind := ""
 var skill_swing := false
 var attack_damage := 0.0
@@ -553,6 +554,7 @@ func _enter_floor(index: int, right: bool) -> void:
 		visited[floor_index] = {"enemies": enemies, "loot": loot}
 	attack_held = false
 	attack_duration = 0.0
+	spear_carry = FieldWeapon.SpearCarry.new()
 	pending_offhand = {}
 	var transferring := index != floor_index and not floor_data.is_empty()
 	floor_index = index
@@ -1719,6 +1721,8 @@ func _begin_weapon_motion(slot: String, aim_at: Vector2, kind: String, duration:
 		world_view.queue_redraw()
 		return
 	attack_sprite = Game.weapon_sprites.get(Game.item_at_slot(slot).get("type", ""), {})
+	if attack_sprite.get("family") == "two_spear":
+		spear_carry.begin()
 	attack_duration = 0.0 if kind == "bow" else FieldWeapon.motion_duration(attack_sprite, duration)
 	swing = FieldWeapon.basic_swing(attack_sprite, attack_duration) if kind != "bow" else null
 	cut_center = _weapon_center(attack_sprite)
@@ -1727,6 +1731,7 @@ func _begin_weapon_motion(slot: String, aim_at: Vector2, kind: String, duration:
 
 func _advance_attack(delta: float) -> void:
 	attack_delay = maxf(0.0, attack_delay - delta)
+	var spear_attack: bool = attack_duration > 0 and attack_sprite.get("family") == "two_spear"
 	if attack_duration > 0:
 		var previous := attack_elapsed
 		attack_elapsed = minf(attack_elapsed + delta, attack_duration)
@@ -1744,6 +1749,17 @@ func _advance_attack(delta: float) -> void:
 			cut_center = _weapon_center(attack_sprite)
 		if phase >= 1.0:
 			attack_duration = 0.0
+	if spear_attack or Game.player.appearance.weapon.get("family") == "two_spear":
+		# Skill poses retain their own windup, thrust and contact timeline.
+		var stage := -1.0
+		if spear_attack:
+			stage = 1.0 if skill_swing or attack_duration == 0.0 else attack_elapsed / attack_duration
+		# The next swing starts later in this tick, after the cooldown reaches zero.
+		var follow := attack_held and not skill_swing and clock >= player_stun_until and not exhausted()
+		if follow:
+			var item := Game.attack_weapon(attack_slot)
+			follow = not item.is_empty() and Game.player.sp >= Game.data.items[item.type].spCost
+		spear_carry.advance(delta, stage, follow, locomotion_time, walking, running)
 
 
 func _tick_basic_attack(delta: float) -> void:
@@ -3069,6 +3085,8 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		var thrust: bool = sprite.get("family") == "two_spear"
 		var aim := attack_direction if active and not ranged else aim_direction
 		var pose := FieldWeapon.pose(center, aim, facing, phase, offhand, ranged, image != null and type != "arrow", 0.0, thrust, swing if active else null)
+		if thrust and (not active or not skill_swing):
+			pose = spear_carry.pose(pose, center, facing)
 		var ready_in_front := false
 		if dual:
 			var extension := swing.extension(phase) if active and swing and not counter else 0.0

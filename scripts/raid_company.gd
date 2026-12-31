@@ -252,6 +252,8 @@ func advance(field, delta: float, hero_stats: Dictionary = {}) -> void:
 		if absf(moved.x) > 0.1:
 			actor.facing = -1 if moved.x > 0 else 1
 		actor.motion = fmod(actor.motion + delta * (12 if actor.walking else 6), 4.0)
+		if actor.has("melee") and actor.melee.spear_carry:
+			actor.melee.advance_spear(actor, moved, delta)
 	for i in range(_paths_waiting.size() - 1, -1, -1):
 		if not _requested.has(_paths_waiting[i]):
 			_paths_waiting.remove_at(i)

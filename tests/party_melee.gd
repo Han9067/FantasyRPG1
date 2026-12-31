@@ -115,7 +115,14 @@ func _positions(s: SceneTree) -> void:
 	_tick(1)
 	s.check(team.map(func(a):return a.station.index) == [4,6,2], "reserve west, north and south before melee arrival")
 	s.check(team[1].station.offset.length() > team[0].station.offset.length(), "spear stands farther from the same target")
-	_tick(180)
+	var lancer := team[1]
+	var stayed_level := false
+	for step in 180:
+		_tick(1)
+		if not lancer.melee.active and lancer.next_attack > f.clock and lancer.sp > 10:
+			stayed_level = true
+			s.check(lancer.melee.spear_carry.upright == 0.0, "lancer keeps level between thrusts")
+	s.check(stayed_level, "observed lancer's actual cooldown")
 	for a in team:
 		s.check(orc.pursuit.hits.any(func(h):return h.key == a.id), a.id + " connects and earns individual threat")
 	f.position_on_map = Positions.destination(team[1])
@@ -131,6 +138,9 @@ func _positions(s: SceneTree) -> void:
 	s.check(pet.has("station") and pet.station.index not in [4,7,2], "tamed melee attacker respects NPC positions")
 	f.party.orders.toggle(f)
 	s.check(team.all(func(a):return not a.has("station") and not a.melee.active) and not pet.has("station"), "immediate recall clears every claim")
+	_tick(17)
+	s.check(lancer.melee.aiming(lancer, f.clock) and lancer.melee.spear_carry.upright == 1.0 and lancer.melee.facing == -lancer.facing,
+		"recalled lancer carries the spear in the travel direction")
 	f.party.orders.toggle(f)
 	f.field_companions.clear()
 	team[1].hp = 0

@@ -40,6 +40,8 @@ class Hand:
 		return actor.at.round() + PIVOT + (Vector2(0, bob) + Weapon.grip_offset(sprite)) * Weapon.SCALE
 
 
+var spear_carry: Weapon.SpearCarry
+var _waiting_for_thrust := false
 var hands: Array[Hand] = []
 var shortest := INF
 var attack: Dictionary = {}
@@ -57,10 +59,13 @@ func _init(specs: Array) -> void:
 	for spec: Dictionary in specs:
 		var hand := Hand.new(spec)
 		hands.append(hand)
+		if hand.thrust:
+			spear_carry = Weapon.SpearCarry.new()
 		shortest = minf(shortest, hand.reach)
 
 
 func cancel() -> void:
+	_waiting_for_thrust = false
 	active = null
 	attack = {}
 	strike_stats = {}
@@ -155,7 +160,11 @@ func advance(field: Control, actor: Dictionary, delta: float) -> void:
 		return
 	var spec: Dictionary = field.party.begin_attack(actor, field.clock)
 	if spec.is_empty():
+		# Only an otherwise eligible, in-range follow-up holds the spear level.
+		_waiting_for_thrust = hand.thrust and field.clock < actor.next_attack
 		return
+	if hand.thrust:
+		spear_carry.begin()
 	active = hand
 	attack = spec
 	# A level gained mid-swing should first affect the next attack.
@@ -189,6 +198,7 @@ func _sweep(field: Control, actor: Dictionary, delta: float) -> void:
 	previous_center = center
 	if elapsed >= active.duration:
 		cancel()
+		_waiting_for_thrust = spear_carry != null
 		if field.threat.taunt_level(actor) > 0 and field.clock >= actor.get("taunt_ready", 0.0):
 			field.threat.next_guard = field.clock
 
@@ -223,8 +233,20 @@ func _contact(field: Control, actor: Dictionary, poses: Array[Transform2D], leng
 			break
 
 
+# Run even while following, evading, or out of combat. Consume readiness once
+# per tick so losing a target or aborting an attack releases the pose.
+func advance_spear(actor: Dictionary, moved: Vector2, delta: float) -> void:
+	if not active:
+		facing = -actor.facing
+	var running: bool = moved.length() > actor.combat.walkSpeed * delta * 1.25
+	var follow: bool = _waiting_for_thrust and not actor.spRecovering and actor.sp >= actor.combat.attacks[actor.hand].spCost
+	var phase := elapsed / active.duration if active else -1.0
+	spear_carry.advance(delta, phase, follow, actor.motion, actor.walking, running)
+	_waiting_for_thrust = false
+
+
 func aiming(actor: Dictionary, clock: float) -> bool:
-	return active != null or (actor.has("station") and clock - actor.get("taunt_started", -INF) >= 0.47)
+	return active != null or ((spear_carry != null or actor.has("station")) and clock - actor.get("taunt_started", -INF) >= 0.47)
 
 
 func draw(view: Node2D, actor: Dictionary) -> void:
@@ -270,6 +292,8 @@ func _draw_weapon(view: Node2D, actor: Dictionary, hand: Hand, front: bool, phas
 	var foreground := hand.thrust or (swinging and -pose.y.y > 0) or (hand.second and extension < 0.35)
 	if front != foreground:
 		return
+	if hand.thrust:
+		pose = spear_carry.pose(pose, point, facing)
 	if swinging:
 		Weapon.draw_trail(view, pose, point, aim, facing, hand.second, phase, hand.length, hand.thrust, hand.swing)
 	view.draw_set_transform_matrix(pose)

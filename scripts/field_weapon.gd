@@ -125,6 +125,63 @@ class Thrust:
 		return roundi(53 * smoothstep(START, END, phase) * (1.0 - fade))
 
 
+# Visual state belongs to one wielder. The contact sweep always uses pose()
+# directly, including on frames spanning both the windup and the strike.
+class SpearCarry:
+	const RAISE := 0.26
+	const SETTLE := 0.19
+	const LEAN_TIME := 0.23
+	var upright := 1.0
+	var tilt := deg_to_rad(4.0)
+	var _start := 1.0
+	var _rise := RAISE + SETTLE
+	var _lean := 4.0
+	var _from := 4.0
+	var _to := 4.0
+	var _transition := LEAN_TIME
+
+	func begin() -> void:
+		# A follow-up starts level. A new press during recovery lowers from
+		# the current angle rather than jumping back to a vertical shaft.
+		_start = upright
+		_rise = 0.0
+
+	func advance(delta: float, phase: float, follow: bool, motion: float, walking: bool, running: bool) -> void:
+		if phase >= 0:
+			upright = _start * (1.0 - smoothstep(0.0, Thrust.START, phase))
+			_rise = 0.0
+		elif not follow and _rise < RAISE + SETTLE:
+			if _rise == 0.0:
+				_start = upright
+			_rise = minf(_rise + delta, RAISE + SETTLE)
+			upright = lerpf(_start, 1.0, smoothstep(0.0, RAISE, _rise))
+
+		var target := (20.0 if running else 8.0) if walking else 4.0
+		if target != _to:
+			_from = _lean
+			_to = target
+			_transition = 0.0
+		_transition = minf(LEAN_TIME, _transition + delta)
+		_lean = lerpf(_from, _to, smoothstep(0.0, LEAN_TIME, _transition))
+		var sway := 0.0
+		if walking:
+			sway = sin(motion * TAU / 4.0) * (2.25 if running else 1.8)
+		if _rise > RAISE and _rise < RAISE + SETTLE:
+			sway -= 2.0 * sin(PI * (_rise - RAISE) / SETTLE)
+		tilt = deg_to_rad(_lean + sway)
+
+	func pose(original: Transform2D, pivot: Vector2, facing: int) -> Transform2D:
+		if upright <= 0.0:
+			return original
+		var shaft := Vector2.UP.rotated(tilt * facing)
+		if upright < 1.0 and not original.y.is_zero_approx():
+			shaft = (-original.y).normalized().slerp(shaft, upright)
+		var high := pivot + Vector2(9.0 * facing, -5.0) * SCALE
+		var grip := original.origin.lerp(high, upright)
+		grip += Vector2(1.5 * facing, -0.65) * SCALE * sin(PI * upright)
+		return Transform2D(shaft.orthogonal() * SCALE, -shaft * SCALE, grip.round())
+
+
 static func visible_rect(art: Texture2D) -> Rect2:
 	if not visible_rects.has(art):
 		visible_rects[art] = Rect2(art.get_image().get_used_rect())
