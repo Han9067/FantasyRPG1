@@ -1,9 +1,11 @@
 extends RefCounted
 
 const Pose := preload("res://scripts/field_thrust_pose.gd")
+const SpearPose := preload("res://scripts/field_piercing_pose.gd")
 const PIVOT := Vector2(0, -12)
 const START := 20.0
-const ID := "opportunistic_thrust"
+const COUNTER := "opportunistic_thrust"
+const PIERCING := "piercing_thrust"
 
 var motion: Pose
 var direction: Vector2
@@ -15,19 +17,20 @@ var damage: float
 var slot: String
 var started: float
 var expires: float
+var _kind: String
 var _weapon: String
 var _two_handed: bool
 
 
-# Paying for the stance and releasing its attack are separate events. Only
-# the first direct hit commits the direction and the area on the ground.
+# Both skills commit their rectangle on release. Only the sword waits for a hit.
 func _init(field, skill: Dictionary, hand: String, scale_factor: float, power: float) -> void:
 	slot = hand
+	_kind = skill.requiredWeapon
 	_weapon = Game.item_at_slot(slot).type
 	damage = power
 	dimensions = Vector2(skill.width, skill.height) * scale_factor
 	started = field.clock
-	expires = started + skill.stanceSeconds
+	expires = started + skill.get("stanceSeconds", 0.0)
 	epoch = field.party.orders.epoch
 	_two_handed = scale_factor > 1.0
 	field.attack_held = false
@@ -40,19 +43,21 @@ func ready(field) -> bool:
 		and Game.item_at_slot(slot).get("type", "") == _weapon
 
 
-func release(field, attacker: Dictionary) -> void:
-	direction = field.position_on_map.direction_to(attacker.at)
-	if direction == Vector2.ZERO:
-		direction = Vector2(field.facing, 0)
-	shape = Transform2D(direction.angle(), field.position_on_map + PIVOT + direction * START)
-	motion = Pose.new(direction, _two_handed)
+static func area(origin: Vector2, ray: Vector2) -> Transform2D:
+	return Transform2D(ray.angle(), origin + PIVOT + ray * START)
+
+
+func release(field, rectangle: Transform2D) -> void:
+	shape = rectangle
+	direction = shape.x
+	motion = SpearPose.new(direction, _two_handed) if _kind == "spear" else Pose.new(direction, _two_handed)
 	var pivot: Vector2 = field._weapon_center(Game.player.appearance.weapon)
-	field.play_weapon_skill(slot, "sword", pivot + direction * dimensions.x, motion.duration)
+	field.play_weapon_skill(slot, _kind, pivot + direction * dimensions.x, motion.duration)
 	field.attack_duration = motion.duration
 
 
 func draw_ground(canvas: CanvasItem, elapsed: float) -> void:
-	var opacity := 1.0 - smoothstep(Pose.CONTACT + 0.04, Pose.CONTACT + 0.19, elapsed)
+	var opacity := 1.0 - smoothstep(motion.contact + 0.04, motion.contact + 0.19, elapsed)
 	if opacity > 0.0:
 		draw_range(canvas, shape, dimensions, opacity)
 
@@ -67,7 +72,7 @@ static func draw_range(canvas: CanvasItem, transform: Transform2D, size: Vector2
 
 
 func advance(field) -> void:
-	if struck or field.attack_elapsed + 0.000001 < Pose.CONTACT:
+	if struck or field.attack_elapsed + 0.000001 < motion.contact:
 		return
 	struck = true
 	var practiced := false
@@ -86,8 +91,8 @@ func advance(field) -> void:
 		if impact.is_empty():
 			continue
 		if not practiced:
-			Game.practice("sword", 1)
+			Game.practice(_kind, 1)
 			practiced = true
 		var body: Rect2 = field._enemy_bounds(enemy)
 		var spark: Vector2 = (local * body.get_center()).clamp(Vector2(10, -half + 10), Vector2(dimensions.x - 10, half - 10))
-		field.action_fx.counter_hit(shape * spark, direction, field.clock)
+		field.action_fx.thrust_hit(shape * spark, direction, field.clock, _kind == "spear")

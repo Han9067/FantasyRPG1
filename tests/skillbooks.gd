@@ -29,12 +29,16 @@ func run(suite: SceneTree) -> void:
 	var tooltip = load("res://scripts/item_tooltip.gd").new()
 	tooltip.describe({"type":"book_piercing_thrust"}, "bookstore", true)
 	suite.check(tooltip.title == "스킬북 : 관통 찌르기" and tooltip.rows == [["관통 찌르기 스킬 획득", ""]]
-		and tooltip.description.has(game.BOOK_PENDING_MESSAGE), "Piercing Thrust tooltip identifies the pending skill")
+		and tooltip.description.is_empty(), "Piercing Thrust book is available")
 	var old_gold: int = p.gold
 	suite.check(game.buy("bookstore", "book_piercing_thrust") and p.gold == old_gold - spear_book.price,
 		"Piercing Thrust book price")
 	var before := p.duplicate(true)
-	suite.check(not game.use_item(p.items.back()) and p == before, "pending book is not consumed or assigned")
+	suite.check(game.use_item(p.items.back()) and game.quantity("book_piercing_thrust") == 0
+		and p.activeSkills.has("piercing_thrust") and p.quickSlots[0] == "skill:piercing_thrust",
+		"Piercing Thrust book teaches the skill and populates the first empty slot")
+	suite.check(game.buy("bookstore", "book_piercing_thrust") and not game.use_item(p.items.back())
+		and game.quantity("book_piercing_thrust") == 1, "duplicate Piercing Thrust book is preserved")
 	var legacy := before.duplicate(true)
 	legacy.items.back().type = "book_rapid_thrust"
 	suite.check(game._prepare_journey(legacy, game.log_entries) and legacy.items == before.items
@@ -72,7 +76,7 @@ func run(suite: SceneTree) -> void:
 	suite.check(game._prepare_journey(copy, game.log_entries) and copy.items == p.items and copy.activeSkills == p.activeSkills
 		and copy.quickSlots.has("skill:opportunistic_thrust") and copy.quickSlots.has("skill:leaping_strike")
 		and copy.quickSlots.has("skill:heavy_swing") and copy.quickSlots.has("skill:knockback_swing")
-		and copy.quickSlots.has("skill:armor_break") and copy.activeProgress == p.activeProgress
+		and copy.quickSlots.has("skill:piercing_thrust") and copy.quickSlots.has("skill:armor_break") and copy.activeProgress == p.activeProgress
 		and copy.skillCooldowns == p.skillCooldowns,
 		"book inventory and learned skills survive slot validation")
 	game.player = original

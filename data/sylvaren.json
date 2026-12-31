@@ -34459,6 +34459,26 @@
       "statusChance": 0.5,
       "description": "2타일 안을 지정해 물리 공격력의 150% 피해를 주고 적마다 50% 확률로 기절시킵니다. 양손둔기는 타격 반경이 20% 넓습니다.",
       "icon": "assets/skills/smash.png"
+    },
+    "piercing_thrust": {
+      "id": "piercing_thrust",
+      "name": "관통 찌르기",
+      "englishName": "Piercing Thrust",
+      "category": "무기",
+      "school": "창",
+      "grade": "F",
+      "castType": "meleeArea",
+      "width": 256,
+      "height": 64,
+      "requiredWeapon": "spear",
+      "resource": "sp",
+      "cost": 10,
+      "additionalCost": 0.5,
+      "cooldown": 6,
+      "multiplier": 1.2,
+      "additionalDamage": 0.02,
+      "description": "지정한 방향으로 창을 깊게 찔러 직사각형 안의 모든 적에게 한 번씩 피해를 준다. 양손 창의 실제 범위는 폭 1.2타일, 길이 4.8타일이다.",
+      "icon": "assets/skills/piercing_thrust.png"
     }
   },
   "templates": {

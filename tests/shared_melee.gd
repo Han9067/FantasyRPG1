@@ -582,6 +582,80 @@ func _check_thrust(s: SceneTree) -> void:
 	s.check(skills.thrust == null and field.effects.is_empty(), "stun interrupts thrust before contact")
 
 
+func _check_piercing_thrust(s: SceneTree) -> void:
+	var id := "piercing_thrust"
+	var skills = field.skills
+	var p: Dictionary = s.game.player
+	var skill: Dictionary = s.game.data.active[id]
+	var pivot := ORIGIN + Vector2(0, -12)
+	s.check(skill.school == "창" and skill.grade == "F" and skill.requiredWeapon == "spear"
+		and skill.castType == "meleeArea" and skill.width == 256 and skill.height == 64
+		and skill.multiplier == 1.2 and skill.additionalDamage == 0.02 and skill.additionalCost == 0.5
+		and s.game.texture(skill.icon) != null, "Piercing Thrust sheet and icon")
+	field.position_on_map = ORIGIN
+	field.cooldowns.clear()
+	p.activeSkills.append(id)
+	p.quickSlots[0] = "skill:" + id
+	p.sp = 100
+	p.items = [{"type":"bardiche", "slot":"left"}]
+	s.check(not skills.cast(id, pivot) and p.sp == 100, "polearms cannot cast Piercing Thrust")
+	p.items[0].type = "spear"
+	field._use_slot(0, true)
+	s.check(skills.aiming == id and skills.guard == null, "spear slot aims without entering a counter stance")
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_RIGHT
+	field._gui_input(click)
+	s.check(skills.aiming.is_empty() and p.sp == 100 and field.cooldowns.is_empty(), "cancel spear aim for free")
+
+	for level in [0, 3]:
+		var ray := Vector2.RIGHT if level == 0 else Vector2(-0.8, 0.6)
+		var point := pivot + ray * 100
+		p.items[0].type = "spear" if level == 0 else "partisan"
+		p.activeProgress[id] = {"level":level, "xp":0}
+		p.skills.spear = {"level":0, "xp":0}
+		p.sp = 100
+		field.enemies.clear()
+		field.effects.clear()
+		field.action_fx.reset()
+		field.cooldowns.clear()
+		var victims: Array[Dictionary] = []
+		for offset: Vector2 in [Vector2(20.1, 0), Vector2(327.1, 38.3), Vector2(19.9, 0),
+				Vector2(327.3, 0), Vector2(100, -38.5), Vector2(120, 0)]:
+			var enemy := _dummy(0)
+			enemy.at = ORIGIN + ray * offset.x + ray.orthogonal() * offset.y
+			victims.append(enemy)
+		var airborne := _dummy(55, "slime_king")
+		airborne.king.begin(airborne.at, airborne.at, field.clock - 0.5, false)
+		var power: float = s.game.attack_power(s.game.stats(), "left") * (1.2 + level * 0.02)
+		field._use_slot(0)
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = field.world_view.transform * point
+		field._gui_input(click)
+		s.check(skills.thrust != null and skills.thrust.shape.is_equal_approx(skills.melee_shape(point))
+			and skills.thrust.dimensions.is_equal_approx(Vector2(307.2, 76.8))
+			and is_equal_approx(skills.thrust.damage, power) and p.sp == (90 if level == 0 else 89)
+			and field.cooldowns.get(id) == 6 and p.activeProgress[id].xp == 1, "fixed length spear aim, power and cost")
+		_step(0.237)
+		s.check(field.effects.is_empty(), "no spear damage during windup")
+		victims[5].at = ORIGIN - ray * 100
+		_step(0.001)
+		s.check(victims[0].hp < HEALTH and victims[1].hp < HEALTH and airborne.hp == HEALTH and field.effects.size() == 2
+			and field.action_fx.sparks.size() == 2, "only occupants of the spear rectangle at contact are struck")
+		_step(0.6)
+		s.check(skills.thrust == null and field.effects.size() == 2 and p.skills.spear.xp == 1
+			and not skills.cast(id, point), "one practice per spear strike and no cooldown bypass")
+
+	field.cooldowns.clear()
+	field.effects.clear()
+	s.check(skills.cast(id, pivot + Vector2.RIGHT * 80), "begin interruptible spear strike")
+	_dummy(64)
+	_step(0.1)
+	field.stun_party_member({}, field.clock + 0.2)
+	_step(0.8)
+	s.check(skills.thrust == null and field.effects.is_empty(), "stun interrupts Piercing Thrust")
+
+
 func run(s: SceneTree) -> void:
 	var game: Node = s.game
 	var original: Dictionary = game.player
@@ -742,6 +816,7 @@ func run(s: SceneTree) -> void:
 	_check_leaping_strike(s)
 	_check_armor_break(s)
 	_check_thrust(s)
+	_check_piercing_thrust(s)
 	field.free()
 	game.player = original
 	game.log_entries.assign(journal)

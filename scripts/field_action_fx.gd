@@ -107,8 +107,8 @@ func _thrust_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
-func counter_hit(at: Vector2, aim: Vector2, now: float) -> void:
-	sparks.append({"at":at, "aim":aim, "start":now, "counter":true, "life":0.39})
+func thrust_hit(at: Vector2, aim: Vector2, now: float, spear: bool) -> void:
+	sparks.append({"at":at, "aim":aim, "start":now, "counter":true, "spear":spear, "life":0.39})
 
 
 func _counter_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
@@ -117,12 +117,13 @@ func _counter_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
 	var fade := Color(1, 1, 1, minf(1.0, life * 3))
 	# Keep the burst local to each target. Vary the scatter without using combat RNG.
 	var angle: float = hit.aim.angle() + fmod(center.x + center.y, TAU)
+	var accent := Color("#fff0b2") if hit.spear else Color("#7be3ff")
 	for i in 11:
 		var ray := Vector2.from_angle(angle + i * 2.4)
 		var reach := (18 + i * 7 % 30) * (1.0 - 0.88 * life * life)
 		var tip := center + ray * reach + Vector2.DOWN * (18 * t * t)
 		var tail := tip - ray * minf(reach, (10 + i % 5 * 3) * life * life)
-		var color := Color.WHITE if i % 3 == 0 else Color("#7be3ff")
+		var color := Color.WHITE if i % 3 == 0 else accent
 		canvas.draw_line(tail.round(), tip.round(), color * fade, 1 + 3 * life)
 	if t < 1.0 / 3:
 		var radius := 21.0 * (1.0 - 3 * t)
@@ -131,7 +132,7 @@ func _counter_flash(canvas: Node2D, hit: Dictionary, t: float) -> void:
 			var ray := Vector2.from_angle(angle + i * PI / 8)
 			star.append(ray * (0.33 if i % 2 else 1.0))
 		canvas.draw_set_transform(center, 0, Vector2.ONE * radius)
-		canvas.draw_colored_polygon(star, Color("#63d3fa"))
+		canvas.draw_colored_polygon(star, Color("#ffcc72") if hit.spear else Color("#63d3fa"))
 		canvas.draw_set_transform(center, 0, Vector2.ONE * radius * 0.74)
 		canvas.draw_colored_polygon(star, Color.WHITE)
 		canvas.draw_set_transform(Vector2.ZERO)

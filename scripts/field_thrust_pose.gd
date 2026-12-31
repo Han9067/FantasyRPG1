@@ -1,8 +1,8 @@
 extends RefCounted
 
 const Weapon := preload("res://scripts/field_weapon.gd")
-const CONTACT := 0.18
 
+var contact := 0.18
 var duration: float
 var _aim: Vector2
 var _heavy: bool
@@ -24,11 +24,11 @@ static func brace(rest: Transform2D, center: Vector2, facing: int, amount: float
 
 
 func _pull(t: float) -> float:
-	return smoothstep(0.0, 0.072, t) - smoothstep(0.08, CONTACT - 0.01, t)
+	return smoothstep(0.0, 0.072, t) - smoothstep(0.08, contact - 0.01, t)
 
 
 func _drive(t: float) -> float:
-	return smoothstep(CONTACT - 0.105, CONTACT, t) - smoothstep(CONTACT + 0.07, CONTACT + 0.32, t)
+	return smoothstep(contact - 0.105, contact, t) - smoothstep(contact + 0.07, contact + 0.32, t)
 
 
 # The counter steps back and springs forward without displacing the hit box.
@@ -43,8 +43,8 @@ func lean(t: float) -> Vector2:
 
 func pose(rest: Transform2D, center: Vector2, facing: int, t: float) -> Transform2D:
 	rest = brace(rest, center, facing, 1.0 - smoothstep(0.0, 0.12, t))
-	var ready := smoothstep(0.0, 0.10, t) - smoothstep(CONTACT + 0.125, duration, t)
-	var extension := smoothstep(CONTACT - 0.10, CONTACT, t) - smoothstep(CONTACT + 0.02, CONTACT + 0.20, t)
+	var ready := smoothstep(0.0, 0.10, t) - smoothstep(contact + 0.125, duration, t)
+	var extension := smoothstep(contact - 0.10, contact, t) - smoothstep(contact + 0.02, contact + 0.20, t)
 	var reach := (11.0 if _heavy else 10.0) + 5.0 * extension - 2.0 * _pull(t)
 	var grip := center + _aim * reach * Weapon.SCALE
 	# Start from the equipped hand's own ready angle, including a vertical offhand.
@@ -57,7 +57,7 @@ func pose(rest: Transform2D, center: Vector2, facing: int, t: float) -> Transfor
 # A short point of light follows the blade. Hits elsewhere in the rectangle
 # have their own sparks, so the streak never stretches to a target's position.
 func draw_trail(canvas: CanvasItem, current: Transform2D, elapsed: float, blade_length: float) -> void:
-	var t := elapsed - CONTACT
+	var t := elapsed - contact
 	if t <= -0.08 or t >= 0.29:
 		return
 	var alpha := 1.0 - smoothstep(0.045, 0.29, t)

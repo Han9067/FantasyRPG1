@@ -4,7 +4,7 @@ extends RefCounted
 # Store elapsed time in seconds throughout the Godot simulation.
 const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
 const ArmorBreak := preload("res://scripts/field_armor_break.gd")
-const Thrust := preload("res://scripts/field_opportunistic_thrust.gd")
+const Thrust := preload("res://scripts/field_thrust.gd")
 const LeapingStrike := preload("res://scripts/field_leaping_strike.gd")
 const HeavySwing := preload("res://scripts/field_heavy_swing.gd")
 const KnockbackSwing := preload("res://scripts/field_knockback_swing.gd")
@@ -193,7 +193,7 @@ func counter_on_hit(attacker: Dictionary) -> void:
 		return
 	if guard.ready(field):
 		thrust = guard
-		thrust.release(field, attacker)
+		thrust.release(field, Thrust.area(field.position_on_map, direction(field.position_on_map, attacker.at)))
 	guard = null
 
 
@@ -392,7 +392,10 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 						field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
 				else:
 					melee.impact(field)
-		Thrust.ID:
+		Thrust.PIERCING:
+			thrust = Thrust.new(field, skill, weapon_slot, melee_area_scale(skill, weapon_slot), damage)
+			thrust.release(field, melee_shape(point))
+		Thrust.COUNTER:
 			guard = Thrust.new(field, skill, weapon_slot, melee_area_scale(skill, weapon_slot), damage)
 		"armor_break":
 			var ray := direction(origin + HeavySwing.PIVOT, point)
@@ -488,9 +491,7 @@ func melee_targets(point: Vector2, radius: float) -> Array[Dictionary]:
 
 
 func melee_shape(point: Vector2) -> Transform2D:
-	var from: Vector2 = field.position_on_map + Vector2(0, -12)
-	var ray := direction(from, point)
-	return Transform2D(ray.angle(), from + ray * 20)
+	return Thrust.area(field.position_on_map, direction(field.position_on_map + Thrust.PIVOT, point))
 
 
 # The telegraph and each swept slice share the same taper in aim-local space.
@@ -854,6 +855,9 @@ func lightning_frame(fx: Dictionary) -> int:
 
 
 func draw_ground() -> void:
+	if aiming == Thrust.PIERCING:
+		var skill: Dictionary = Game.data.active[aiming]
+		Thrust.draw_range(field.world_view, melee_shape(cursor()), Vector2(skill.width, skill.height) * melee_area_scale(skill))
 	if thrust:
 		thrust.draw_ground(field.world_view, field.attack_elapsed)
 	if leap_mark:
@@ -993,9 +997,11 @@ func draw() -> void:
 			draw_sheet(skill.sheet, frame, shot.at, shot.ray.angle(), Vector2(0.5, 0.5), frames)
 	for fx: Dictionary in visuals:
 		draw_effect(fx)
+	if thrust and thrust.motion is Thrust.SpearPose:
+		Thrust.SpearPose.draw_flash(field.world_view, thrust.shape, thrust.dimensions, field.attack_elapsed)
 	if aiming.begins_with("give:"):
 		field.world_view.draw_arc(field.position_on_map, field.Care.GIVE_RANGE, 0, TAU, 64, Color("#a7fcbeaa"), 2)
-	elif aiming != "":
+	elif aiming != "" and aiming != Thrust.PIERCING:
 		draw_aim(Game.data.active[aiming])
 
 
