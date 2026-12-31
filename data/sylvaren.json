@@ -29579,6 +29579,23 @@
       "useEffect": "learnSkill",
       "learnSkill": "smash"
     },
+    "book_leaping_strike": {
+      "weight": 0.5,
+      "name": "스킬북 : 도약 공격",
+      "englishName": "Skill Book: Leaping Strike",
+      "itemClass": "책",
+      "grade": "D",
+      "price": 20000,
+      "craftValue": 0,
+      "effect": "도약 공격 스킬 획득",
+      "saleLocation": "서점",
+      "saleCity": "0",
+      "preferredLocation": "서점",
+      "description": "스킬북 : 도약 공격",
+      "category": "consumable",
+      "useEffect": "learnSkill",
+      "learnSkill": "leaping_strike"
+    },
     "book_knockback_swing": {
       "weight": 0.5,
       "name": "스킬북 : 밀어치기",
@@ -34301,6 +34318,26 @@
       "statusChance": 0.35,
       "description": "도끼를 크게 휘둘러 전방 부채꼴 안의 적에게 물리 공격력의 120% 피해를 주고 각각 35% 확률로 출혈을 부여합니다. 양손도끼는 범위가 20% 넓습니다.",
       "icon": "assets/skills/heavy_swing.png"
+    },
+    "leaping_strike": {
+      "id": "leaping_strike",
+      "name": "도약 공격",
+      "englishName": "Leaping Strike",
+      "category": "무기",
+      "school": "도끼",
+      "grade": "D",
+      "castType": "area",
+      "castDistance": 192,
+      "radius": 80,
+      "requiredWeapon": "axe",
+      "resource": "sp",
+      "cost": 25,
+      "additionalCost": 0.5,
+      "cooldown": 10,
+      "multiplier": 1.45,
+      "additionalDamage": 0.02,
+      "description": "최대 3타일을 도약해 착지와 동시에 원 안의 적에게 물리 공격력의 145% 피해를 한 번 줍니다. 한손도끼와 쌍수는 반경 80px, 양손도끼는 96px입니다.",
+      "icon": "assets/skills/leaping_strike.png"
     },
     "knockback_swing": {
       "id": "knockback_swing",

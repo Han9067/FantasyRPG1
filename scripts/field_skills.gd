@@ -3,6 +3,7 @@ extends RefCounted
 # v318 field.js, spell-geometry.js and utility-skills.js use map pixels and milliseconds.
 # Store elapsed time in seconds throughout the Godot simulation.
 const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
+const LeapingStrike := preload("res://scripts/field_leaping_strike.gd")
 const HeavySwing := preload("res://scripts/field_heavy_swing.gd")
 const KnockbackSwing := preload("res://scripts/field_knockback_swing.gd")
 const TWO_HANDED_AREA_SCALE := 1.2
@@ -23,6 +24,9 @@ var aiming := ""
 var held_slot := -1
 var melee: MeleeSkill
 var heavy_swing: HeavySwing
+var leap: LeapingStrike
+# A landing mark can outlast the recovery without locking other actions.
+var leap_mark: LeapingStrike
 var pushed: Array[Dictionary] = []
 var dash_left := 0.0
 var dodge_until := 0.0
@@ -42,6 +46,9 @@ func _init(owner_field: Control) -> void:
 func interrupt_motion() -> void:
 	melee = null
 	heavy_swing = null
+	if leap and not leap.landed:
+		leap_mark = null
+	leap = null
 	dash_left = 0
 	aiming = ""
 	held_slot = -1
@@ -49,6 +56,7 @@ func interrupt_motion() -> void:
 
 func reset() -> void:
 	interrupt_motion()
+	leap_mark = null
 	for enemy in pushed:
 		enemy.erase("knockback")
 	pushed.clear()
@@ -175,7 +183,7 @@ func equipped_slot(kind: String) -> String:
 
 
 func can_use(id: String) -> bool:
-	if field.closed or melee != null or heavy_swing != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
+	if field.closed or melee != null or heavy_swing != null or leap != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
 	if id == "taming":
 		var reason := Game.Pets.taming_block()
@@ -260,6 +268,12 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	if skill.castType == "area" and (skill.category == "무기" or skill.get("requiredWeapon") == "melee"):
 		point = melee_center(point, cast_distance(skill))
 	var travel := 0.0
+	var leap_plan := {}
+	if id == "leaping_strike":
+		leap_plan = LeapingStrike.plan(field, point, equipped_slot("axe"))
+		if not leap_plan.valid:
+			Toast.post("도약할 수 있는 경로와 착지 지점을 선택하세요.")
+			return false
 	if id == "dash_attack":
 		var plan := MeleeSkill.dash_plan(field, point, equipped_slot("melee"))
 		if not plan.valid:
@@ -362,6 +376,9 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 						field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
 				else:
 					melee.impact(field)
+		"leaping_strike":
+			leap = LeapingStrike.new(field, point, leap_plan, weapon_slot, melee_radius(skill, weapon_slot), damage)
+			leap_mark = leap
 		"heavy_swing", "knockback_swing":
 			var ray := direction(origin + HeavySwing.PIVOT, point)
 			var swing_type := KnockbackSwing if id == "knockback_swing" else HeavySwing
@@ -546,6 +563,12 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 
 
 func advance(delta: float) -> void:
+	if leap:
+		leap.impact(field)
+		if field.attack_duration <= 0.0:
+			leap = null
+	if leap_mark and field.clock - leap_mark.started >= LeapingStrike.FADE_END:
+		leap_mark = null
 	if heavy_swing:
 		heavy_swing.advance(field)
 		if field.attack_duration <= 0.0:
@@ -802,6 +825,8 @@ func lightning_frame(fx: Dictionary) -> int:
 
 
 func draw_ground() -> void:
+	if leap_mark:
+		leap_mark.fx.draw_ground(field.world_view, field.clock - leap_mark.started)
 	ground_fire.draw(field.world_view, field.clock, true)
 	if aiming == "heal" or aiming.begins_with("give:"):
 		var reach: float = field.Care.GIVE_RANGE if aiming != "heal" else Game.data.active.heal.castDistance
@@ -916,6 +941,8 @@ func draw_fireball(shot: Dictionary, skill: Dictionary) -> void:
 
 
 func draw() -> void:
+	if leap_mark:
+		leap_mark.fx.draw_front(field.world_view, field.clock - leap_mark.started)
 	ground_fire.draw(field.world_view, field.clock, false)
 	for shot: Dictionary in missiles:
 		if shot.id == "magic_arrow":
@@ -1001,6 +1028,8 @@ func draw_aim(skill: Dictionary) -> void:
 			var plan := MeleeSkill.dash_plan(field, center, equipped_slot("melee"))
 			center = plan.point
 			valid = plan.valid
+		elif skill.id == "leaping_strike":
+			valid = LeapingStrike.plan(field, center, equipped_slot("axe")).valid
 		var edge := Color("#fff5c3") if valid else Color("#ff6753")
 		var radius := melee_radius(skill)
 		field.world_view.draw_circle(center, radius, Color("#ffd43e35") if valid else Color("#ff473535"))

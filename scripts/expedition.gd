@@ -731,8 +731,13 @@ func _process(delta: float) -> void:
 	# Share this frame’s stats for movement, recovery and raid rescue estimates.
 	# Attacks and incoming hits still recalculate power/defense after passive gains.
 	var stats := Game.stats()
-	var dashing := skills.dash_left > 0
+	var leaping := skills.leap != null
+	var dashing := skills.dash_left > 0 or leaping
 	if not raid_spectating:
+		if leaping:
+			# Advance the jump before the camera and formation sample our feet.
+			_tick_basic_attack(delta)
+			movement = Vector2.ZERO
 		_move_adventurer(movement, Input.is_key_pressed(KEY_SHIFT), delta, stats)
 	if not company:
 		party.orders.moved(self, previous, delta, dashing)
@@ -753,7 +758,7 @@ func _process(delta: float) -> void:
 		locomotion_time = 0.0
 	else:
 		locomotion_time = fmod(locomotion_time + delta * (18 if running else (12 if walking else 6)), 4.0)
-	if not raid_spectating:
+	if not raid_spectating and not leaping:
 		_tick_basic_attack(delta)
 	if not testing:
 		if moved:
@@ -1644,7 +1649,7 @@ func _track_aim(target: Vector2) -> void:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
+	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.leap or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
 	var left := Game.attack_weapon("left")
 	var right := Game.attack_weapon("right")
@@ -1725,6 +1730,8 @@ func _advance_attack(delta: float) -> void:
 		var phase := attack_elapsed / attack_duration
 		if skills.melee:
 			skills.melee.update_motion(self)
+		elif skills.leap:
+			skills.leap.move(self)
 		# Skill hits come from the skill area, never from the basic blade sweep.
 		if attack_kind == "unarmed":
 			if previous < JAB_CONTACT and attack_elapsed >= JAB_CONTACT:
@@ -2819,6 +2826,9 @@ func _draw_world() -> void:
 			RaidSigns.draw_aura(world_view, entity.at.round(), clock)
 		if entity.get("technique") is DeathStrike and entity.technique.leap:
 			entity.technique.leap.draw_shadow(world_view, entity, clock - entity.technique.started)
+		elif entity.kind == "" and skills.leap:
+			var airborne := skills.leap.height(attack_elapsed) / skills.leap.HEIGHT
+			AdventurerPreview.draw_ground_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE * (1.0 - 0.40 * airborne))
 		elif entity.kind == "" or entity.kind in HUMANOIDS_WITH_GROUND_SHADOW:
 			AdventurerPreview.draw_ground_shadow(world_view, _shadow_anchor(entity), OBJECT_SCALE)
 		elif entity.has("humanoid") and entity.humanoid.ground_shadow:
@@ -2950,6 +2960,13 @@ func _draw_adventurer(player_step: Vector2) -> void:
 		RaidCompany.draw_fallen(world_view, {"at":position_on_map, "facing":facing, "look":Game.player.appearance})
 		return
 	var lift := WhiteMane.lift_offset(player_lift, clock) + player_step
+	var step := int(locomotion_time)
+	var moving := walking
+	if skills.leap:
+		lift.y -= skills.leap.height(attack_elapsed)
+		step = skills.leap.motion.body_step(attack_elapsed)
+		moving = step >= 0
+		step = maxi(0, step)
 	var tint := _hit_tint(player_hit_until)
 	var dual := Game.dual_wielding()
 	_draw_field_weapons(false, tint, lift, dual)
@@ -2960,13 +2977,15 @@ func _draw_adventurer(player_step: Vector2) -> void:
 		if attack_kind == "unarmed":
 			var offset := _jab_pull() - 3 * _jab_extension()
 			lean = Vector2(roundf(offset * absf(attack_direction.x)), roundf(-offset * attack_direction.y))
+		elif skills.leap:
+			lean = skills.leap.motion.lean(attack_elapsed)
 		elif skills.heavy_swing:
 			lean = skills.heavy_swing.lean(attack_elapsed)
 		elif swing:
 			lean = swing.lean(phase)
 		elif attack_sprite.get("family") == "two_spear":
 			lean = FieldWeapon.Thrust.lean(phase)
-	AdventurerPreview.draw_body(world_view, Game.player.appearance, int(locomotion_time), walking, tint, lean)
+	AdventurerPreview.draw_body(world_view, Game.player.appearance, step, moving, tint, lean)
 	world_view.draw_set_transform(Vector2.ZERO)
 	_draw_field_weapons(true, tint, lift, dual)
 
@@ -3016,6 +3035,7 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 				continue
 		var center := _weapon_center(sprite) + lift
 		var image := _weapon_image(sprite)
+		var leap := skills.leap if active else null
 		var heavy := skills.heavy_swing if active else null
 		var phase := _weapon_phase() if active and not heavy else -1.0
 		var ranged: bool = sprite.get("family") == "two_bow"
@@ -3033,6 +3053,12 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		if ranged:
 			pose.origin -= aim * action_fx.recoil(clock)
 		var in_front := ready_in_front or ranged or thrust or (active and -pose.y.y > 0.0)
+		if leap:
+			var feet := position_on_map.round() + lift
+			pose = leap.motion.pose(feet, facing, attack_elapsed)
+			in_front = leap.motion.in_front(feet, facing, pose)
+			if not foreground:
+				leap.motion.draw_trail(world_view, feet, facing, attack_elapsed, pose, leap.feet_at)
 		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":
 			if foreground == in_front:
@@ -3047,7 +3073,7 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 						skills.healing.caster_point = pose.origin
 				if heavy:
 					heavy.draw_trail(world_view, center, facing, attack_elapsed, pose, image, sprite)
-				elif active and not ranged:
+				elif active and not ranged and not leap:
 					var length := FieldWeapon.blade_length(image, sprite)
 					FieldWeapon.draw_trail(world_view, pose, center, aim, facing, offhand, phase, length, thrust, swing)
 				world_view.draw_set_transform_matrix(pose)
@@ -3062,6 +3088,9 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		elif active and foreground == in_front:
 			_draw_free_hand(pose.origin, offhand, tint)
 		elif not active and foreground:
+			if skills.leap:
+				_draw_free_hand(skills.leap.motion.free_hand(position_on_map.round() + lift, facing, attack_elapsed), offhand, tint)
+				continue
 			var body := _field_body_transform(position_on_map.round() + lift)
 			var palm := AdventurerPreview.free_palm(offhand, int(locomotion_time), walking)
 			palm += (Vector2(1, -3) if offhand else Vector2(-2, -4)) * skills.taunt.gesture

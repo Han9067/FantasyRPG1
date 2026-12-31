@@ -16,8 +16,8 @@ func _step(dt: float) -> void:
 	field.skills.advance(dt)
 
 
-func _dummy(distance: float) -> Dictionary:
-	var enemy: Dictionary = field._spawn("slime", ORIGIN + Vector2.RIGHT * distance)
+func _dummy(distance: float, kind := "slime") -> Dictionary:
+	var enemy: Dictionary = field._spawn(kind, ORIGIN + Vector2.RIGHT * distance)
 	enemy.hp = HEALTH
 	field.enemies.append(enemy)
 	return enemy
@@ -218,6 +218,111 @@ func _check_knockback_swing(s: SceneTree) -> void:
 	s.check(target.hp == HEALTH and target.at == origin, "stun before contact prevents damage and displacement")
 
 
+func _check_leaping_strike(s: SceneTree) -> void:
+	var id := "leaping_strike"
+	var p: Dictionary = s.game.player
+	var skill: Dictionary = s.game.data.active[id]
+	var skills = field.skills
+	var aim := ORIGIN + Vector2.RIGHT * 400
+	var center := ORIGIN + Vector2.RIGHT * 192
+	s.check(skill.category == "무기" and skill.grade == "D" and skill.requiredWeapon == "axe"
+		and skill.castType == "area" and skill.radius == 80 and skills.cast_distance(skill) == 192
+		and skill.multiplier == 1.45 and skill.additionalDamage == 0.02 and skill.resource == "sp"
+		and skill.cost == 25 and skill.additionalCost == 0.5 and s.game.texture(skill.icon) != null, "Leaping Strike axe skill and growth")
+	p.activeSkills.append(id)
+	p.activeProgress[id] = {"level":0, "xp":0}
+	p.items = [{"type":"bardiche", "slot":"left"}]
+	p.sp = 100
+	field.position_on_map = ORIGIN
+	field.enemies.clear()
+	field.effects.clear()
+	field.cooldowns.clear()
+	s.check(not skills.cast(id, aim) and p.sp == 100 and field.cooldowns.is_empty(), "a polearm cannot leap")
+	p.items[0].type = "axe"
+	p.sp = 24
+	s.check(not skills.cast(id, aim) and p.sp == 24 and field.cooldowns.is_empty(), "insufficient SP prevents a leap")
+	p.sp = 100
+	field.floor_data.trees.append({"x":ORIGIN.x + 64, "y":ORIGIN.y, "style":0})
+	s.check(not skills.cast(id, aim) and skills.leap == null and field.position_on_map == ORIGIN
+		and p.sp == 100 and field.cooldowns.is_empty() and p.activeProgress[id].xp == 0,
+		"a trunk between clear endpoints prevents the leap without charging")
+	field.floor_data.trees.pop_back()
+	var wall := AStarGrid2D.new()
+	wall.region = Rect2i(0, 0, 38, 29)
+	wall.update()
+	wall.set_point_solid(Vector2i(10, 9))
+	field.navigation = wall
+	s.check(not skills.cast(id, aim) and skills.leap == null and field.position_on_map == ORIGIN
+		and p.sp == 100 and field.cooldowns.is_empty() and p.activeProgress[id].xp == 0,
+		"a dungeon wall blocks the leap without charging")
+	field.navigation = null
+
+	# The warhammer has much higher attack than the offhand axe.
+	for kit in [["axe", "", 80, 0], ["footman_longaxe", "", 96, 0], ["warhammer", "axe", 80, 3]]:
+		var slot := "left" if kit[1] == "" else "right"
+		var radius: int = kit[2]
+		var level: int = kit[3]
+		var label := str(kit)
+		p.items = [{"type":kit[0], "slot":"left"}]
+		if slot == "right":
+			p.items.append({"type":kit[1], "slot":"right"})
+		p.activeProgress[id] = {"level":level, "xp":0}
+		p.skills.axe = {"level":0, "xp":0}
+		p.sp = 100
+		field.position_on_map = ORIGIN
+		field.enemies.clear()
+		field.effects.clear()
+		field.cooldowns.clear()
+		field.action_fx.reset()
+		var skipped := _dummy(48)
+		var escaping := _dummy(192)
+		var entering := _dummy(320)
+		var rim := _dummy(192 + radius)
+		var outside := _dummy(192 + radius + 0.1)
+		var goblin := _dummy(192 + 88, "goblin")
+		s.check(skills.cast(id, aim) and skills.leap != null, "leap accepted: " + label)
+		if skills.leap == null:
+			return
+		var leap = skills.leap
+		s.check(leap.center.is_equal_approx(center) and leap.radius == radius and skills.melee_radius(skill) == radius,
+			"leap preview and impact share a three-tile reach and axe radius: " + label)
+		s.check(field.attack_kind == "axe" and field.attack_slot == slot
+			and is_equal_approx(leap.damage, s.game.attack_power(s.game.stats(), slot) * (1.45 + 0.02 * level)),
+			"leap uses the casting axe's attack power: " + label)
+		s.check(p.sp == (75 if level == 0 else 74) and field.cooldowns.get(id) == 10
+			and p.activeProgress[id].xp == 1 and not skills.cast(RUSH, aim), "one paid, exclusive leap: " + label)
+		if slot == "left":
+			_step(0.54)
+			s.check(field.effects.is_empty() and p.skills.axe.xp == 0 and leap.center.is_equal_approx(center),
+				"no damage or practice before impact: " + label)
+		escaping.at = entering.at
+		entering.at = center
+		# Cross both impact and recovery in one frame for the offhand cast.
+		_step(0.01 if slot == "left" else 1.0)
+		s.check(field.position_on_map.is_equal_approx(leap.landing) and field.position_on_map.x > skipped.at.x
+			and skipped.hp == HEALTH and escaping.hp == HEALTH and entering.hp < HEALTH,
+			"leap passes enemies and hits current occupants at 550 ms: " + label)
+		s.check(rim.hp < HEALTH and outside.hp == HEALTH and (goblin.hp < HEALTH) == (radius == 96),
+			"leap checks feet against the edge of the circle: " + label)
+		s.check(field.action_fx.sparks.size() == (3 if radius == 96 else 2),
+			"sparks only for valid occupants of the leap: " + label)
+		for spark: Dictionary in field.action_fx.sparks:
+			s.check(spark.at.distance_to(center) <= radius and spark.radius == radius, "leap spark inside circle")
+		_step(0.5)
+		s.check(skills.leap == null and field.effects.size() == (3 if radius == 96 else 2)
+			and p.skills.axe.xp == 1 and p.activeProgress[id].xp == 1 and not skills.cast(id, aim),
+			"one strike per enemy, one axe practice and no recast on cooldown: " + label)
+
+	field.position_on_map = ORIGIN
+	field.cooldowns.clear()
+	field.effects.clear()
+	s.check(skills.cast(id, center), "begin interruptible leap")
+	_step(0.3)
+	field.stun_party_member({}, field.clock + 0.2)
+	_step(1.0)
+	s.check(skills.leap == null and field.effects.is_empty() and p.skills.axe.xp == 1, "stun cancels pending leap impact")
+
+
 func run(s: SceneTree) -> void:
 	var game: Node = s.game
 	var original: Dictionary = game.player
@@ -375,6 +480,7 @@ func run(s: SceneTree) -> void:
 	_check_areas(s)
 	_check_heavy_swing(s)
 	_check_knockback_swing(s)
+	_check_leaping_strike(s)
 	field.free()
 	game.player = original
 	game.log_entries.assign(journal)
