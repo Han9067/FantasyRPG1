@@ -2579,6 +2579,8 @@ func _watch_raid() -> void:
 	skills.interrupt_motion()
 	skills.shield.reset()
 	skills.clear_enhancement()
+	skills.holy.reset()
+	skills.healing.reset()
 	player_bleed.clear()
 	player_poison.clear()
 	player_lift.clear()

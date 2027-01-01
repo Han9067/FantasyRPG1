@@ -18,6 +18,8 @@ const TWO_HANDED_AREA_SCALE := 1.2
 const ActionFx := preload("res://scripts/field_action_fx.gd")
 const ChainLightning := preload("res://scripts/chain_lightning.gd")
 const GroundFire := preload("res://scripts/field_ground_fire.gd")
+const Holy := preload("res://scripts/field_holy_magic.gd")
+const ALLY_HEALS := ["heal", Holy.HEAL, Holy.REGEN]
 const TamingFx := preload("res://scripts/field_taming_fx.gd")
 const DODGE_SECONDS := 0.12
 const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
@@ -51,6 +53,7 @@ var scheduled: Array[Dictionary] = []
 var ground_fire := GroundFire.new()
 var taunt := preload("res://scripts/field_taunt.gd").new()
 var healing := preload("res://scripts/field_heal_fx.gd").new()
+var holy := Holy.new()
 var missiles: Array[Dictionary] = []
 
 
@@ -101,6 +104,7 @@ func reset() -> void:
 	missiles.clear()
 	ground_fire.points.clear()
 	healing.reset()
+	holy.reset()
 	taunt.reset()
 
 
@@ -161,26 +165,47 @@ func heal_limit(ally: Dictionary) -> int:
 	return int(ally.combat.max)
 
 
-static func heal_amount(skill: Dictionary, magic_attack: float, level: int) -> int:
+static func heal_amount(skill: Dictionary, magic_attack: float, level: int, holy_level := 0) -> int:
 	var base: float = skill.baseRecovery + skill.healingRatio * magic_attack
-	return floori(base * (1.0 + skill.additionalDamage * level) + 1e-8)
+	var amount: float = base * (1.0 + skill.additionalDamage * level)
+	if skill.school == "신성 마법":
+		var bonus := int(Game.combat_passives.holy_magic.healingBonusPercent)
+		amount *= 1.0 + clampi(holy_level, 0, Game.COMBAT_PASSIVE_CAP) * bonus / 100.0
+	return floori(amount + 1e-8)
 
 
-func _heal(ally: Dictionary, amount: int) -> void:
+func restore_hp(ally: Dictionary, requested: int) -> int:
+	if ally.hp <= 0:
+		return 0
+	var amount := mini(requested, heal_limit(ally) - int(ally.hp))
+	if amount <= 0:
+		return 0
 	var self_cast := is_same(ally, Game.player)
 	ally.hp += amount
 	if field.raid_test:
 		field.company.tactics.healing(field, "player", amount)
 		if not self_cast:
 			field.raid_score.heal("player", amount)
-	if not self_cast:
+	if ally.has("roster_index"):
+		field.Care.sync(field, ally)
+	return amount
+
+
+# Potion handoffs and ordinary Heal share the existing green cast animation.
+func _heal(ally: Dictionary, amount: int, skill: Dictionary = {}, point := Vector2.ZERO) -> void:
+	var self_cast := is_same(ally, Game.player)
+	if skill.get("id") == Holy.SPRING:
+		field._track_aim(point)
+	elif not self_cast:
 		field._track_aim(ally.at)
-		if ally.has("roster_index"):
-			field.Care.sync(field, ally)
 	field.attack_held = false
 	field.attack_duration = 0.0
 	field.pending_offhand = {}
-	healing.begin(field.clock, {} if self_cast else ally, amount)
+	if skill.is_empty() or skill.id == "heal":
+		healing.begin(field.clock, {} if self_cast else ally, restore_hp(ally, amount))
+	else:
+		healing.begin(field.clock, {}, 0, true)
+		holy.begin(field, skill, ally, point, amount)
 
 
 func cast_distance(skill: Dictionary) -> float:
@@ -271,10 +296,11 @@ func select(id: String, from_button: bool) -> void:
 	var kind: String = skill.castType
 	if kind in ["area", "target", "meleeArea"] or (from_button and kind == "projectile"):
 		aiming = id
+		holy.aim_started = field.clock
 		field.attack_held = false
 		field.attack_duration = 0
 		field.pending_offhand = {}
-		Toast.post("자신이나 회복할 동료를 클릭하세요." if id == "heal" else "%s, 지점을 클릭하세요" % Game.data.active[id].name)
+		Toast.post("자신이나 회복할 동료를 클릭하세요." if id in ALLY_HEALS else "%s, 지점을 클릭하세요" % skill.name)
 	else:
 		cast(id, cursor())
 
@@ -291,7 +317,6 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			Toast.post("방향키 또는 WASD를 누른 채 질주하세요.")
 			return false
 	var selected := {}
-	var missing := 0
 	var provoked: Array[Dictionary] = []
 	if id == "taunt":
 		var immune := false
@@ -307,13 +332,12 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		if provoked.is_empty():
 			Toast.post("보스가 도발에 면역인 상태입니다." if immune else "주변에 도발할 적이 없습니다.")
 			return false
-	elif id == "heal":
+	elif id in ALLY_HEALS:
 		selected = portrait if not portrait.is_empty() else heal_target_at(point, skill.castDistance)
 		if not reachable(selected, skill.castDistance):
 			Toast.post("사거리와 시야 안에 있는 자신이나 동료를 선택하세요.")
 			return false
-		missing = heal_limit(selected) - int(selected.hp)
-		if missing <= 0:
+		if id != Holy.REGEN and selected.hp >= heal_limit(selected):
 			Toast.post("이미 HP가 가득 찼습니다.")
 			return false
 	elif skill.castType == "target":
@@ -363,6 +387,9 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		travel = plan.travel
 	if id == "firestorm" and not Rect2(Vector2.ZERO, field.world_size).has_point(point):
 		return false
+	if id == Holy.SPRING and not Holy.can_place(field, point):
+		Toast.post("회복의 샘을 설치할 수 있는 지면을 선택하세요.")
+		return false
 	if skill.castType == "area" and (origin.distance_to(point) > cast_distance(skill) + 0.001 or not field._clear_line(origin, point)):
 		Toast.post("사거리와 시야 안의 지점을 선택하세요.")
 		return false
@@ -375,6 +402,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		return false
 	var stats := Game.stats()
 	var damage := 0.0
+	var recovery := 0
 	var weapon_slot := ""
 	var school: String = MAGIC_PRACTICE.get(skill.school, "")
 	# Read both levels before this cast grants practice.
@@ -393,14 +421,17 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		if skill.has("auraDamage"):
 			multiplier += aura * skill.auraDamage
 		damage = maxf(1, weapon_power * multiplier)
-	elif skill.category == "마법" and id != "heal":
+	elif skill.has("healingRatio"):
+		var holy_level := int(Game.player.skills.get("holy_magic", {}).get("level", 0))
+		recovery = heal_amount(skill, stats.magicAttack, level, holy_level)
+	elif skill.category == "마법":
 		damage = magic_power(skill, stats.magicAttack, level, Game.passive_percent(school))
 	Game.player[skill.resource] -= cost
 	if skill.resource == "sp" and Game.player.sp <= 0:
 		Game.player.spRecovering = true
 	field.cooldowns[id] = float(skill.cooldown)
 	field.combat_activity.notice()
-	if id not in ["return", "meditation", "dash", "heal", "taming", Body.ID, Shield.BLOCK, Shield.STANCE]:
+	if not skill.has("healingRatio") and id not in ["return", "meditation", "dash", "taming", Body.ID, Shield.BLOCK, Shield.STANCE]:
 		field.party.orders.offensive_input(field.clock)
 	Toast.post(skill.name)
 	if school != "":
@@ -448,8 +479,8 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			taunt.started = field.clock
 			for enemy: Dictionary in provoked:
 				field.provoke(enemy, skill.effectDuration / 1000.0)
-		"heal":
-			_heal(selected, mini(missing, heal_amount(skill, stats.magicAttack, level)))
+		"heal", Holy.HEAL, Holy.REGEN, Holy.SPRING:
+			_heal(selected, recovery, skill, point)
 		"taming":
 			tame(selected, level)
 		"flamethrowing":
@@ -713,6 +744,7 @@ func advance(delta: float) -> void:
 		if field.clock - melee.started >= MeleeSkill.DURATION:
 			melee = null
 	healing.advance(field.clock)
+	holy.advance(field)
 	taunt.advance(field.clock)
 	for i in range(missiles.size() - 1, -1, -1):
 		if advance_missile(missiles[i], delta):
@@ -984,13 +1016,22 @@ func draw_ground() -> void:
 	if leap_mark:
 		leap_mark.fx.draw_ground(field.world_view, field.clock - leap_mark.started)
 	ground_fire.draw(field.world_view, field.clock, true)
-	if aiming == "heal" or aiming.begins_with("give:"):
-		var reach: float = field.Care.GIVE_RANGE if aiming != "heal" else Game.data.active.heal.castDistance
+	holy.draw_ground(field)
+	if aiming == Holy.SPRING:
+		var skill: Dictionary = Game.data.active[aiming]
+		var at := cursor()
+		if field.position_on_map.distance_to(at) <= skill.castDistance and Holy.can_place(field, at) and field._clear_line(field.position_on_map, at):
+			Holy.Fx.draw_aim(field.world_view, aiming, at, field.clock - holy.aim_started, skill.radius)
+	elif aiming in ALLY_HEALS or aiming.begins_with("give:"):
+		var reach: float = Game.data.active[aiming].castDistance if aiming in ALLY_HEALS else field.Care.GIVE_RANGE
 		var ally: Dictionary = field.party_hud.actor_at(field.get_local_mouse_position()) if field.party_hud else {}
 		if ally.is_empty():
 			ally = heal_target_at(cursor(), reach)
-		if reachable(ally, reach) and (aiming == "heal" or not is_same(ally, Game.player)):
-			var feet: Vector2 = field.position_on_map if is_same(ally, Game.player) else ally.at
+		var valid := reachable(ally, reach)
+		if valid and aiming in [Holy.HEAL, Holy.REGEN]:
+			Holy.Fx.draw_aim(field.world_view, aiming, Holy.feet(field, ally), field.clock - holy.aim_started)
+		elif valid and (aiming == "heal" or not is_same(ally, Game.player)):
+			var feet := Holy.feet(field, ally)
 			var view: Node2D = field.world_view
 			view.draw_set_transform(feet.round(), 0.0, Vector2(1.0, 0.4))
 			view.draw_arc(Vector2.ZERO, 43, 0.0, TAU, 48, Color("#8affaa"), 3)
@@ -1097,6 +1138,7 @@ func draw_fireball(shot: Dictionary, skill: Dictionary) -> void:
 
 
 func draw() -> void:
+	holy.draw_front(field)
 	for strike in aura_flights:
 		strike.draw(field.world_view, field.clock)
 	if wave:
@@ -1223,6 +1265,8 @@ func draw_aim(skill: Dictionary) -> void:
 		return
 	var reach := float(skill.get("castDistance", skill.get("range", skill.get("distance", 0))))
 	field.world_view.draw_arc(field.position_on_map, reach, 0, TAU, 80, Color("#ffffff75"), 2)
+	if skill.has("healingRatio"):
+		return
 	if skill.castType == "area" and point.distance_to(field.position_on_map) <= reach and field._clear_line(field.position_on_map, point):
 		field.world_view.draw_circle(point, skill.radius, Color("#4caf5040"))
 		field.world_view.draw_arc(point, skill.radius, 0, TAU, 48, Color("#72d572cc"), 2)

@@ -79,6 +79,31 @@ func caps_and_reset() -> void:
 	check(rows().player.total == 0, "new battle starts at zero")
 
 
+func holy_spring() -> void:
+	reset()
+	field.skills.reset()
+	field.raid_score.begin(field)
+	game.player.activeSkills.append("healing_spring")
+	game.player.mp = 100
+	game.player.hp = game.stats().hp - 1
+	field.position_on_map = MID
+	for i in field.party.actors.size():
+		var actor: Dictionary = field.party.actors[i]
+		actor.at = MID + Vector2.RIGHT.rotated(i * TAU / 11.0) * 95.0
+		actor.hp = actor.max_hp - 1
+	check(field.party.actors.size() == 11 and field.skills.cast("healing_spring", MID), "spring in a full raid")
+	field.clock += 1.0
+	field.skills.advance(1.0)
+	check(game.player.hp == game.stats().hp, "caster inside pool")
+	for actor: Dictionary in field.party.actors:
+		check(actor.hp == actor.max_hp, "raid ally inside pool")
+	field.clock += 1.0
+	field.skills.advance(1.0)
+	var result: Dictionary = rows().player
+	check(result.healing == 11 and result.support == 11 and result.total == 0, "no overheal, self credit or extra points")
+	field.skills.reset()
+
+
 func attribution() -> void:
 	reset()
 	boss.hp = boss.combat.max
@@ -143,6 +168,7 @@ func run() -> void:
 	adjudication()
 	cancelled()
 	caps_and_reset()
+	holy_spring()
 	attribution()
 	check(guild.ledger().contribution == 421, "guild progress unaffected")
 	print("Raid score failures ", failures)

@@ -18,12 +18,14 @@ var _start := -1.0
 var _age := 0.0
 var _target := {}
 var _amount := ""
+var _holy := false
 var gesture := 0.0
 var caster_point := Vector2.ZERO
 
 
-func begin(now: float, target: Dictionary, gain: int) -> void:
+func begin(now: float, target: Dictionary, gain: int, holy := false) -> void:
 	_start = now
+	_holy = holy
 	_target = target
 	_amount = "+%d" % gain
 	advance(now)
@@ -100,7 +102,7 @@ static func _arc(center: Vector2, radii: Vector2, angle: float, span: float, ste
 
 
 func draw_ground(canvas: Node2D, player: Vector2) -> void:
-	if _start < 0 or _age >= 1.12:
+	if _holy or _start < 0 or _age >= 1.12:
 		return
 	_prepare()
 	var feet: Vector2 = player if _target.is_empty() else _target.at
@@ -132,6 +134,9 @@ func draw_ground(canvas: Node2D, player: Vector2) -> void:
 
 func draw_front(canvas: Node2D, player: Vector2) -> void:
 	if _start < 0:
+		return
+	if _holy:
+		preload("res://scripts/field_holy_fx.gd").draw_cast(canvas, caster_point, _age)
 		return
 	_prepare()
 	var feet: Vector2 = player if _target.is_empty() else _target.at
