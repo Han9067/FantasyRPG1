@@ -167,7 +167,8 @@ func run() -> void:
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
-	check(book_ids.size() == 36 and book_ids.has("SkillBook_BodyEnhancement") and book_ids.has("SkillBook_SlashingWave") and book_ids.has("SkillBook_ShieldBlock") and book_ids.has("SkillBook_DefensiveStance") and book_ids.has("SkillBook_ShieldBash")
+	check(book_ids.size() == 38 and book_ids.has("SkillBook_AxeThrow") and book_ids.has("SkillBook_SwingWave")
+		and book_ids.has("SkillBook_BodyEnhancement") and book_ids.has("SkillBook_SlashingWave") and book_ids.has("SkillBook_ShieldBlock") and book_ids.has("SkillBook_DefensiveStance") and book_ids.has("SkillBook_ShieldBash")
 		and book_ids.has("SkillBook_Charge") and book_ids.has("SkillBook_ArmorBreak") and book_ids.has("SkillBook_OpportunisticThrust")
 		and book_ids.has("SkillBook_KnockbackSwing") and book_ids.has("SkillBook_LeapingStrike"),
 		"distinct skill books retain individual IDs")
@@ -345,6 +346,7 @@ func run() -> void:
 	await load("res://tests/party_social.gd").new().run(self)
 	load("res://tests/skillbooks.gd").new().run(self)
 	load("res://tests/slashing_wave.gd").new().run(self)
+	load("res://tests/aura_strikes.gd").new().run(self)
 	load("res://tests/body_enhancement.gd").new().run(self)
 	load("res://tests/field_party.gd").new().run(self)
 	load("res://tests/party_combat.gd").new().run(self)

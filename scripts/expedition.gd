@@ -460,8 +460,9 @@ func _add_slot(parent: Control, index: int) -> void:
 
 func refresh_slots() -> void:
 	skills.shield.validate(self)
-	# Do not resume a charge or an unfinished sword windup with a different weapon.
+	# Do not resume a charge or an unfinished aura windup with a different weapon.
 	if (skills.charge and Game.item_at_slot(attack_slot).get("type") != skills.charge.weapon) \
+			or (skills.winding_strike() and Game.item_at_slot(attack_slot).get("type") != skills.heavy_swing.weapon) \
 			or (skills.wave and not skills.wave.launched and Game.item_at_slot(attack_slot).get("type") != skills.wave.weapon):
 		attack_duration = 0.0
 		skills.interrupt_motion()
@@ -858,7 +859,7 @@ func stun_party_member(ally: Dictionary, until: float) -> void:
 
 func _move_adventurer(movement: Vector2, sprint: bool, delta: float, stats: Dictionary = Game.stats()) -> void:
 	if clock < player_stun_until or skills.shield.bashing() or (skills.thrust and not skills.thrust.struck) \
-			or (skills.wave and not skills.wave.launched):
+			or skills.winding_strike() or (skills.wave and not skills.wave.launched):
 		movement = Vector2.ZERO
 	var recovering := exhausted(stats.spExhaustionThreshold)
 	Game.player.spRecovering = recovering

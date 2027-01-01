@@ -9,6 +9,7 @@ const VALUE_SIZE := 30
 const BUTTON_HEIGHT := 59
 const SKILL_COLUMNS := 4
 const COMPACT_ROWS := 6
+const MAX_SKILL_COLUMNS := 6
 const SKILL_CARD_SIZE := Vector2(213, 103)
 const COMPACT_CARD_HEIGHT := 91
 const SKILL_GRID_GAP := 10
@@ -262,14 +263,15 @@ func _skills(active: bool) -> void:
 	if shown.is_empty():
 		ui._label(cards, "보유한 스킬이 없습니다.", VALUE_SIZE, ui.MUTED)
 		return
-	# The fixed-height page fits six compact rows. Size cards after filtering
-	# so the full collection can use six columns without shrinking small groups.
+	# Fit a seventh row before narrowing cards past the longest skill name.
+	# Filtered groups keep their regular size.
 	var compact := active and shown.size() > 5 * SKILL_COLUMNS
 	if compact:
-		cards.columns = maxi(SKILL_COLUMNS, ceili(float(shown.size()) / COMPACT_ROWS))
+		cards.columns = clampi(ceili(float(shown.size()) / COMPACT_ROWS), SKILL_COLUMNS, MAX_SKILL_COLUMNS)
+	var dense := shown.size() > MAX_SKILL_COLUMNS * COMPACT_ROWS
 	for skill: Dictionary in shown:
 		var category: String = skill.category if active else _category(skill.id)
-		_skill_card(cards, skill, category, progress.get(skill.id, {}), active, compact)
+		_skill_card(cards, skill, category, progress.get(skill.id, {}), active, compact, dense)
 
 
 func _fit_skill_name(label: Label) -> void:
@@ -281,7 +283,7 @@ func _fit_skill_name(label: Label) -> void:
 		label.add_theme_font_size_override("font_size", pixels)
 
 
-func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progress: Dictionary, active: bool, compact: bool) -> void:
+func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progress: Dictionary, active: bool, compact: bool, dense: bool) -> void:
 	var level := int(progress.get("level", 0))
 	var xp := int(progress.get("xp", 0))
 	var goal := FieldSkills.xp_needed(level) if active else Game.passive_xp_needed(skill.id, level)
@@ -291,7 +293,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = SKILL_CARD_SIZE
 	if compact:
-		card.custom_minimum_size.y = COMPACT_CARD_HEIGHT
+		card.custom_minimum_size.y = 84 if dense else COMPACT_CARD_HEIGHT
 	if narrow:
 		card.custom_minimum_size.x = 184
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
@@ -332,9 +334,9 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content.offset_left = 14
 	content.offset_right = -14
-	content.offset_top = 5 if compact else 11
+	content.offset_top = 4 if dense else (5 if compact else 11)
 	content.offset_bottom = -content.offset_top
-	content.add_theme_constant_override("separation", 5)
+	content.add_theme_constant_override("separation", 3 if dense else 5)
 	var head: HBoxContainer = ui._row(content)
 	head.add_theme_constant_override("separation", 4 if narrow else 9)
 	head.custom_minimum_size.y = 32
@@ -346,7 +348,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	# Let the level reserve its width before fitting long names into the remaining space.
 	name_label.clip_text = true
 	name_label.resized.connect(_fit_skill_name.bind(name_label))
-	var rank: Label = ui._label(head, "잠김" if locked else "Lv. %d" % level, detail_size, Color("#88491d"))
+	var rank: Label = ui._label(head, "잠김" if locked else ("Lv.%d" if narrow else "Lv. %d") % level, detail_size, Color("#88491d"))
 	rank.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var line: HBoxContainer = ui._row(content)
 	line.size_flags_vertical = Control.SIZE_EXPAND_FILL

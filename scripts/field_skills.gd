@@ -8,6 +8,7 @@ const Thrust := preload("res://scripts/field_thrust.gd")
 const Body := preload("res://scripts/field_body_enhancement.gd")
 const Shield := preload("res://scripts/field_shield.gd")
 const Sweep := preload("res://scripts/field_line_sweep.gd")
+const AuraStrike := preload("res://scripts/field_aura_strike.gd")
 const Wave := preload("res://scripts/field_slashing_wave.gd")
 const Charge := preload("res://scripts/field_charge.gd")
 const LeapingStrike := preload("res://scripts/field_leaping_strike.gd")
@@ -37,6 +38,7 @@ var shield := Shield.new()
 var enhancement: Body
 var charge: Charge
 var wave: Wave
+var aura_flights: Array[AuraStrike] = []
 var leap: LeapingStrike
 # A landing mark can outlast the recovery without locking other actions.
 var leap_mark: LeapingStrike
@@ -54,6 +56,10 @@ var missiles: Array[Dictionary] = []
 
 func _init(owner_field: Control) -> void:
 	field = owner_field
+
+
+func winding_strike() -> bool:
+	return heavy_swing is AuraStrike and not heavy_swing.struck
 
 
 func interrupt_motion() -> void:
@@ -82,6 +88,7 @@ func clear_enhancement() -> void:
 func reset() -> void:
 	clear_enhancement()
 	shield.reset()
+	aura_flights.clear()
 	wave = null
 	interrupt_motion()
 	leap_mark = null
@@ -327,6 +334,13 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		if wave_reach <= 0.0:
 			Toast.post("참격파를 날릴 공간이 없습니다.")
 			return false
+	var paths: Array[AuraStrike.Lane] = []
+	if id in [AuraStrike.AXE, AuraStrike.WAVE]:
+		movement = direction(origin, point)
+		paths = AuraStrike.lanes(field, skill, movement, melee_area_scale(skill))
+		if paths.is_empty():
+			Toast.post("스킬을 사용할 공간이 없습니다.")
+			return false
 	var charge_area := Vector2.ZERO
 	if id == Charge.ID:
 		movement = direction(origin, point)
@@ -372,7 +386,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	elif skill.get("requiredWeapon") == "shield":
 		if id == Shield.BASH:
 			damage = maxf(1, Game.attack_power(stats, "left") * skill.multiplier)
-	elif skill.category == "무기" or id == Wave.ID:
+	elif skill.category == "무기" or skill.has("auraDamage"):
 		weapon_slot = equipped_slot(skill.requiredWeapon)
 		var weapon_power := Game.attack_power(stats, weapon_slot)
 		var multiplier: float = skill.multiplier + level * skill.additionalDamage
@@ -459,6 +473,8 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 						field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
 				else:
 					melee.impact(field)
+		AuraStrike.AXE, AuraStrike.WAVE:
+			heavy_swing = AuraStrike.new(field, skill, weapon_slot, melee_area_scale(skill, weapon_slot), movement, damage, paths)
 		Wave.ID:
 			wave = Wave.new(field, weapon_slot, movement, wave_reach, skill.width * melee_area_scale(skill, weapon_slot), damage)
 		Charge.ID:
@@ -678,9 +694,15 @@ func advance(delta: float) -> void:
 	if leap_mark and field.clock - leap_mark.started >= LeapingStrike.FADE_END:
 		leap_mark = null
 	if heavy_swing:
+		var winding := winding_strike()
 		heavy_swing.advance(field)
+		if winding and heavy_swing.struck:
+			aura_flights.append(heavy_swing)
 		if field.attack_duration <= 0.0:
 			heavy_swing = null
+	for i in range(aura_flights.size() - 1, -1, -1):
+		if aura_flights[i].advance_flight(field):
+			aura_flights.remove_at(i)
 	for i in range(pushed.size() - 1, -1, -1):
 		var enemy := pushed[i]
 		if enemy.hp <= 0 or enemy.has("companion") or not enemy.has("knockback") or enemy.knockback.advance(field, enemy):
@@ -933,7 +955,13 @@ func lightning_frame(fx: Dictionary) -> int:
 
 
 func draw_ground() -> void:
-	if aiming == Wave.ID:
+	for strike in aura_flights:
+		strike.draw_ground(field.world_view, field.clock)
+	if aiming in [AuraStrike.AXE, AuraStrike.WAVE]:
+		var skill: Dictionary = Game.data.active[aiming]
+		var ray := direction(field.position_on_map, cursor())
+		AuraStrike.draw_guides(field, skill, ray, melee_area_scale(skill))
+	elif aiming == Wave.ID:
 		var skill: Dictionary = Game.data.active[aiming]
 		var ray := direction(field.position_on_map, cursor())
 		Wave.Fx.draw_range(field.world_view, field.position_on_map, ray, Wave.reach(field, ray, skill.castDistance), skill.width * melee_area_scale(skill))
@@ -1069,6 +1097,8 @@ func draw_fireball(shot: Dictionary, skill: Dictionary) -> void:
 
 
 func draw() -> void:
+	for strike in aura_flights:
+		strike.draw(field.world_view, field.clock)
 	if wave:
 		wave.draw(field.world_view, field.clock)
 	if leap_mark:
@@ -1096,7 +1126,7 @@ func draw() -> void:
 		Thrust.SpearPose.draw_flash(field.world_view, thrust.shape, thrust.dimensions, field.attack_elapsed)
 	if aiming.begins_with("give:"):
 		field.world_view.draw_arc(field.position_on_map, field.Care.GIVE_RANGE, 0, TAU, 64, Color("#a7fcbeaa"), 2)
-	elif aiming not in ["", Thrust.PIERCING, Charge.ID, Wave.ID, Shield.BASH]:
+	elif aiming not in ["", Thrust.PIERCING, Charge.ID, Wave.ID, AuraStrike.AXE, AuraStrike.WAVE, Shield.BASH]:
 		draw_aim(Game.data.active[aiming])
 
 

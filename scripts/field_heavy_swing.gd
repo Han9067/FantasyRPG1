@@ -29,7 +29,8 @@ func _init(skill: Dictionary, scale_factor: float, ray: Vector2, power: float, o
 		reach = skill.radius * scale_factor
 	else:
 		reach = skill.width * scale_factor
-		half_angle = aperture(skill)
+		if skill.has("height") or skill.has("angle"):
+			half_angle = aperture(skill)
 	damage = power
 	epoch = order_epoch
 	var middle := 23.0 / 60 if heavy else 0.25
@@ -158,6 +159,10 @@ func mace_palette() -> Array:
 	return BLUE
 
 
+func axe_palette(head: float) -> Array:
+	return [Color("#ce1637"), Color("#ff5269"), Color("#ff938e").lerp(Color.WHITE, head), Color("#ffdaeb")]
+
+
 func draw_trail(canvas: CanvasItem, center: Vector2, facing: int, t: float, current: Transform2D,
 		art: Texture2D, sprite: Dictionary) -> void:
 	if t <= start or t >= end + FADE:
@@ -175,8 +180,9 @@ func draw_trail(canvas: CanvasItem, center: Vector2, facing: int, t: float, curr
 	var thickness := 12.8 if heavy else 10.7
 	if mace:
 		blade.x = clampf(blade.x, 0.5, 3.5)
-		span = deg_to_rad(0.86 * 144) / (cut_angle(1.0) - cut_angle(0.0))
-		thickness = 8.76 if heavy else 7.3
+		var aura: bool = definition.get("usesAura", false)
+		span = deg_to_rad(0.98 * 159 if aura else 0.86 * 144) / (cut_angle(1.0) - cut_angle(0.0))
+		thickness = (12.0 if heavy else 10.3) if aura else (8.76 if heavy else 7.3)
 	var tail := maxf(0, head - span * (1.0 - fade * 0.91))
 	thickness *= 0.36 + 0.64 * strength
 	var steps := maxi(2, ceili(190 * (head - tail)))
@@ -212,16 +218,9 @@ func draw_trail(canvas: CanvasItem, center: Vector2, facing: int, t: float, curr
 			streak.append((point + across * 0.35 * flare).round())
 			streak.append((point + across * (0.35 * flare + 0.24 * sin(PI * flare))).round())
 	var tint := Color(1, 1, 1, sqrt(strength))
-	if mace:
-		var palette := mace_palette()
-		canvas.draw_multiline(edge, palette[0] * tint, 3)
-		canvas.draw_multiline(ribbon, palette[1] * tint, 3)
-		canvas.draw_multiline(core, palette[2] * tint, 3)
-		if not streak.is_empty():
-			canvas.draw_multiline(streak, palette[3] * tint, 2)
-		return
-	canvas.draw_multiline(edge, Color("#ce1637") * tint, 3)
-	canvas.draw_multiline(ribbon, Color("#ff5269") * tint, 3)
-	canvas.draw_multiline(core, Color("#ff938e").lerp(Color.WHITE, smoothstep(0.21, 0.67, head)) * tint, 3)
+	var palette := mace_palette() if mace else axe_palette(smoothstep(0.21, 0.67, head))
+	canvas.draw_multiline(edge, palette[0] * tint, 3)
+	canvas.draw_multiline(ribbon, palette[1] * tint, 3)
+	canvas.draw_multiline(core, palette[2] * tint, 3)
 	if not streak.is_empty():
-		canvas.draw_multiline(streak, Color("#ffdaeb") * tint, 2)
+		canvas.draw_multiline(streak, palette[3] * tint, 2)
