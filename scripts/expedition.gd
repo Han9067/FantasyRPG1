@@ -459,8 +459,9 @@ func _add_slot(parent: Control, index: int) -> void:
 
 func refresh_slots() -> void:
 	skills.shield.validate(self)
-	# The inventory can pause a charge. Do not resume it with a different weapon.
-	if skills.charge and Game.item_at_slot(attack_slot).get("type") != skills.charge.weapon:
+	# Do not resume a charge or an unfinished sword windup with a different weapon.
+	if (skills.charge and Game.item_at_slot(attack_slot).get("type") != skills.charge.weapon) \
+			or (skills.wave and not skills.wave.launched and Game.item_at_slot(attack_slot).get("type") != skills.wave.weapon):
 		attack_duration = 0.0
 		skills.interrupt_motion()
 	if not testing:
@@ -855,7 +856,8 @@ func stun_party_member(ally: Dictionary, until: float) -> void:
 
 
 func _move_adventurer(movement: Vector2, sprint: bool, delta: float, stats: Dictionary = Game.stats()) -> void:
-	if clock < player_stun_until or skills.shield.bashing() or (skills.thrust and not skills.thrust.struck):
+	if clock < player_stun_until or skills.shield.bashing() or (skills.thrust and not skills.thrust.struck) \
+			or (skills.wave and not skills.wave.launched):
 		movement = Vector2.ZERO
 	var recovering := exhausted(stats.spExhaustionThreshold)
 	Game.player.spRecovering = recovering
@@ -2878,6 +2880,8 @@ func _draw_world() -> void:
 		party.visible_members(order, visible_area.grow(128))
 	# Keep the short step, depth sort, bush occlusion and shadow together.
 	var player_step := skills.heavy_swing.step_offset(attack_elapsed) if skills.heavy_swing else Vector2.ZERO
+	if skills.wave and swing and swing.wave and attack_duration > 0.0:
+		player_step = skills.wave.step_offset(clock)
 	if skills.thrust:
 		player_step = skills.thrust.motion.offset(attack_elapsed)
 	if skills.shield.bashing():

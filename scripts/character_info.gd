@@ -14,7 +14,7 @@ const COMPACT_CARD_HEIGHT := 91
 const SKILL_GRID_GAP := 10
 const TABS := ["정보", "패시브 스킬", "액티브 스킬", "특성"]
 const PASSIVE_FILTERS := ["전체", "전투", "생활", "마법"]
-const ACTIVE_FILTERS := ["전체", "일반", "무기", "마법"]
+const ACTIVE_FILTERS := ["전체", "일반", "무기", "마법", "오러"]
 
 var card_frame := StyleBoxFlat.new()
 var xp_track := StyleBoxFlat.new()

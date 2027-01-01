@@ -6,6 +6,8 @@ const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
 const ArmorBreak := preload("res://scripts/field_armor_break.gd")
 const Thrust := preload("res://scripts/field_thrust.gd")
 const Shield := preload("res://scripts/field_shield.gd")
+const Sweep := preload("res://scripts/field_line_sweep.gd")
+const Wave := preload("res://scripts/field_slashing_wave.gd")
 const Charge := preload("res://scripts/field_charge.gd")
 const LeapingStrike := preload("res://scripts/field_leaping_strike.gd")
 const HeavySwing := preload("res://scripts/field_heavy_swing.gd")
@@ -32,6 +34,7 @@ var thrust: Thrust
 var guard: Thrust
 var shield := Shield.new()
 var charge: Charge
+var wave: Wave
 var leap: LeapingStrike
 # A landing mark can outlast the recovery without locking other actions.
 var leap_mark: LeapingStrike
@@ -53,6 +56,8 @@ func _init(owner_field: Control) -> void:
 
 func interrupt_motion() -> void:
 	shield.interrupt_bash()
+	if wave and not wave.launched:
+		wave = null
 	melee = null
 	guard = null
 	thrust = null
@@ -68,6 +73,7 @@ func interrupt_motion() -> void:
 
 func reset() -> void:
 	shield.reset()
+	wave = null
 	interrupt_motion()
 	leap_mark = null
 	for enemy in pushed:
@@ -181,7 +187,7 @@ func melee_area_scale(skill: Dictionary, slot := "") -> float:
 # Preview and cast share the same two-handed rectangle, clipped to open ground.
 func _charge_area(skill: Dictionary, ray: Vector2) -> Vector2:
 	var size := Vector2(skill.width, skill.height) * melee_area_scale(skill)
-	size.x = Charge.path_length(field, field.position_on_map, ray, size.x)
+	size.x = Sweep.path_length(field, field.position_on_map, ray, size.x, true)
 	return size if size.x >= 8.0 else Vector2.ZERO
 
 
@@ -215,6 +221,8 @@ func counter_on_hit(attacker: Dictionary) -> void:
 
 func can_use(id: String) -> bool:
 	shield.validate(field)
+	if wave and not wave.launched:
+		return false
 	if shield.bashing() or shield.locked(id):
 		return false
 	if field.closed or melee != null or heavy_swing != null or guard != null or thrust != null or leap != null or charge != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
@@ -303,6 +311,13 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	if skill.castType == "area" and (skill.category == "무기" or skill.get("requiredWeapon") == "melee"):
 		point = melee_center(point, cast_distance(skill))
 	var travel := 0.0
+	var wave_reach := 0.0
+	if id == Wave.ID:
+		movement = direction(origin, point)
+		wave_reach = Wave.reach(field, movement, skill.castDistance)
+		if wave_reach <= 0.0:
+			Toast.post("참격파를 날릴 공간이 없습니다.")
+			return false
 	var charge_area := Vector2.ZERO
 	if id == Charge.ID:
 		movement = direction(origin, point)
@@ -344,10 +359,14 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	elif skill.get("requiredWeapon") == "shield":
 		if id == Shield.BASH:
 			damage = maxf(1, Game.attack_power(stats, "left") * skill.multiplier)
-	elif skill.category == "무기":
+	elif skill.category == "무기" or id == Wave.ID:
 		weapon_slot = equipped_slot(skill.requiredWeapon)
 		var weapon_power := Game.attack_power(stats, weapon_slot)
-		damage = maxf(1, weapon_power * (skill.multiplier + level * skill.additionalDamage))
+		var multiplier: float = skill.multiplier + level * skill.additionalDamage
+		if skill.has("auraDamage"):
+			var aura := clampi(Game.player.skills.get("aura", {}).get("level", 0), 0, Game.COMBAT_PASSIVE_CAP)
+			multiplier += aura * skill.auraDamage
+		damage = maxf(1, weapon_power * multiplier)
 	elif skill.category == "마법" and id != "heal":
 		damage = magic_power(skill, stats.magicAttack, level, Game.passive_percent(school))
 	Game.player[skill.resource] -= cost
@@ -425,6 +444,8 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 						field.AdventurerPreview.body_mask(Game.player.appearance, int(field.locomotion_time)))
 				else:
 					melee.impact(field)
+		Wave.ID:
+			wave = Wave.new(field, weapon_slot, movement, wave_reach, skill.width * melee_area_scale(skill, weapon_slot), damage)
 		Charge.ID:
 			charge = Charge.new(field, weapon_slot, movement, charge_area.x, charge_area.y, damage)
 		Thrust.PIERCING:
@@ -623,6 +644,8 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 
 func advance(delta: float) -> void:
 	shield.advance(field)
+	if wave and wave.advance(field):
+		wave = null
 	if guard and not guard.ready(field):
 		guard = null
 	if thrust:
@@ -893,7 +916,11 @@ func lightning_frame(fx: Dictionary) -> int:
 
 
 func draw_ground() -> void:
-	if aiming == Shield.BASH:
+	if aiming == Wave.ID:
+		var skill: Dictionary = Game.data.active[aiming]
+		var ray := direction(field.position_on_map, cursor())
+		Wave.Fx.draw_range(field.world_view, field.position_on_map, ray, Wave.reach(field, ray, skill.castDistance), skill.width * melee_area_scale(skill))
+	elif aiming == Shield.BASH:
 		var origin: Vector2 = field.position_on_map
 		HeavySwing.draw_aim(field.world_view, origin, direction(origin, cursor()), Game.data.active[aiming], 1.0)
 	elif aiming == Charge.ID:
@@ -1025,6 +1052,8 @@ func draw_fireball(shot: Dictionary, skill: Dictionary) -> void:
 
 
 func draw() -> void:
+	if wave:
+		wave.draw(field.world_view, field.clock)
 	if leap_mark:
 		leap_mark.fx.draw_front(field.world_view, field.clock - leap_mark.started)
 	ground_fire.draw(field.world_view, field.clock, false)
@@ -1050,7 +1079,7 @@ func draw() -> void:
 		Thrust.SpearPose.draw_flash(field.world_view, thrust.shape, thrust.dimensions, field.attack_elapsed)
 	if aiming.begins_with("give:"):
 		field.world_view.draw_arc(field.position_on_map, field.Care.GIVE_RANGE, 0, TAU, 64, Color("#a7fcbeaa"), 2)
-	elif aiming not in ["", Thrust.PIERCING, Charge.ID, Shield.BASH]:
+	elif aiming not in ["", Thrust.PIERCING, Charge.ID, Wave.ID, Shield.BASH]:
 		draw_aim(Game.data.active[aiming])
 
 

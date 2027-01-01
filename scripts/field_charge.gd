@@ -9,7 +9,7 @@ const RAMP := 0.08
 const FINISH := OUT + RUSH
 const RETRACT := FINISH + 0.04
 const DURATION := RETRACT + (1.0 - Weapon.Thrust.RELEASE) * Weapon.Thrust.DURATION
-const EPS := 0.0001
+const Sweep := preload("res://scripts/field_line_sweep.gd")
 
 var start: Vector2
 var ray: Vector2
@@ -21,30 +21,8 @@ var started: float
 var epoch: int
 var traveled := 0.0
 var _tip: float
-var _front := -1.0
-var _tracked: Array[Dictionary] = []
-var _offsets: Array[Vector2] = []
-var _hit: Array[Dictionary] = []
+var _sweep := Sweep.new()
 var _trail := Fx.new()
-
-
-# Test the entire ray, not only the endpoint. Never slide sideways at a corner.
-static func path_length(field, origin: Vector2, direction: Vector2, maximum: float) -> float:
-	if direction.is_zero_approx() or maximum <= 0.0:
-		return 0.0
-	var low := 0.0
-	var high := maximum
-	var length := high
-	for i in 13:
-		var point := origin + direction * length
-		if field._clamp_position(point) == point and field._open_segment(origin, point) and field._passable(point):
-			if i == 0:
-				return length
-			low = length
-		else:
-			high = length
-		length = (low + high) * 0.5
-	return low
 
 
 func _init(field, slot: String, direction: Vector2, reach: float, breadth: float, power: float) -> void:
@@ -103,46 +81,13 @@ func move(field) -> void:
 	traveled = _distance_at(elapsed - OUT)
 	field.position_on_map = start + ray * traveled
 	var front := minf(distance, traveled + _tip)
-	if front <= _front:
-		return
-	# Enemy movement happens after the player tick. Compare their positions
-	# relative to the tip on both frames, so a charging enemy cannot skip it.
-	var contacts: Array[Dictionary] = []
-	var next_offsets: Array[Vector2] = []
-	for i in field.enemies.size():
-		var enemy: Dictionary = field.enemies[i]
-		var offset: Vector2 = enemy.at - start
-		next_offsets.append(offset)
-		if enemy.hp <= 0 or field._airborne(enemy) or enemy in _hit:
-			continue
-		var along := offset.dot(ray)
-		if along < -EPS or along > front + EPS:
-			continue
-		# A summon can disappear or be added mid-run. A new enemy has no
-		# history and must be in the newly swept strip to count.
-		var index: int = i if i < _tracked.size() and is_same(_tracked[i], enemy) else _tracked.find(enemy)
-		var previous := _offsets[index] if index >= 0 else offset
-		var gap := previous.dot(ray) - _front
-		if gap <= EPS:
-			continue
-		var crossing := previous.lerp(offset, gap / (gap + maxf(0.0, front - along)))
-		if absf(crossing.cross(ray)) > width * 0.5 + EPS:
-			continue
-		if field._open_segment(start, enemy.at) and field._clear_line(start, enemy.at):
-			contacts.append(enemy)
-	_tracked.assign(field.enemies)
-	_offsets = next_offsets
-	_front = front
-	# A single long frame may include multiple contacts in reverse spawn order.
-	if contacts.size() > 1:
-		contacts.sort_custom(func(a: Dictionary, b: Dictionary): return ray.dot(a.at) < ray.dot(b.at))
-	for enemy in contacts:
+	for enemy in _sweep.advance(field, start, ray, front, width, true):
 		var result: Dictionary = field._direct_hit(enemy, damage, false, 1.0, false, "normal", {}, epoch)
 		if result.is_empty():
 			continue
-		if _hit.is_empty():
+		if _sweep.hit.is_empty():
 			Game.practice("spear", 1)
-		_hit.append(enemy)
+		_sweep.hit.append(enemy)
 		field.action_fx.thrust_hit(enemy.at + Vector2.UP * 22, ray, field.clock, true)
 
 

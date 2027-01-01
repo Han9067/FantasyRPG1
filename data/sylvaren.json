@@ -29507,6 +29507,23 @@
       "useEffect": "learnSkill",
       "learnSkill": "dash_attack"
     },
+    "book_slashing_wave": {
+      "weight": 0.5,
+      "name": "스킬북 : 참격파",
+      "englishName": "Skill Book: Slashing Wave",
+      "itemClass": "책",
+      "grade": "D",
+      "price": 20000,
+      "craftValue": 0,
+      "effect": "참격파 스킬 획득",
+      "saleLocation": "서점",
+      "saleCity": "0",
+      "preferredLocation": "서점",
+      "description": "스킬북 : 참격파",
+      "category": "consumable",
+      "useEffect": "learnSkill",
+      "learnSkill": "slashing_wave"
+    },
     "book_wide_slash": {
       "weight": 0.5,
       "name": "스킬북 : 횡베기",
@@ -34382,6 +34399,28 @@
       "description": "사용 즉시 쿨타임이 시작되고 5초간 반격 자세를 취한다. 처음 직접 피해를 받으면 공격자 방향으로 한 번 찔러 직사각형 안의 모든 적에게 기본 물리 공격력의 150% 피해를 준다. 치명타는 시전자의 확률을 따르며 상태이상은 부여하지 않는다. 5초간 피격되지 않으면 공격 없이 종료된다.",
       "icon": "assets/skills/opportunistic_thrust.png",
       "stanceSeconds": 5
+    },
+    "slashing_wave": {
+      "id": "slashing_wave",
+      "name": "참격파",
+      "englishName": "Slashing Wave",
+      "category": "오러",
+      "school": "오러",
+      "grade": "D",
+      "castType": "meleeArea",
+      "castDistance": 384,
+      "width": 80,
+      "requiredWeapon": "sword",
+      "usesAura": true,
+      "resource": "mp",
+      "cost": 12,
+      "additionalCost": 0,
+      "cooldown": 6,
+      "multiplier": 1.3,
+      "additionalDamage": 0.02,
+      "auraDamage": 0.01,
+      "description": "기본 기력 24 이상에서 검을 휘둘러 푸른 참격파를 날린다. 경로의 적마다 한 번씩 물리 피해를 주고 벽에 닿으면 사라진다. 참격파 레벨당 피해 배율이 2%p, 오러 레벨당 1%p 증가한다.",
+      "icon": "assets/skills/slashing_wave.png"
     },
     "wide_slash": {
       "id": "wide_slash",

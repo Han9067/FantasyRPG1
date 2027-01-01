@@ -27,6 +27,7 @@ static var mirrored_rects: Dictionary[Texture2D, Rect2] = {}
 class Swing:
 	var heavy: bool
 	var reverse_cut := false
+	var wave := false
 	var start: float
 	var end: float
 	var release: float
@@ -90,9 +91,11 @@ class Swing:
 			rim.append((tip * (1.0 - minf(1.5, width) / radius)).round() * SCALE)
 		if not strokes.is_empty():
 			var alpha := 0.97 * (1.0 - shrink * shrink * shrink)
+			var fill := Color("#479ffc", alpha * 0.76) if wave else Color("#fff3d9", alpha)
+			var edge_color := Color("#98eaff" if wave else "#fffdf1", alpha)
 			canvas.draw_set_transform(origin.round())
-			canvas.draw_multiline(strokes, Color("#fff3d9") * Color(1, 1, 1, alpha), SCALE * 1.5)
-			canvas.draw_multiline(rim, Color("#fffdf1") * Color(1, 1, 1, alpha), SCALE * 1.5)
+			canvas.draw_multiline(strokes, fill, SCALE * 1.5)
+			canvas.draw_multiline(rim, edge_color, SCALE * 1.5)
 			canvas.draw_set_transform(Vector2.ZERO)
 
 	static func rest_angle(aim: Vector2) -> float:
