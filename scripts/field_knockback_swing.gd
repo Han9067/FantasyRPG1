@@ -83,8 +83,12 @@ class Push:
 		return t >= 1.0
 
 
+static func can_push(field, enemy: Dictionary) -> bool:
+	return not enemy.get("boss", false) and not field.TEST_BOSSES.has(enemy.kind) and not enemy.has("egg")
+
+
 static func push(field, enemy: Dictionary, distance: float, delay: float) -> void:
-	if enemy.get("boss", false) or field.TEST_BOSSES.has(enemy.kind) or enemy.has("egg"):
+	if not can_push(field, enemy):
 		return
 	# A committed dash or spider charge writes absolute positions each frame.
 	# Interrupt that movement so it cannot snap the target back after impact.

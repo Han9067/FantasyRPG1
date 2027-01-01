@@ -42,12 +42,14 @@ func _init(skill: Dictionary, scale_factor: float, ray: Vector2, power: float, o
 
 # The sheet specifies radial depth and the chord between the two outer tips.
 static func aperture(skill: Dictionary) -> float:
+	if skill.has("angle"):
+		return deg_to_rad(skill.angle * 0.5)
 	return asin(skill.height / (2.0 * skill.width))
 
 
 static func draw_aim(canvas: CanvasItem, origin: Vector2, ray: Vector2, skill: Dictionary, scale_factor: float) -> void:
 	var half := aperture(skill)
-	var length: float = skill.width * scale_factor
+	var length: float = (skill.radius if skill.has("radius") else skill.width) * scale_factor
 	var outline := PackedVector2Array([origin])
 	for i in 65:
 		outline.append(origin + ray.rotated(lerpf(-half, half, i / 64.0)) * length)
@@ -59,14 +61,18 @@ static func draw_aim(canvas: CanvasItem, origin: Vector2, ray: Vector2, skill: D
 # If the closest point on a body misses the angle, a partial overlap must
 # cross one of the two radial edges. This also catches large bosses at the rim.
 func contact_point(origin: Vector2, body: Rect2) -> Vector2:
+	return fan_contact(origin, body, aim, reach, half_angle)
+
+
+static func fan_contact(origin: Vector2, body: Rect2, ray: Vector2, radius: float, half: float) -> Vector2:
 	var nearest := origin.clamp(body.position, body.end)
 	var delta := nearest - origin
-	if delta.length_squared() > reach * reach:
+	if delta.length_squared() > radius * radius:
 		return Vector2.INF
-	if aim.dot(delta) >= delta.length() * cos(half_angle):
+	if ray.dot(delta) >= delta.length() * cos(half):
 		return nearest
-	for angle in [-half_angle, half_angle]:
-		var edge := Weapon.bounds_entry(origin, origin + aim.rotated(angle) * reach, body)
+	for angle in [-half, half]:
+		var edge := Weapon.bounds_entry(origin, origin + ray.rotated(angle) * radius, body)
 		if edge.is_finite():
 			return edge
 	return Vector2.INF

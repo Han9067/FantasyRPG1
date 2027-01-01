@@ -167,7 +167,8 @@ func run() -> void:
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
-	check(book_ids.size() == 31 and book_ids.has("SkillBook_Charge") and book_ids.has("SkillBook_ArmorBreak") and book_ids.has("SkillBook_OpportunisticThrust")
+	check(book_ids.size() == 34 and book_ids.has("SkillBook_ShieldBlock") and book_ids.has("SkillBook_DefensiveStance") and book_ids.has("SkillBook_ShieldBash")
+		and book_ids.has("SkillBook_Charge") and book_ids.has("SkillBook_ArmorBreak") and book_ids.has("SkillBook_OpportunisticThrust")
 		and book_ids.has("SkillBook_KnockbackSwing") and book_ids.has("SkillBook_LeapingStrike"),
 		"distinct skill books retain individual IDs")
 	test_city_markets()
@@ -387,6 +388,7 @@ func run() -> void:
 	test_element_damage()
 	test_active_skills()
 	load("res://tests/shared_melee.gd").new().run(self)
+	load("res://tests/shield_skills.gd").new().run(self)
 	await test_taming_effect()
 	await test_skill_wheel()
 	await test_field_shortcuts()

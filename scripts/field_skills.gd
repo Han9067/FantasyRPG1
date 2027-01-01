@@ -5,6 +5,7 @@ extends RefCounted
 const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
 const ArmorBreak := preload("res://scripts/field_armor_break.gd")
 const Thrust := preload("res://scripts/field_thrust.gd")
+const Shield := preload("res://scripts/field_shield.gd")
 const Charge := preload("res://scripts/field_charge.gd")
 const LeapingStrike := preload("res://scripts/field_leaping_strike.gd")
 const HeavySwing := preload("res://scripts/field_heavy_swing.gd")
@@ -29,6 +30,7 @@ var melee: MeleeSkill
 var heavy_swing: HeavySwing
 var thrust: Thrust
 var guard: Thrust
+var shield := Shield.new()
 var charge: Charge
 var leap: LeapingStrike
 # A landing mark can outlast the recovery without locking other actions.
@@ -50,6 +52,7 @@ func _init(owner_field: Control) -> void:
 
 
 func interrupt_motion() -> void:
+	shield.interrupt_bash()
 	melee = null
 	guard = null
 	thrust = null
@@ -64,6 +67,7 @@ func interrupt_motion() -> void:
 
 
 func reset() -> void:
+	shield.reset()
 	interrupt_motion()
 	leap_mark = null
 	for enemy in pushed:
@@ -186,6 +190,8 @@ func melee_radius(skill: Dictionary, slot := "") -> float:
 
 
 func equipped_slot(kind: String) -> String:
+	if kind == "shield":
+		return "right" if Shield.equipped() else ""
 	if kind == "melee":
 		for hand: String in ["left", "right"]:
 			if MeleeSkill.kind(hand) in MeleeSkill.KINDS:
@@ -208,6 +214,9 @@ func counter_on_hit(attacker: Dictionary) -> void:
 
 
 func can_use(id: String) -> bool:
+	shield.validate(field)
+	if shield.bashing() or shield.locked(id):
+		return false
 	if field.closed or melee != null or heavy_swing != null or guard != null or thrust != null or leap != null or charge != null or field.clock < field.player_stun_until or dash_left > 0 or not Game.player.activeSkills.has(id) or float(field.cooldowns.get(id, 0)) > 0:
 		return false
 	if id == "taming":
@@ -224,7 +233,7 @@ func can_use(id: String) -> bool:
 		return false
 	var required: String = skill.get("requiredWeapon", "")
 	if required != "" and equipped_slot(required).is_empty():
-		Toast.post("이 기술에 맞는 무기를 장착하세요.")
+		Toast.post("방패를 장착하세요." if required == "shield" else "이 기술에 맞는 무기를 장착하세요.")
 		return false
 	return true
 
@@ -332,6 +341,9 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	var school: String = MAGIC_PRACTICE.get(skill.school, "")
 	if skill.get("requiredWeapon") == "melee":
 		weapon_slot = equipped_slot("melee")
+	elif skill.get("requiredWeapon") == "shield":
+		if id == Shield.BASH:
+			damage = maxf(1, Game.attack_power(stats, "left") * skill.multiplier)
 	elif skill.category == "무기":
 		weapon_slot = equipped_slot(skill.requiredWeapon)
 		var weapon_power := Game.attack_power(stats, weapon_slot)
@@ -343,7 +355,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		Game.player.spRecovering = true
 	field.cooldowns[id] = float(skill.cooldown)
 	field.combat_activity.notice()
-	if id not in ["return", "meditation", "dash", "heal", "taming"]:
+	if id not in ["return", "meditation", "dash", "heal", "taming", Shield.BLOCK, Shield.STANCE]:
 		field.party.orders.offensive_input(field.clock)
 	Toast.post(skill.name)
 	if school != "":
@@ -356,6 +368,10 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		progress.xp -= threshold
 		progress.level += 1
 	match id:
+		Shield.BLOCK, Shield.STANCE:
+			shield.defend(field, skill)
+		Shield.BASH:
+			shield.bash(field, direction(origin, point), damage)
 		"return":
 			if field.raid_test:
 				field._return_to_city()
@@ -606,6 +622,7 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 
 
 func advance(delta: float) -> void:
+	shield.advance(field)
 	if guard and not guard.ready(field):
 		guard = null
 	if thrust:
@@ -876,7 +893,10 @@ func lightning_frame(fx: Dictionary) -> int:
 
 
 func draw_ground() -> void:
-	if aiming == Charge.ID:
+	if aiming == Shield.BASH:
+		var origin: Vector2 = field.position_on_map
+		HeavySwing.draw_aim(field.world_view, origin, direction(origin, cursor()), Game.data.active[aiming], 1.0)
+	elif aiming == Charge.ID:
 		var skill: Dictionary = Game.data.active[aiming]
 		var origin: Vector2 = field.position_on_map
 		var ray := direction(origin, cursor())
@@ -1030,7 +1050,7 @@ func draw() -> void:
 		Thrust.SpearPose.draw_flash(field.world_view, thrust.shape, thrust.dimensions, field.attack_elapsed)
 	if aiming.begins_with("give:"):
 		field.world_view.draw_arc(field.position_on_map, field.Care.GIVE_RANGE, 0, TAU, 64, Color("#a7fcbeaa"), 2)
-	elif aiming not in ["", Thrust.PIERCING, Charge.ID]:
+	elif aiming not in ["", Thrust.PIERCING, Charge.ID, Shield.BASH]:
 		draw_aim(Game.data.active[aiming])
 
 

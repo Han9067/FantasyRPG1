@@ -177,7 +177,7 @@ func draw_dash(canvas: Node2D, now: float) -> void:
 			_draw_dust(canvas, feet, age, i)
 
 
-func _draw_dust(canvas: Node2D, feet: Vector2, age: float, index: int) -> void:
+func _draw_dust(canvas: Node2D, feet: Vector2, age: float, index: int, travel: Vector2 = dash_direction) -> void:
 	# Eight pixel-stepped poses. Clumps fan out against travel, then rise and break up.
 	var phase := mini(7, floori(8 * age / DUST_LIFE))
 	var t := phase / 7.0
@@ -190,8 +190,8 @@ func _draw_dust(canvas: Node2D, feet: Vector2, age: float, index: int) -> void:
 	shade.a = light.a
 	for j in 3:
 		var side := 1 if (index + j) % 2 else -1
-		var at := feet - dash_direction * (3 + j * 7) * t
-		at += dash_direction.orthogonal() * side * (2 + j * 3) * t
+		var at := feet - travel * (3 + j * 7) * t
+		at += travel.orthogonal() * side * (2 + j * 3) * t
 		at.y -= (6 + (index + 2 * j) % 5 * 2) * t
 		var r := maxi(1, radius - j)
 		canvas.draw_set_transform((at / 2).round() * 2, 0, Vector2.ONE * 2)

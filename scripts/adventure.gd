@@ -1999,6 +1999,8 @@ func _apply_item_action(popup: PopupPanel, action: String, item: Dictionary, sho
 		"discard":
 			if Game.discard(item, true):
 				message = "%s 버림" % item_name
+	if path == "field" and action in ["equip", "unequip"]:
+		field.skills.shield.validate(field)
 	Toast.post(message)
 	_refresh_service(popup)
 

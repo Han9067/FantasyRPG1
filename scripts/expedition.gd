@@ -456,6 +456,7 @@ func _add_slot(parent: Control, index: int) -> void:
 
 
 func refresh_slots() -> void:
+	skills.shield.validate(self)
 	# The inventory can pause a charge. Do not resume it with a different weapon.
 	if skills.charge and Game.item_at_slot(attack_slot).get("type") != skills.charge.weapon:
 		attack_duration = 0.0
@@ -756,7 +757,7 @@ func _process(delta: float) -> void:
 				_enter_floor(floor_index + 1, false)
 			else:
 				Toast.post("다음 층으로 가려면 이 층의 적을 모두 처치하세요.")
-	if not raid_spectating and attack_duration == 0.0:
+	if not raid_spectating and attack_duration == 0.0 and not skills.shield.bashing():
 		_track_aim(screen_to_world(get_local_mouse_position()))
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
@@ -850,7 +851,7 @@ func stun_party_member(ally: Dictionary, until: float) -> void:
 
 
 func _move_adventurer(movement: Vector2, sprint: bool, delta: float, stats: Dictionary = Game.stats()) -> void:
-	if clock < player_stun_until or (skills.thrust and not skills.thrust.struck):
+	if clock < player_stun_until or skills.shield.bashing() or (skills.thrust and not skills.thrust.struck):
 		movement = Vector2.ZERO
 	var recovering := exhausted(stats.spExhaustionThreshold)
 	Game.player.spRecovering = recovering
@@ -1590,6 +1591,8 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := 
 	last_combat = clock
 	var stats := Game.stats()
 	var taken := _monster_damage(definition, stats, damage_fraction, magic, element)
+	if not magic:
+		taken = skills.shield.reduce_hit(self, taken)
 	# Only direct hits train equipment. Repeated ticks of bleed and poison bypass this.
 	for slot: String in ["body", "right"]:
 		if magic and slot == "right":
@@ -1661,7 +1664,7 @@ func _track_aim(target: Vector2) -> void:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.guard or skills.thrust or skills.leap or skills.charge or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
+	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.guard or skills.thrust or skills.leap or skills.charge or skills.shield.bashing() or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
 	var left := Game.attack_weapon("left")
 	var right := Game.attack_weapon("right")
@@ -2414,15 +2417,20 @@ func _update_cooldown_slots() -> void:
 	for index in quick_buttons.size():
 		var id := _slot_skill(index)
 		var tenths := ceili(float(cooldowns.get(id, 0)) * 10)
-		var disabled := raid_spectating or clock < player_stun_until or id.is_empty() or tenths > 0
+		# A negative value denotes a temporary lock, never a paid cooldown.
+		if tenths == 0 and skills.shield.locked(id):
+			tenths = -1
+		var disabled := raid_spectating or clock < player_stun_until or id.is_empty() or tenths != 0
 		if quick_buttons[index].disabled != disabled:
 			quick_buttons[index].disabled = disabled
 		if tenths == cooldown_tenths[index]:
 			continue
 		cooldown_tenths[index] = tenths
 		var label := cooldown_labels[index]
-		label.visible = tenths > 0
-		if tenths > 0:
+		label.visible = tenths != 0
+		if tenths < 0:
+			label.text = "잠금"
+		elif tenths > 0:
 			label.text = "%.1f" % (tenths / 10.0)
 
 
@@ -2553,6 +2561,7 @@ func _watch_raid() -> void:
 	walking = false
 	running = false
 	skills.interrupt_motion()
+	skills.shield.reset()
 	player_bleed.clear()
 	player_poison.clear()
 	player_lift.clear()
@@ -2859,6 +2868,8 @@ func _draw_world() -> void:
 	var player_step := skills.heavy_swing.step_offset(attack_elapsed) if skills.heavy_swing else Vector2.ZERO
 	if skills.thrust:
 		player_step = skills.thrust.motion.offset(attack_elapsed)
+	if skills.shield.bashing():
+		player_step = FieldSkills.Shield.Fx.step_offset(facing, clock - skills.shield.bash_started, skills.shield.direction)
 	order.append({"at": position_on_map + player_step, "kind": ""})
 	var actor_positions := PackedVector2Array()
 	if forest:
@@ -2960,6 +2971,7 @@ func _draw_world() -> void:
 		Game.Potions.draw(world_view, actor, clock)
 	skills.taunt.draw(world_view, position_on_map, clock)
 	action_fx.draw_arrows(world_view, shots, clock)
+	skills.shield.draw(self, player_step + WhiteMane.lift_offset(player_lift, clock))
 	action_fx.draw_sparks(world_view, clock)
 	for shot in venom_shots:
 		shot.draw(world_view, clock)
@@ -3023,7 +3035,9 @@ func _draw_adventurer(player_step: Vector2) -> void:
 	_draw_field_weapons(false, tint, lift, dual)
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
 	var lean := -Vector2.ONE * maxf(skills.healing.gesture, skills.taunt.gesture)
-	if skills.guard:
+	if skills.shield.bashing():
+		lean = FieldSkills.Shield.Fx.lean(clock - skills.shield.bash_started)
+	elif skills.guard:
 		lean = Vector2(-1, 1)
 	if attack_duration > 0:
 		var phase := _weapon_phase()
@@ -3086,7 +3100,12 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 			if sprite.get("family") == "one_shield":
 				if foreground:
 					var shield_pose := _field_body_transform(position_on_map.round() + lift)
-					world_view.draw_set_transform_matrix(shield_pose.translated_local(Vector2(1, -3) * skills.taunt.gesture))
+					if skills.shield.bashing():
+						var grip := AdventurerPreview.free_palm(true, int(locomotion_time), walking) + Vector2.RIGHT
+						shield_pose = FieldSkills.Shield.Fx.shield_pose(shield_pose, grip, clock - skills.shield.bash_started, skills.shield.direction)
+					else:
+						shield_pose = shield_pose.translated_local(Vector2(1, -3) * skills.taunt.gesture)
+					world_view.draw_set_transform_matrix(shield_pose)
 					AdventurerPreview.draw_shield(world_view, Game.player.appearance.skin, sprite, int(locomotion_time), walking, tint)
 					world_view.draw_set_transform(Vector2.ZERO)
 				continue
@@ -3312,6 +3331,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 func _draw_enemy_indicators(enemy: Dictionary) -> void:
 	if enemy.hp <= 0:
 		return
+	if enemy.has("status") and enemy.status.get("shield_bash", false):
+		FieldSkills.Shield.Fx.draw_stun(world_view, enemy.at, enemy.status.until - clock)
 	var definition: Dictionary = enemy.combat
 	var reveal: float = enemy.get("tame_reveal_at", -INF)
 	var width := 60.0
