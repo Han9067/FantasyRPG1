@@ -19,13 +19,15 @@ var _age := 0.0
 var _target := {}
 var _amount := ""
 var _holy := false
+var _short_cast := false
 var gesture := 0.0
 var caster_point := Vector2.ZERO
 
 
-func begin(now: float, target: Dictionary, gain: int, holy := false) -> void:
+func begin(now: float, target: Dictionary, gain: int, holy := false, short_cast := false) -> void:
 	_start = now
 	_holy = holy
+	_short_cast = short_cast
 	_target = target
 	_amount = "+%d" % gain
 	advance(now)
@@ -136,7 +138,7 @@ func draw_front(canvas: Node2D, player: Vector2) -> void:
 	if _start < 0:
 		return
 	if _holy:
-		preload("res://scripts/field_holy_fx.gd").draw_cast(canvas, caster_point, _age)
+		preload("res://scripts/field_holy_fx.gd").draw_cast(canvas, caster_point, _age, _short_cast)
 		return
 	_prepare()
 	var feet: Vector2 = player if _target.is_empty() else _target.at

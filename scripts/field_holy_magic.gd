@@ -5,6 +5,10 @@ extends RefCounted
 const HEAL := "holy_heal"
 const REGEN := "regeneration"
 const SPRING := "healing_spring"
+const HEMOSTASIS := "hemostasis"
+const MASS := "mass_heal"
+const AREA := [SPRING, MASS]
+const FADE_SECONDS := {HEAL:1.45, HEMOSTASIS:0.50, MASS:1.68, REGEN:0.62, SPRING:0.62}
 const Fx := preload("res://scripts/field_holy_fx.gd")
 
 var effects: Dictionary = {}
@@ -25,12 +29,38 @@ static func can_place(field: Control, point: Vector2) -> bool:
 	return Rect2(Vector2.ZERO, field.world_size).has_point(point) and field._passable(point)
 
 
-func begin(field: Control, skill: Dictionary, ally: Dictionary, point: Vector2, amount: int) -> void:
+static func bleed(field: Control, ally: Dictionary) -> Dictionary:
+	return field.player_bleed if is_same(ally, Game.player) else ally.get("bleed", {})
+
+
+static func bleeding(field: Control, ally: Dictionary) -> bool:
+	return bleed(field, ally).get("until", -1.0) > field.clock
+
+
+# Mass Heal locks the list once before spending MP. The spring rechecks on each tick.
+static func injured_in_area(field: Control, origin: Vector2, radius: float) -> Array[Dictionary]:
+	var targets: Array[Dictionary] = []
+	for group: Array in [[Game.player], field.party.actors, field.field_companions]:
+		for ally: Dictionary in group:
+			if ally.hp <= 0:
+				continue
+			var at := feet(field, ally)
+			if origin.distance_squared_to(at) <= radius * radius and ally.hp < field.skills.heal_limit(ally) and field._clear_line(origin, at):
+				targets.append(ally)
+	return targets
+
+
+func begin(field: Control, skill: Dictionary, ally: Dictionary, point: Vector2, amount: int, recipients: Array[Dictionary] = []) -> void:
 	var duration := int(skill.get("effectDuration", 0)) / 1000.0
 	var effect := {"id":skill.id, "start":field.clock, "ally":ally, "center":point,
 		"amount":amount, "duration":duration, "radius":skill.get("radius", 0), "next":1}
 	effects[skill.id] = effect
-	if skill.id == HEAL:
+	if skill.id == MASS:
+		for recipient in recipients:
+			_restore(field, effect, recipient, field.clock)
+	elif skill.id in [HEAL, HEMOSTASIS]:
+		if skill.id == HEMOSTASIS:
+			bleed(field, ally).clear()
 		_restore(field, effect, ally, field.clock)
 
 
@@ -40,19 +70,6 @@ func _restore(field: Control, effect: Dictionary, ally: Dictionary, when: float)
 		gains.append({"ally":ally, "id":effect.id, "at":when, "amount":gain})
 
 
-func _spring_tick(field: Control, effect: Dictionary, when: float) -> void:
-	var origin: Vector2 = effect.center
-	# Raid combatants are already in party.actors. Check distance and walls
-	# from the fixed pool again on each pulse, never from the moving caster.
-	for group: Array in [[Game.player], field.party.actors, field.field_companions]:
-		for ally: Dictionary in group:
-			if ally.hp <= 0:
-				continue
-			var at := feet(field, ally)
-			if origin.distance_squared_to(at) <= effect.radius * effect.radius and field._clear_line(origin, at):
-				_restore(field, effect, ally, when)
-
-
 func advance(field: Control) -> void:
 	if effects.is_empty() and gains.is_empty():
 		return
@@ -60,37 +77,43 @@ func advance(field: Control) -> void:
 	for id: String in effects.keys():
 		var effect: Dictionary = effects[id]
 		var age: float = now - effect.start
-		if id != SPRING and effect.ally.hp <= 0:
+		if id not in AREA and effect.ally.hp <= 0:
 			effects.erase(id)
 			continue
 		# Account for all missed seconds on a slow frame, including the final tick.
 		while effect.next <= effect.duration and age + 0.000001 >= effect.next:
 			var due: float = effect.start + effect.next
 			if id == SPRING:
-				_spring_tick(field, effect, due)
+				for ally in injured_in_area(field, effect.center, effect.radius):
+					_restore(field, effect, ally, due)
 			else:
 				_restore(field, effect, effect.ally, due)
 			effect.next += 1
-		if age >= effect.duration + (1.45 if id == HEAL else 0.62):
+		if age >= effect.duration + FADE_SECONDS[id]:
 			effects.erase(id)
 	for i in range(gains.size() - 1, -1, -1):
 		var gain := gains[i]
-		if gain.ally.hp <= 0 or now - gain.at >= (1.45 if gain.id == HEAL else 0.86):
+		if gain.ally.hp <= 0 or now - gain.at >= (0.86 if gain.id in [REGEN, SPRING] else 1.45):
 			gains.remove_at(i)
 
 
 func draw_ground(field: Control) -> void:
 	for id: String in effects:
 		var effect: Dictionary = effects[id]
-		var at: Vector2 = effect.center if id == SPRING else feet(field, effect.ally)
+		var at: Vector2 = effect.center if id in AREA else feet(field, effect.ally)
 		Fx.draw_ground(field.world_view, id, at, field.clock - effect.start, effect.radius)
+	for gain in gains:
+		if gain.id == MASS:
+			Fx.draw_mass_target(field.world_view, feet(field, gain.ally), field.clock - gain.at)
 
 
 func draw_front(field: Control) -> void:
 	for id: String in effects:
-		if id != SPRING:
+		if id not in AREA:
 			var effect: Dictionary = effects[id]
 			Fx.draw_front(field.world_view, id, feet(field, effect.ally), field.clock - effect.start)
 	for gain in gains:
 		var facing: int = gain.ally.get("facing", field.facing)
+		if gain.id == MASS:
+			Fx.draw_front(field.world_view, MASS, feet(field, gain.ally), field.clock - gain.at)
 		Fx.draw_gain(field.world_view, gain.id, feet(field, gain.ally), field.clock - gain.at, gain.amount, facing)

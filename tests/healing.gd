@@ -80,6 +80,7 @@ func run(suite: SceneTree) -> void:
 	suite.check(expected.size() == 2 and field.field_companions.size() == 2
 		and field.field_companions.all(func(pet): return pet.hp == expected[pet.roster_index])
 		and skills.healing.gesture == 0 and p.mp == 20, "healed HP crosses floors, animation does not")
+	_instant_holy(suite, field)
 	_holy(suite, field)
 	field.free()
 	game.player = original
@@ -89,6 +90,82 @@ func run(suite: SceneTree) -> void:
 func _step(field: Control, seconds: float) -> void:
 	field.clock += seconds
 	field.skills.advance(seconds)
+
+
+func _instant_holy(suite: SceneTree, field: Control) -> void:
+	var game: Node = suite.game
+	var p: Dictionary = game.player
+	var skills = field.skills
+	var npc: Dictionary = field.party.actors[0]
+	var pet: Dictionary = field.field_companions[0]
+	var other: Dictionary = field.field_companions[1]
+	var enemy: Dictionary = field.enemies[0]
+	var center := Vector2(640, 640)
+	field.position_on_map = center
+	p.mp = 100
+	p.hp = game.stats().hp
+	p.skills.holy_magic = {"level":0, "xp":0}
+	for id in ["hemostasis", "mass_heal"]:
+		if id not in p.activeSkills:
+			p.activeSkills.append(id)
+		p.activeProgress[id] = {"level":0, "xp":0}
+		field.cooldowns.erase(id)
+	var own: Vector2 = field._player_body_bounds().get_center()
+	npc.hp = npc.max_hp - 3
+	npc.at = center + Vector2.RIGHT * 80
+	suite.check(not skills.cast("hemostasis", npc.at, npc) and not field.cooldowns.has("hemostasis")
+		and p.mp == 100 and npc.hp == npc.max_hp - 3, "hemostasis requires bleeding")
+	field._apply_bleed({}, "test")
+	field._apply_poison({}, "test")
+	suite.check(skills.cast("hemostasis", own) and field.player_bleed.is_empty() and not field.player_poison.is_empty()
+		and p.mp == 90 and field.cooldowns.hemostasis == 5 and p.hp == game.stats().hp, "cleanse only bleed, including at full HP")
+	field.player_poison.clear()
+	_step(field, 0.51)
+	suite.check(not skills.holy.effects.has("hemostasis"), "brief bandage fades within half a second")
+	npc.erase("safe_until")
+	field._apply_bleed(npc, "test")
+	field.cooldowns.hemostasis = 0.0
+	p.mp = 9
+	suite.check(not skills.cast("hemostasis", npc.at, npc) and not npc.bleed.is_empty(), "not enough MP leaves bleed in place")
+	p.mp = 100
+	suite.check(skills.cast("hemostasis", npc.at, npc) and npc.hp == npc.max_hp and npc.bleed.is_empty(),
+		"portrait cast stops NPC bleed and caps HP gain")
+	_step(field, 1.6)
+	field._tick_periodic_damage(npc.bleed, npc, "출혈")
+	suite.check(npc.hp == npc.max_hp, "no remaining bleed tick after cure")
+	pet.at = center + Vector2(64, 0)
+	pet.hp = 1
+	pet.erase("safe_until")
+	field._apply_bleed(pet, "test")
+	field.cooldowns.hemostasis = 0.0
+	suite.check(skills.cast("hemostasis", pet.at, pet) and pet.bleed.is_empty() and pet.hp > 1
+		and field.companion_hp[pet.roster_index] == pet.hp, "pet bleed cure syncs HP")
+	_step(field, 1.6)
+	var zone := center + Vector2.RIGHT * 320
+	enemy.at = zone
+	enemy.hp = 1
+	npc.at = zone + Vector2.LEFT * 128
+	pet.at = zone + Vector2.DOWN * 129
+	other.at = zone + Vector2.UP * 36
+	other.hp = 0
+	p.mp = 100
+	suite.check(not skills.cast("mass_heal", zone) and p.mp == 100 and not field.cooldowns.has("mass_heal"),
+		"enemies, fallen allies and full HP allies alone cannot trigger a mass heal")
+	npc.hp = 1
+	pet.hp = 1
+	pet.at.y -= 1
+	var amount: int = skills.heal_amount(game.data.active.mass_heal, game.stats().magicAttack, 0)
+	suite.check(not skills.cast("mass_heal", zone + Vector2.RIGHT) and skills.cast("mass_heal", zone)
+		and p.mp == 52 and field.cooldowns.mass_heal == 14, "mass heal uses five tile range and pays once")
+	suite.check(skills.holy.gains.size() == 2 and npc.hp == mini(npc.max_hp, 1 + amount)
+		and pet.hp == mini(pet.combat.max, 1 + amount) and other.hp == 0 and enemy.hp == 1,
+		"both radius edges included, only living allies recover")
+	p.hp = 1
+	field.position_on_map = zone
+	_step(field, 2.0)
+	suite.check(p.hp == 1 and skills.holy.effects.is_empty() and skills.holy.gains.is_empty()
+		and p.skills.holy_magic.xp == 4 and p.activeProgress.mass_heal.xp == 1, "mass heal is instant and trains only once")
+	other.hp = 1
 
 
 func _holy(suite: SceneTree, field: Control) -> void:

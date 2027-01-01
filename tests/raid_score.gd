@@ -104,6 +104,30 @@ func holy_spring() -> void:
 	field.skills.reset()
 
 
+func mass_heal() -> void:
+	reset()
+	field.raid_score.begin(field)
+	game.player.activeSkills.append("mass_heal")
+	game.player.mp = 100
+	field.position_on_map = Vector2(292, 354)
+	guard.at = Vector2(292, 470)
+	guard.hp -= 1
+	game.player.hp = game.stats().hp
+	check(not field.skills.cast("mass_heal", guard.at) and not field.skills.cast("mass_heal", field.position_on_map)
+		and game.player.mp == 100, "brazier blocks both initial aim and healing from the center")
+	field.position_on_map = MID
+	game.player.hp -= 1
+	for i in field.party.actors.size():
+		var actor: Dictionary = field.party.actors[i]
+		actor.at = MID + Vector2.RIGHT.rotated(i * TAU / 11.0) * 95.0
+		actor.hp = actor.max_hp - 2
+	check(field.skills.cast("mass_heal", MID) and game.player.mp == 52
+		and game.player.hp == game.stats().hp and field.skills.holy.gains.size() == 12, "instant recovery for full raid")
+	var result: Dictionary = rows().player
+	check(result.healing == 22 and result.support == 11 and result.total == 0, "only actual HP restored to other participants counts")
+	field.skills.reset()
+
+
 func attribution() -> void:
 	reset()
 	boss.hp = boss.combat.max
@@ -169,6 +193,7 @@ func run() -> void:
 	cancelled()
 	caps_and_reset()
 	holy_spring()
+	mass_heal()
 	attribution()
 	check(guild.ledger().contribution == 421, "guild progress unaffected")
 	print("Raid score failures ", failures)

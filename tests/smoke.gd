@@ -167,7 +167,8 @@ func run() -> void:
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
-	check(book_ids.size() == 41 and book_ids.has("SkillBook_AxeThrow") and book_ids.has("SkillBook_SwingWave")
+	check(book_ids.size() == 43 and book_ids.has("SkillBook_AxeThrow") and book_ids.has("SkillBook_SwingWave")
+		and book_ids.has("SkillBook_Hemostasis") and book_ids.has("SkillBook_MassHeal")
 		and book_ids.has("SkillBook_HolyHeal") and book_ids.has("SkillBook_Regeneration") and book_ids.has("SkillBook_HealingSpring")
 		and book_ids.has("SkillBook_BodyEnhancement") and book_ids.has("SkillBook_SlashingWave") and book_ids.has("SkillBook_ShieldBlock") and book_ids.has("SkillBook_DefensiveStance") and book_ids.has("SkillBook_ShieldBash")
 		and book_ids.has("SkillBook_Charge") and book_ids.has("SkillBook_ArmorBreak") and book_ids.has("SkillBook_OpportunisticThrust")
@@ -7522,7 +7523,7 @@ func test_holy_books() -> void:
 	game.player = original.duplicate(true)
 	var p: Dictionary = game.player
 	var city := str(p.city)
-	p.gold = 58000
+	p.gold = 96000
 	p.items.clear()
 	p.activeSkills.clear()
 	p.quickSlots.fill(null)
@@ -7531,6 +7532,8 @@ func test_holy_books() -> void:
 		["holy_heal", "HolyHeal", "E", 201, 10000, 32, 6, 60],
 		["regeneration", "Regeneration", "E", 201, 12000, 18, 12, 6],
 		["healing_spring", "HealingSpring", "D", 501, 36000, 56, 24, 4],
+		["hemostasis", "Hemostasis", "E", 201, 8000, 10, 5, 15],
+		["mass_heal", "MassHeal", "D", 501, 30000, 48, 14, 38],
 	]
 	for i in cases.size():
 		var row: Array = cases[i]
@@ -7550,6 +7553,13 @@ func test_holy_books() -> void:
 			and p.activeSkills.count(id) == 1 and p.quickSlots[i] == "skill:" + id, "learn and auto-slot " + id)
 		check(not game.use_item(p.items.back()) and game.quantity(book) == 1, "preserve duplicate " + book)
 	check(p.gold == 0, "holy skillbook purchase total")
+	var hemostasis: Dictionary = game.data.active.hemostasis
+	var mass_heal: Dictionary = game.data.active.mass_heal
+	check(hemostasis.castType == "target" and hemostasis.statusEffect == "출혈 해제" and hemostasis.statusChance == 1
+		and skills.heal_amount(hemostasis, 50, 0) == 20, "single-target bleed removal and healing scale")
+	check(mass_heal.castType == "area" and mass_heal.radius == 128 and not mass_heal.has("effectDuration")
+		and mass_heal.statusEffect == "범위 회복" and mass_heal.statusChance == 1
+		and skills.heal_amount(mass_heal, 50, 0) == 58, "two-tile instant Mass Heal and healing scale")
 	check(skills.heal_amount(game.data.active.holy_heal, 25, 10, 20) == 86
 		and skills.heal_amount(game.data.active.holy_heal, 25, 10, 21) == 86
 		and skills.heal_amount(game.data.active.heal, 25, 10, 20) == 48, "holy healing cap, rounding and school isolation")
@@ -8408,7 +8418,7 @@ func test_active_skills() -> void:
 	check(game.player.skillSchema == 3 and game.player.skills.sword.level == 2 and game.player.skills.sword.xp == 15, "convert 105 old sword XP")
 	for id in ["holy_magic", "aura"]:
 		check(game.player.skills[id].level == 0 and game.player.skills[id].xp == 0, "add missing progress for " + id)
-	for id in ["holy_heal", "regeneration", "healing_spring"]:
+	for id in ["holy_heal", "regeneration", "healing_spring", "hemostasis", "mass_heal"]:
 		check(id not in game.player.activeSkills and "skill:" + id not in game.player.quickSlots,
 			"loading legacy saves does not grant holy spells " + id)
 	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.skills.sword.xp == 15 and game.player.skills.sword.level == 2
@@ -8915,12 +8925,15 @@ func test_character_info() -> void:
 				if tab == 2:
 					check(grid.get_child_count() == game.data.active.size(), "every learned skill has a visible card")
 					var definitions: Array = game.data.active.keys()
-					for id in ["holy_heal", "regeneration", "healing_spring"]:
+					for id in ["holy_heal", "regeneration", "healing_spring", "hemostasis", "mass_heal"]:
 						var tip: String = grid.get_child(definitions.find(id)).tooltip_text
-						check("시전 거리 5타일" in tip and ("현재 최대 회복량" if id == "holy_heal" else "대상별 초당 회복량") in tip,
+						var expected := "대상별 초당 회복량" if id in ["regeneration", "healing_spring"] else "현재 최대 회복량"
+						check("시전 거리 5타일" in tip and expected in tip,
 							"holy card shows current recovery and range " + id)
 						if id == "healing_spring":
 							check("반경 2.5타일" in tip, "spring card shows radius")
+						elif id == "mass_heal":
+							check("반경 2타일" in tip, "Mass Heal card shows radius")
 				check(grid.get_theme_constant("h_separation") == 10 and grid.get_theme_constant("v_separation") == 10, "consistent skill card gaps")
 				for skill_card: Button in info.page.find_children("*", "Button", true, false):
 					if skill_card.text.is_empty():
