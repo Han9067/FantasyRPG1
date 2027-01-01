@@ -312,7 +312,11 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 				var tile := float(ui.Expedition.TILE)
 				tip += "\n시전 거리 %s타일 · " % str(skill.castDistance / tile).trim_suffix(".0")
 				tip += "반경 %s타일 내 아군" % str(skill.radius / tile).trim_suffix(".0") if skill.has("radius") else "자신 또는 아군 한 명"
-			if skill.id == FieldSkills.Holy.WARD:
+			if skill.id == FieldSkills.Holy.BLESSING:
+				var growth := Game.PhysicalBuff.level_bonus(skill, level, holy_level)
+				tip += "\n현재 물리 공격력 +%.1f%% · 물리 방어력 +%.1f%% · %d초" % [
+					(skill.attackBonus + growth) * 100, (skill.defenseBonus + growth) * 100, skill.effectDuration / 1000]
+			elif skill.id == FieldSkills.Holy.WARD:
 				tip += "\n현재 보호막 흡수량 %d" % amount
 			else:
 				tip += ("\n대상별 초당 회복량 %d HP" if skill.has("effectDuration") else "\n현재 최대 회복량 %d HP") % amount
@@ -332,6 +336,8 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 			unit, skill.bonusPercent, unit, skill.experienceMethod]
 		if skill.has("healingBonusPercent"):
 			var bonus := int(skill.healingBonusPercent)
+			tip = "신성한 축복 공방 증가율 +%.1f%%p\n" % (
+				clampi(level, 0, Game.COMBAT_PASSIVE_CAP) * Game.data.active.divine_blessing.bonusPerLevel * 100) + tip
 			tip = "신성 마법 회복량·보호막 흡수량 +%d%% (레벨당 %d%%)\n" % [clampi(level, 0, Game.COMBAT_PASSIVE_CAP) * bonus, bonus] + tip
 	else:
 		var effect: String = skill.levelEffect

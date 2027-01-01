@@ -83,6 +83,7 @@ func run(suite: SceneTree) -> void:
 	_ward(suite, field)
 	_instant_holy(suite, field)
 	_holy(suite, field)
+	_blessing(suite, field)
 	field.free()
 	game.player = original
 	game.log_entries.assign(journal)
@@ -338,3 +339,92 @@ func _ward(suite: SceneTree, field: Control) -> void:
 	holy.begin(field, spell, p, center, 40)
 	skills.reset()
 	suite.check(holy.ward.is_empty() and not p.has("ward"), "reset clears ward without adding saved state")
+
+
+func _blessing(suite: SceneTree, field: Control) -> void:
+	var game: Node = suite.game
+	var p: Dictionary = game.player
+	var skills = field.skills
+	var npc: Dictionary = field.party.actors[0]
+	var pet: Dictionary = field.field_companions[0]
+	var id := "divine_blessing"
+	skills.reset()
+	field.cooldowns.clear()
+	for spell in [id, "body_enhancement", "divine_ward"]:
+		if spell not in p.activeSkills:
+			p.activeSkills.append(spell)
+		p.activeProgress[spell] = {"level":0, "xp":0}
+	p.attributes["for"] = 48
+	p.skills.holy_magic = {"level":0, "xp":0}
+	p.skills.aura = {"level":0, "xp":0}
+	p.items = [{"type":"axe", "slot":"left"}, {"type":"sword", "slot":"right"}, {"type":"red_brigandine", "slot":"body"}]
+	var base: Dictionary = game.stats()
+	p.hp = base.hp
+	p.mp = 192
+	npc.hp = npc.max_hp
+	npc.at = field.position_on_map + Vector2.RIGHT * 321
+	suite.check(not skills.cast(id, npc.at, npc) and p.mp == 192 and not field.cooldowns.has(id),
+		"blessing outside five tiles costs nothing")
+	var own: Vector2 = field._player_body_bounds().get_center()
+	suite.check(skills.cast(id, own) and not skills.cast(id, own) and p.mp == 160 and field.cooldowns[id] == 20
+		and p.skills.holy_magic.xp == 1 and p.activeProgress[id].xp == 1, "blessing charges MP and trains once at full HP")
+	field._update_hud()
+	suite.check(field.status_cards.cards.any(func(card): return card.title == "신성한 축복" and card.buff),
+		"self blessing shows a timed buff card")
+	p.quickSlots[0] = "skill:" + id
+	var saved := p.duplicate(true)
+	suite.check(game._prepare_journey(saved, game.log_entries) and saved.quickSlots[0] == "skill:" + id
+		and saved.activeProgress[id] == p.activeProgress[id] and saved.skillCooldowns[id] == 20
+		and not saved.has("physical_buffs"), "blessing saves progress and cooldown without a permanent buff")
+	var boosted: Dictionary = game.stats()
+	suite.check(is_equal_approx(boosted.attack, base.attack * 1.10)
+		and is_equal_approx(boosted.offhandAttack, base.offhandAttack * 1.10)
+		and is_equal_approx(boosted.defense, base.defense * 1.15)
+		and boosted.magicAttack == base.magicAttack and boosted.magicDefense == base.magicDefense,
+		"blessing boosts physical defense and each hand exactly once")
+	suite.check(skills.cast("divine_ward", own) and skills.cast("body_enhancement", own),
+		"ward and body enhancement can coexist with blessing")
+	field._hurt_player(1)
+	var stronger: Dictionary = game.stats()
+	suite.check(p.hp == base.hp and is_equal_approx(stronger.attack, base.attack * 1.12)
+		and is_equal_approx(stronger.defense, base.defense * 1.20), "ward still absorbs and physical bonuses do not stack")
+	_step(field, 11.99)
+	suite.check(game.stats() == boosted, "blessing resumes after the stronger ten-second bonus ends")
+	_step(field, 0.02)
+	suite.check(game.stats() == base and not game.physical_buffs.has(id), "blessing expires after twelve seconds")
+
+	# The original NPC stats and any in-flight attacks must remain unchanged.
+	field.cooldowns.erase(id)
+	npc.at.x -= 1
+	var original: Dictionary = npc.combat
+	var snapshot := original.duplicate(true)
+	p.activeProgress[id].level = 25
+	p.skills.holy_magic.level = 20
+	suite.check(skills.cast(id, npc.at, npc) and is_equal_approx(npc.combat.attack, snapshot.attack * 1.14)
+		and is_equal_approx(npc.combat.attacks[0].power, snapshot.attacks[0].power * 1.14)
+		and is_equal_approx(npc.combat.defense, snapshot.defense * 1.19) and original == snapshot
+		and game.stats() == base, "NPC receives capped skill and passive bonuses at exactly five tiles")
+	# Simulate a different loadout arriving while a buffed arrow is already flying.
+	var launched: Dictionary = npc.combat.attacks[0]
+	var replacement := original.duplicate(true)
+	replacement.attacks[0].power = 50.0
+	replacement.attack = 50.0
+	replacement.defense = 40.0
+	npc.combat = replacement
+	_step(field, 0.5)
+	suite.check(is_equal_approx(npc.combat.attacks[0].power, 57.0)
+		and is_equal_approx(npc.combat.defense, 47.6)
+		and is_equal_approx(launched.power, snapshot.attacks[0].power * 1.14), "new gear is buffed once and old spec survives")
+	_step(field, 11.51)
+	suite.check(is_same(npc.combat, replacement) and npc.combat.attacks[0].power == 50.0
+		and npc.combat.defense == 40.0, "expiration restores the new gear, not the pre-cast gear")
+	field.cooldowns.erase(id)
+	pet.at = field.position_on_map + Vector2.LEFT * 64
+	pet.hp = 1
+	var pet_base: Dictionary = pet.combat.duplicate(true)
+	suite.check(skills.cast(id, pet.at, pet) and is_equal_approx(pet.combat.damage, pet_base.damage * 1.14)
+		and is_equal_approx(pet.combat.defense, pet_base.defense * 1.19), "blessing boosts a pet's species attack and defense")
+	_step(field, 2.0)
+	skills.reset()
+	suite.check(pet.hp == 1 and pet.combat == pet_base and field.cooldowns[id] == 20,
+		"blessing never heals, and reset restores the pet without erasing cooldown")

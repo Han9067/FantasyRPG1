@@ -19,7 +19,7 @@ const ActionFx := preload("res://scripts/field_action_fx.gd")
 const ChainLightning := preload("res://scripts/chain_lightning.gd")
 const GroundFire := preload("res://scripts/field_ground_fire.gd")
 const Holy := preload("res://scripts/field_holy_magic.gd")
-const ALLY_TARGETS := ["heal", Holy.HEAL, Holy.REGEN, Holy.HEMOSTASIS, Holy.WARD]
+const ALLY_TARGETS := ["heal", Holy.HEAL, Holy.REGEN, Holy.HEMOSTASIS, Holy.WARD, Holy.BLESSING]
 const TamingFx := preload("res://scripts/field_taming_fx.gd")
 const DODGE_SECONDS := 0.12
 const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
@@ -169,10 +169,12 @@ func heal_limit(ally: Dictionary) -> int:
 
 
 static func is_support(skill: Dictionary) -> bool:
-	return skill.has("healingRatio") or skill.has("absorptionRatio")
+	return skill.has("healingRatio") or skill.has("absorptionRatio") or skill.get("id") == Holy.BLESSING
 
 
 static func support_amount(skill: Dictionary, magic_attack: float, level: int, holy_level := 0) -> int:
+	if skill.get("id") == Holy.BLESSING:
+		return 0 # A percentage bonus grants no HP or absorption pool.
 	var base: float
 	if skill.has("absorptionRatio"):
 		base = skill.baseAbsorption + skill.absorptionRatio * magic_attack
@@ -203,7 +205,8 @@ func restore_hp(ally: Dictionary, requested: int) -> int:
 
 
 # Potion handoffs and ordinary Heal share the existing green cast animation.
-func _heal(ally: Dictionary, amount: int, skill: Dictionary = {}, point := Vector2.ZERO, recipients: Array[Dictionary] = []) -> void:
+func _heal(ally: Dictionary, amount: int, skill: Dictionary = {}, point := Vector2.ZERO, recipients: Array[Dictionary] = [],
+		level := 0, holy_level := 0) -> void:
 	var self_cast := is_same(ally, Game.player)
 	if skill.get("id") in Holy.AREA:
 		field._track_aim(point)
@@ -214,6 +217,9 @@ func _heal(ally: Dictionary, amount: int, skill: Dictionary = {}, point := Vecto
 	field.pending_offhand = {}
 	if skill.is_empty() or skill.id == "heal":
 		healing.begin(field.clock, {} if self_cast else ally, restore_hp(ally, amount))
+	elif skill.id == Holy.BLESSING:
+		healing.gesture_only(field.clock)
+		holy.bless(field, skill, ally, level, holy_level)
 	else:
 		healing.begin(field.clock, {}, 0, true, skill.id in [Holy.HEMOSTASIS, Holy.MASS, Holy.WARD])
 		holy.begin(field, skill, ally, point, amount, recipients)
@@ -311,7 +317,9 @@ func select(id: String, from_button: bool) -> void:
 		field.attack_held = false
 		field.attack_duration = 0
 		field.pending_offhand = {}
-		if id == Holy.WARD:
+		if id == Holy.BLESSING:
+			Toast.post("자신이나 축복할 동료를 클릭하세요.")
+		elif id == Holy.WARD:
 			Toast.post("자신이나 보호할 동료를 클릭하세요.")
 		elif id == Holy.HEMOSTASIS:
 			Toast.post("출혈 중인 자신이나 동료를 클릭하세요.")
@@ -428,6 +436,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	var stats := Game.stats()
 	var damage := 0.0
 	var recovery := 0
+	var holy_level := 0
 	var weapon_slot := ""
 	var school: String = MAGIC_PRACTICE.get(skill.school, "")
 	# Read both levels before this cast grants practice.
@@ -447,7 +456,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			multiplier += aura * skill.auraDamage
 		damage = maxf(1, weapon_power * multiplier)
 	elif is_support(skill):
-		var holy_level := int(Game.player.skills.get("holy_magic", {}).get("level", 0))
+		holy_level = int(Game.player.skills.get("holy_magic", {}).get("level", 0))
 		recovery = support_amount(skill, stats.magicAttack, level, holy_level)
 	elif skill.category == "마법":
 		damage = magic_power(skill, stats.magicAttack, level, Game.passive_percent(school))
@@ -504,8 +513,8 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			taunt.started = field.clock
 			for enemy: Dictionary in provoked:
 				field.provoke(enemy, skill.effectDuration / 1000.0)
-		"heal", Holy.HEAL, Holy.REGEN, Holy.SPRING, Holy.HEMOSTASIS, Holy.MASS, Holy.WARD:
-			_heal(selected, recovery, skill, point, recipients)
+		"heal", Holy.HEAL, Holy.REGEN, Holy.SPRING, Holy.HEMOSTASIS, Holy.MASS, Holy.WARD, Holy.BLESSING:
+			_heal(selected, recovery, skill, point, recipients, level, holy_level)
 		"taming":
 			tame(selected, level)
 		"flamethrowing":
@@ -1039,7 +1048,7 @@ func draw_ground() -> void:
 		if ally.is_empty():
 			ally = heal_target_at(cursor(), reach, aiming == Holy.HEMOSTASIS)
 		var valid := reachable(ally, reach)
-		if valid and aiming in [Holy.HEAL, Holy.REGEN, Holy.HEMOSTASIS, Holy.WARD]:
+		if valid and aiming in [Holy.HEAL, Holy.REGEN, Holy.HEMOSTASIS, Holy.WARD, Holy.BLESSING]:
 			if aiming != Holy.HEMOSTASIS or Holy.bleeding(field, ally):
 				Holy.Fx.draw_aim(field.world_view, aiming, Holy.feet(field, ally), field.clock - holy.aim_started)
 		elif valid and (aiming == "heal" or not is_same(ally, Game.player)):

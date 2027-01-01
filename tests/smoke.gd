@@ -167,7 +167,7 @@ func run() -> void:
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
-	check(book_ids.size() == 44 and book_ids.has("SkillBook_DivineWard") and book_ids.has("SkillBook_AxeThrow") and book_ids.has("SkillBook_SwingWave")
+	check(book_ids.size() == 45 and book_ids.has("SkillBook_DivineBlessing") and book_ids.has("SkillBook_DivineWard") and book_ids.has("SkillBook_AxeThrow") and book_ids.has("SkillBook_SwingWave")
 		and book_ids.has("SkillBook_Hemostasis") and book_ids.has("SkillBook_MassHeal")
 		and book_ids.has("SkillBook_HolyHeal") and book_ids.has("SkillBook_Regeneration") and book_ids.has("SkillBook_HealingSpring")
 		and book_ids.has("SkillBook_BodyEnhancement") and book_ids.has("SkillBook_SlashingWave") and book_ids.has("SkillBook_ShieldBlock") and book_ids.has("SkillBook_DefensiveStance") and book_ids.has("SkillBook_ShieldBash")
@@ -7524,7 +7524,7 @@ func test_holy_books() -> void:
 	game.player = original.duplicate(true)
 	var p: Dictionary = game.player
 	var city := str(p.city)
-	p.gold = 120000
+	p.gold = 148000
 	p.items.clear()
 	p.activeSkills.clear()
 	p.quickSlots.fill(null)
@@ -7536,6 +7536,7 @@ func test_holy_books() -> void:
 		["hemostasis", "Hemostasis", "E", 201, 8000, 10, 5, 15],
 		["mass_heal", "MassHeal", "D", 501, 30000, 48, 14, 38],
 		["divine_ward", "DivineWard", "D", 501, 24000, 26, 16, 40],
+		["divine_blessing", "DivineBlessing", "D", 501, 28000, 32, 20, 0],
 	]
 	for i in cases.size():
 		var row: Array = cases[i]
@@ -8420,7 +8421,7 @@ func test_active_skills() -> void:
 	check(game.player.skillSchema == 3 and game.player.skills.sword.level == 2 and game.player.skills.sword.xp == 15, "convert 105 old sword XP")
 	for id in ["holy_magic", "aura"]:
 		check(game.player.skills[id].level == 0 and game.player.skills[id].xp == 0, "add missing progress for " + id)
-	for id in ["holy_heal", "regeneration", "healing_spring", "hemostasis", "mass_heal", "divine_ward"]:
+	for id in ["holy_heal", "regeneration", "healing_spring", "hemostasis", "mass_heal", "divine_ward", "divine_blessing"]:
 		check(id not in game.player.activeSkills and "skill:" + id not in game.player.quickSlots,
 			"loading legacy saves does not grant holy spells " + id)
 	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.skills.sword.xp == 15 and game.player.skills.sword.level == 2
@@ -8927,11 +8928,15 @@ func test_character_info() -> void:
 				if tab == 2:
 					check(grid.get_child_count() == game.data.active.size(), "every learned skill has a visible card")
 					var definitions: Array = game.data.active.keys()
-					for id in ["holy_heal", "regeneration", "healing_spring", "hemostasis", "mass_heal", "divine_ward"]:
+					for id in ["holy_heal", "regeneration", "healing_spring", "hemostasis", "mass_heal", "divine_ward", "divine_blessing"]:
 						var tip: String = grid.get_child(definitions.find(id)).tooltip_text
 						var expected := "대상별 초당 회복량" if id in ["regeneration", "healing_spring"] else "현재 최대 회복량"
 						if id == "divine_ward":
 							expected = "현재 보호막 흡수량"
+						elif id == "divine_blessing":
+							expected = "현재 물리 공격력"
+							check("물리 방어력" in tip and "12초" in tip and "회복량" not in tip,
+								"blessing tooltip displays physical bonuses and duration")
 						check("시전 거리 5타일" in tip and expected in tip,
 							"holy card shows current recovery and range " + id)
 						if id == "healing_spring":

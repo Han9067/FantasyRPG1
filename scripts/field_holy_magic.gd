@@ -8,6 +8,8 @@ const SPRING := "healing_spring"
 const HEMOSTASIS := "hemostasis"
 const MASS := "mass_heal"
 const WARD := "divine_ward"
+const BLESSING := "divine_blessing"
+const PhysicalBuff := preload("res://scripts/field_physical_buff.gd")
 const WardFx := preload("res://scripts/field_ward_fx.gd")
 const AREA := [SPRING, MASS]
 const FADE_SECONDS := {HEAL:1.45, HEMOSTASIS:0.50, MASS:1.68, REGEN:0.62, SPRING:0.62}
@@ -16,12 +18,17 @@ const Fx := preload("res://scripts/field_holy_fx.gd")
 # A ward is a finite pool, independent of every periodic healing timer.
 # Keep it in the field, never in the persistent player or NPC dictionaries.
 var ward: Dictionary = {}
+var blessing: PhysicalBuff
+var blessed: Dictionary = {}
+var _original_combat: Dictionary = {}
+var _boosted_combat: Dictionary = {}
 var effects: Dictionary = {}
 var gains: Array[Dictionary] = []
 var aim_started := 0.0
 
 
 func reset() -> void:
+	_clear_blessing()
 	ward.clear()
 	effects.clear()
 	gains.clear()
@@ -79,6 +86,54 @@ func begin(field: Control, skill: Dictionary, ally: Dictionary, point: Vector2, 
 		if skill.id == HEMOSTASIS:
 			bleed(field, ally).clear()
 		_restore(field, effect, ally, field.clock)
+
+
+func bless(field: Control, skill: Dictionary, ally: Dictionary, level: int, holy_level: int) -> void:
+	_clear_blessing()
+	blessing = PhysicalBuff.new(field, skill, level, holy_level)
+	blessed = ally
+	if is_same(ally, Game.player):
+		Game.physical_buffs[BLESSING] = blessing
+	else:
+		sync_blessing()
+
+
+# Keep new equipment and growth when the buff ends. Each new loadout gets its
+# own attack specs, so attacks already in flight retain their original power.
+func sync_blessing() -> void:
+	if not blessing:
+		return
+	if blessing.remaining() <= 0.0 or blessed.hp <= 0:
+		_clear_blessing()
+		return
+	if is_same(blessed, Game.player) or is_same(blessed.combat, _boosted_combat):
+		return
+	_original_combat = blessed.combat
+	_boosted_combat = _original_combat.duplicate()
+	_boosted_combat.defense *= blessing.defense_factor
+	if _original_combat.has("attacks"):
+		_boosted_combat.attack *= blessing.attack_factor
+		if _boosted_combat.has("offhandAttack"):
+			_boosted_combat.offhandAttack *= blessing.attack_factor
+		_boosted_combat.attacks = _original_combat.attacks.duplicate(true)
+		for hand: Dictionary in _boosted_combat.attacks:
+			hand.power *= blessing.attack_factor
+	else:
+		_boosted_combat.damage *= blessing.attack_factor
+	blessed.combat = _boosted_combat
+
+
+func _clear_blessing() -> void:
+	if not blessing:
+		return
+	if Game.physical_buffs.get(BLESSING) == blessing:
+		Game.physical_buffs.erase(BLESSING)
+	if is_same(blessed.get("combat"), _boosted_combat):
+		blessed.combat = _original_combat
+	blessing = null
+	blessed = {}
+	_original_combat = {}
+	_boosted_combat = {}
 
 
 func ward_remaining(field: Control, ally: Dictionary) -> int:
@@ -140,6 +195,8 @@ func _restore(field: Control, effect: Dictionary, ally: Dictionary, when: float)
 
 
 func advance(field: Control) -> void:
+	if blessing:
+		sync_blessing()
 	if not ward.is_empty():
 		var end: float = ward.hit + WardFx.BREAK_TIME if ward.broken else ward.until
 		if field.clock >= end or ward.ally.hp <= 0:
@@ -171,6 +228,8 @@ func advance(field: Control) -> void:
 
 
 func draw_ground(field: Control) -> void:
+	if blessing and field.clock - blessing.started < Fx.BLESSING_FLASH_SECONDS:
+		Fx.draw_ground(field.world_view, BLESSING, feet(field, blessed), field.clock - blessing.started)
 	if not ward.is_empty():
 		WardFx.ground(field.world_view, feet(field, ward.ally), ward, field.clock)
 	for id: String in effects:
@@ -183,6 +242,8 @@ func draw_ground(field: Control) -> void:
 
 
 func draw_front(field: Control) -> void:
+	if blessing and field.clock - blessing.started < Fx.BLESSING_FLASH_SECONDS:
+		Fx.draw_front(field.world_view, BLESSING, feet(field, blessed), field.clock - blessing.started)
 	if not ward.is_empty():
 		var target_at := feet(field, ward.ally)
 		WardFx.front(field.world_view, target_at, ward, field.clock)

@@ -7,6 +7,7 @@ const GOLD := Color("#ffc047")
 const PALE := Color("#fff192")
 const IVORY := Color("#fffce1")
 const MINT := Color("#9affb2")
+const BLESSING_FLASH_SECONDS := 1.125
 
 static var _halo: GradientTexture2D
 static var _beam: GradientTexture2D
@@ -104,7 +105,7 @@ static func _arc(canvas: Node2D, at: Vector2, radii: Vector2, color: Color, widt
 # Unlike the stationary spring, regeneration follows its recipient without a ground ring.
 static func draw_aim(canvas: Node2D, skill: String, at: Vector2, age: float, radius := 160.0) -> void:
 	_prepare()
-	if skill == "divine_ward":
+	if skill in ["divine_ward", "divine_blessing"]:
 		for side in [-1, 1]:
 			for edge in [-1, 1]:
 				var point := at + Vector2((31 + 4 * sin(age * 6)) * side, -29 + edge * 15)
@@ -129,7 +130,29 @@ static func draw_aim(canvas: Node2D, skill: String, at: Vector2, age: float, rad
 		_arc(canvas, at, radii * 0.89, Color(GOLD, 0.85), 1.5, angle - 0.29, 0.58)
 
 
+# A single chest flash. The broad halo sits behind the recipient and the core
+# fades independently of the longer buff, without leaving a mark on the floor.
+static func draw_blessing(view: Node2D, at: Vector2, age: float, behind := false) -> void:
+	if age <= 0.0 or age >= BLESSING_FLASH_SECONDS:
+		return
+	_prepare()
+	var alpha := _fade(age, 0.25, 0.33, BLESSING_FLASH_SECONDS)
+	var chest := at + Vector2.UP * 10
+	if behind:
+		_glow(view, chest, Vector2(33, 23), Color(AMBER, alpha * 0.47))
+		_glow(view, chest, Vector2(23, 16), Color(GOLD, alpha * 0.59))
+		return
+	_glow(view, chest, Vector2(27, 18), Color(AMBER, alpha * 0.55))
+	_glow(view, chest, Vector2(18, 12), Color(GOLD, alpha * 0.83))
+	_glow(view, chest, Vector2(12, 9), Color(PALE, alpha * 0.92))
+	_glow(view, chest, Vector2(8, 7), Color(IVORY, alpha * 0.97))
+	_glow(view, chest, Vector2(5, 4), Color(Color.WHITE, alpha * 0.88))
+
+
 static func draw_ground(canvas: Node2D, skill: String, at: Vector2, age: float, radius := 160.0) -> void:
+	if skill == "divine_blessing":
+		draw_blessing(canvas, at, age, true)
+		return
 	_prepare()
 	if skill == "hemostasis":
 		var alpha := _fade(age, 0.046, 0.22, 0.50)
@@ -320,6 +343,9 @@ static func _motes(canvas: Node2D, at: Vector2, age: float, radius: int, height:
 
 static func draw_front(canvas: Node2D, skill: String, at: Vector2, age: float) -> void:
 	if skill == "healing_spring":
+		return
+	if skill == "divine_blessing":
+		draw_blessing(canvas, at, age)
 		return
 	_prepare()
 	if skill == "hemostasis":

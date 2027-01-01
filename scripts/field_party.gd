@@ -141,6 +141,7 @@ func _refresh_member(field: Control, id: String, gear_changed: bool) -> void:
 		# Growth changes numbers only. Keep the attack, next hand, charge and route.
 		actor.combat = Game.npc_stats(npc)
 		actor.max_hp = actor.combat.hp
+	field.skills.holy.sync_blessing()
 	actor.hp = mini(actor.hp, actor.max_hp)
 	actor.sp = minf(actor.sp, actor.combat.sp)
 	actor.mp = mini(actor.mp, actor.combat.mp)

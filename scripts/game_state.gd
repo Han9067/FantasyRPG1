@@ -74,8 +74,8 @@ var combat_passives: Dictionary = {}
 var data: Dictionary
 var player: Dictionary = {}
 # Expedition-only. A recast replaces the entry for that skill, never the equipment totals.
-const BodyEnhancement := preload("res://scripts/field_body_enhancement.gd")
-var physical_buffs: Dictionary[String, BodyEnhancement] = {}
+const PhysicalBuff := preload("res://scripts/field_physical_buff.gd")
+var physical_buffs: Dictionary[String, PhysicalBuff] = {}
 const PetGrowth := preload("res://scripts/pet_growth.gd")
 const NpcPets := preload("res://scripts/npc_pets.gd")
 const Pets := preload("res://scripts/pet_roster.gd")
@@ -568,7 +568,7 @@ func luck_stats(bonuses: Dictionary = _accessory_bonuses(), attributes: Dictiona
 func stats(attributes: Dictionary = player.attributes) -> Dictionary:
 	var totals := _stats_for(attributes, player.items, attack_weapon("left"), attack_weapon("right"), player.get("skills", {}), satiety_status())
 	if not physical_buffs.is_empty():
-		BodyEnhancement.apply_strongest(totals, physical_buffs)
+		PhysicalBuff.apply_strongest(totals, physical_buffs)
 	return totals
 
 

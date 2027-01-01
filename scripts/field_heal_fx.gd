@@ -20,6 +20,7 @@ var _target := {}
 var _amount := ""
 var _holy := false
 var _short_cast := false
+var _gesture_only := false
 var gesture := 0.0
 var caster_point := Vector2.ZERO
 
@@ -27,10 +28,17 @@ var caster_point := Vector2.ZERO
 func begin(now: float, target: Dictionary, gain: int, holy := false, short_cast := false) -> void:
 	_start = now
 	_holy = holy
+	_gesture_only = false
 	_short_cast = short_cast
 	_target = target
 	_amount = "+%d" % gain
 	advance(now)
+
+
+# Blessing lights only the recipient, even when targeting the caster.
+func gesture_only(now: float) -> void:
+	begin(now, {}, 0, true)
+	_gesture_only = true
 
 
 func reset() -> void:
@@ -135,7 +143,7 @@ func draw_ground(canvas: Node2D, player: Vector2) -> void:
 
 
 func draw_front(canvas: Node2D, player: Vector2) -> void:
-	if _start < 0:
+	if _start < 0 or _gesture_only:
 		return
 	if _holy:
 		preload("res://scripts/field_holy_fx.gd").draw_cast(canvas, caster_point, _age, _short_cast)

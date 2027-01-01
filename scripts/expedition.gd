@@ -279,6 +279,7 @@ func _release_targets() -> void:
 
 func _exit_tree() -> void:
 	skills.clear_enhancement()
+	skills.holy.reset()
 	_release_targets()
 	if testing:
 		Game.player = original_player
@@ -718,6 +719,9 @@ func _process(delta: float) -> void:
 	if closed or region.is_empty():
 		return
 	clock += delta
+	# Expire the ally modifier before any attacks can use the previous frame's stats.
+	if skills.holy.blessing:
+		skills.holy.sync_blessing()
 	Game.tick_consumables(delta)
 	_tick_periodic_damage(player_bleed, {}, "출혈")
 	if not closed:
@@ -2318,6 +2322,7 @@ func apply_pet_growth(pet: Dictionary) -> void:
 	for actor in field_companions:
 		if is_same(actor.get("record"), pet) and actor.hp > 0:
 			actor.combat = Game.PetGrowth.stats(pet, actor.weapon)
+			skills.holy.sync_blessing()
 			actor.hp = pet.hp
 			Care.sync(self, actor)
 			party_hud.rebuild(self)

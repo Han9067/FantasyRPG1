@@ -140,7 +140,14 @@ func divine_ward() -> void:
 	var result: Dictionary = rows().player
 	check(archer.hp == hp and field.skills.holy.ward_remaining(field, archer) > 0 and result.healing == 0,
 		"raid shield absorbs damage without claiming HP restoration")
+	game.player.activeSkills.append("divine_blessing")
+	var initial: Dictionary = archer.combat
+	check(field.skills.cast("divine_blessing", archer.at, archer)
+		and is_equal_approx(archer.combat.attacks[0].power, initial.attacks[0].power * 1.1)
+		and is_equal_approx(archer.combat.defense, initial.defense * 1.15)
+		and rows().player.healing == 0, "raid blessing empowers bow and defense without healing points")
 	field.skills.reset()
+	check(is_same(archer.combat, initial), "raid reset removes temporary bonuses")
 
 
 func attribution() -> void:
