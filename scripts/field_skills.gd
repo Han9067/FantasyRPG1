@@ -19,7 +19,7 @@ const ActionFx := preload("res://scripts/field_action_fx.gd")
 const ChainLightning := preload("res://scripts/chain_lightning.gd")
 const GroundFire := preload("res://scripts/field_ground_fire.gd")
 const Holy := preload("res://scripts/field_holy_magic.gd")
-const ALLY_HEALS := ["heal", Holy.HEAL, Holy.REGEN, Holy.HEMOSTASIS]
+const ALLY_TARGETS := ["heal", Holy.HEAL, Holy.REGEN, Holy.HEMOSTASIS, Holy.WARD]
 const TamingFx := preload("res://scripts/field_taming_fx.gd")
 const DODGE_SECONDS := 0.12
 const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
@@ -168,8 +168,16 @@ func heal_limit(ally: Dictionary) -> int:
 	return int(ally.combat.max)
 
 
-static func heal_amount(skill: Dictionary, magic_attack: float, level: int, holy_level := 0) -> int:
-	var base: float = skill.baseRecovery + skill.healingRatio * magic_attack
+static func is_support(skill: Dictionary) -> bool:
+	return skill.has("healingRatio") or skill.has("absorptionRatio")
+
+
+static func support_amount(skill: Dictionary, magic_attack: float, level: int, holy_level := 0) -> int:
+	var base: float
+	if skill.has("absorptionRatio"):
+		base = skill.baseAbsorption + skill.absorptionRatio * magic_attack
+	else:
+		base = skill.baseRecovery + skill.healingRatio * magic_attack
 	var amount: float = base * (1.0 + skill.additionalDamage * level)
 	if skill.school == "신성 마법":
 		var bonus := int(Game.combat_passives.holy_magic.healingBonusPercent)
@@ -207,7 +215,7 @@ func _heal(ally: Dictionary, amount: int, skill: Dictionary = {}, point := Vecto
 	if skill.is_empty() or skill.id == "heal":
 		healing.begin(field.clock, {} if self_cast else ally, restore_hp(ally, amount))
 	else:
-		healing.begin(field.clock, {}, 0, true, skill.id in [Holy.HEMOSTASIS, Holy.MASS])
+		healing.begin(field.clock, {}, 0, true, skill.id in [Holy.HEMOSTASIS, Holy.MASS, Holy.WARD])
 		holy.begin(field, skill, ally, point, amount, recipients)
 
 
@@ -303,10 +311,12 @@ func select(id: String, from_button: bool) -> void:
 		field.attack_held = false
 		field.attack_duration = 0
 		field.pending_offhand = {}
-		if id == Holy.HEMOSTASIS:
+		if id == Holy.WARD:
+			Toast.post("자신이나 보호할 동료를 클릭하세요.")
+		elif id == Holy.HEMOSTASIS:
 			Toast.post("출혈 중인 자신이나 동료를 클릭하세요.")
 		else:
-			Toast.post("자신이나 회복할 동료를 클릭하세요." if id in ALLY_HEALS else "%s, 지점을 클릭하세요" % skill.name)
+			Toast.post("자신이나 회복할 동료를 클릭하세요." if id in ALLY_TARGETS else "%s, 지점을 클릭하세요" % skill.name)
 	else:
 		cast(id, cursor())
 
@@ -339,7 +349,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		if provoked.is_empty():
 			Toast.post("보스가 도발에 면역인 상태입니다." if immune else "주변에 도발할 적이 없습니다.")
 			return false
-	elif id in ALLY_HEALS:
+	elif id in ALLY_TARGETS:
 		selected = portrait if not portrait.is_empty() else heal_target_at(point, skill.castDistance, id == Holy.HEMOSTASIS)
 		if id == Holy.HEMOSTASIS and not Holy.bleeding(field, selected):
 			Toast.post("출혈 중인 아군에게만 지혈을 사용할 수 있습니다.")
@@ -436,9 +446,9 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		if skill.has("auraDamage"):
 			multiplier += aura * skill.auraDamage
 		damage = maxf(1, weapon_power * multiplier)
-	elif skill.has("healingRatio"):
+	elif is_support(skill):
 		var holy_level := int(Game.player.skills.get("holy_magic", {}).get("level", 0))
-		recovery = heal_amount(skill, stats.magicAttack, level, holy_level)
+		recovery = support_amount(skill, stats.magicAttack, level, holy_level)
 	elif skill.category == "마법":
 		damage = magic_power(skill, stats.magicAttack, level, Game.passive_percent(school))
 	Game.player[skill.resource] -= cost
@@ -446,7 +456,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		Game.player.spRecovering = true
 	field.cooldowns[id] = float(skill.cooldown)
 	field.combat_activity.notice()
-	if not skill.has("healingRatio") and id not in ["return", "meditation", "dash", "taming", Body.ID, Shield.BLOCK, Shield.STANCE]:
+	if not is_support(skill) and id not in ["return", "meditation", "dash", "taming", Body.ID, Shield.BLOCK, Shield.STANCE]:
 		field.party.orders.offensive_input(field.clock)
 	Toast.post(skill.name)
 	if school != "":
@@ -494,7 +504,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			taunt.started = field.clock
 			for enemy: Dictionary in provoked:
 				field.provoke(enemy, skill.effectDuration / 1000.0)
-		"heal", Holy.HEAL, Holy.REGEN, Holy.SPRING, Holy.HEMOSTASIS, Holy.MASS:
+		"heal", Holy.HEAL, Holy.REGEN, Holy.SPRING, Holy.HEMOSTASIS, Holy.MASS, Holy.WARD:
 			_heal(selected, recovery, skill, point, recipients)
 		"taming":
 			tame(selected, level)
@@ -1023,13 +1033,13 @@ func draw_ground() -> void:
 		var at := cursor()
 		if field.position_on_map.distance_to(at) <= skill.castDistance and Holy.can_place(field, at) and field._clear_line(field.position_on_map, at):
 			Holy.Fx.draw_aim(field.world_view, aiming, at, field.clock - holy.aim_started, skill.radius)
-	elif aiming in ALLY_HEALS or aiming.begins_with("give:"):
-		var reach: float = Game.data.active[aiming].castDistance if aiming in ALLY_HEALS else field.Care.GIVE_RANGE
+	elif aiming in ALLY_TARGETS or aiming.begins_with("give:"):
+		var reach: float = Game.data.active[aiming].castDistance if aiming in ALLY_TARGETS else field.Care.GIVE_RANGE
 		var ally: Dictionary = field.party_hud.actor_at(field.get_local_mouse_position()) if field.party_hud else {}
 		if ally.is_empty():
 			ally = heal_target_at(cursor(), reach, aiming == Holy.HEMOSTASIS)
 		var valid := reachable(ally, reach)
-		if valid and aiming in [Holy.HEAL, Holy.REGEN, Holy.HEMOSTASIS]:
+		if valid and aiming in [Holy.HEAL, Holy.REGEN, Holy.HEMOSTASIS, Holy.WARD]:
 			if aiming != Holy.HEMOSTASIS or Holy.bleeding(field, ally):
 				Holy.Fx.draw_aim(field.world_view, aiming, Holy.feet(field, ally), field.clock - holy.aim_started)
 		elif valid and (aiming == "heal" or not is_same(ally, Game.player)):
@@ -1267,7 +1277,7 @@ func draw_aim(skill: Dictionary) -> void:
 		return
 	var reach := float(skill.get("castDistance", skill.get("range", skill.get("distance", 0))))
 	field.world_view.draw_arc(field.position_on_map, reach, 0, TAU, 80, Color("#ffffff75"), 2)
-	if skill.has("healingRatio"):
+	if is_support(skill):
 		return
 	if skill.castType == "area" and point.distance_to(field.position_on_map) <= reach and field._clear_line(field.position_on_map, point):
 		field.world_view.draw_circle(point, skill.radius, Color("#4caf5040"))

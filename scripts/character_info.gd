@@ -304,15 +304,18 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	var tip: String = FieldSkills.tooltip_description(skill) if active else skill.description
 	if active:
 		tip = "소모 %s %d, 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown).trim_suffix(".0"), tip]
-		if skill.has("healingRatio"):
+		if FieldSkills.is_support(skill):
 			var passives: Dictionary = Game.player.skills if profile.me else profile.combat.passives
 			var holy_level := int(passives.get("holy_magic", {}).get("level", 0))
-			var amount := FieldSkills.heal_amount(skill, profile.combat.magicAttack, level, holy_level)
+			var amount := FieldSkills.support_amount(skill, profile.combat.magicAttack, level, holy_level)
 			if skill.school == "신성 마법":
 				var tile := float(ui.Expedition.TILE)
 				tip += "\n시전 거리 %s타일 · " % str(skill.castDistance / tile).trim_suffix(".0")
 				tip += "반경 %s타일 내 아군" % str(skill.radius / tile).trim_suffix(".0") if skill.has("radius") else "자신 또는 아군 한 명"
-			tip += ("\n대상별 초당 회복량 %d HP" if skill.has("effectDuration") else "\n현재 최대 회복량 %d HP") % amount
+			if skill.id == FieldSkills.Holy.WARD:
+				tip += "\n현재 보호막 흡수량 %d" % amount
+			else:
+				tip += ("\n대상별 초당 회복량 %d HP" if skill.has("effectDuration") else "\n현재 최대 회복량 %d HP") % amount
 		if not profile.me:
 			tip += "\n동료의 스킬은 확인만 할 수 있습니다."
 		elif skill.id == "dash":
@@ -329,7 +332,7 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 			unit, skill.bonusPercent, unit, skill.experienceMethod]
 		if skill.has("healingBonusPercent"):
 			var bonus := int(skill.healingBonusPercent)
-			tip = "신성 마법 회복량 +%d%% (레벨당 %d%%)\n" % [clampi(level, 0, Game.COMBAT_PASSIVE_CAP) * bonus, bonus] + tip
+			tip = "신성 마법 회복량·보호막 흡수량 +%d%% (레벨당 %d%%)\n" % [clampi(level, 0, Game.COMBAT_PASSIVE_CAP) * bonus, bonus] + tip
 	else:
 		var effect: String = skill.levelEffect
 		var numbers := RegEx.create_from_string("[0-9]+(?:\\.[0-9]+)?")

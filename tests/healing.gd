@@ -30,7 +30,7 @@ func run(suite: SceneTree) -> void:
 	field.set_process(false)
 	var skills = field.skills
 	for pair: Array in [[0, 40], [10, 48], [20, 56]]:
-		suite.check(skills.heal_amount(skill, 25, pair[0]) == pair[1] and skills.resource_cost(skill, pair[0]) == 20,
+		suite.check(skills.support_amount(skill, 25, pair[0]) == pair[1] and skills.resource_cost(skill, pair[0]) == 20,
 			"Heal growth with fixed MP at level %d" % pair[0])
 	var npc: Dictionary = field.party.actors[0]
 	var feet: Vector2 = npc.at
@@ -72,7 +72,7 @@ func run(suite: SceneTree) -> void:
 	for pet: Dictionary in field.field_companions:
 		field.cooldowns.heal = 0.0
 		var key: Variant = pet.roster_index
-		expected[key] = mini(skills.heal_limit(pet), pet.hp + skills.heal_amount(skill, game.stats().magicAttack, 0))
+		expected[key] = mini(skills.heal_limit(pet), pet.hp + skills.support_amount(skill, game.stats().magicAttack, 0))
 		suite.check(skills.cast("heal", field._enemy_bounds(pet).get_center()) and pet.hp == expected[key]
 			and field.companion_hp[key] == pet.hp, "heal each owner's monster")
 	suite.check(p.activeProgress.heal.xp == 4, "only successful heals advance skill XP")
@@ -80,6 +80,7 @@ func run(suite: SceneTree) -> void:
 	suite.check(expected.size() == 2 and field.field_companions.size() == 2
 		and field.field_companions.all(func(pet): return pet.hp == expected[pet.roster_index])
 		and skills.healing.gesture == 0 and p.mp == 20, "healed HP crosses floors, animation does not")
+	_ward(suite, field)
 	_instant_holy(suite, field)
 	_holy(suite, field)
 	field.free()
@@ -154,7 +155,7 @@ func _instant_holy(suite: SceneTree, field: Control) -> void:
 	npc.hp = 1
 	pet.hp = 1
 	pet.at.y -= 1
-	var amount: int = skills.heal_amount(game.data.active.mass_heal, game.stats().magicAttack, 0)
+	var amount: int = skills.support_amount(game.data.active.mass_heal, game.stats().magicAttack, 0)
 	suite.check(not skills.cast("mass_heal", zone + Vector2.RIGHT) and skills.cast("mass_heal", zone)
 		and p.mp == 52 and field.cooldowns.mass_heal == 14, "mass heal uses five tile range and pays once")
 	suite.check(skills.holy.gains.size() == 2 and npc.hp == mini(npc.max_hp, 1 + amount)
@@ -195,8 +196,8 @@ func _holy(suite: SceneTree, field: Control) -> void:
 		and field.cooldowns.holy_heal == 6 and skills.holy.gains[0].amount == 4, "holy heal at five tiles counts only restored HP")
 	npc.hp -= 10
 	suite.check(not skills.cast("holy_heal", npc.at, npc), "holy heal independent cooldown")
-	var regen: int = skills.heal_amount(game.data.active.regeneration, game.stats().magicAttack, 0)
-	var spring: int = skills.heal_amount(game.data.active.healing_spring, game.stats().magicAttack, 0)
+	var regen: int = skills.support_amount(game.data.active.regeneration, game.stats().magicAttack, 0)
+	var spring: int = skills.support_amount(game.data.active.healing_spring, game.stats().magicAttack, 0)
 	p.hp = 1
 	suite.check(skills.cast("regeneration", field._player_body_bounds().get_center()) and p.mp == 150,
 		"select self for regeneration")
@@ -262,3 +263,78 @@ func _holy(suite: SceneTree, field: Control) -> void:
 	suite.check(p.hp == 1 + 8 * regen + 9 * spring, "spring continues after regeneration expires")
 	_step(field, 2.0)
 	suite.check(p.hp == 1 + 8 * regen + 10 * spring, "overlapping effects stop at their own expiry")
+
+
+func _ward(suite: SceneTree, field: Control) -> void:
+	var game: Node = suite.game
+	var p: Dictionary = game.player
+	var skills = field.skills
+	var holy = skills.holy
+	var spell: Dictionary = game.data.active.divine_ward
+	var npc: Dictionary = field.party.actors[0]
+	var pet: Dictionary = field.field_companions[0]
+	var center := Vector2(640, 640)
+	field.position_on_map = center
+	p.activeSkills.append(spell.id)
+	p.skills.holy_magic = {"level":0, "xp":0}
+	p.activeProgress[spell.id] = {"level":0, "xp":0}
+	p.hp = game.stats().hp
+	p.mp = 100
+	npc.hp = npc.max_hp
+	npc.erase("safe_until")
+	npc.at = center + Vector2.RIGHT * 321
+	suite.check(not skills.cast(spell.id, npc.at, npc) and p.mp == 100 and not field.cooldowns.has(spell.id),
+		"ward rejects targets outside five tiles without spending MP")
+	npc.at.x -= 1
+	suite.check(skills.cast(spell.id, npc.at, npc) and p.mp == 74 and field.cooldowns[spell.id] == 16
+		and p.skills.holy_magic.xp == 1 and p.activeProgress[spell.id].xp == 1 and not skills.cast(spell.id, npc.at, npc),
+		"ward on a healthy NPC at max range, cooldown and practice")
+	var cap: int = skills.support_amount(spell, game.stats().magicAttack, 0)
+	suite.check(holy.ward_remaining(field, npc) == cap and skills.support_amount(spell, 25, 10, 20) == 57,
+		"ward uses cast-time stats, both levels and floor")
+	# Match the preview irrespective of fixture equipment.
+	holy.begin(field, spell, npc, npc.at, 40)
+	field._hurt_companion(npc, 15)
+	suite.check(holy.ward_remaining(field, npc) == 25 and npc.hp == npc.max_hp, "ward refresh replaces capacity")
+	field._hurt_companion(npc, 20)
+	suite.check(holy.ward_remaining(field, npc) == 5 and npc.hp == npc.max_hp, "second hit absorbed")
+	field._hurt_companion(npc, 30)
+	suite.check(npc.hp == npc.max_hp - 25 and holy.ward_remaining(field, npc) == 0 and holy.ward.broken,
+		"30 minus 5 reaches the warded NPC")
+	suite.check(holy.ward.notice.label == "흡수 40", "simultaneous hits display total absorbed only")
+	_step(field, 1.0)
+	suite.check(holy.ward.is_empty() and npc.hp == npc.max_hp - 25, "broken ward never produces healing ticks")
+	field.cooldowns.erase(spell.id)
+	pet.at = center + Vector2.LEFT * 80
+	pet.erase("safe_until")
+	pet.hp = 2
+	suite.check(skills.cast(spell.id, pet.at, pet), "ward a pet on low HP")
+	field._hurt_companion(pet, 2)
+	suite.check(pet.hp == 2 and holy.ward_remaining(field, pet) == cap - 2, "pet survives lethal hit")
+	field.cooldowns.erase(spell.id)
+	suite.check(skills.cast(spell.id, field._player_body_bounds().get_center()) and holy.ward_remaining(field, pet) == 0,
+		"self cast does not leave another active ward")
+	var initial: int = p.hp
+	field._update_hud()
+	suite.check(field.resources.hp.ward_bar.visible and field.status_cards.cards.any(func(c): return c.title == spell.name),
+		"self ward appears on HUD and timed cards at full HP")
+	field._apply_bleed({}, "test")
+	field._apply_poison({}, "test")
+	field.clock += 1
+	field._tick_periodic_damage(field.player_bleed, {}, "출혈")
+	field._tick_periodic_damage(field.player_poison, {}, "중독")
+	suite.check(p.hp == initial and holy.ward_remaining(field, p) < cap and not field.player_bleed.is_empty()
+		and not field.player_poison.is_empty(), "ward absorbs ticks and leaves both ailments")
+	field.player_bleed.clear()
+	field.player_poison.clear()
+	holy.begin(field, spell, p, center, 40)
+	field._take_monster_hit({"name":"test", "magicAttack":1}, 1.0, true)
+	suite.check(p.hp == initial and holy.ward_remaining(field, p) == 39, "ward absorbs final magic damage")
+	field.clock += 8.0
+	field._hurt_player(3)
+	field._update_hud()
+	suite.check(p.hp == initial - 3 and not field.resources.hp.ward_bar.visible,
+		"ward expires even when struck before next skill update")
+	holy.begin(field, spell, p, center, 40)
+	skills.reset()
+	suite.check(holy.ward.is_empty() and not p.has("ward"), "reset clears ward without adding saved state")

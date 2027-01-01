@@ -50,6 +50,9 @@ func refresh(field: Control, tired: bool) -> void:
 		_timed(rows, "중독", field.player_poison.until - field.clock, field.FieldSkills.STATUS_SECONDS["중독"])
 	_timed(rows, "기절", field.player_stun_until - field.clock, field.player_stun_duration)
 	_timed(rows, "회피", field.skills.dodge_until - field.clock, field.FieldSkills.DODGE_SECONDS, true)
+	if field.skills.holy.ward_remaining(field, Game.player) > 0:
+		var ward: Dictionary = field.skills.holy.ward
+		_timed(rows, "신성한 방호", ward.until - field.clock, ward.until - ward.start, true)
 	var regen: Dictionary = field.skills.holy.effects.get("regeneration", {})
 	if not regen.is_empty() and is_same(regen.ally, Game.player):
 		_timed(rows, "재생", regen.start + regen.duration - field.clock, regen.duration, true)

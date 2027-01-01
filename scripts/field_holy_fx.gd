@@ -104,6 +104,13 @@ static func _arc(canvas: Node2D, at: Vector2, radii: Vector2, color: Color, widt
 # Unlike the stationary spring, regeneration follows its recipient without a ground ring.
 static func draw_aim(canvas: Node2D, skill: String, at: Vector2, age: float, radius := 160.0) -> void:
 	_prepare()
+	if skill == "divine_ward":
+		for side in [-1, 1]:
+			for edge in [-1, 1]:
+				var point := at + Vector2((31 + 4 * sin(age * 6)) * side, -29 + edge * 15)
+				_bar(canvas, point, 5, 1, IVORY)
+				_bar(canvas, point + Vector2(side * 2, -edge * 2), 1, 5, GOLD)
+		return
 	if skill == "hemostasis":
 		_bleeding(canvas, at, age, 1.0)
 		return

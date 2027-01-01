@@ -120,7 +120,7 @@ func _append(actor: Dictionary, title: String, maximum: int, layers: Array[Textu
 	while px > 12 and FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
 		px -= 1
 	rows.append({"actor":actor, "title":title, "px":px, "width":width, "hp_px":hp_px, "layers":layers, "crop":crop,
-		"maximum":maxi(1, maximum), "hp":-1})
+		"maximum":maxi(1, maximum), "hp":-1, "ward":0, "ward_max":0})
 
 
 func refresh(field: Control) -> void:
@@ -157,6 +157,13 @@ func refresh(field: Control) -> void:
 		var empty: bool = row.actor.has("potion_counts") and row.actor.potion_counts.hp == 0
 		if empty != row.get("empty_hp", false):
 			row.empty_hp = empty
+			queue_redraw()
+		# A hit can spend the ward without changing HP.
+		var ward: int = field.skills.holy.ward_remaining(field, row.actor)
+		var ward_max: int = field.skills.holy.ward_max(field, row.actor) if ward > 0 else 0
+		if row.ward != ward or row.ward_max != ward_max:
+			row.ward = ward
+			row.ward_max = ward_max
 			queue_redraw()
 		var current := clampi(floori(row.actor.hp), 0, row.maximum)
 		var retreating: bool = row.actor.get("retreating", false)
@@ -264,6 +271,11 @@ func _row(row: Dictionary, y: int, pet: bool) -> void:
 	draw_rect(Rect2(71, y + 36, filled, 7), Color("#d94a40"))
 	draw_rect(Rect2(71, y + 36, filled, 2), Color("#fb8a65"))
 	draw_rect(Rect2(70 + filled, y + 36, 1, 9), Color("#ffc187"))
+	if row.ward > 0 and row.ward_max > 0:
+		var shield := clampi(roundi(162.0 * row.ward / row.ward_max), 1, 162)
+		draw_rect(Rect2(70, y + 49, 164, 5), Color("#251926"))
+		draw_rect(Rect2(71, y + 50, shield, 3), Color("#ffc047"))
+		draw_rect(Rect2(71, y + 50, shield, 1), Color("#fffce1"))
 
 
 # Leave the portrait and HP bar clear for manual healing. The boss target

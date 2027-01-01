@@ -76,6 +76,11 @@ func hit(source: String, amount: int) -> void:
 	_append(Event.HIT, source + "에게 ", str(amount), " 피해를 받았습니다.")
 
 
+func absorb(source: String, amount: int, excess: int) -> void:
+	var suffix := " 흡수" if excess == 0 else " 흡수 · %d 피해" % excess
+	_append(Event.HIT, source + " · 보호막 ", str(amount), suffix)
+
+
 func fallen(caption: String, pet: bool) -> void:
 	_append(Event.HIT, caption + " · ", "사망" if pet else "전투 불능", "")
 

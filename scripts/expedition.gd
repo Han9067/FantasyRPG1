@@ -434,6 +434,16 @@ func _add_meter(parent: Control, key: String, caption: String, tint: Color) -> v
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	resources[key] = {"meter": meter, "label": label, "caption": caption, "previous": -1.0}
+	if key == "hp":
+		var ward_bar := ColorRect.new()
+		ward_bar.color = Color("#ffcb55")
+		ward_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ward_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		ward_bar.offset_top = -2
+		ward_bar.offset_bottom = 1
+		ward_bar.hide()
+		meter.add_child(ward_bar)
+		resources[key].ward_bar = ward_bar
 
 
 func _add_slot(parent: Control, index: int) -> void:
@@ -1614,15 +1624,23 @@ func _take_monster_hit(definition: Dictionary, damage_fraction := 1.0, magic := 
 			Game.practice(id, 1)
 			next_defense_practice[id] = clock + 0.5
 	party.orders.incoming(self, _source, {})
-	combat_log.hit(definition.name, taken)
-	_hurt_player(taken)
+	_hurt_player(taken, definition.name)
 	if skills.guard:
 		skills.counter_on_hit(_source)
 	return true
 
 
-func _hurt_player(taken: int) -> void:
+func _hurt_player(taken: int, attacker := "") -> void:
 	if raid_spectating:
+		return
+	var incoming := taken
+	taken = skills.holy.absorb(self, Game.player, taken)
+	if not attacker.is_empty():
+		if taken < incoming:
+			combat_log.absorb(attacker, incoming - taken, taken)
+		else:
+			combat_log.hit(attacker, taken)
+	if taken <= 0:
 		return
 	Game.player.hp = maxi(0, int(Game.player.hp) - taken)
 	player_hit_until = clock + HIT_FLASH_DURATION
@@ -2224,8 +2242,11 @@ func _tick_periodic_damage(state: Dictionary, ally: Dictionary, status: String) 
 		var at: Vector2 = position_on_map if ally.is_empty() else ally.at
 		if status == "중독":
 			at.y -= 22 # Keep simultaneous bleed and poison ticks readable.
-		effects.append({"at": at + Vector2.UP * 23, "until": clock + 0.45, "label": "-%d" % state.damage,
-			"color": Color("ceff74") if status == "중독" else Color("#ff9282"), "outline": Color("#401722")})
+		# Absorption already displays both the shield spend and any excess.
+		var target: Dictionary = Game.player if ally.is_empty() else ally
+		if skills.holy.ward_remaining(self, target) == 0 and (ally.is_empty() or not Care.protected(ally, clock)):
+			effects.append({"at": at + Vector2.UP * 23, "until": clock + 0.45, "label": "-%d" % state.damage,
+				"color": Color("ceff74") if status == "중독" else Color("#ff9282"), "outline": Color("#401722")})
 		if ally.is_empty():
 			_hurt_player(state.damage)
 			if closed or raid_spectating:
@@ -2254,12 +2275,16 @@ func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, mag
 func _hurt_companion(ally: Dictionary, damage: int) -> void:
 	if Care.protected(ally, clock) or damage <= 0:
 		return
-	ally.hp = maxi(0, int(ally.hp) - damage)
-	ally.hit_until = clock + HIT_FLASH_DURATION
 	if ally.kind == "party_member":
 		ally.last_combat = clock
 	else:
 		Care.engaged(ally, clock)
+	damage = skills.holy.absorb(self, ally, damage)
+	if damage <= 0:
+		return
+	ally.hp = maxi(0, int(ally.hp) - damage)
+	ally.hit_until = clock + HIT_FLASH_DURATION
+	if ally.kind != "party_member":
 		Care.sync(self, ally, damage)
 	if ally.hp == 0:
 		if ally.has("shield_ai"):
@@ -2478,6 +2503,12 @@ func _update_hud(maximum: Dictionary = Game.stats()) -> void:
 		var meter: ProgressBar = entry.meter
 		var limit: int = Game.MAX_SATIETY if key == "satiety" else maximum[key]
 		var current: float = Game.player[key]
+		if key == "hp":
+			var ward_bar: ColorRect = entry.ward_bar
+			var remaining := skills.holy.ward_remaining(self, Game.player)
+			ward_bar.visible = remaining > 0
+			if remaining > 0:
+				ward_bar.anchor_right = float(remaining) / skills.holy.ward_max(self, Game.player)
 		var resized_meter := meter.max_value != limit
 		if not resized_meter and current == entry.previous:
 			continue
@@ -2639,6 +2670,7 @@ func _finish(rescue_message := "", lose_bag := false) -> void:
 		return
 	closed = true
 	skills.clear_enhancement()
+	skills.holy.reset()
 	if raid_test:
 		var outcome := "victory" if enemies[0].hp <= 0 else ("defeat" if _raid_wiped() else "retreat")
 		raid_report = {"id":raid_id, "city":Game.raid.state.city, "outcome":outcome,
@@ -3382,9 +3414,12 @@ func _draw_enemy_indicators(enemy: Dictionary) -> void:
 	if enemy.has("status"):
 		FieldSkills.Ailments.draw_labels(world_view, enemy, clock)
 	elif enemy.has("companion") and clock >= reveal:
+		var warded := skills.holy.ward_remaining(self, enemy) > 0
+		if warded:
+			skills.holy.draw_ward_bar(world_view, self, enemy, Vector2(-width / 2, 6), int(width))
 		var tag := "동료"
 		var text_width := FONT.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		var pos := Vector2(-roundf(text_width / 2), 23)
+		var pos := Vector2(-roundf(text_width / 2), 30 if warded else 23)
 		world_view.draw_string_outline(FONT, pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("#422d22"))
 		world_view.draw_string(FONT, pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f9e8bb"))
 	world_view.draw_set_transform(Vector2.ZERO)

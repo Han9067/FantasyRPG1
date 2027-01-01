@@ -128,6 +128,21 @@ func mass_heal() -> void:
 	field.skills.reset()
 
 
+func divine_ward() -> void:
+	reset()
+	field.raid_score.begin(field)
+	game.player.activeSkills.append("divine_ward")
+	game.player.mp = 100
+	field.position_on_map = MID
+	check(field.party.actors.size() == 11 and field.skills.cast("divine_ward", archer.at, archer), "ward a raid member")
+	var hp: int = archer.hp
+	field._hurt_companion(archer, 15)
+	var result: Dictionary = rows().player
+	check(archer.hp == hp and field.skills.holy.ward_remaining(field, archer) > 0 and result.healing == 0,
+		"raid shield absorbs damage without claiming HP restoration")
+	field.skills.reset()
+
+
 func attribution() -> void:
 	reset()
 	boss.hp = boss.combat.max
@@ -197,6 +212,7 @@ func run() -> void:
 	caps_and_reset()
 	holy_spring()
 	mass_heal()
+	divine_ward()
 	attribution()
 	check(guild.ledger().contribution == 421, "guild progress unaffected")
 	print("Raid score failures ", failures)
