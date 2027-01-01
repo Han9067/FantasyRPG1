@@ -69,7 +69,7 @@ func _raid(field, foe: Dictionary, actor: Dictionary, cast: Death) -> void:
 
 
 func _read(field, foe: Dictionary, actor: Dictionary) -> void:
-	if foe.hp <= 0 or foe.has("egg") or foe.behavior != field.Behavior.CHASE or foe.get("status", {}).get("type") == "기절":
+	if foe.hp <= 0 or foe.has("egg") or foe.behavior != field.Behavior.CHASE or field.skills.has_status(foe, "기절"):
 		return
 	var cast = foe.get("technique")
 	if cast is Death and cast.active():

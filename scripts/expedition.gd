@@ -1391,9 +1391,8 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	if dash and dash.active():
 		dash.advance(self, enemy, delta)
 		return
-	var status: String = enemy.status.get("type", "") if enemy.has("status") else ""
 	var special = enemy.get("animal_skills")
-	if status == "기절":
+	if skills.has_status(enemy, "기절"):
 		if special:
 			special.cancel()
 		enemy.erase("strike")
@@ -1438,7 +1437,7 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 	var speed := Game.field_walk_speed(definition.attributes.agi)
 	if not chasing:
 		speed *= 0.5
-	var step := speed * delta * (0.7 if status == "동상" else 1.0)
+	var step := speed * delta * (0.7 if skills.has_status(enemy, "동상") else 1.0)
 	if swinging and not threat.alive(key):
 		enemy.humanoid.stop_attack()
 		enemy.erase("swing_key")
@@ -2004,6 +2003,8 @@ func _deal_damage(enemy: Dictionary, dealt: int, kind := DamageKind.DIRECT, comp
 	last_combat = clock
 	_damage_number(enemy, dealt, critical, kind == DamageKind.GROUND_FIRE)
 	if enemy.hp <= 0:
+		enemy.erase("status")
+		enemy.erase("armor_until")
 		enemy.erase("strike")
 		if enemy.has("animal_skills"):
 			enemy.animal_skills.cancel()
@@ -2200,7 +2201,7 @@ func _apply_periodic_damage(state: Dictionary, ally: Dictionary, source: String,
 			maximum = ally.max_hp
 		else:
 			maximum = ally.combat.max
-		state.damage = maxi(1, floori(maximum * 0.01))
+		state.damage = FieldSkills.Ailments.periodic_damage(status, maximum)
 		state.next = clock + FieldSkills.tick_interval(status)
 		if ally.is_empty():
 			combat_log.affliction(status, source)
@@ -3333,12 +3334,7 @@ func _draw_enemy(enemy: Dictionary) -> void:
 			at += enemy.animal_skills.offset(clock)
 	if enemy.has("welcome_until") and clock < enemy.welcome_until:
 		at.y -= roundf(absf(sin((enemy.welcome_until - clock) * TAU)) * 8.0)
-	var tint := Color.WHITE
-	match enemy.get("status", {}).get("type", ""):
-		"동상": tint = Color("#8bcfff")
-		"화상": tint = Color("#ffad75")
-		"중독": tint = Color("#bcf57c")
-		"감전", "기절": tint = Color("#ffe78a")
+	var tint := FieldSkills.Ailments.tint(enemy, clock)
 	var reveal: float = enemy.get("tame_reveal_at", -INF)
 	if not enemy.has("companion") and clock >= reveal and clock < reveal + 0.15:
 		tint = Color("#ffc7a3")
@@ -3371,8 +3367,8 @@ func _draw_enemy(enemy: Dictionary) -> void:
 func _draw_enemy_indicators(enemy: Dictionary) -> void:
 	if enemy.hp <= 0:
 		return
-	if enemy.has("status") and enemy.status.get("shield_bash", false):
-		FieldSkills.Shield.Fx.draw_stun(world_view, enemy.at, enemy.status.until - clock)
+	if skills.has_status(enemy, "기절") and enemy.status["기절"].get("shield_bash", false):
+		FieldSkills.Shield.Fx.draw_stun(world_view, enemy.at, enemy.status["기절"].until - clock)
 	var definition: Dictionary = enemy.combat
 	var reveal: float = enemy.get("tame_reveal_at", -INF)
 	var width := 60.0
@@ -3383,8 +3379,10 @@ func _draw_enemy_indicators(enemy: Dictionary) -> void:
 	if clock < enemy.get("armor_until", -INF):
 		FieldSkills.ArmorBreak.draw_badge(world_view, Vector2(width / 2 + 15, 0))
 	# Auxiliary text stays below the bar so status changes never move it.
-	var tag: String = "동료" if enemy.has("companion") and clock >= reveal else enemy.get("status", {}).get("type", "")
-	if not tag.is_empty():
+	if enemy.has("status"):
+		FieldSkills.Ailments.draw_labels(world_view, enemy, clock)
+	elif enemy.has("companion") and clock >= reveal:
+		var tag := "동료"
 		var text_width := FONT.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		var pos := Vector2(-roundf(text_width / 2), 23)
 		world_view.draw_string_outline(FONT, pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color("#422d22"))

@@ -83,7 +83,7 @@ func try_skill(field: Control, actor: Dictionary, gap: float) -> bool:
 			and field.clock >= actor.get("taunt_until", -INF)
 	if not use_lightning and not use_leap and not use_flurry and (gap > TRIGGER or field.clock < ready_at):
 		return false
-	if actor.humanoid.duration > 0 or actor.get("status", {}).get("type") == "기절":
+	if actor.humanoid.duration > 0 or field.skills.has_status(actor, "기절"):
 		return false
 	if not field.threat.alive(field.Threat.current(actor)):
 		return false
@@ -196,7 +196,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 	if not active():
 		return
 	var age: float = field.clock - started
-	if not released and actor.get("status", {}).get("type") == "기절":
+	if not released and field.skills.has_status(actor, "기절"):
 		cancel(field, actor)
 		return
 	if lightning:

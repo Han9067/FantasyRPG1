@@ -29,13 +29,13 @@ func run(suite: SceneTree) -> void:
 	var first: Dictionary = field._spawn("wolf", origin + Vector2(160, 0))
 	var second: Dictionary = field._spawn("slime", origin + Vector2(0, 90))
 	second.behavior = field.Behavior.CHASE
-	second.status = {"type":"중독"}
+	field.skills.apply_status(second, "중독", 0)
 	var hp: float = first.hp
 	field.enemies.append_array([first, second])
 	field._cast_wheel_skill(Vector2.ZERO)
 	suite.check(first.behavior == field.Behavior.CHASE and first.hp == hp and first.notice_until == field.clock + 1.1
 		and first.taunt_until == field.clock + 3 and second.taunt_until == first.taunt_until
-		and second.status.type == "중독" and not outside.has("taunt_until") and not dead.has("taunt_until"),
+		and second.status.has("중독") and not outside.has("taunt_until") and not dead.has("taunt_until"),
 		"circular Taunt alerts idle and engaged enemies without damaging or clearing status")
 	suite.check(p.sp == 36 and field.cooldowns.taunt == 8 and not field.skills.cast("taunt", origin)
 		and p.activeProgress.taunt.xp == 1, "Taunt cost, cooldown and experience")

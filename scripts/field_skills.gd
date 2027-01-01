@@ -27,7 +27,8 @@ const MAGIC_PRACTICE := {
 	"일반 마법": "normal_magic", "화염 마법": "fire_magic", "얼음 마법": "ice_magic",
 	"전기 마법": "electric_magic", "신성 마법": "holy_magic",
 }
-const STATUS_SECONDS := {"출혈": 4.0, "중독": 5.0, "화상": 5.0, "동상": 3.0, "감전": 6.0, "기절": 2.0}
+const Ailments := preload("res://scripts/field_ailments.gd")
+const STATUS_SECONDS := Ailments.SECONDS
 
 var field: Control
 var aiming := ""
@@ -83,8 +84,8 @@ func interrupt_motion() -> void:
 
 
 func clear_enhancement() -> void:
-	if enhancement and Game.body_enhancement == enhancement:
-		Game.body_enhancement = null
+	if enhancement and Game.physical_buffs.get(Body.ID) == enhancement:
+		Game.physical_buffs.erase(Body.ID)
 	enhancement = null
 
 
@@ -460,7 +461,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	match id:
 		Body.ID:
 			enhancement = Body.new(field, skill, level, aura)
-			Game.body_enhancement = enhancement
+			Game.physical_buffs[Body.ID] = enhancement
 		Shield.BLOCK, Shield.STANCE:
 			shield.defend(field, skill)
 		Shield.BASH:
@@ -886,44 +887,30 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictiona
 		return
 	if skill.get("id") == "knockback_swing":
 		KnockbackSwing.push(field, enemy, skill.knockbackDistance, field.attack_elapsed - heavy_swing.contact)
-	var charged: bool = element == "electric" and enemy.get("status", {}).get("type") == "감전"
+	var charged: bool = element == "electric" and has_status(enemy, "감전")
 	var status: String = "기절" if charged else str(skill.get("statusEffect", ""))
 	if not STATUS_SECONDS.has(status) or (not charged and randf() >= float(skill.get("statusChance", 0))):
 		return
+	if charged:
+		enemy.status.erase("감전")
 	# Burning uses the non-critical portion of the hit.
 	apply_status(enemy, status, impact.base)
 
 
+func has_status(enemy: Dictionary, status: String) -> bool:
+	return Ailments.active(enemy, status, field.clock)
+
+
 func apply_status(enemy: Dictionary, status: String, dealt: int, duration := 0.0, source_id := "player") -> void:
-	var dot := 0
-	if status in ["출혈", "중독"]:
-		dot = maxi(1, floori(enemy.combat.max * 0.01))
-	elif status == "화상":
-		dot = maxi(1, floori(dealt * 0.1))
-	var previous: Dictionary = enemy.get("status", {})
-	if dot > 0 and (previous.get("type") != status or previous.until <= field.clock):
-		var target: String = "거미알" if enemy.has("egg") else Game.data.monsters[enemy.kind].name
-		field.combat_log.inflict(target, status)
-	var until: float = field.clock + (duration if duration > 0 else STATUS_SECONDS[status])
-	if (duration > 0 or status == "중독") and previous.get("type") == status:
-		enemy.status.until = maxf(enemy.status.until, until)
-		return
-	enemy.status = {"type": status, "until": until, "next": field.clock + tick_interval(status), "damage": dot, "source": source_id}
+	Ailments.apply(field, enemy, status, dealt, duration, source_id)
 
 
 static func tick_interval(status: String) -> float:
-	return 1.0 if status == "중독" else 0.5
+	return Ailments.interval(status)
 
 
 func tick_status(enemy: Dictionary) -> void:
-	var status: Dictionary = enemy.get("status", {})
-	if status.is_empty():
-		return
-	while status.damage > 0 and status.next <= minf(field.clock, status.until) and enemy.hp > 0:
-		field._deal_damage(enemy, status.damage, field.DamageKind.STATUS, false, false, "", status.get("source", "player"))
-		status.next += tick_interval(status.type)
-	if field.clock >= status.until or enemy.hp <= 0:
-		enemy.erase("status")
+	Ailments.advance(field, enemy)
 
 
 func tame(enemy: Dictionary, level: int) -> void:

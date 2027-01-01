@@ -53,7 +53,14 @@ static func injured_in_area(field: Control, origin: Vector2, radius: float) -> A
 func begin(field: Control, skill: Dictionary, ally: Dictionary, point: Vector2, amount: int, recipients: Array[Dictionary] = []) -> void:
 	var duration := int(skill.get("effectDuration", 0)) / 1000.0
 	var effect := {"id":skill.id, "start":field.clock, "ally":ally, "center":point,
-		"amount":amount, "duration":duration, "radius":skill.get("radius", 0), "next":1}
+		"amount":amount, "duration":duration, "radius":skill.get("radius", 0), "next":field.clock + 1.0}
+	# Refresh the duration without delaying the next pulse or creating a second timer.
+	# A moved spring or a new recipient starts a fresh one-second interval.
+	var previous: Dictionary = effects.get(skill.id, {})
+	if not previous.is_empty() and field.clock < previous.start + previous.duration:
+		if (skill.id == REGEN and is_same(previous.ally, ally)) \
+				or (skill.id == SPRING and point.is_equal_approx(previous.center)):
+			effect.next = previous.next
 	effects[skill.id] = effect
 	if skill.id == MASS:
 		for recipient in recipients:
@@ -67,7 +74,15 @@ func begin(field: Control, skill: Dictionary, ally: Dictionary, point: Vector2, 
 func _restore(field: Control, effect: Dictionary, ally: Dictionary, when: float) -> void:
 	var gain: int = field.skills.restore_hp(ally, effect.amount)
 	if gain > 0:
-		gains.append({"ally":ally, "id":effect.id, "at":when, "amount":gain})
+		# Give simultaneous pulses opposite sides, leaving the head free for a shield or stun.
+		var offset := 0
+		var guarded: bool = not field.skills.shield.defense.is_empty() if is_same(ally, Game.player) else (
+			ally.has("shield_ai") and not ally.shield_ai.defense.is_empty())
+		var stunned: bool = when < (field.player_stun_until if is_same(ally, Game.player) else ally.get("stun_until", 0.0))
+		if guarded or stunned or (effect.id in [REGEN, SPRING] and effects.has(SPRING) \
+				and effects.has(REGEN) and is_same(effects[REGEN].ally, ally)):
+			offset = -40 if effect.id == REGEN else 40
+		gains.append({"ally":ally, "id":effect.id, "at":when, "amount":gain, "offset":offset})
 
 
 func advance(field: Control) -> void:
@@ -81,8 +96,8 @@ func advance(field: Control) -> void:
 			effects.erase(id)
 			continue
 		# Account for all missed seconds on a slow frame, including the final tick.
-		while effect.next <= effect.duration and age + 0.000001 >= effect.next:
-			var due: float = effect.start + effect.next
+		while effect.next <= minf(now, effect.start + effect.duration) + 0.000001:
+			var due: float = effect.next
 			if id == SPRING:
 				for ally in injured_in_area(field, effect.center, effect.radius):
 					_restore(field, effect, ally, due)
@@ -116,4 +131,4 @@ func draw_front(field: Control) -> void:
 		var facing: int = gain.ally.get("facing", field.facing)
 		if gain.id == MASS:
 			Fx.draw_front(field.world_view, MASS, feet(field, gain.ally), field.clock - gain.at)
-		Fx.draw_gain(field.world_view, gain.id, feet(field, gain.ally), field.clock - gain.at, gain.amount, facing)
+		Fx.draw_gain(field.world_view, gain.id, feet(field, gain.ally), field.clock - gain.at, gain.amount, facing, gain.offset)

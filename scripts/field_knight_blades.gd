@@ -78,7 +78,7 @@ func _scatter(count: int) -> void:
 func _cast(field: Control, actor: Dictionary) -> void:
 	var now: float = field.clock
 	var body: Humanoid = actor.humanoid
-	if actor.get("status", {}).get("type", "") == "기절":
+	if field.skills.has_status(actor, "기절"):
 		casting = false
 		body.stop_attack()
 		return

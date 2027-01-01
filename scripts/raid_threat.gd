@@ -57,7 +57,7 @@ func _blocked(field: Control, boss: Dictionary, key: String) -> bool:
 		_follow = key
 		_anchor = boss.at
 		_stalled = INF
-	if boss.has("swing_key") or boss.has("cast_key") or boss.get("status", {}).get("type") == "기절" \
+	if boss.has("swing_key") or boss.has("cast_key") or field.skills.has_status(boss, "기절") \
 			or field._open_segment(boss.at, field.target_feet(boss)):
 		_stalled = INF
 		return false

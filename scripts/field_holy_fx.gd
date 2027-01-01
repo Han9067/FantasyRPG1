@@ -338,7 +338,7 @@ static func draw_front(canvas: Node2D, skill: String, at: Vector2, age: float) -
 
 
 # Draw a pulse only on an actual heal. Age here starts at the tick, not the initial cast.
-static func draw_gain(canvas: Node2D, skill: String, at: Vector2, age: float, gain: int, facing := 1) -> void:
+static func draw_gain(canvas: Node2D, skill: String, at: Vector2, age: float, gain: int, facing := 1, offset := 0) -> void:
 	var instant := skill != "regeneration" and skill != "healing_spring"
 	if gain <= 0 or age < 0 or age >= (1.45 if instant else 0.86):
 		return
@@ -370,6 +370,6 @@ static func draw_gain(canvas: Node2D, skill: String, at: Vector2, age: float, ga
 		size = 21
 		height = 98
 	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var pos := (at + Vector2(-width * 0.5, size * 0.35 - height - lift)).round()
+	var pos := (at + Vector2(offset - width * 0.5, size * 0.35 - height - lift)).round()
 	canvas.draw_string_outline(FONT, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(Color("#1d1124"), alpha))
 	canvas.draw_string(FONT, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(MINT, alpha))

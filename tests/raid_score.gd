@@ -148,6 +148,9 @@ func attribution() -> void:
 	var spell := before - int(boss.hp)
 	check(spell > 0, "magic missile connects")
 	field.skills.apply_status(boss, "화상", 80, 0.6, archer.id)
+	field.skills.apply_status(boss, "중독", 0, 1.1, guard.id)
+	field.skills.apply_status(boss, "기절", 0, 1.0)
+	var poison := maxi(1, floori(boss.combat.max * 0.01))
 	field.clock += 2.0
 	field._hurt_companion(archer, archer.hp)
 	field.skills.tick_status(boss)
@@ -159,7 +162,7 @@ func attribution() -> void:
 	before = int(boss.hp)
 	field._hit(boss, 1000000, false)
 	var scores := rows()
-	check(scores.player.damage == before and scores[guard.id].damage == spell, "opening spell and clipped finishing strike")
+	check(scores.player.damage == before and scores[guard.id].damage == spell + poison, "spell, independent poison and clipped finishing strike")
 	check(scores[archer.id].damage == arrow + 8 and scores[archer.id].down, "status retains fallen owner")
 	check(scores[archer.id].seconds == 2 and scores.player.seconds == 5, "participation stops on fall")
 	check(scores.player.healing == 5 and scores.player.support == 1 and scores.player.total == scores.player.attack, "ally healing only, unscored")

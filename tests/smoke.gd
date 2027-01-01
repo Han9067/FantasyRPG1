@@ -390,6 +390,7 @@ func run() -> void:
 	test_combat_growth()
 	test_combat_passives()
 	test_status_cards()
+	load("res://tests/field_ailments.gd").new().run(self)
 	test_luck()
 	test_element_damage()
 	test_active_skills()
@@ -3830,7 +3831,7 @@ func test_new_weapons(sheet: Node) -> void:
 			field.attack_stun_chance = 1.0
 		field._tick_basic_attack(0.8)
 		if id in ["LargeWoodenMallet", "LargeClub"]:
-			check(foe.get("status", {}).get("type") == "기절", "melee hit applies stun " + id)
+			check(foe.get("status", {}).has("기절"), "melee hit applies stun " + id)
 		check(foe.hp < 10000, "basic attack hits with " + id)
 		if field.swing:
 			check(field.action_fx.sparks.size() == 1, "single contact on a long frame " + id)
@@ -3986,7 +3987,7 @@ func test_region_bosses(region: Dictionary, forest: bool) -> void:
 			check(base.level == 121 and base.grade == "D" and is_equal_approx(base.attackInterval, 0.8), "red wolf sheet stats")
 			check(boss.hp == 300 and base.traitBonus.hp == 140 and base.damage == 35 and base.defense == 13 and base.magicDefense == 10, "woodland uses full red wolf stats")
 			field.skills.apply_status(boss, "출혈", 1)
-			check(boss.status.damage == 3, "bleed uses full red wolf HP")
+			check(boss.status["출혈"].damage == 3, "bleed uses full red wolf HP")
 		boss.hp -= 1
 		field._enter_floor(0, true)
 		check(field.enemies.size() == (18 if forest else 20) and field.position_on_map == Vector2(2255, 900), "return to the first floor")
@@ -5128,7 +5129,7 @@ func test_spider_hits(field: Control, origin: Vector2) -> void:
 				actor.strike = field.MonsterAttack.new(actor, origin, origin, field.clock, foe if mode == "tamed" else {})
 				field.clock += 0.11
 				field._advance_strike(actor, 0.11)
-				var actual: String = foe.get("status", {}).get("type", "")
+				var actual: String = foe.status.keys()[0] if foe.has("status") else ""
 				if mode != "tamed":
 					actual = "기절" if field.clock < field.player_stun_until else ("" if field.player_bleed.is_empty() else "출혈")
 				if mode == "dodge":
@@ -5346,7 +5347,7 @@ func test_monster_attacks() -> void:
 		match action:
 			"leave": field.position_on_map = origin - Vector2(50, 0)
 			"dodge": field.skills.dodge_until = field.clock + 0.2
-			"stun": actor.status = {"type": "기절", "damage": 0, "until": field.clock + 1}
+			"stun": actor.status = {"기절": {"damage": 0, "until": field.clock + 1}}
 		field.clock += 0.11
 		field._tick_enemy(actor, 0.11)
 		field.position_on_map = origin
@@ -5629,7 +5630,7 @@ func test_knight_smash() -> void:
 		match action:
 			"leave": field.position_on_map = knight.technique.origin - Vector2(193, 0)
 			"dodge": field.skills.dodge_until = field.clock + 0.22
-			"stun": knight.status = {"type":"기절", "damage":0, "until":field.clock + 2}
+			"stun": knight.status = {"기절": {"damage":0, "until":field.clock + 2}}
 		var feet: Vector2 = field.position_on_map
 		for step in [0.0, 0.18, 0.32, 1.0]:
 			field.clock += step
@@ -5700,7 +5701,7 @@ func test_knight_blades() -> void:
 		field.clock = 5.27
 		field._tick_enemy(knight, 0.26)
 		check(blades.shots.size() == 4, "catch up flurry releases across a late frame")
-		knight.status = {"type":"기절", "until":6.5, "damage":0}
+		knight.status = {"기절": {"until":6.5, "damage":0}}
 		field.clock = 5.36
 		field._tick_enemy(knight, 0.09)
 		check(not blades.casting and blades.fired == 4 and knight.humanoid.duration == 0, "stun cancels further releases")
@@ -5779,7 +5780,7 @@ func test_red_hood_flurry() -> void:
 			check(not skill.flurry.active() and skill.impact > 0, "outside flurry conditions " + action)
 			continue
 		if action == "stun":
-			boss.status = {"type":"기절","until":field.clock + 1}
+			boss.status = {"기절": {"until":field.clock + 1}}
 			skill.advance(field, boss)
 			check(not skill.active(), "stun cancels the flurry")
 			continue
@@ -5845,7 +5846,7 @@ func test_red_hood_slam() -> void:
 		match action:
 			"sidestep": field.position_on_map += Vector2(36, 36)
 			"dash": field.skills.dodge_until = skill.impact + .5
-			"stun": boss.status = {"type":"기절","until":skill.impact + .5}
+			"stun": boss.status = {"기절": {"until":skill.impact + .5}}
 		field.clock = skill.impact + .4
 		skill.advance(field, boss)
 		if action == "stun":
@@ -6029,7 +6030,7 @@ func test_white_mane_stomp() -> void:
 	field.position_on_map = origin + Vector2.LEFT * 90
 	field.clock = skills.stomp_ready
 	skills.try_skill(field, boss, 90)
-	boss.status = {"type": "기절", "until": field.clock + 1.0, "damage": 0}
+	boss.status = {"기절": {"until": field.clock + 1.0, "damage": 0}}
 	field._tick_enemy(boss, 0)
 	check(not skills.active() and skills.stomp == null, "stun cancels both scheduled landings")
 	field.free()
@@ -6111,7 +6112,7 @@ func test_white_mane_skills() -> void:
 	field.position_on_map = origin + Vector2(150, 0)
 	field.clock = skills.tusk_ready
 	skills.try_skill(field, boss, 150)
-	boss.status = {"type": "기절", "until": field.clock + 1.0, "damage": 0}
+	boss.status = {"기절": {"until": field.clock + 1.0, "damage": 0}}
 	field._tick_enemy(boss, 0.01)
 	check(not skills.active() and skills.offset(field.clock) == Vector2.ZERO, "stun cancels an uppercut")
 	field.free()
@@ -6187,7 +6188,7 @@ func test_red_wolf_charge() -> void:
 	field.clock = skills.charge_ready
 	skills.try_skill(field, wolf, 200)
 	check(skills.target == Vector2(1770, 900), "rush telegraph ends before the map edge")
-	wolf.status = {"type": "기절", "until": field.clock + 1.0, "damage": 0}
+	wolf.status = {"기절": {"until": field.clock + 1.0, "damage": 0}}
 	field._tick_enemy(wolf, 0.01)
 	check(not skills.active() and skills.charge == null, "stun cancels the rush and its warning")
 	field.floor_data = field.floor_data.duplicate(true)
@@ -6305,7 +6306,7 @@ func test_triple_slash() -> void:
 		if scenario == "miss":
 			field.position_on_map = center + Vector2.UP * 200
 		elif scenario == "stun":
-			leader.status = {"type":"기절", "damage":0, "until":field.clock + 4}
+			leader.status = {"기절": {"damage":0, "until":field.clock + 4}}
 		elif scenario == "wall":
 			field.navigation = AStarGrid2D.new()
 			field.navigation.region = Rect2i(0, 0, 30, 30)
@@ -6392,7 +6393,7 @@ func test_bandit_leader_skills() -> void:
 		match action:
 			"leave": field.position_on_map = origin - Vector2.RIGHT * 121
 			"dodge": field.skills.dodge_until = field.clock + 0.2
-			"stun": boss.status = {"type": "기절", "damage": 0, "until": field.clock + 2}
+			"stun": boss.status = {"기절": {"damage": 0, "until": field.clock + 2}}
 		var feet: Vector2 = field.position_on_map
 		field.clock += 0.15
 		field._tick_enemy(boss, 1.45)
@@ -7086,7 +7087,7 @@ func test_field_speeds(field: Control) -> void:
 	for frame in 60:
 		field._tick_enemy(patrol, 1.0 / 60)
 	check(absf(home.distance_to(patrol.at) - 75) < 0.02, "slime patrol moves half chase speed")
-	patrol.status = {"type": "동상", "damage": 0, "until": field.clock + 10}
+	patrol.status = {"동상": {"damage": 0, "until": field.clock + 10}}
 	patrol.destination = home
 	field._tick_enemy(patrol, 1.0)
 	check(absf(home.distance_to(patrol.at) - 22.5) < 0.02, "frost slows patrol to 70 percent")
@@ -7294,7 +7295,7 @@ func test_monster_health_bars(field: Control) -> void:
 			actor.humanoid.motion = 3
 			actor.humanoid.facing *= -1
 			check(field._enemy_notice_anchor(actor).x == feet.x - offset_x, "notice follows facing: " + kind)
-		actor.status = {"type": "동상"}
+		actor.status = {"동상": {"until":field.clock + 3}}
 		check(field._enemy_health_bar_anchor(actor) == bar, "no animation bob on health bar: " + kind)
 		var step := Vector2(32, -17)
 		actor.at += step
@@ -8091,14 +8092,14 @@ func test_element_damage() -> void:
 				field.skills.hit(target, skill, 80)
 				check(target.hp == before - amount, "apply only matching resistance before crit " + id)
 				if skill.get("statusEffect") == "화상":
-					check(target.status.damage == floori(base * 0.1), "burn inherits resistance only once")
+					check(target.status["화상"].damage == floori(base * 0.1), "burn inherits resistance only once")
 				if school == "electric":
-					check(target.status.type == "감전" and target.status.until == field.clock + 6, "initial electric hit shocks " + id)
+					check(target.status.has("감전") and target.status["감전"].until == field.clock + 6, "initial electric hit shocks " + id)
 					# Reuse the damage roll and crit so only the target's status differs.
 					seed(3120 + i)
 					field.skills.hit(target, skill, 80)
 					check(target.hp == before - 2 * amount, "shock grants no extra AGI damage " + id)
-					check(target.status.type == "기절" and target.status.until == field.clock + 2, "second electric hit converts shock to stun " + id)
+					check(not target.status.has("감전") and target.status.has("기절") and target.status["기절"].until == field.clock + 2, "second electric hit converts shock to stun " + id)
 				field.effects.clear()
 	seed(88)
 	var physical: int = field._damage(80, target.combat.defense)
@@ -8250,7 +8251,7 @@ func test_luck() -> void:
 			check(rows.back().parts[1] == "화상", "first burn logs its application after the direct hit")
 		var row: Dictionary = rows[-2] if i == 0 else rows.back()
 		check(target.hp == before - amount and fx.critical == critical and fx.outline == Color.BLACK, "crit after defense before rounding")
-		check(target.status.damage == floori(base * 0.1), "critical bonus excluded from burn")
+		check(target.status["화상"].damage == floori(base * 0.1), "critical bonus excluded from burn")
 		if critical:
 			criticals += 1
 			check(fx.label == str(amount) + "!" and fx.color == Color("#ff3030") and fx.px == 30 and row.parts[2] == " 피해 (치명타)", "B critical and log")
@@ -8536,7 +8537,7 @@ func test_active_skills() -> void:
 		skills.advance(0.4)
 		skill.statusChance = 0.5
 		check(enemy.hp < before and second.hp < group_hp and rear.hp == rear_hp, "hits only the area: " + id)
-		check(enemy.get("status", {}).get("type") == skill.statusEffect and second.get("status", {}).get("type") == skill.statusEffect, "status on each hit: " + id)
+		check(enemy.get("status", {}).has(skill.statusEffect) and second.get("status", {}).has(skill.statusEffect), "status on each hit: " + id)
 		if id == "chop":
 			before = enemy.hp
 			field.clock += 0.5

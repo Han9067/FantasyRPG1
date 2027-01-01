@@ -70,7 +70,7 @@ func _protection(s: SceneTree) -> void:
 	field.threat.units.erase(archer.id)
 	guard.hp = guard.max_hp
 	var second := _target("slime", Vector2(50, 25))
-	first.status = {"type":"기절", "until":100}
+	first.status = {"기절": {"until":100}}
 	second.status = first.status.duplicate()
 	s.check(bash.choose(field, guard).is_zero_approx(), "do not waste control on stunned enemies")
 	first.erase("status")
@@ -92,7 +92,7 @@ func _protection(s: SceneTree) -> void:
 	s.check(first.hp == HEALTH and second.hp == HEALTH and bash.active(), "no early bash contact")
 	field.party.orders.protect(field, second)
 	_advance(0.02)
-	s.check(first.hp < HEALTH and first.get("status", {}).get("type") == "기절" and first.status.source == guard.id,
+	s.check(first.hp < HEALTH and first.get("status", {}).has("기절") and first.status["기절"].source == guard.id,
 		"NPC credit and independent stun roll")
 	s.check(second.hp == HEALTH and not second.has("knockback"), "taming protection respected at contact")
 	var hp: int = first.hp
@@ -113,7 +113,7 @@ func _bosses(s: SceneTree) -> void:
 	s.check(not ray.is_zero_approx(), "a normal add near a boss can still be controlled")
 	bash.start(field, guard, ray)
 	_advance(0.31)
-	s.check(add.has("knockback") and add.get("status", {}).get("type") == "기절", "forced proc on normal add")
+	s.check(add.has("knockback") and add.get("status", {}).has("기절"), "forced proc on normal add")
 	for enemy: Dictionary in field.enemies:
 		if enemy.boss:
 			s.check(enemy.hp < HEALTH and not enemy.has("knockback") and not enemy.has("status"),

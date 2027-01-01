@@ -96,7 +96,7 @@ func _hit(field: Control, attacker: Dictionary, axis: Vector2, center: Vector2, 
 
 func advance(field: Control, actor: Dictionary) -> void:
 	var age: float = field.clock - started
-	if not released and actor.get("status", {}).get("type", "") == "기절":
+	if not released and field.skills.has_status(actor, "기절"):
 		casting = false
 		targets.clear()
 		return

@@ -119,7 +119,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 		return
 	var age: float = field.clock - impact
 	if not released:
-		if actor.get("status", {}).get("type", "") == "기절":
+		if field.skills.has_status(actor, "기절"):
 			_finish()
 			return
 		if age < 0:

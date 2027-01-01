@@ -111,7 +111,7 @@ func _aim_next(field: Control, actor: Dictionary) -> void:
 
 
 func advance(field: Control, actor: Dictionary) -> void:
-	if actor.get("status", {}).get("type", "") == "기절":
+	if field.skills.has_status(actor, "기절"):
 		_finish(actor)
 		return
 	var age: float = field.clock - first_step

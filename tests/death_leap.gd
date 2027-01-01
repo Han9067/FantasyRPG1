@@ -84,7 +84,7 @@ func cover_and_interruptions() -> void:
 	check(skill.leap != null, "leap after taunt expires")
 	tick(49.8)
 	check(field._airborne(boss), "cross the floor before the interruption")
-	boss.status = {"type":"기절", "damage":0, "until":50.5}
+	boss.status = {"기절": {"damage":0, "until":50.5}}
 	tick(49.9)
 	tick(50.3)
 	check(not field._airborne(boss) and field._passable(boss.at), "cancel on walkable ground")

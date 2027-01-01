@@ -109,7 +109,7 @@ func interruptions() -> void:
 	tick(42.32)
 	check(game.player.hp == before and skill.cuts == 1, "dash dodges first bolt")
 	field.position_on_map = skill.lightning.centers[1]
-	boss.status = {"type":"기절", "damage":0, "until":44.0}
+	boss.status = {"기절": {"damage":0, "until":44.0}}
 	tick(42.36)
 	tick(43.8)
 	check(not skill.active() and game.player.hp == before and skill.lightning_ready_at == 63.0, "stun cancels remaining hits only")

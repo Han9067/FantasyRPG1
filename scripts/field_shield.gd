@@ -149,7 +149,8 @@ static func apply_bash(field, enemy: Dictionary, impact: Dictionary, delay: floa
 	Push.push(field, enemy, skill.knockbackDistance, delay, ray if out.is_zero_approx() else out)
 	if randf() < skill.statusChance:
 		field.skills.apply_status(enemy, skill.statusEffect, impact.base, skill.statusSeconds, source_id)
-		enemy.status.shield_bash = true
+		if field.skills.has_status(enemy, skill.statusEffect):
+			enemy.status[skill.statusEffect].shield_bash = true
 
 
 func draw(field, step: Vector2) -> void:

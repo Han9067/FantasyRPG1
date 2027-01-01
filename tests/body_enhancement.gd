@@ -59,12 +59,25 @@ func run(s: SceneTree) -> void:
 		and p.activeProgress[ID].xp == 1, "one practice award per cast with no cooldown bypass")
 	var copy := p.duplicate(true)
 	s.check(game._prepare_journey(copy, game.log_entries) and copy.quickSlots[0] == "skill:" + ID
-		and copy.activeProgress[ID] == p.activeProgress[ID] and copy.skillCooldowns[ID] == 24,
+		and copy.activeProgress[ID] == p.activeProgress[ID] and copy.skillCooldowns[ID] == 24
+		and not copy.has("physical_buffs"),
 		"Body Enhancement slot, progress and cooldown survive save validation")
+	# A separate attack-focused modifier wins only the attack comparison.
+	var other := preload("res://scripts/field_body_enhancement.gd").new(field, skill, 0, 0)
+	other.attack_factor = 1.3
+	other.defense_factor = 1.05
+	other.duration = 1.0
+	game.physical_buffs["test_modifier"] = other
+	var mixed: Dictionary = game.stats()
+	s.check(is_equal_approx(mixed.attack, base.attack * 1.3)
+		and is_equal_approx(mixed.offhandAttack, base.offhandAttack * 1.3)
+		and mixed.defense == boosted.defense, "strongest active factor wins separately for attack and defense")
 	field.skills.interrupt_motion()
 	field.clock += 9.99
 	field.skills.advance(9.99)
-	s.check(_has_buff(field) and game.stats().attack == boosted.attack, "buff survives interrupted attack motion")
+	s.check(_has_buff(field) and game.stats() == boosted,
+		"interruption keeps buffs and the weaker attack factor resumes on expiry")
+	game.physical_buffs.erase("test_modifier")
 	field.clock += 0.02
 	field.skills.advance(0.02)
 	s.check(not _has_buff(field) and game.stats() == base, "stats and status card expire together after ten seconds")
@@ -74,8 +87,14 @@ func run(s: SceneTree) -> void:
 	field.refresh_slots()
 	var unarmed: Dictionary = game.stats()
 	s.check(field.skills.cast(ID, Vector2.ZERO) and game.stats().attack > unarmed.attack, "no required weapon")
+	field.clock += 4.0
+	field.cooldowns.erase(ID)
+	s.check(field.skills.cast(ID, Vector2.ZERO) and game.physical_buffs.size() == 1
+		and is_equal_approx(field.skills.enhancement.remaining(), 10.0)
+		and is_equal_approx(game.stats().attack, unarmed.attack * 1.12), "recast refreshes without compounding")
 	field.skills.reset()
-	s.check(not _has_buff(field) and game.stats() == unarmed, "changing maps clears the bonus without stat drift")
+	s.check(game.physical_buffs.is_empty() and not _has_buff(field) and game.stats() == unarmed,
+		"changing maps clears the bonus without stat drift")
 	# Recast at high levels, then change equipment without permanently altering either loadout.
 	field.cooldowns.clear()
 	p.mp = 48

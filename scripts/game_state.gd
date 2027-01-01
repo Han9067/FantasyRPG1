@@ -73,9 +73,9 @@ var weapon_sprites: Dictionary = {}
 var combat_passives: Dictionary = {}
 var data: Dictionary
 var player: Dictionary = {}
-# Expedition-only. Keep the temporary effect out of saved player data.
+# Expedition-only. A recast replaces the entry for that skill, never the equipment totals.
 const BodyEnhancement := preload("res://scripts/field_body_enhancement.gd")
-var body_enhancement: BodyEnhancement
+var physical_buffs: Dictionary[String, BodyEnhancement] = {}
 const PetGrowth := preload("res://scripts/pet_growth.gd")
 const NpcPets := preload("res://scripts/npc_pets.gd")
 const Pets := preload("res://scripts/pet_roster.gd")
@@ -387,6 +387,7 @@ func start(identity: Dictionary, city_id: int, world_seed := RandomNumberGenerat
 	var weapon_type: String = weapon_types.get(weapon_id, "")
 	var kind: String = data.items.get(weapon_type, {}).get("kind", "sword")
 	var template: Dictionary = data.templates.get(kind, data.templates.sword)
+	physical_buffs.clear()
 	player = template.duplicate(true)
 	player.satiety = MAX_SATIETY
 	player.explorationSeconds = 0.0
@@ -566,8 +567,8 @@ func luck_stats(bonuses: Dictionary = _accessory_bonuses(), attributes: Dictiona
 
 func stats(attributes: Dictionary = player.attributes) -> Dictionary:
 	var totals := _stats_for(attributes, player.items, attack_weapon("left"), attack_weapon("right"), player.get("skills", {}), satiety_status())
-	if body_enhancement:
-		body_enhancement.apply(totals)
+	if not physical_buffs.is_empty():
+		BodyEnhancement.apply_strongest(totals, physical_buffs)
 	return totals
 
 
@@ -2026,6 +2027,7 @@ func load_slot(slot: int) -> bool:
 	if legacy_appearance:
 		saved.appearance = _default_appearance(saved)
 	saved.appearance.attributes = saved.attributes
+	physical_buffs.clear()
 	player = saved
 	_prepare_residents(hash([slot, player.name, player.start_city, player.get("caravanRng", 0)]))
 	raid.restore_enrollment()

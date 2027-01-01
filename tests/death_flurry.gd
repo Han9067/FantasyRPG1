@@ -73,7 +73,7 @@ func cooldown_and_interrupt() -> void:
 	tick(40.0)
 	check(skill.cuts == 2 and archer.hp == archer.max_hp, "brazier covers both hits")
 	var before: int = game.player.hp
-	boss.status = {"type":"기절", "damage":0, "until":42.0}
+	boss.status = {"기절": {"damage":0, "until":42.0}}
 	tick(40.05)
 	tick(41.2)
 	check(not skill.active() and game.player.hp == before, "stun cancels remaining hits")

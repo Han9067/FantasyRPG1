@@ -80,7 +80,7 @@ func later_casts() -> bool:
 	tick(22.3)
 	tick(32.0)
 	check(strike.active(), "cast after recovery")
-	boss.status = {"type":"기절", "damage":0, "until":34.0}
+	boss.status = {"기절": {"damage":0, "until":34.0}}
 	tick(33.0)
 	tick(33.6)
 	check(not strike.active() and not boss.has("cast_key") and game.player.hp == before[0], "stun interrupts before contact")

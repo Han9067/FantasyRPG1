@@ -120,7 +120,7 @@ func choose(field, actor: Dictionary) -> Vector2:
 		if not Fan.fan_contact(origin, bounds, ray, skill.radius, half).is_finite() or not field._clear_line(origin, enemy.at):
 			continue
 		var priority := _priority(field, actor, enemy, ray)
-		if enemy.get("status", {}).get("type") == "기절" or _claimed(field, actor, bounds, skill.radius, half):
+		if field.skills.has_status(enemy, "기절") or _claimed(field, actor, bounds, skill.radius, half):
 			priority = -1
 		if priority > 0 and field.Threat.current(enemy) == actor.id:
 			pressure += 1

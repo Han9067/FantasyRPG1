@@ -80,7 +80,7 @@ func advance(field: Control, actor: Dictionary) -> void:
 	if field.closed or started < 0:
 		return
 	var age: float = field.clock - started
-	if not resolved and actor.get("status", {}).get("type", "") == "기절":
+	if not resolved and field.skills.has_status(actor, "기절"):
 		started = -1.0
 		return
 	if not resolved and age >= CONTACT:

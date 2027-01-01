@@ -25,11 +25,18 @@ func remaining() -> float:
 	return started + duration - field.clock
 
 
-# Only the multipliers are fixed on cast. Equipment can change during the buff.
-func apply(totals: Dictionary) -> void:
-	if remaining() <= 0:
-		return
-	totals.attack *= attack_factor
+# Choose independently, so a stronger attack buff cannot mask a better defense buff.
+# Compute from current equipment each time, including after a stronger effect expires.
+static func apply_strongest(totals: Dictionary, buffs: Dictionary) -> void:
+	var attack := 1.0
+	var defense := 1.0
+	for id: String in buffs:
+		var buff = buffs[id]
+		if not buff or not is_instance_valid(buff.field) or buff.remaining() <= 0:
+			continue
+		attack = maxf(attack, buff.attack_factor)
+		defense = maxf(defense, buff.defense_factor)
+	totals.attack *= attack
 	if totals.has("offhandAttack"):
-		totals.offhandAttack *= attack_factor
-	totals.defense *= defense_factor
+		totals.offhandAttack *= attack
+	totals.defense *= defense

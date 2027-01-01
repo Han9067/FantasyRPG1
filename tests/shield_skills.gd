@@ -112,7 +112,7 @@ func _bash(s: SceneTree) -> void:
 	s.game.data.active[BASH] = data
 	var after: float = target.hp
 	var status: Dictionary = target.get("status", {})
-	s.check(after < 10000 and status.get("type") == "기절" and absf(status.until - field.clock - 2.0) < 0.02,
+	s.check(after < 10000 and status.has("기절") and absf(status["기절"].until - field.clock - 2.0) < 0.02,
 		"bash hits and stuns on contact")
 	s.check(flank.hp == 10000 and rear.hp == 10000 and far.hp == 10000, "bash respects angle, facing and range")
 	_step(0.42)

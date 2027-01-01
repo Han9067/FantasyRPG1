@@ -245,3 +245,20 @@ func _holy(suite: SceneTree, field: Control) -> void:
 	field._enter_floor(0, true)
 	suite.check(skills.holy.effects.is_empty() and skills.holy.gains.is_empty() and field.cooldowns.healing_spring == 24,
 		"spring cleared on changing floors, cooldown retained")
+	p.hp = 1
+	p.mp = 200
+	field.position_on_map = center
+	for pass_index in 2:
+		# Bypass cooldowns for the refresh probe only. Production cooldowns outlast both spells.
+		field.cooldowns.clear()
+		suite.check(skills.cast("regeneration", center, p) and skills.cast("healing_spring", center),
+			"two independent holy buffs, cast %d" % (pass_index + 1))
+		_step(field, 0.5)
+		if pass_index == 0:
+			suite.check(p.hp == 1, "no immediate periodic healing")
+	suite.check(p.hp == 1 + regen + spring and skills.holy.effects.size() == 2,
+		"recasts preserve both tick schedules without duplicating healing")
+	_step(field, 8.0)
+	suite.check(p.hp == 1 + 8 * regen + 9 * spring, "spring continues after regeneration expires")
+	_step(field, 2.0)
+	suite.check(p.hp == 1 + 8 * regen + 10 * spring, "overlapping effects stop at their own expiry")
