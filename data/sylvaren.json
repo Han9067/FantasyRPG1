@@ -33029,6 +33029,10 @@
         {
           "id": "taunt",
           "level": 4
+        },
+        {
+          "id": "shield_block",
+          "level": 4
         }
       ],
       "appearance": {

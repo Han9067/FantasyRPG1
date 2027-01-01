@@ -87,7 +87,7 @@ static func can_push(field, enemy: Dictionary) -> bool:
 	return not enemy.get("boss", false) and not field.TEST_BOSSES.has(enemy.kind) and not enemy.has("egg")
 
 
-static func push(field, enemy: Dictionary, distance: float, delay: float) -> void:
+static func push(field, enemy: Dictionary, distance: float, delay: float, ray := Vector2.ZERO) -> void:
 	if not can_push(field, enemy):
 		return
 	# A committed dash or spider charge writes absolute positions each frame.
@@ -96,10 +96,12 @@ static func push(field, enemy: Dictionary, distance: float, delay: float) -> voi
 		enemy.dash.length = 0.0
 	if enemy.kind == "armored_spider" and enemy.has("animal_skills"):
 		enemy.animal_skills.cancel()
-	var ray: Vector2 = field.position_on_map.direction_to(enemy.at)
 	if ray.is_zero_approx():
-		ray = field.attack_direction
+		ray = field.position_on_map.direction_to(enemy.at)
+		if ray.is_zero_approx():
+			ray = field.attack_direction
 	enemy.route.clear()
 	enemy.repath_at = 0.0
+	if not enemy.has("knockback"):
+		field.skills.pushed.append(enemy)
 	enemy.knockback = Push.new(field.clock - delay, ray * distance)
-	field.skills.pushed.append(enemy)

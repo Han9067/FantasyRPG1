@@ -230,6 +230,8 @@ func advance(field, delta: float, hero_stats: Dictionary = {}) -> void:
 				front.advance(field, actor, delta)
 		elif not fixed and (not engaged or order == Orders.Command.RALLY or not actor.has("id")) and before.distance_squared_to(actor.goal) > 1:
 			field._pursue_point(actor, actor.goal, SPEED * delta)
+		if actor.has("shield_ai"):
+			actor.shield_ai.advance(field, actor, delta)
 		if not fixed:
 			var guard: bool = warning != null and actor.has("focus") and order == Orders.Command.AUTO
 			# Don't cross back into a warning on the way to an attack slot,
@@ -259,8 +261,10 @@ func advance(field, delta: float, hero_stats: Dictionary = {}) -> void:
 			_paths_waiting.remove_at(i)
 
 
-static func draw_shadow(canvas: CanvasItem, actor: Dictionary) -> void:
+static func draw_shadow(canvas: CanvasItem, actor: Dictionary, now: float) -> void:
 	var at: Vector2 = actor.at.round()
+	if actor.has("shield_ai") and actor.shield_ai.bash.active():
+		at += actor.shield_ai.bash.step_offset(now)
 	Hero.draw_ground_shadow(canvas, at + Vector2.DOWN * SCALE, SCALE)
 
 

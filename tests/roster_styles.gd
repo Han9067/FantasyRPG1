@@ -38,6 +38,7 @@ func verify(npc: Dictionary) -> void:
 		pairs["/".join(pair)] = true
 		check(game.npc_stats(npc).attacks.size() == 2, "second attack " + npc.id)
 	var known := {}
+	var has_attack := false
 	for entry in npc.skills:
 		var id: String = entry.id
 		check(id not in known and id in game.data.active, "skill " + npc.id + " " + id)
@@ -46,13 +47,23 @@ func verify(npc: Dictionary) -> void:
 		if id == "taming":
 			continue
 		var skill: Dictionary = game.data.active[id]
+		if skill.get("requiredWeapon") in [npc.role, "melee"]:
+			has_attack = true
 		var grade: String = skill.get("grade", game.data.items.get("book_" + id, {}).get("grade", ""))
 		check(id == "magic_arrow" or game.AdventurerRoster.RANKS.find(grade) in range(rank + 1), "skill rank " + id)
 		check(entry.level >= limits[2] and entry.level <= limits[3], "skill level " + id)
 		check(id in ["dash", "magic_arrow", "taunt"] or skill.get("requiredWeapon") == npc.role
+			or (skill.get("requiredWeapon") == "shield" and pref.ends_with("_shield"))
 			or (skill.get("requiredWeapon") == "melee" and npc.role in ["sword", "axe", "mace", "spear", "polearm"])
 			or (npc.role == "staff" and id in game.AdventurerRoster.ATTACK_MAGIC), "skill role " + id)
-	check(known.has("taunt") == (rank > 0 and pref.ends_with("_shield")), "taunt " + npc.id)
+	var guard := rank > 0 and pref.ends_with("_shield")
+	check(known.has("taunt") == guard and known.has("shield_block") == guard, "guard basics " + npc.id)
+	var advanced := int(known.has("defensive_stance")) + int(known.has("shield_bash"))
+	check(advanced == (mini(2, rank - 1) if guard else 0), "shield skill by rank " + npc.id)
+	if guard:
+		check(has_attack, "shield skills leave an attack slot " + npc.id)
+		known.erase("taunt")
+		known.erase("shield_block")
 	check(known.has("magic_arrow") == (pref == "staff"), "magic arrow " + npc.id)
 	check(known.has("taming") == (not game.social.pets(npc.id).is_empty()), "taming " + npc.id)
 	known.erase("taming")
@@ -71,6 +82,9 @@ func verify_catalog() -> void:
 	var party: GDScript = load("res://scripts/field_party.gd")
 	var preview: Control = load("res://scripts/adventurer_preview.gd").new()
 	var luke: Dictionary = game.social.person("luke")
+	for id in ["shield_block", "taunt"]:
+		check(luke.skills.any(func(skill): return skill.id == id and skill.level == 4),
+			"Luke's guard skills come from the catalog")
 	var actor: Dictionary = party.combatant(preview, party.Profiles.profile({"id":"luke", "npc":luke}), 0)
 	check(actor.combatBehavior == "melee_defense" and not actor.ranged, "shield starts as guard")
 	var bags: Dictionary = game.player.get_or_add("npcBags", {})
@@ -83,6 +97,39 @@ func verify_catalog() -> void:
 		check(changed.combatStyle == "melee" and changed.preferredWeapon == "sword_shield", "keep personal preference")
 	bags.erase("luke")
 	preview.free()
+
+
+func verify_guard_migration() -> void:
+	var saved: Dictionary = game.player.duplicate(true)
+	var existing := {}
+	var borrowed := ""
+	for npc in saved.randomNpcs:
+		npc.skills = npc.skills.filter(func(s): return s.id not in ["shield_block", "defensive_stance", "shield_bash"])
+		if existing.is_empty() and npc.adventurerRank == "E" and npc.preferredWeapon.ends_with("_shield"):
+			existing = npc
+			npc.skills.append({"id":"shield_bash", "level":7})
+		if borrowed.is_empty() and npc.adventurerRank == "E" and npc.preferredWeapon == "sword":
+			borrowed = npc.id
+	check(not existing.is_empty() and not borrowed.is_empty(), "E guard and swordsman fixtures")
+	saved.npcBags = {existing.id:{"gold":1, "items":[]}, borrowed:{"gold":1, "items":[
+		{"type":"sword", "slot":"left", "quantity":1}, {"type":"buckler", "slot":"right", "quantity":1}]}}
+	var migrated := saved.duplicate(true)
+	var replay := saved.duplicate(true)
+	check(game._prepare_journey(migrated, []) and game._prepare_journey(replay, []), "pre-shield journey loads")
+	check(migrated.randomNpcs == replay.randomNpcs, "repeated migration is deterministic")
+	check(game._prepare_journey(replay, []) and migrated.randomNpcs == replay.randomNpcs, "no duplicate shield awards")
+	for i in saved.randomNpcs.size():
+		var before: Dictionary = saved.randomNpcs[i]
+		var after: Dictionary = migrated.randomNpcs[i]
+		check(after.skills.slice(0, before.skills.size()) == before.skills, "keeps previous skill order and levels")
+		if before.id == existing.id:
+			check(after.skills.size() == before.skills.size() + 1 and after.skills.back().id == "shield_block",
+				"E specialist keeps its choice and gains block even with shield unequipped")
+		elif before.id == borrowed:
+			check(after.skills == before.skills, "equipping a shield later does not grant skills")
+		else:
+			for entry in game.player.randomNpcs[i].skills:
+				check(entry in after.skills, "backfill only the missing techniques")
 
 
 func run() -> void:
@@ -111,6 +158,7 @@ func run() -> void:
 			check(cities[city].has_all(["melee", "ranged", "magic", "guard"]), "missing specialty city %d" % city)
 		if seed_value == SEEDS[0]:
 			verify_catalog()
+			verify_guard_migration()
 			print("seed ", seed_value, " profiles ", totals, " skills ", skills)
 	check(pairs.size() == 6, "all pairings are reachable")
 	var builder = game.AdventurerRoster.new(game)

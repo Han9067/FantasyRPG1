@@ -10,9 +10,10 @@ func _row(actor: Dictionary) -> Dictionary:
 
 
 func _direct_hit(enemy: Dictionary, damage: float, magic: bool, multiplier := 1.0, companion := false,
-		element := "normal", caster: Dictionary = {}, launched := -1, source: Dictionary = {}) -> Dictionary:
+		element := "normal", caster: Dictionary = {}, launched := -1, source: Dictionary = {},
+		penetration := 0.0) -> Dictionary:
 	var prior: int = enemy.hp
-	var result := super(enemy, damage, magic, multiplier, companion, element, caster, launched, source)
+	var result := super(enemy, damage, magic, multiplier, companion, element, caster, launched, source, penetration)
 	if companion and not source.is_empty() and prior > enemy.hp:
 		var row := _row(source)
 		row.hits += 1

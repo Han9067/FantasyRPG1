@@ -6,6 +6,7 @@ const Preview := preload("res://scripts/adventurer_preview.gd")
 const Profiles := preload("res://scripts/companion_profiles.gd")
 const Orders := preload("res://scripts/party_orders.gd")
 const Formation := preload("res://scripts/party_formation.gd")
+const ShieldAI := preload("res://scripts/npc_shield.gd")
 const Melee := preload("res://scripts/party_melee.gd")
 const Ranged := preload("res://scripts/party_ranged.gd")
 const Positions := preload("res://scripts/party_positions.gd")
@@ -85,6 +86,7 @@ static func _apply_loadout(actor: Dictionary, preview: Preview, stats: Dictionar
 	actor.ranged = actor.combatBehavior in ["ranged", "magic", "support", "healer"]
 	actor.tactic = Positions.Tactics.role(actor.combatBehavior, actor.combat.attacks)
 	actor.long_reach = actor.tactic in [Positions.Tactics.Role.SPEAR, Positions.Tactics.Role.POLEARM]
+	ShieldAI.setup(actor)
 	actor.renew = false
 	actor.review_at = 0.0
 	if actor.has("member"):
@@ -165,6 +167,8 @@ func enter(field: Control, right: bool) -> void:
 	for actor in actors:
 		_add_pets(field, actor.id, previous)
 		actor.erase("fallen_here")
+		if actor.has("shield_ai"):
+			actor.shield_ai.reset()
 	orders.enter(actors)
 	formation.place(field, actors, right)
 
@@ -205,6 +209,8 @@ static func begin_attack(actor: Dictionary, now: float) -> Dictionary:
 	var attack: Dictionary = actor.combat.attacks[actor.hand]
 	if actor.sp <= 0 or actor.spRecovering or actor.sp < attack.spCost:
 		return {}
+	if actor.has("shield_ai") and actor.sp - attack.spCost < actor.shield_ai.reserve:
+		return {}
 	actor.sp -= attack.spCost
 	actor.spRecovering = actor.sp <= 0
 	actor.last_combat = now
@@ -219,6 +225,10 @@ func advance(field: Control, delta: float, speed: float) -> void:
 		return
 	formation.advance(field, actors, delta)
 	orders.advance(field)
+	for actor in actors:
+		if actor.hp > 0:
+			Game.recover_stamina(actor, actor.combat, field.clock - actor.last_attack, delta)
+			Game.Potions.try_drink(field, actor, "hp")
 	field.threat.auto_taunt(field)
 	Positions.plan(field)
 	for actor in actors:
@@ -226,10 +236,9 @@ func advance(field: Control, delta: float, speed: float) -> void:
 			if actor.ranged:
 				actor.shooter.cancel()
 			continue
-		Game.recover_stamina(actor, actor.combat, field.clock - actor.last_attack, delta)
 		var before: Vector2 = actor.at
-		if field.clock >= actor.get("stun_until", 0.0):
-			Game.Potions.try_drink(field, actor, "hp")
+		var bashing: bool = actor.has("shield_ai") and actor.shield_ai.advance(field, actor, delta)
+		if not bashing and field.clock >= actor.get("stun_until", 0.0):
 			if actor.has("focus"):
 				if actor.focus.hp <= 0:
 					Positions.clear(actor)

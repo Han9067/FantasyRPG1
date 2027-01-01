@@ -40,6 +40,7 @@ const PAIRS := [["sword","sword"], ["sword","axe"], ["axe","axe"],
 	["sword","mace"], ["axe","mace"], ["mace","mace"]]
 const PAIR_WEIGHTS := [30, 20, 15, 15, 10, 10]
 # Minimum/maximum attempted combat skill count and level, G through B.
+# A guard's taunt and single-hit block do not take up rolled skill slots.
 const SKILL_BUDGET := [[0,1,1,1], [1,2,1,2], [2,3,1,3], [2,4,2,5], [3,5,3,7], [4,6,4,10]]
 const ATTACK_MAGIC := ["fireball", "iceball", "electric_shock", "flamethrowing", "frost_cloud",
 	"firestorm", "chain_lightning", "lightning_bolt", "mana_barrage", "mana_scatter", "magic_blade", "magic_cannon"]
@@ -277,22 +278,38 @@ func _specialize_trainers(residents: Array, first_new: int) -> void:
 		trainer.equipment = _equipment(trainer.role, RANKS.find(trainer.adventurerRank), stats, trainer.preferredWeapon, other)
 
 
-# Starting proficiency is granted once. Never reset a learned level on load.
+# Apply only to generated residents' original equipment, never a borrowed
+# loadout. Stable rolls make loading an older slot independent of combat RNG.
 static func grant_starting_skill(npc: Dictionary, items: Dictionary) -> void:
 	var weapon: Dictionary = items.get(npc.equipment.get("left", ""), {})
 	var shield: Dictionary = items.get(npc.equipment.get("right", ""), {})
-	var id := ""
+	var rank := mini(Game.GRADES.find(npc.adventurerRank), SKILL_BUDGET.size() - 1)
+	var required := []
 	if weapon.get("kind") == "staff":
-		id = "magic_arrow"
-	elif npc.adventurerRank in ["F", "E", "D", "C", "B", "A", "S"] and weapon.get("hands") == 1 and weapon.has("kind") and shield.get("weaponClass") == "방패":
-		id = "taunt"
+		required = ["magic_arrow"]
+	elif rank > 0 and weapon.get("hands") == 1 and weapon.has("kind") and shield.get("weaponClass") == "방패":
+		required = ["taunt", "shield_block"]
 	else:
 		return
-	var known: Array = npc.get_or_add("skills", [])
-	for skill in known:
-		if skill is Dictionary and skill.get("id") == id:
-			return
-	known.append({"id":id, "level":1})
+	var entries: Array = npc.get_or_add("skills", [])
+	var known := {}
+	for skill in entries:
+		if skill is Dictionary:
+			known[skill.get("id", "")] = true
+	if "shield_block" in required:
+		if rank >= RANKS.find("D"):
+			required.append_array(["defensive_stance", "shield_bash"])
+		elif rank == RANKS.find("E") and not ("defensive_stance" in known or "shield_bash" in known):
+			var roll := hash([npc.id, npc.english, "guard"]) % 100
+			required.append("defensive_stance" if roll < 70 else "shield_bash")
+	for id: String in required:
+		if id in known:
+			continue
+		var level := 1
+		if id not in ["magic_arrow", "taunt"]:
+			var limits: Array = SKILL_BUDGET[rank]
+			level = limits[2] + hash([npc.id, npc.english, id]) % (limits[3] - limits[2] + 1)
+		entries.append({"id":id, "level":level})
 
 
 func _skill_pool(role: String, rank: int) -> Array:
@@ -322,10 +339,17 @@ func _teach(npc: Dictionary) -> void:
 	var limits: Array = SKILL_BUDGET[rank]
 	var count := rng.randi_range(limits[0], limits[1])
 	var candidates := _skill_pool(npc.role, rank).duplicate()
+	if npc.skills.any(func(skill): return skill.id == "shield_block"):
+		# Stance/bash count against the budget. Leave at least one attack,
+		# even for a D-rank guard who rolled just two optional slots.
+		count = maxi(count + 2, npc.skills.size() + 1)
+		if count == npc.skills.size() + 1:
+			candidates.erase("dash")
 	while npc.skills.size() < count and not candidates.is_empty():
 		npc.skills.append({"id":_draw(candidates), "level":1})
 	for skill: Dictionary in npc.skills:
-		skill.level = rng.randi_range(limits[2], limits[3])
+		if game.data.active[skill.id].get("requiredWeapon") != "shield":
+			skill.level = rng.randi_range(limits[2], limits[3])
 
 
 func _person(city: int, rank: int, serial: int, preference: String) -> Dictionary:

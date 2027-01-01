@@ -389,6 +389,8 @@ func run() -> void:
 	test_active_skills()
 	load("res://tests/shared_melee.gd").new().run(self)
 	load("res://tests/shield_skills.gd").new().run(self)
+	load("res://tests/npc_shield_bash.gd").new().run(self)
+	load("res://tests/npc_shield_defense.gd").new().run(self)
 	await test_taming_effect()
 	await test_skill_wheel()
 	await test_field_shortcuts()
@@ -949,7 +951,7 @@ func test_generated_adventurers() -> void:
 		for skill: Dictionary in npc.skills:
 			check(skill.id in game.data.active and skill.id not in skills and skill.level in range(1, 11), "unique legal skill " + npc.id)
 			skills[skill.id] = skill.level
-		check(skills.has("taunt") == shield_user and skills.has("magic_arrow") == (npc.role == "staff")
+		check(skills.has("taunt") == shield_user and skills.has("shield_block") == shield_user and skills.has("magic_arrow") == (npc.role == "staff")
 			and skills.has("taming") == (not game.social.pets(npc.id).is_empty()), "rank, equipment and pet skills " + npc.id)
 		check(npc.appearance.skin < 6 or npc.appearance.eye == 1, "generated rare head uses eyes 1 " + npc.id)
 		ranks[npc.adventurerRank] = ranks.get(npc.adventurerRank, 0) + 1
@@ -1068,8 +1070,10 @@ func test_city_squares() -> void:
 			check_fixed_popup(popup, Vector2i(1258, 861), "광장")
 			square._select(game.data.npcs[0])
 			square.skills_tab.pressed.emit()
-			check(square.skill_grid.get_child_count() == 3 and square.skill_grid.get_child(2).get_child(1).text == "도발"
-				and square.skill_grid.get_child(2).get_child(2).text == "Lv.4", "Luke sheet skill level in square")
+			check(square.skill_grid.get_child_count() == 4 and square.skill_grid.get_child(2).get_child(1).text == "도발"
+				and square.skill_grid.get_child(2).get_child(2).text == "Lv.4"
+				and square.skill_grid.get_child(3).get_child(1).text == "방패 막기"
+				and square.skill_grid.get_child(3).get_child(2).text == "Lv.4", "Luke sheet skill level in square")
 			square.stats_tab.pressed.emit()
 			await test_npc_roster(popup)
 			await test_square_parties(popup, square)

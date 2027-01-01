@@ -160,6 +160,14 @@ func _choose(field: Control, actor: Dictionary, plan: Escape) -> void:
 	plan.retry = field.clock + 0.20
 
 
+# Share the actual escape route (including a detour) with the shield decision.
+func escape_seconds(actor: Dictionary, strike: Strike) -> float:
+	var plan: Escape = _plans.get(actor.ordinal)
+	if not plan or _cast != strike or _started != strike.started or not plan.goal.is_finite():
+		return INF
+	return _remaining(actor, plan) / maxf(1.0, actor.combat.walkSpeed)
+
+
 func _remaining(actor: Dictionary, plan: Escape) -> float:
 	if plan.via.is_finite():
 		return actor.at.distance_to(plan.via) + plan.via.distance_to(plan.goal)

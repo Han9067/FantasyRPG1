@@ -234,6 +234,8 @@ static func _eligible(actor: Dictionary, now: float) -> bool:
 		return false
 	if now < actor.get("taunt_ready", 0.0) or now < actor.get("stun_until", 0.0) or actor.spRecovering:
 		return false
+	if actor.has("shield_ai") and actor.shield_ai.bash.active():
+		return false
 	var gear: Dictionary = actor.equipment
 	var weapon: Dictionary = Game.data.items.get(gear.get("left", ""), {})
 	var shield: Dictionary = Game.data.items.get(gear.get("right", ""), {})
@@ -318,6 +320,8 @@ func auto_taunt(field: Control) -> void:
 				distance = minf(distance, actor.at.distance_squared_to(at))
 		if not protect and attackers < 2:
 			continue
+		if actor.has("shield_ai") and not actor.shield_ai.can_cover(actor, now, cost, eligible.size()):
+			continue
 		var ratio: float = float(actor.hp) / actor.max_hp
 		if ratio > health or (ratio == health and distance < nearest):
 			chosen = actor
@@ -337,6 +341,8 @@ func cast_guard(field: Control, chosen: Dictionary, cost: int, targets: Array) -
 	chosen.spRecovering = chosen.sp <= 0
 	chosen.last_combat = now
 	chosen.last_attack = now
+	if chosen.has("shield_ai"):
+		chosen.shield_ai.review_at = now
 	chosen.taunt_started = now
 	chosen.taunt_ready = now + skill.cooldown
 	for foe in targets:

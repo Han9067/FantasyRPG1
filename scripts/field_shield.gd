@@ -89,8 +89,12 @@ func reduce_hit(field, taken: int) -> int:
 	_hit_point = field.position_on_map + Vector2(19 * side, -36)
 	if defense == BLOCK:
 		defense = ""
+	return mitigated(taken, _reduction)
+
+
+static func mitigated(taken: int, reduction: int) -> int:
 	# Integer percentages avoid rounding a result such as 50 * 0.34 down to 16.
-	return maxi(1, floori(taken * (100 - _reduction) / 100.0))
+	return maxi(1, floori(taken * (100 - reduction) / 100.0))
 
 
 func bash(field, ray: Vector2, power: float) -> void:
@@ -131,12 +135,21 @@ func _strike(field, delay: float) -> void:
 		if not contact.is_finite() or not field._clear_line(origin, enemy.at):
 			continue
 		var impact: Dictionary = field._direct_hit(enemy, _power, false, 1.0, false, "normal", {}, _epoch)
-		if impact.is_empty() or enemy.hp <= 0 or not Push.can_push(field, enemy):
-			continue
-		Push.push(field, enemy, skill.knockbackDistance, delay)
-		if randf() < skill.statusChance:
-			field.skills.apply_status(enemy, skill.statusEffect, impact.base, skill.statusSeconds)
-			enemy.status.shield_bash = true
+		apply_bash(field, enemy, impact, delay, origin, direction, "player")
+
+
+# Players and companions share control immunity, wall sweep, and one stun roll
+# per living target. Always knock away from the actual bearer, not the player.
+static func apply_bash(field, enemy: Dictionary, impact: Dictionary, delay: float,
+		origin: Vector2, ray: Vector2, source_id: String) -> void:
+	if impact.is_empty() or enemy.hp <= 0 or not Push.can_push(field, enemy):
+		return
+	var skill: Dictionary = Game.data.active[BASH]
+	var out := origin.direction_to(enemy.at)
+	Push.push(field, enemy, skill.knockbackDistance, delay, ray if out.is_zero_approx() else out)
+	if randf() < skill.statusChance:
+		field.skills.apply_status(enemy, skill.statusEffect, impact.base, skill.statusSeconds, source_id)
+		enemy.status.shield_bash = true
 
 
 func draw(field, step: Vector2) -> void:

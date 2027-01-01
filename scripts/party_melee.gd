@@ -3,6 +3,7 @@ extends RefCounted
 const Weapon := preload("res://scripts/field_weapon.gd")
 const Preview := preload("res://scripts/adventurer_preview.gd")
 const Positions := preload("res://scripts/party_positions.gd")
+const ShieldFx := preload("res://scripts/field_shield_fx.gd")
 const PIVOT := Vector2(0, -20)
 const JAB_REACH := 42.0
 const JAB_CONTACT := 0.130
@@ -249,10 +250,11 @@ func aiming(actor: Dictionary, clock: float) -> bool:
 	return active != null or ((spear_carry != null or actor.has("station")) and clock - actor.get("taunt_started", -INF) >= 0.47)
 
 
-func draw(view: Node2D, actor: Dictionary) -> void:
-	var body := Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, actor.at.round()).translated_local(-Preview.FEET)
+func draw(view: Node2D, actor: Dictionary, bash_age := -1.0) -> void:
+	var step := ShieldFx.step_offset(facing, bash_age, aim) if bash_age >= 0 else Vector2.ZERO
+	var body := Transform2D(0, Vector2(-facing, 1) * Weapon.SCALE, 0, actor.at.round() + step).translated_local(-Preview.FEET)
 	var phase := elapsed / active.duration if active else -1.0
-	var lean := Vector2.ZERO
+	var lean := ShieldFx.lean(bash_age) if bash_age >= 0 else Vector2.ZERO
 	if active and active.thrust:
 		lean = Weapon.Thrust.lean(phase)
 	elif active and active.swing:
@@ -262,6 +264,9 @@ func draw(view: Node2D, actor: Dictionary) -> void:
 			view.draw_set_transform_matrix(body)
 			Preview.draw_body(view, actor.look, int(actor.motion), actor.walking, Color.WHITE, lean)
 			if actor.second.get("family") == "one_shield":
+				if bash_age >= 0:
+					var grip := Preview.free_palm(true, int(actor.motion), actor.walking) + Vector2.RIGHT
+					view.draw_set_transform_matrix(ShieldFx.shield_pose(body, grip, bash_age, aim))
 				Preview.draw_shield(view, actor.look.skin, actor.second, int(actor.motion), actor.walking)
 			elif hands[0].second:
 				# Removing the main weapon can leave the offhand as the sole attack.
@@ -279,11 +284,11 @@ func draw(view: Node2D, actor: Dictionary) -> void:
 					Preview.draw_hand(view, actor.look.skin, {}, Vector2.ZERO)
 					view.draw_set_transform(Vector2.ZERO)
 			else:
-				_draw_weapon(view, actor, hand, front, phase if hand == active else -1.0)
+				_draw_weapon(view, actor, hand, front, phase if hand == active else -1.0, step)
 
 
-func _draw_weapon(view: Node2D, actor: Dictionary, hand: Hand, front: bool, phase: float) -> void:
-	var point := hand.center(actor)
+func _draw_weapon(view: Node2D, actor: Dictionary, hand: Hand, front: bool, phase: float, step: Vector2) -> void:
+	var point := hand.center(actor) + step
 	var swinging := hand == active
 	var pose := Weapon.pose(point, aim, facing, phase, hand.second, false, true, 0, hand.thrust, hand.swing if swinging else null)
 	var extension := hand.swing.extension(phase) if swinging and hand.swing else 0.0

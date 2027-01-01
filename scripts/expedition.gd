@@ -272,6 +272,8 @@ func _release_targets() -> void:
 	for ally: Dictionary in allied_units():
 		ally.erase("focus")
 		ally.erase("strike")
+		if ally.has("shield_ai"):
+			ally.shield_ai.bash.cancel()
 		FieldParty.Positions.clear(ally)
 
 
@@ -834,6 +836,8 @@ func stun_party_member(ally: Dictionary, until: float) -> void:
 	if not ally.is_empty():
 		ally.stun_until = maxf(ally.get("stun_until", 0.0), until)
 		ally.erase("strike")
+		if ally.has("shield_ai"):
+			ally.shield_ai.bash.cancel()
 		FieldParty.Positions.clear(ally)
 		if ally.has("humanoid"):
 			ally.humanoid.stop_attack()
@@ -1468,6 +1472,8 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 			enemy.cooldown = maxf(0.7, float(definition.attackInterval))
 			enemy.strike = MonsterAttack.new(enemy, goal, _party_bounds(victim).get_center(), clock)
 			enemy.strike.victim_key = key
+			if victim.has("shield_ai"):
+				victim.shield_ai.review_at = clock
 	elif not raid_test and not pushed:
 		_patrol(enemy, step, delta)
 
@@ -1488,6 +1494,8 @@ func _advance_enemy(enemy: Dictionary, delta: float) -> void:
 				raid_score.resolve()
 		if not swinging and enemy.humanoid.duration > 0:
 			enemy.swing_key = key
+			if victim.has("shield_ai"):
+				victim.shield_ai.review_at = clock
 		elif swinging and enemy.humanoid.duration == 0:
 			enemy.erase("swing_key")
 		if contact and threat.alive(key):
@@ -2230,6 +2238,8 @@ func _hit_companion(ally: Dictionary, attacker: Dictionary, fraction: float, mag
 	if Care.protected(ally, clock):
 		return
 	var damage := _monster_damage(attacker, ally.combat, fraction, magic, element)
+	if not magic and ally.has("shield_ai"):
+		damage = ally.shield_ai.reduce_hit(clock, damage)
 	if ally.has("record"):
 		Game.PetGrowth.contact(self, _source, ally)
 	party.orders.incoming(self, _source, ally)
@@ -2247,6 +2257,8 @@ func _hurt_companion(ally: Dictionary, damage: int) -> void:
 		Care.engaged(ally, clock)
 		Care.sync(self, ally, damage)
 	if ally.hp == 0:
+		if ally.has("shield_ai"):
+			ally.shield_ai.reset()
 		if raid_test:
 			raid_score.fall(ally.id, clock)
 		FieldParty.Positions.clear(ally)
@@ -2880,7 +2892,7 @@ func _draw_world() -> void:
 				order.append(tree)
 	for entity: Dictionary in order:
 		if entity.kind in ["raid_member", "party_member"]:
-			RaidCompany.draw_shadow(world_view, entity)
+			RaidCompany.draw_shadow(world_view, entity, clock)
 			continue
 		if raid_test and entity.kind == "death_knight" and entity.hp > 0 and not _airborne(entity):
 			RaidSigns.draw_aura(world_view, entity.at.round(), clock)
@@ -2921,10 +2933,14 @@ func _draw_world() -> void:
 				continue
 			if entity.has("shooter") and entity.shooter.aiming and entity.has("focus"):
 				entity.shooter.draw(world_view, entity, clock)
+			elif entity.has("shield_ai") and entity.shield_ai.bash.active():
+				entity.shield_ai.bash.draw(self, entity)
 			elif entity.has("melee") and entity.melee.aiming(entity, clock):
 				entity.melee.draw(world_view, entity)
 			else:
 				RaidCompany.draw_body(world_view, entity, clock)
+			if entity.has("shield_ai"):
+				entity.shield_ai.draw(self, entity)
 			if entity.kind == "party_member":
 				FieldParty.draw_health(world_view, entity)
 				if grassland:
