@@ -73,6 +73,9 @@ var weapon_sprites: Dictionary = {}
 var combat_passives: Dictionary = {}
 var data: Dictionary
 var player: Dictionary = {}
+# Expedition-only. Keep the temporary effect out of saved player data.
+const BodyEnhancement := preload("res://scripts/field_body_enhancement.gd")
+var body_enhancement: BodyEnhancement
 const PetGrowth := preload("res://scripts/pet_growth.gd")
 const NpcPets := preload("res://scripts/npc_pets.gd")
 const Pets := preload("res://scripts/pet_roster.gd")
@@ -562,7 +565,10 @@ func luck_stats(bonuses: Dictionary = _accessory_bonuses(), attributes: Dictiona
 
 
 func stats(attributes: Dictionary = player.attributes) -> Dictionary:
-	return _stats_for(attributes, player.items, attack_weapon("left"), attack_weapon("right"), player.get("skills", {}), satiety_status())
+	var totals := _stats_for(attributes, player.items, attack_weapon("left"), attack_weapon("right"), player.get("skills", {}), satiety_status())
+	if body_enhancement:
+		body_enhancement.apply(totals)
+	return totals
 
 
 # Preview the starting loadout without changing an existing save or rolling city stock.

@@ -278,6 +278,7 @@ func _release_targets() -> void:
 
 
 func _exit_tree() -> void:
+	skills.clear_enhancement()
 	_release_targets()
 	if testing:
 		Game.player = original_player
@@ -2576,6 +2577,7 @@ func _watch_raid() -> void:
 	running = false
 	skills.interrupt_motion()
 	skills.shield.reset()
+	skills.clear_enhancement()
 	player_bleed.clear()
 	player_poison.clear()
 	player_lift.clear()
@@ -2632,6 +2634,7 @@ func _finish(rescue_message := "", lose_bag := false) -> void:
 	if closed:
 		return
 	closed = true
+	skills.clear_enhancement()
 	if raid_test:
 		var outcome := "victory" if enemies[0].hp <= 0 else ("defeat" if _raid_wiped() else "retreat")
 		raid_report = {"id":raid_id, "city":Game.raid.state.city, "outcome":outcome,
@@ -3050,9 +3053,15 @@ func _draw_adventurer(player_step: Vector2) -> void:
 		step = skills.leap.motion.body_step(attack_elapsed)
 		moving = step >= 0
 		step = maxi(0, step)
+	var enhancement := skills.enhancement
+	var gesture := 0.0
+	if enhancement:
+		enhancement.fx.draw_ground(world_view, position_on_map + lift, clock - enhancement.started, enhancement.duration)
+		if attack_duration <= 0:
+			gesture = FieldSkills.Body.Fx.gesture(clock - enhancement.started)
 	var tint := _hit_tint(player_hit_until)
 	var dual := Game.dual_wielding()
-	_draw_field_weapons(false, tint, lift, dual)
+	_draw_field_weapons(false, tint, lift, dual, gesture)
 	world_view.draw_set_transform_matrix(_field_body_transform(position_on_map.round() + lift))
 	var lean := -Vector2.ONE * maxf(skills.healing.gesture, skills.taunt.gesture)
 	if skills.shield.bashing():
@@ -3076,9 +3085,14 @@ func _draw_adventurer(player_step: Vector2) -> void:
 			lean = swing.lean(phase)
 		elif attack_sprite.get("family") == "two_spear":
 			lean = FieldWeapon.Thrust.lean(phase)
+	if gesture > 0:
+		lean += Vector2(facing, -1) * gesture
+		tint = tint.lerp(Color(0.94, 1.16, 1.65), gesture)
 	AdventurerPreview.draw_body(world_view, Game.player.appearance, step, moving, tint, lean)
 	world_view.draw_set_transform(Vector2.ZERO)
-	_draw_field_weapons(true, tint, lift, dual)
+	_draw_field_weapons(true, tint, lift, dual, gesture)
+	if enhancement:
+		enhancement.fx.draw_front(world_view, position_on_map + lift, clock - enhancement.started, enhancement.duration)
 
 
 func _jab_pull() -> float:
@@ -3100,7 +3114,7 @@ func _dual_wield_pose(pose: Transform2D, sprite: Dictionary, offhand: bool, acti
 	return AdventurerPreview.dual_pose(pose, sprite, offhand, active, extension, facing, walking and int(locomotion_time) in [1, 2])
 
 
-func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: bool) -> void:
+func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: bool, gesture: float) -> void:
 	for slot: String in ["left", "right"]:
 		var active := attack_duration > 0.0 and attack_slot == slot
 		var type: String = Game.item_at_slot(slot).get("type", "")
@@ -3168,6 +3182,9 @@ func _draw_field_weapons(foreground: bool, tint: Color, lift: Vector2, dual: boo
 		var two_handed := int(sprite.get("equip_type", 0)) > 0
 		if image and type != "arrow":
 			if foreground == in_front:
+				if not offhand and gesture > 0:
+					pose.origin += Vector2(-4 * facing, -8) * gesture
+					pose = pose.rotated_local(-0.37 * gesture)
 				if not offhand and skills.taunt.gesture > 0 and attack_duration <= 0:
 					pose.origin += Vector2(2 * facing, -4) * OBJECT_SCALE * skills.taunt.gesture
 					pose = pose.rotated_local(-0.4 * skills.taunt.gesture)

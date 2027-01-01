@@ -247,8 +247,8 @@ func _skills(active: bool) -> void:
 			progress[learned.id] = learned
 	else:
 		progress = profile.combat.get("passives", {})
-	var compact: bool = active and (Game.player.activeSkills.size() if profile.me else progress.size()) > 5 * SKILL_COLUMNS
 	var definitions: Array = Game.data.active.values() if active else Game.data.skills
+	var shown: Array[Dictionary] = []
 	for skill: Dictionary in definitions:
 		var id: String = skill.id
 		if not profile.me and not progress.has(id):
@@ -258,13 +258,18 @@ func _skills(active: bool) -> void:
 		var category: String = skill.category if active else _category(id)
 		if filters[current_tab - 1] not in ["전체", category]:
 			continue
-		_skill_card(cards, skill, category, progress.get(id, {}), active, compact)
-	# The fixed-height page fits six compact rows. Count only visible skills
-	# so a category filter can still use the wider four-column layout.
-	if compact and cards.get_child_count() > SKILL_COLUMNS * COMPACT_ROWS:
-		cards.columns = SKILL_COLUMNS + 1
-	if cards.get_child_count() == 0:
+		shown.append(skill)
+	if shown.is_empty():
 		ui._label(cards, "보유한 스킬이 없습니다.", VALUE_SIZE, ui.MUTED)
+		return
+	# The fixed-height page fits six compact rows. Size cards after filtering
+	# so the full collection can use six columns without shrinking small groups.
+	var compact := active and shown.size() > 5 * SKILL_COLUMNS
+	if compact:
+		cards.columns = maxi(SKILL_COLUMNS, ceili(float(shown.size()) / COMPACT_ROWS))
+	for skill: Dictionary in shown:
+		var category: String = skill.category if active else _category(skill.id)
+		_skill_card(cards, skill, category, progress.get(skill.id, {}), active, compact)
 
 
 func _fit_skill_name(label: Label) -> void:
@@ -281,10 +286,14 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	var xp := int(progress.get("xp", 0))
 	var goal := FieldSkills.xp_needed(level) if active else Game.passive_xp_needed(skill.id, level)
 	var card := Button.new()
+	var narrow := grid.columns > SKILL_COLUMNS + 1
+	var detail_size := 18 if narrow else 22
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = SKILL_CARD_SIZE
 	if compact:
 		card.custom_minimum_size.y = COMPACT_CARD_HEIGHT
+	if narrow:
+		card.custom_minimum_size.x = 184
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		card.add_theme_stylebox_override(state, card_frame)
 
@@ -327,27 +336,27 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	content.offset_bottom = -content.offset_top
 	content.add_theme_constant_override("separation", 5)
 	var head: HBoxContainer = ui._row(content)
-	head.add_theme_constant_override("separation", 9)
+	head.add_theme_constant_override("separation", 4 if narrow else 9)
 	head.custom_minimum_size.y = 32
 	if active:
-		ui._texture_rect(head, Game.texture(skill.icon), Vector2(32, 32))
+		ui._texture_rect(head, Game.texture(skill.icon), Vector2(24, 24) if narrow else Vector2(32, 32))
 	var name_label: Label = ui._label(head, skill.name, CAPTION_SIZE)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# Let the level reserve its width before fitting long names into the remaining space.
 	name_label.clip_text = true
 	name_label.resized.connect(_fit_skill_name.bind(name_label))
-	var rank: Label = ui._label(head, "잠김" if locked else "Lv. %d" % level, 22, Color("#88491d"))
+	var rank: Label = ui._label(head, "잠김" if locked else "Lv. %d" % level, detail_size, Color("#88491d"))
 	rank.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var line: HBoxContainer = ui._row(content)
 	line.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var kind: Label = ui._label(line, category, 22, ui.MUTED)
+	var kind: Label = ui._label(line, category, detail_size, ui.MUTED)
 	kind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kind.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var status := "최대" if goal == 0 else "%d / %d" % [xp, goal]
 	if locked:
 		status = "기력 %d 필요" % Game.AURA_REQUIREMENT
-	var value: Label = ui._label(line, status if profile.me else "보유", 22, ui.MUTED)
+	var value: Label = ui._label(line, status if profile.me else "보유", detail_size, ui.MUTED)
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var bar := ProgressBar.new()
 	bar.show_percentage = false

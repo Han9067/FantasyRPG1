@@ -5,6 +5,7 @@ extends RefCounted
 const MeleeSkill := preload("res://scripts/field_melee_skill.gd")
 const ArmorBreak := preload("res://scripts/field_armor_break.gd")
 const Thrust := preload("res://scripts/field_thrust.gd")
+const Body := preload("res://scripts/field_body_enhancement.gd")
 const Shield := preload("res://scripts/field_shield.gd")
 const Sweep := preload("res://scripts/field_line_sweep.gd")
 const Wave := preload("res://scripts/field_slashing_wave.gd")
@@ -33,6 +34,7 @@ var heavy_swing: HeavySwing
 var thrust: Thrust
 var guard: Thrust
 var shield := Shield.new()
+var enhancement: Body
 var charge: Charge
 var wave: Wave
 var leap: LeapingStrike
@@ -71,7 +73,14 @@ func interrupt_motion() -> void:
 	held_slot = -1
 
 
+func clear_enhancement() -> void:
+	if enhancement and Game.body_enhancement == enhancement:
+		Game.body_enhancement = null
+	enhancement = null
+
+
 func reset() -> void:
+	clear_enhancement()
 	shield.reset()
 	wave = null
 	interrupt_motion()
@@ -354,6 +363,10 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 	var damage := 0.0
 	var weapon_slot := ""
 	var school: String = MAGIC_PRACTICE.get(skill.school, "")
+	# Read both levels before this cast grants practice.
+	var aura := 0
+	if skill.get("usesAura", false):
+		aura = clampi(Game.player.skills.get("aura", {}).get("level", 0), 0, Game.COMBAT_PASSIVE_CAP)
 	if skill.get("requiredWeapon") == "melee":
 		weapon_slot = equipped_slot("melee")
 	elif skill.get("requiredWeapon") == "shield":
@@ -364,7 +377,6 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		var weapon_power := Game.attack_power(stats, weapon_slot)
 		var multiplier: float = skill.multiplier + level * skill.additionalDamage
 		if skill.has("auraDamage"):
-			var aura := clampi(Game.player.skills.get("aura", {}).get("level", 0), 0, Game.COMBAT_PASSIVE_CAP)
 			multiplier += aura * skill.auraDamage
 		damage = maxf(1, weapon_power * multiplier)
 	elif skill.category == "마법" and id != "heal":
@@ -374,7 +386,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		Game.player.spRecovering = true
 	field.cooldowns[id] = float(skill.cooldown)
 	field.combat_activity.notice()
-	if id not in ["return", "meditation", "dash", "heal", "taming", Shield.BLOCK, Shield.STANCE]:
+	if id not in ["return", "meditation", "dash", "heal", "taming", Body.ID, Shield.BLOCK, Shield.STANCE]:
 		field.party.orders.offensive_input(field.clock)
 	Toast.post(skill.name)
 	if school != "":
@@ -387,6 +399,9 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 		progress.xp -= threshold
 		progress.level += 1
 	match id:
+		Body.ID:
+			enhancement = Body.new(field, skill, level, aura)
+			Game.body_enhancement = enhancement
 		Shield.BLOCK, Shield.STANCE:
 			shield.defend(field, skill)
 		Shield.BASH:
@@ -643,6 +658,8 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 
 
 func advance(delta: float) -> void:
+	if enhancement and enhancement.remaining() <= -Body.Fx.FADE_DURATION:
+		clear_enhancement()
 	shield.advance(field)
 	if wave and wave.advance(field):
 		wave = null
