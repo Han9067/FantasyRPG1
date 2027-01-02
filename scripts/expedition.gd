@@ -776,7 +776,7 @@ func _process(delta: float) -> void:
 				_enter_floor(floor_index + 1, false)
 			else:
 				Toast.post("다음 층으로 가려면 이 층의 적을 모두 처치하세요.")
-	if not raid_spectating and attack_duration == 0.0 and not skills.shield.bashing():
+	if not raid_spectating and attack_duration == 0.0 and not skills.shield.bashing() and skills.holy_cast.is_empty():
 		_track_aim(screen_to_world(get_local_mouse_position()))
 	var moved := not position_on_map.is_equal_approx(previous)
 	if walking != moved:
@@ -1697,7 +1697,7 @@ func _track_aim(target: Vector2) -> void:
 
 
 func _basic_attack(auto_target := false) -> void:
-	if closed or clock < player_stun_until or skills.melee or skills.heavy_swing or skills.guard or skills.thrust or skills.leap or skills.charge or skills.shield.bashing() or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
+	if closed or clock < player_stun_until or not skills.holy_cast.is_empty() or skills.melee or skills.heavy_swing or skills.guard or skills.thrust or skills.leap or skills.charge or skills.shield.bashing() or skills.dash_left > 0 or skills.aiming != "" or attack_delay > 0 or attack_duration > 0:
 		return
 	var left := Game.attack_weapon("left")
 	var right := Game.attack_weapon("right")

@@ -19,6 +19,7 @@ const ActionFx := preload("res://scripts/field_action_fx.gd")
 const ChainLightning := preload("res://scripts/chain_lightning.gd")
 const GroundFire := preload("res://scripts/field_ground_fire.gd")
 const Holy := preload("res://scripts/field_holy_magic.gd")
+const HolyAttack := preload("res://scripts/field_holy_attack_fx.gd")
 const HolyBullet := preload("res://scripts/field_holy_bullet_fx.gd")
 const ALLY_TARGETS := ["heal", Holy.HEAL, Holy.REGEN, Holy.WARD, Holy.BLESSING]
 const TamingFx := preload("res://scripts/field_taming_fx.gd")
@@ -57,6 +58,7 @@ var taunt := preload("res://scripts/field_taunt.gd").new()
 var healing := preload("res://scripts/field_heal_fx.gd").new()
 var holy := Holy.new()
 var missiles: Array[Dictionary] = []
+var holy_cast: Dictionary = {}
 
 
 func _init(owner_field: Control) -> void:
@@ -68,6 +70,9 @@ func winding_strike() -> bool:
 
 
 func interrupt_motion() -> void:
+	if not holy_cast.is_empty():
+		holy_cast.clear()
+		healing.reset()
 	shield.interrupt_bash()
 	if wave and not wave.launched:
 		wave = null
@@ -278,7 +283,7 @@ func counter_on_hit(attacker: Dictionary) -> void:
 
 func can_use(id: String) -> bool:
 	shield.validate(field)
-	if wave and not wave.launched:
+	if not holy_cast.is_empty() or (wave and not wave.launched):
 		return false
 	if shield.bashing() or shield.locked(id):
 		return false
@@ -408,6 +413,9 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			return false
 		point = plan.point
 		travel = plan.travel
+	if id == HolyAttack.BUSTER and not Holy.can_place(field, point):
+		Toast.post("신성 폭발을 사용할 수 있는 지면을 선택하세요.")
+		return false
 	if id == "firestorm" and not Rect2(Vector2.ZERO, field.world_size).has_point(point):
 		return false
 	if id in Holy.AREA and not Holy.can_place(field, point):
@@ -566,6 +574,15 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			var swing = field.swing
 			var impact: float = duration * (swing.start + swing.end) / 2.0 if swing else 0.08
 			scheduled.append({"id": id, "epoch":field.party.orders.epoch, "targets": targets, "damage": damage, "practice": practice, "due": field.clock + impact})
+		HolyAttack.ARROW, HolyAttack.BUSTER:
+			field._track_aim(point)
+			field.attack_held = false
+			field.attack_duration = 0.0
+			field.pending_offhand = {}
+			healing.gesture_only(field.clock)
+			var delay: float = skill.castDuration if id == HolyAttack.ARROW else skill.impactDelay
+			holy_cast = {"id":id, "damage":damage, "point":point, "ray":direction(field._weapon_center(), point),
+				"epoch":field.party.orders.epoch, "start":field.clock, "due":field.clock + delay / 1000.0}
 		"chain_lightning":
 			var struck: Array[Dictionary] = []
 			var enemy := selected
@@ -736,6 +753,28 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 			missiles.back().launch_stats = caster.combat
 
 
+# The direction or ground point is locked on confirmation. Only the windup is
+# interruptible. Already launched arrows and detonated flashes finish independently.
+func _release_holy() -> void:
+	var cast := holy_cast
+	holy_cast = {}
+	if Game.player.hp <= 0 or field.clock < field.player_stun_until or field.closed:
+		return
+	var skill: Dictionary = Game.data.active[cast.id]
+	if cast.id == HolyAttack.BUSTER:
+		effect(cast.id, cast.point, (skill.effectDuration - skill.impactDelay) / 1000.0)
+		area_hit(skill, cast.point, cast.damage, cast.epoch)
+		return
+	var origin: Vector2 = field._weapon_center()
+	emit(skill, origin + cast.ray * skill.range, cast.damage, cast.epoch)
+	# Sweep the length of the drawn arrow too, including close enemies and
+	# walls. This distance counts toward the total ten-tile range.
+	var shot: Dictionary = missiles.back()
+	var first_step: float = HolyAttack.TIP / skill.speed + (field.clock - cast.due)
+	if advance_missile(shot, first_step):
+		missiles.pop_back()
+
+
 func advance(delta: float) -> void:
 	if enhancement and enhancement.remaining() <= -Body.Fx.FADE_DURATION:
 		clear_enhancement()
@@ -781,6 +820,8 @@ func advance(delta: float) -> void:
 	for i in range(missiles.size() - 1, -1, -1):
 		if advance_missile(missiles[i], delta):
 			missiles.remove_at(i)
+	if not holy_cast.is_empty() and field.clock >= holy_cast.due:
+		_release_holy()
 	# Preserve chronological order when a slow frame crosses multiple due times.
 	for event: Dictionary in scheduled.duplicate():
 		if event.due > field.clock:
@@ -865,7 +906,11 @@ func advance_missile(shot: Dictionary, delta: float) -> bool:
 			if shot.caster.hp > 0:
 				field._direct_hit(nearest, shot.damage, true, 1.0, true, "normal", shot.launch_stats, shot.epoch, shot.caster)
 		else:
+			var before: float = nearest.hp
 			hit(nearest, skill, shot.damage, {}, shot.epoch)
+			if shot.id == HolyAttack.ARROW and nearest.hp < before:
+				var flash := effect(shot.id, field._enemy_bounds(nearest).get_center(), HolyAttack.HIT_TIME)
+				flash.ray = shot.ray
 		return true
 	var blocked: bool = not field._clear_line(previous, shot.at)
 	if skill.id == "magic_arrow" and (blocked or shot.remaining <= 0):
@@ -896,6 +941,8 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictiona
 		popup.at.y = minf(popup.at.y - 10, field._enemy_overhead_anchor(enemy).y + 30)
 		if skill.id == "lightning_bolt":
 			popup.at.x += 44
+	if skill.get("id") == HolyAttack.BUSTER:
+		effect(skill.id, field._enemy_bounds(enemy).get_center(), HolyAttack.HIT_TIME).spark = true
 	if skill.get("id") == HolyBullet.ID:
 		effect(HolyBullet.ID, field._enemy_bounds(enemy).get_center(), HolyBullet.IMPACT_TIME)
 	if skill.get("id") == "iceball":
@@ -1037,6 +1084,14 @@ func draw_ground() -> void:
 		leap_mark.fx.draw_ground(field.world_view, field.clock - leap_mark.started)
 	ground_fire.draw(field.world_view, field.clock, true)
 	holy.draw_ground(field)
+	if holy_cast.get("id") == HolyAttack.BUSTER:
+		HolyAttack.buster_ground(field.world_view, holy_cast.point, field.clock - holy_cast.due)
+	for fx: Dictionary in visuals:
+		if fx.id == HolyAttack.BUSTER and not fx.has("spark"):
+			HolyAttack.buster_ground(field.world_view, fx.at, field.clock - fx.start)
+	for shot: Dictionary in missiles:
+		if shot.id == HolyAttack.ARROW:
+			HolyAttack.arrow_ground(field.world_view, shot.at, shot.ray)
 	if aiming in Holy.AREA:
 		var skill: Dictionary = Game.data.active[aiming]
 		var at := cursor()
@@ -1166,7 +1221,12 @@ func draw() -> void:
 	if leap_mark:
 		leap_mark.fx.draw_front(field.world_view, field.clock - leap_mark.started)
 	ground_fire.draw(field.world_view, field.clock, false)
+	if not holy_cast.is_empty():
+		HolyAttack.draw_windup(field, holy_cast)
 	for shot: Dictionary in missiles:
+		if shot.id == HolyAttack.ARROW:
+			HolyAttack.draw_arrow(field.world_view, shot)
+			continue
 		if shot.id == HolyBullet.ID:
 			HolyBullet.draw_flight(field.world_view, shot.at, shot.ray, shot.age, Game.data.active[shot.id].speed)
 			continue
@@ -1196,6 +1256,9 @@ func draw() -> void:
 
 
 func draw_effect(fx: Dictionary) -> void:
+	if fx.id == HolyAttack.ARROW or fx.id == HolyAttack.BUSTER:
+		HolyAttack.draw_effect(field.world_view, fx, field.clock - fx.start)
+		return
 	if fx.id == HolyBullet.ID:
 		HolyBullet.draw_impact(field.world_view, fx.at, field.clock - fx.start)
 		return
@@ -1292,6 +1355,8 @@ func draw_aim(skill: Dictionary) -> void:
 	var reach := float(skill.get("castDistance", skill.get("range", skill.get("distance", 0))))
 	field.world_view.draw_arc(field.position_on_map, reach, 0, TAU, 80, Color("#ffffff75"), 2)
 	if is_support(skill):
+		return
+	if skill.id == HolyAttack.BUSTER and not Holy.can_place(field, point):
 		return
 	if skill.castType == "area" and point.distance_to(field.position_on_map) <= reach and field._clear_line(field.position_on_map, point):
 		field.world_view.draw_circle(point, skill.radius, Color("#4caf5040"))
