@@ -19,7 +19,8 @@ const ActionFx := preload("res://scripts/field_action_fx.gd")
 const ChainLightning := preload("res://scripts/chain_lightning.gd")
 const GroundFire := preload("res://scripts/field_ground_fire.gd")
 const Holy := preload("res://scripts/field_holy_magic.gd")
-const ALLY_TARGETS := ["heal", Holy.HEAL, Holy.REGEN, Holy.HEMOSTASIS, Holy.WARD, Holy.BLESSING]
+const HolyBullet := preload("res://scripts/field_holy_bullet_fx.gd")
+const ALLY_TARGETS := ["heal", Holy.HEAL, Holy.REGEN, Holy.WARD, Holy.BLESSING]
 const TamingFx := preload("res://scripts/field_taming_fx.gd")
 const DODGE_SECONDS := 0.12
 const LEVEL_XP := [10, 20, 40, 80, 100, 120, 140, 150, 200, 250, 300, 400, 500, 500, 500, 500, 600, 700, 800, 900]
@@ -139,19 +140,17 @@ func reachable(ally: Dictionary, reach: float) -> bool:
 	return origin.distance_squared_to(ally.at) <= reach * reach and field._clear_line(origin, ally.at)
 
 
-func heal_target_at(point: Vector2, reach: float, bleeding_only := false) -> Dictionary:
+func heal_target_at(point: Vector2, reach: float) -> Dictionary:
 	var origin: Vector2 = field.position_on_map
 	var chosen := {}
 	var front := -INF
-	if field._player_body_bounds().grow(5).has_point(point) and (not bleeding_only or Holy.bleeding(field, Game.player)):
+	if field._player_body_bounds().grow(5).has_point(point):
 		chosen = Game.player
 		front = origin.y
 	for group: Array in [field.party.actors, field.field_companions]:
 		for ally: Dictionary in group:
 			var feet: Vector2 = ally.at
 			if ally.hp <= 0 or feet.y <= front or feet.distance_squared_to(origin) > reach * reach:
-				continue
-			if bleeding_only and not Holy.bleeding(field, ally):
 				continue
 			var box: Rect2 = Rect2(feet - Vector2(24, 52), Vector2(48, 52)) if ally.has("max_hp") else field._enemy_bounds(ally)
 			if box.grow(5).has_point(point) and field._clear_line(origin, feet):
@@ -221,7 +220,7 @@ func _heal(ally: Dictionary, amount: int, skill: Dictionary = {}, point := Vecto
 		healing.gesture_only(field.clock)
 		holy.bless(field, skill, ally, level, holy_level)
 	else:
-		healing.begin(field.clock, {}, 0, true, skill.id in [Holy.HEMOSTASIS, Holy.MASS, Holy.WARD])
+		healing.begin(field.clock, {}, 0, true, skill.id in [Holy.MASS, Holy.WARD])
 		holy.begin(field, skill, ally, point, amount, recipients)
 
 
@@ -321,8 +320,6 @@ func select(id: String, from_button: bool) -> void:
 			Toast.post("자신이나 축복할 동료를 클릭하세요.")
 		elif id == Holy.WARD:
 			Toast.post("자신이나 보호할 동료를 클릭하세요.")
-		elif id == Holy.HEMOSTASIS:
-			Toast.post("출혈 중인 자신이나 동료를 클릭하세요.")
 		else:
 			Toast.post("자신이나 회복할 동료를 클릭하세요." if id in ALLY_TARGETS else "%s, 지점을 클릭하세요" % skill.name)
 	else:
@@ -358,14 +355,12 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			Toast.post("보스가 도발에 면역인 상태입니다." if immune else "주변에 도발할 적이 없습니다.")
 			return false
 	elif id in ALLY_TARGETS:
-		selected = portrait if not portrait.is_empty() else heal_target_at(point, skill.castDistance, id == Holy.HEMOSTASIS)
-		if id == Holy.HEMOSTASIS and not Holy.bleeding(field, selected):
-			Toast.post("출혈 중인 아군에게만 지혈을 사용할 수 있습니다.")
-			return false
+		selected = portrait if not portrait.is_empty() else heal_target_at(point, skill.castDistance)
 		if not reachable(selected, skill.castDistance):
 			Toast.post("사거리와 시야 안에 있는 자신이나 동료를 선택하세요.")
 			return false
-		if id in ["heal", Holy.HEAL] and selected.hp >= heal_limit(selected):
+		var can_cleanse := id == Holy.HEAL and Holy.bleeding(field, selected)
+		if id in ["heal", Holy.HEAL] and selected.hp >= heal_limit(selected) and not can_cleanse:
 			Toast.post("이미 HP가 가득 찼습니다.")
 			return false
 	elif skill.castType == "target":
@@ -513,7 +508,7 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			taunt.started = field.clock
 			for enemy: Dictionary in provoked:
 				field.provoke(enemy, skill.effectDuration / 1000.0)
-		"heal", Holy.HEAL, Holy.REGEN, Holy.SPRING, Holy.HEMOSTASIS, Holy.MASS, Holy.WARD, Holy.BLESSING:
+		"heal", Holy.HEAL, Holy.REGEN, Holy.SPRING, Holy.MASS, Holy.WARD, Holy.BLESSING:
 			_heal(selected, recovery, skill, point, recipients, level, holy_level)
 		"taming":
 			tame(selected, level)
@@ -604,6 +599,9 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 						if enemy.hp > 0 and overlaps(shape, dimensions, field._enemy_bounds(enemy)) and field._clear_line(origin, enemy.at):
 							hit(enemy, skill, damage, practice)
 				"projectile":
+					if id == HolyBullet.ID:
+						field._track_aim(point)
+						healing.begin(field.clock, {}, 0, true, true)
 					emit(skill, point, damage)
 					for i in range(1, int(skill.get("burstCount", 1))):
 						scheduled.append({"id": id, "epoch":field.party.orders.epoch, "damage": damage, "due": field.clock + i * skill.burstInterval})
@@ -883,7 +881,7 @@ func finish_arrow(shot: Dictionary, contact: Vector2) -> void:
 
 
 func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictionary = {}, launched := -1, spark := Vector2.INF) -> void:
-	var element: String = Game.MAGIC_ELEMENTS.get(str(skill.get("school", "")).trim_suffix(" 마법"), "normal")
+	var element := Game.magic_element(skill.get("school", ""))
 	var impact: Dictionary = field._direct_hit(enemy, damage, skill.category == "마법", 1.0, false, element, {}, launched)
 	if impact.is_empty():
 		return
@@ -898,6 +896,8 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictiona
 		popup.at.y = minf(popup.at.y - 10, field._enemy_overhead_anchor(enemy).y + 30)
 		if skill.id == "lightning_bolt":
 			popup.at.x += 44
+	if skill.get("id") == HolyBullet.ID:
+		effect(HolyBullet.ID, field._enemy_bounds(enemy).get_center(), HolyBullet.IMPACT_TIME)
 	if skill.get("id") == "iceball":
 		# Clear the shatter animation.
 		var number: Dictionary = field.effects.back()
@@ -1046,11 +1046,10 @@ func draw_ground() -> void:
 		var reach: float = Game.data.active[aiming].castDistance if aiming in ALLY_TARGETS else field.Care.GIVE_RANGE
 		var ally: Dictionary = field.party_hud.actor_at(field.get_local_mouse_position()) if field.party_hud else {}
 		if ally.is_empty():
-			ally = heal_target_at(cursor(), reach, aiming == Holy.HEMOSTASIS)
+			ally = heal_target_at(cursor(), reach)
 		var valid := reachable(ally, reach)
-		if valid and aiming in [Holy.HEAL, Holy.REGEN, Holy.HEMOSTASIS, Holy.WARD, Holy.BLESSING]:
-			if aiming != Holy.HEMOSTASIS or Holy.bleeding(field, ally):
-				Holy.Fx.draw_aim(field.world_view, aiming, Holy.feet(field, ally), field.clock - holy.aim_started)
+		if valid and aiming in [Holy.HEAL, Holy.REGEN, Holy.WARD, Holy.BLESSING]:
+			Holy.Fx.draw_aim(field.world_view, aiming, Holy.feet(field, ally), field.clock - holy.aim_started)
 		elif valid and (aiming == "heal" or not is_same(ally, Game.player)):
 			var feet := Holy.feet(field, ally)
 			var view: Node2D = field.world_view
@@ -1168,6 +1167,9 @@ func draw() -> void:
 		leap_mark.fx.draw_front(field.world_view, field.clock - leap_mark.started)
 	ground_fire.draw(field.world_view, field.clock, false)
 	for shot: Dictionary in missiles:
+		if shot.id == HolyBullet.ID:
+			HolyBullet.draw_flight(field.world_view, shot.at, shot.ray, shot.age, Game.data.active[shot.id].speed)
+			continue
 		if shot.id == "magic_arrow":
 			draw_magic_arrow(shot)
 			continue
@@ -1194,6 +1196,9 @@ func draw() -> void:
 
 
 func draw_effect(fx: Dictionary) -> void:
+	if fx.id == HolyBullet.ID:
+		HolyBullet.draw_impact(field.world_view, fx.at, field.clock - fx.start)
+		return
 	if fx.id == "armor_break":
 		ArmorBreak.draw_impact(field.world_view, fx, field.clock - fx.start)
 		return

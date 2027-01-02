@@ -107,7 +107,7 @@ func _instant_holy(suite: SceneTree, field: Control) -> void:
 	p.mp = 100
 	p.hp = game.stats().hp
 	p.skills.holy_magic = {"level":0, "xp":0}
-	for id in ["hemostasis", "mass_heal"]:
+	for id in ["holy_heal", "mass_heal"]:
 		if id not in p.activeSkills:
 			p.activeSkills.append(id)
 		p.activeProgress[id] = {"level":0, "xp":0}
@@ -115,22 +115,22 @@ func _instant_holy(suite: SceneTree, field: Control) -> void:
 	var own: Vector2 = field._player_body_bounds().get_center()
 	npc.hp = npc.max_hp - 3
 	npc.at = center + Vector2.RIGHT * 80
-	suite.check(not skills.cast("hemostasis", npc.at, npc) and not field.cooldowns.has("hemostasis")
-		and p.mp == 100 and npc.hp == npc.max_hp - 3, "hemostasis requires bleeding")
+	suite.check(not skills.cast("holy_heal", own) and not field.cooldowns.has("holy_heal")
+		and p.mp == 100, "healthy and uninjured targets do not consume MP")
 	field._apply_bleed({}, "test")
 	field._apply_poison({}, "test")
-	suite.check(skills.cast("hemostasis", own) and field.player_bleed.is_empty() and not field.player_poison.is_empty()
-		and p.mp == 90 and field.cooldowns.hemostasis == 5 and p.hp == game.stats().hp, "cleanse only bleed, including at full HP")
+	suite.check(skills.cast("holy_heal", own) and field.player_bleed.is_empty() and not field.player_poison.is_empty()
+		and p.mp == 68 and field.cooldowns.holy_heal == 6 and p.hp == game.stats().hp, "cleanse only bleed, including at full HP")
 	field.player_poison.clear()
 	_step(field, 0.51)
-	suite.check(not skills.holy.effects.has("hemostasis"), "brief bandage fades within half a second")
+	suite.check(skills.holy.effects.has("holy_heal"), "Holy Heal keeps its normal visual after curing bleed")
 	npc.erase("safe_until")
 	field._apply_bleed(npc, "test")
-	field.cooldowns.hemostasis = 0.0
-	p.mp = 9
-	suite.check(not skills.cast("hemostasis", npc.at, npc) and not npc.bleed.is_empty(), "not enough MP leaves bleed in place")
+	field.cooldowns.holy_heal = 0.0
+	p.mp = 31
+	suite.check(not skills.cast("holy_heal", npc.at, npc) and not npc.bleed.is_empty(), "not enough MP leaves bleed in place")
 	p.mp = 100
-	suite.check(skills.cast("hemostasis", npc.at, npc) and npc.hp == npc.max_hp and npc.bleed.is_empty(),
+	suite.check(skills.cast("holy_heal", npc.at, npc) and npc.hp == npc.max_hp and npc.bleed.is_empty(),
 		"portrait cast stops NPC bleed and caps HP gain")
 	_step(field, 1.6)
 	field._tick_periodic_damage(npc.bleed, npc, "출혈")
@@ -139,8 +139,8 @@ func _instant_holy(suite: SceneTree, field: Control) -> void:
 	pet.hp = 1
 	pet.erase("safe_until")
 	field._apply_bleed(pet, "test")
-	field.cooldowns.hemostasis = 0.0
-	suite.check(skills.cast("hemostasis", pet.at, pet) and pet.bleed.is_empty() and pet.hp > 1
+	field.cooldowns.holy_heal = 0.0
+	suite.check(skills.cast("holy_heal", pet.at, pet) and pet.bleed.is_empty() and pet.hp > 1
 		and field.companion_hp[pet.roster_index] == pet.hp, "pet bleed cure syncs HP")
 	_step(field, 1.6)
 	var zone := center + Vector2.RIGHT * 320

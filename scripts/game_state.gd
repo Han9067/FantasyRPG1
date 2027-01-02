@@ -41,6 +41,7 @@ const CombatActivity := preload("res://scripts/combat_activity.gd")
 const AdventurerRoster := preload("res://scripts/adventurer_roster.gd")
 const NpcParties := preload("res://scripts/npc_parties.gd")
 const JourneyStore := preload("res://scripts/journey_store.gd")
+const JourneyHoly := preload("res://scripts/journey_holy.gd")
 const CaravanTrade := preload("res://scripts/caravan_trade.gd")
 const SUPPLY_STOCK_TARGET := 150
 const IMPORT_STOCK_MAX := 40
@@ -153,6 +154,12 @@ func sync_monster_resistances(rows: Dictionary) -> void:
 		var resistance: Dictionary = monster.get_or_add("magicResistance", {})
 		for key: String in MAGIC_ELEMENTS.values():
 			resistance[key] = values.get(key, resistance.get(key, 0))
+
+
+# The sheet still has four required columns. Holy attacks use an independent
+# resistance, neutral when absent, without changing that import contract.
+func magic_element(school: String) -> String:
+	return "holy" if school == "신성 마법" else MAGIC_ELEMENTS.get(school.trim_suffix(" 마법"), "normal")
 
 
 # Percentage points. Clamp after equipment and accessory bonuses have been added.
@@ -1723,7 +1730,7 @@ func save_slot(slot: int) -> Error:
 
 # These retired IDs are only read from detached saves. New and existing
 # journeys use the same catalog after this pass, including unclaimed loot.
-const RETIRED_SKILLS := {"head_splitter": "chop", "double_slash": "double_attack"}
+const RETIRED_SKILLS := {"head_splitter": "chop", "double_slash": "double_attack", "hemostasis": "holy_heal"}
 const RETIRED_BOOKS := {
 	"book_head_splitter": "book_chop",
 	"book_double_slash": "book_double_attack",
@@ -1759,9 +1766,17 @@ func _migrate_weapon_skills(saved: Dictionary) -> void:
 		elif RETIRED_SKILLS.has(id):
 			quick[i] = "skill:" + RETIRED_SKILLS[id]
 	for npc: Dictionary in saved.get("randomNpcs", []):
-		for entry: Variant in npc.get("skills", []):
-			if entry is Dictionary and RETIRED_SKILLS.has(entry.get("id")):
-				entry.id = RETIRED_SKILLS[entry.id]
+		var skills: Array = npc.get("skills", [])
+		for i in range(skills.size() - 1, -1, -1):
+			var entry: Variant = skills[i]
+			if not entry is Dictionary or not RETIRED_SKILLS.has(entry.get("id")):
+				continue
+			entry.id = RETIRED_SKILLS[entry.id]
+			var index := skills.find_custom(func(other):
+				return other is Dictionary and not is_same(other, entry) and other.get("id") == entry.id)
+			if index >= 0:
+				skills[index].level = maxi(skills[index].get("level", 1), entry.get("level", 1))
+				skills.remove_at(i)
 
 
 func _migrate_book_counts(counts: Variant) -> void:
@@ -1836,6 +1851,8 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 			return false
 	var used := {}
 	var displaced: Array[Dictionary] = []
+	if not JourneyHoly.prepare(saved):
+		return false
 	_migrate_books(saved)
 	for item: Variant in saved.items:
 		if item is Dictionary and item.get("type") == "nasal_helmet":
@@ -1927,7 +1944,35 @@ func _prepare_journey(saved: Dictionary, journal: Array) -> bool:
 					visits.append(int(id))
 	saved.visits = visits
 	saved.get_or_add("start_city", visits[0])
-	return loot.prepare(saved, used)
+	if not loot.prepare(saved, used):
+		return false
+	# A trip made up solely of refunded books has nothing left to settle.
+	var trips: Array = saved.get("partyLoot", [])
+	for i in range(trips.size() - 1, -1, -1):
+		if trips[i].bags.values().all(func(items): return items.is_empty()):
+			trips.remove_at(i)
+	_refresh_sainbury_labels(saved)
+	return true
+
+
+# Travel and reputation already use city 7. Only live quest and settlement
+# snapshots carry old display names. Historical activity text stays as written.
+func _refresh_sainbury_labels(saved: Dictionary) -> void:
+	const OLD_REGIONS := {"grassland_7":"셀덴 초원", "woodland_7":"셀덴 남쪽 숲"}
+	var names := {}
+	for region: Dictionary in data.regions:
+		if OLD_REGIONS.has(region.id):
+			names[OLD_REGIONS[region.id]] = region.name
+	var guild: Dictionary = saved.get("guild", {})
+	var quests: Array = guild.get("active", {}).values()
+	for board: Dictionary in guild.get("boards", {}).values():
+		quests.append_array(board.get("offers", []))
+	for quest: Variant in quests:
+		if quest is Dictionary and names.has(quest.get("region_name")):
+			quest.region_name = names[quest.region_name]
+	for trip: Dictionary in saved.get("partyLoot", []):
+		if names.has(trip.region):
+			trip.region = names[trip.region]
 
 
 # Player and NPC pets have the same record format. Migrate in place on the

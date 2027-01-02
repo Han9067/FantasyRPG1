@@ -112,9 +112,6 @@ static func draw_aim(canvas: Node2D, skill: String, at: Vector2, age: float, rad
 				_bar(canvas, point, 5, 1, IVORY)
 				_bar(canvas, point + Vector2(side * 2, -edge * 2), 1, 5, GOLD)
 		return
-	if skill == "hemostasis":
-		_bleeding(canvas, at, age, 1.0)
-		return
 	if skill == "regeneration":
 		_glow(canvas, at + Vector2.UP * 26, Vector2(37, 40), Color(GOLD, 0.42 + 0.09 * sin(age * 5)))
 		return
@@ -154,10 +151,6 @@ static func draw_ground(canvas: Node2D, skill: String, at: Vector2, age: float, 
 		draw_blessing(canvas, at, age, true)
 		return
 	_prepare()
-	if skill == "hemostasis":
-		var alpha := _fade(age, 0.046, 0.22, 0.50)
-		_glow(canvas, at + Vector2.UP * 26, Vector2(37, 40), Color(GOLD, alpha * 0.48))
-		return
 	if skill == "regeneration":
 		var pulse := _fade(fmod(age, 1.0), 0.063, 0.12, 0.70)
 		var alpha := _fade(age, 0.15, 8.0, 8.44) * (0.29 + 0.71 * pulse)
@@ -283,47 +276,6 @@ static func draw_cast(canvas: Node2D, caster_point: Vector2, age: float, short_c
 		_spark(canvas, caster_point + direction * (9.0 + 21.0 * age), 3.1 * alpha, alpha)
 
 
-static func _bleeding(canvas: Node2D, at: Vector2, age: float, alpha: float) -> void:
-	var p := at + Vector2.UP * (75.0 + sin(age * 6.0) * 2.0)
-	var red := Color(Color("#ff4860"), alpha)
-	var dark := Color(Color("#751936"), alpha)
-	_glow(canvas, p, Vector2.ONE * 18, Color(red, alpha * 0.5))
-	for y in 19:
-		var half := floori(y * 0.5) + 1 if y <= 11 else roundi(sqrt(49.0 - pow(y - 11, 2)))
-		_bar(canvas, p + Vector2.DOWN * (y - 10), 3 + 2 * half, 3, dark)
-	for y in 18:
-		var half := floori(y * 0.5) + 1 if y <= 11 else roundi(sqrt(49.0 - pow(y - 11, 2)))
-		_bar(canvas, p + Vector2.DOWN * (y - 10), 1 + 2 * half, 1, red if y < 13 else Color(Color("#db173e"), alpha))
-	_bar(canvas, p + Vector2(-3, 1), 2, 4, Color(IVORY, alpha))
-	_bar(canvas, p + Vector2(-2, -2), 2, 2, Color(IVORY, alpha))
-	for i in 5:
-		var u := fposmod(age * 1.45 + i * 0.227, 1.0)
-		var drop := at + Vector2(20 * cos(5 * i), -40 + 40 * u)
-		_bar(canvas, drop, 3, 5, Color(dark, alpha * sin(u * PI)))
-		_bar(canvas, drop + Vector2.UP, 2, 3, Color(red, alpha * sin(u * PI)))
-
-
-static func _hemostasis(canvas: Node2D, at: Vector2, age: float) -> void:
-	if age < 0.085:
-		_bleeding(canvas, at, age, 1.0 - smoothstep(0, 0.085, age))
-	var alpha := _fade(age, 0.05, 0.24, 0.50)
-	if alpha < 0.01:
-		return
-	# Two short, opposing ribbons wrap the torso without drawing a ground mark.
-	for side in 2:
-		for i in 37:
-			var u := i / 36.0
-			var angle := age * 13.7 + side * PI + u * 2.7
-			var p := at + Vector2(31 * cos(angle), -3 - 22 * u + 4 * sin(angle))
-			var opacity := alpha * (0.2 + 0.8 * u)
-			_bar(canvas, p, 3, 5, Color(AMBER, opacity))
-			_bar(canvas, p + Vector2.UP, 3, 3, Color(PALE, opacity))
-			_bar(canvas, p + Vector2.UP * 1.5, 2, 2, Color(IVORY, opacity))
-			if i == 36:
-				_spark(canvas, p, 6.2, alpha)
-	_motes(canvas, at, age * 1.5, 38, 72, 12, alpha)
-
-
 static func _motes(canvas: Node2D, at: Vector2, age: float, radius: int, height: int,
 		count: int, alpha: float, phase := 0.0) -> void:
 	if alpha < 0.01:
@@ -348,9 +300,6 @@ static func draw_front(canvas: Node2D, skill: String, at: Vector2, age: float) -
 		draw_blessing(canvas, at, age)
 		return
 	_prepare()
-	if skill == "hemostasis":
-		_hemostasis(canvas, at, age)
-		return
 	if skill == "regeneration":
 		_motes(canvas, at, age, 34, 61, 9, _fade(age, 0.12, 8.12, 8.49))
 		return
@@ -396,10 +345,7 @@ static func draw_gain(canvas: Node2D, skill: String, at: Vector2, age: float, ga
 	var text := "+%d" % gain
 	var size := 23 if instant else 19
 	var height := 90 if instant else 75
-	if skill == "hemostasis":
-		size = 20
-		height = 78
-	elif skill == "mass_heal":
+	if skill == "mass_heal":
 		size = 21
 		height = 98
 	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x

@@ -167,9 +167,7 @@ func run() -> void:
 		elif item.get("itemClass") in ["가죽", "전리품"] and item.has("inventoryId"):
 			var icon: Texture2D = game.texture(item.image)
 			check(icon != null and icon.get_size() == Vector2(32, 32) and item.image.get_file() == item.inventoryId + ".png", "sheet loot texture " + item.name)
-	check(book_ids.size() == 45 and book_ids.has("SkillBook_DivineBlessing") and book_ids.has("SkillBook_DivineWard") and book_ids.has("SkillBook_AxeThrow") and book_ids.has("SkillBook_SwingWave")
-		and book_ids.has("SkillBook_Hemostasis") and book_ids.has("SkillBook_MassHeal")
-		and book_ids.has("SkillBook_HolyHeal") and book_ids.has("SkillBook_Regeneration") and book_ids.has("SkillBook_HealingSpring")
+	check(book_ids.size() == 38 and book_ids.has("SkillBook_AxeThrow") and book_ids.has("SkillBook_SwingWave")
 		and book_ids.has("SkillBook_BodyEnhancement") and book_ids.has("SkillBook_SlashingWave") and book_ids.has("SkillBook_ShieldBlock") and book_ids.has("SkillBook_DefensiveStance") and book_ids.has("SkillBook_ShieldBash")
 		and book_ids.has("SkillBook_Charge") and book_ids.has("SkillBook_ArmorBreak") and book_ids.has("SkillBook_OpportunisticThrust")
 		and book_ids.has("SkillBook_KnockbackSwing") and book_ids.has("SkillBook_LeapingStrike"),
@@ -347,6 +345,7 @@ func run() -> void:
 	load("res://tests/npc_pets.gd").new().run(self)
 	await load("res://tests/party_social.gd").new().run(self)
 	load("res://tests/skillbooks.gd").new().run(self)
+	load("res://tests/holy_legacy.gd").new().run(self)
 	load("res://tests/slashing_wave.gd").new().run(self)
 	load("res://tests/aura_strikes.gd").new().run(self)
 	load("res://tests/body_enhancement.gd").new().run(self)
@@ -373,6 +372,7 @@ func run() -> void:
 	load("res://tests/pet07.gd").new().run(self)
 	load("res://tests/pet08.gd").new().run(self)
 	load("res://tests/healing.gd").new().run(self)
+	load("res://tests/holy_bullet.gd").new().run(self)
 	load("res://tests/party_care.gd").new().run(self)
 	load("res://tests/pet_growth.gd").new().run(self)
 	load("res://tests/taunt.gd").new().run(self)
@@ -3185,9 +3185,9 @@ func test_city_markets() -> void:
 	check(game.buy("market", "mana_stone"), "Luderia B opens independently of A and grade")
 	game.player.city = 7
 	game.player.cityReputation["7"] = 1999
-	check(not game.buy("market", "emerald"), "Selden B locked below 2000")
+	check(not game.buy("market", "emerald"), "Sainbury B locked below 2000")
 	game.player.cityReputation["7"] = 2000
-	check(game.buy("market", "emerald"), "Selden B sells emerald")
+	check(game.buy("market", "emerald"), "Sainbury B sells emerald")
 	game.player.city = 5
 	game.player.cityReputation["5"] = 0
 	var supplies: Array = game.stock("market")
@@ -7518,56 +7518,36 @@ func movement_key(code: Key, pressed: bool) -> void:
 	Input.flush_buffered_events()
 
 
-func test_holy_books() -> void:
-	var original: Dictionary = game.player
-	var journal: Array = game.log_entries.duplicate()
-	game.player = original.duplicate(true)
-	var p: Dictionary = game.player
-	var city := str(p.city)
-	p.gold = 148000
-	p.items.clear()
-	p.activeSkills.clear()
-	p.quickSlots.fill(null)
+func test_holy_spells() -> void:
+	var city: Dictionary = game.city(7)
+	check(city.name == "세인버리" and city.englishName == "Sainbury" and "대성당" in city.description, "Sainbury sheet data")
 	var skills = load("res://scripts/field_skills.gd")
 	var cases := [
-		["holy_heal", "HolyHeal", "E", 201, 10000, 32, 6, 60],
-		["regeneration", "Regeneration", "E", 201, 12000, 18, 12, 6],
-		["healing_spring", "HealingSpring", "D", 501, 36000, 56, 24, 4],
-		["hemostasis", "Hemostasis", "E", 201, 8000, 10, 5, 15],
-		["mass_heal", "MassHeal", "D", 501, 30000, 48, 14, 38],
-		["divine_ward", "DivineWard", "D", 501, 24000, 26, 16, 40],
-		["divine_blessing", "DivineBlessing", "D", 501, 28000, 32, 20, 0],
+		["holy_heal", "F", 32, 6, 60],
+		["regeneration", "E", 18, 12, 6],
+		["healing_spring", "D", 56, 24, 4],
+		["mass_heal", "D", 48, 14, 38],
+		["divine_ward", "D", 26, 16, 40],
+		["divine_blessing", "D", 32, 20, 0],
 	]
-	for i in cases.size():
-		var row: Array = cases[i]
-		var id: String = row[0]
-		var book := "book_" + id
-		var skill: Dictionary = game.data.active[id]
-		var item: Dictionary = game.data.items[book]
+	for row: Array in cases:
+		var skill: Dictionary = game.data.active[row[0]]
 		check(skill.category == "마법" and skill.school == "신성 마법" and skill.castDistance == 320
-			and skill.resource == "mp" and skill.cost == row[5] and skill.cooldown == row[6]
-			and skills.support_amount(skill, 25, 0) == row[7] and game.texture(skill.icon) != null, "holy spell data " + id)
-		check(item.inventoryId == "SkillBook_" + row[1] and item.learnSkill == id and item.price == row[4]
-			and item.grade == row[2] and skill.grade == item.grade and item.weight == 0.5, "holy book data " + id)
-		p.cityReputation[city] = row[3] - 1
-		check(not game.buy("bookstore", book), "reputation gate " + book)
-		p.cityReputation[city] = row[3]
-		check(game.buy("bookstore", book) and game.add_item(book) and game.use_item(p.items.back())
-			and p.activeSkills.count(id) == 1 and p.quickSlots[i] == "skill:" + id, "learn and auto-slot " + id)
-		check(not game.use_item(p.items.back()) and game.quantity(book) == 1, "preserve duplicate " + book)
-	check(p.gold == 0, "holy skillbook purchase total")
-	var hemostasis: Dictionary = game.data.active.hemostasis
+			and skill.resource == "mp" and skill.grade == row[1] and skill.cost == row[2] and skill.cooldown == row[3]
+			and skills.support_amount(skill, 25, 0) == row[4] and game.texture(skill.icon) != null, "holy spell data " + row[0])
+	for item: Dictionary in game.data.items.values():
+		if item.has("learnSkill"):
+			check(item.learnSkill != "hemostasis" and game.data.active.get(item.learnSkill, {}).get("school") != "신성 마법",
+				"holy spells have no books")
+	check(not game.data.active.has("hemostasis") and "출혈" in game.data.active.holy_heal.description,
+		"Holy Heal now includes bleed removal")
 	var mass_heal: Dictionary = game.data.active.mass_heal
-	check(hemostasis.castType == "target" and hemostasis.statusEffect == "출혈 해제" and hemostasis.statusChance == 1
-		and skills.support_amount(hemostasis, 50, 0) == 20, "single-target bleed removal and healing scale")
 	check(mass_heal.castType == "area" and mass_heal.radius == 128 and not mass_heal.has("effectDuration")
 		and mass_heal.statusEffect == "범위 회복" and mass_heal.statusChance == 1
 		and skills.support_amount(mass_heal, 50, 0) == 58, "two-tile instant Mass Heal and healing scale")
 	check(skills.support_amount(game.data.active.holy_heal, 25, 10, 20) == 86
 		and skills.support_amount(game.data.active.holy_heal, 25, 10, 21) == 86
 		and skills.support_amount(game.data.active.heal, 25, 10, 20) == 48, "holy healing cap, rounding and school isolation")
-	game.player = original
-	game.log_entries.assign(journal)
 
 
 func test_fire_books() -> void:
@@ -8002,7 +7982,7 @@ func test_combat_growth() -> void:
 			var power: float = field.FieldSkills.magic_power(skill, 7, level)
 			check(power > previous and field.FieldSkills.resource_cost(skill, level) == skill.cost, "magic growth and MP " + skill.id)
 			previous = power
-	check(count == 13 and field.FieldSkills.resource_cost(game.data.active["return"], 10) == 37, "offensive spells and cheaper Return")
+	check(count == 14 and field.FieldSkills.resource_cost(game.data.active["return"], 10) == 37, "offensive spells and cheaper Return")
 	hand.type = "staff"
 	p.attributes["int"] = 5
 	p.attributes["for"] = 5
@@ -8379,7 +8359,7 @@ func test_combat_passives() -> void:
 
 func test_active_skills() -> void:
 	test_fire_books()
-	test_holy_books()
+	test_holy_spells()
 	var snapshot: Dictionary = game.player.duplicate(true)
 	check(not game.data.active.has("head_splitter"), "removed axe skill unavailable")
 	var older_mace := {"startingWeapon": "mace", "activeSkills": [], "quickSlots": ["skill:meditation", null]}
@@ -8421,7 +8401,7 @@ func test_active_skills() -> void:
 	check(game.player.skillSchema == 3 and game.player.skills.sword.level == 2 and game.player.skills.sword.xp == 15, "convert 105 old sword XP")
 	for id in ["holy_magic", "aura"]:
 		check(game.player.skills[id].level == 0 and game.player.skills[id].xp == 0, "add missing progress for " + id)
-	for id in ["holy_heal", "regeneration", "healing_spring", "hemostasis", "mass_heal", "divine_ward", "divine_blessing"]:
+	for id in ["holy_heal", "regeneration", "healing_spring", "holy_bullet", "mass_heal", "divine_ward", "divine_blessing"]:
 		check(id not in game.player.activeSkills and "skill:" + id not in game.player.quickSlots,
 			"loading legacy saves does not grant holy spells " + id)
 	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.skills.sword.xp == 15 and game.player.skills.sword.level == 2
@@ -8928,8 +8908,12 @@ func test_character_info() -> void:
 				if tab == 2:
 					check(grid.get_child_count() == game.data.active.size(), "every learned skill has a visible card")
 					var definitions: Array = game.data.active.keys()
-					for id in ["holy_heal", "regeneration", "healing_spring", "hemostasis", "mass_heal", "divine_ward", "divine_blessing"]:
+					for id in ["holy_heal", "regeneration", "healing_spring", "holy_bullet", "mass_heal", "divine_ward", "divine_blessing"]:
 						var tip: String = grid.get_child(definitions.find(id)).tooltip_text
+						if id == "holy_bullet":
+							check("발사 거리 10타일" in tip and "110%" in tip and "회복량" not in tip,
+								"Holy Bullet attack and range tooltip")
+							continue
 						var expected := "대상별 초당 회복량" if id in ["regeneration", "healing_spring"] else "현재 최대 회복량"
 						if id == "divine_ward":
 							expected = "현재 보호막 흡수량"

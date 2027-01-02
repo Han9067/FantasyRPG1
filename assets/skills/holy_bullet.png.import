@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dhwgqd6u7111r"
-path="res://.godot/imported/hemostasis.png-84ae495f7e47c7c7a25b5327236fdb8f.ctex"
+uid="uid://5k7fw57eg3fn"
+path="res://.godot/imported/holy_bullet.png-b7730d0b6bd37d3cc4657df472f021c4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/skills/hemostasis.png"
-dest_files=["res://.godot/imported/hemostasis.png-84ae495f7e47c7c7a25b5327236fdb8f.ctex"]
+source_file="res://assets/skills/holy_bullet.png"
+dest_files=["res://.godot/imported/holy_bullet.png-b7730d0b6bd37d3cc4657df472f021c4.ctex"]
 
 [params]
 

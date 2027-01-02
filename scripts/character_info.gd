@@ -304,7 +304,9 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	var tip: String = FieldSkills.tooltip_description(skill) if active else skill.description
 	if active:
 		tip = "소모 %s %d, 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown).trim_suffix(".0"), tip]
-		if FieldSkills.is_support(skill):
+		if skill.id == FieldSkills.HolyBullet.ID:
+			tip += "\n발사 거리 %d타일 · 마법 공격력 %d%%" % [skill.range / float(ui.Expedition.TILE), roundi(skill.multiplier * 100)]
+		elif FieldSkills.is_support(skill):
 			var passives: Dictionary = Game.player.skills if profile.me else profile.combat.passives
 			var holy_level := int(passives.get("holy_magic", {}).get("level", 0))
 			var amount := FieldSkills.support_amount(skill, profile.combat.magicAttack, level, holy_level)

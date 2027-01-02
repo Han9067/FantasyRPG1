@@ -5,14 +5,13 @@ extends RefCounted
 const HEAL := "holy_heal"
 const REGEN := "regeneration"
 const SPRING := "healing_spring"
-const HEMOSTASIS := "hemostasis"
 const MASS := "mass_heal"
 const WARD := "divine_ward"
 const BLESSING := "divine_blessing"
 const PhysicalBuff := preload("res://scripts/field_physical_buff.gd")
 const WardFx := preload("res://scripts/field_ward_fx.gd")
 const AREA := [SPRING, MASS]
-const FADE_SECONDS := {HEAL:1.45, HEMOSTASIS:0.50, MASS:1.68, REGEN:0.62, SPRING:0.62}
+const FADE_SECONDS := {HEAL:1.45, MASS:1.68, REGEN:0.62, SPRING:0.62}
 const Fx := preload("res://scripts/field_holy_fx.gd")
 
 # A ward is a finite pool, independent of every periodic healing timer.
@@ -82,9 +81,8 @@ func begin(field: Control, skill: Dictionary, ally: Dictionary, point: Vector2, 
 	if skill.id == MASS:
 		for recipient in recipients:
 			_restore(field, effect, recipient, field.clock)
-	elif skill.id in [HEAL, HEMOSTASIS]:
-		if skill.id == HEMOSTASIS:
-			bleed(field, ally).clear()
+	elif skill.id == HEAL:
+		bleed(field, ally).clear()
 		_restore(field, effect, ally, field.clock)
 
 
