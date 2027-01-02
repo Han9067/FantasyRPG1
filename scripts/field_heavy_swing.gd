@@ -48,15 +48,16 @@ static func aperture(skill: Dictionary) -> float:
 	return asin(skill.height / (2.0 * skill.width))
 
 
-static func draw_aim(canvas: CanvasItem, origin: Vector2, ray: Vector2, skill: Dictionary, scale_factor: float) -> void:
+static func draw_aim(canvas: CanvasItem, origin: Vector2, ray: Vector2, skill: Dictionary, scale_factor: float,
+		fill := Color("#d943434d"), edge := Color("#ff5a52ef")) -> void:
 	var half := aperture(skill)
 	var length: float = (skill.radius if skill.has("radius") else skill.width) * scale_factor
 	var outline := PackedVector2Array([origin])
 	for i in 65:
 		outline.append(origin + ray.rotated(lerpf(-half, half, i / 64.0)) * length)
-	canvas.draw_colored_polygon(outline, Color("#d943434d"))
+	canvas.draw_colored_polygon(outline, fill)
 	outline.append(origin)
-	canvas.draw_polyline(outline, Color("#ff5a52ef"), 2)
+	canvas.draw_polyline(outline, edge, 2)
 
 
 # If the closest point on a body misses the angle, a partial overlap must

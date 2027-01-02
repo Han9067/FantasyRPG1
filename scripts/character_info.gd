@@ -264,7 +264,7 @@ func _skills(active: bool) -> void:
 	if shown.is_empty():
 		ui._label(cards, "보유한 스킬이 없습니다.", VALUE_SIZE, ui.MUTED)
 		return
-	# Preserve name width and the ten-pixel gaps when the seventh or eighth row appears.
+	# Preserve name width and the ten-pixel gaps as more skills are learned.
 	var card_height := SKILL_CARD_SIZE.y
 	if active and shown.size() > 5 * SKILL_COLUMNS:
 		cards.columns = clampi(ceili(float(shown.size()) / COMPACT_ROWS), SKILL_COLUMNS, MAX_SKILL_COLUMNS)
@@ -276,9 +276,9 @@ func _skills(active: bool) -> void:
 		_skill_card(cards, skill, category, progress.get(skill.id, {}), active, card_height)
 
 
-func _fit_skill_name(label: Label) -> void:
+func _fit_skill_name(label: Label, max_size: int) -> void:
 	var font := label.get_theme_font("font")
-	var pixels := CAPTION_SIZE
+	var pixels := max_size
 	while pixels > 16 and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > label.size.x:
 		pixels -= 1
 	if label.get_theme_font_size("font_size") != pixels:
@@ -293,7 +293,10 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	var compact := card_height < SKILL_CARD_SIZE.y
 	var dense := card_height < COMPACT_CARD_HEIGHT
 	var narrow := grid.columns > SKILL_COLUMNS + 1
-	var detail_size := 18 if narrow else 22
+	# The ninth row leaves 63 pixels per card, including the progress bar.
+	var short_card := card_height < 70
+	var title_size := 20 if short_card else CAPTION_SIZE
+	var detail_size := 16 if short_card else (18 if narrow else 22)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size = Vector2(184 if narrow else SKILL_CARD_SIZE.x, card_height)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
@@ -306,6 +309,9 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 		tip = "소모 %s %d, 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown).trim_suffix(".0"), tip]
 		if skill.id in [FieldSkills.HolyBullet.ID, FieldSkills.HolyAttack.ARROW]:
 			tip += "\n발사 거리 %d타일 · 마법 공격력 %d%%" % [skill.range / float(ui.Expedition.TILE), roundi(skill.multiplier * 100)]
+		elif skill.id == FieldSkills.HolyAttack.HAMMER:
+			tip += "\n전방 %d타일 · 부채꼴 %d도 · 마법 공격력 %d%%" % [
+				skill.radius / float(ui.Expedition.TILE), skill.angle, roundi(skill.multiplier * 100)]
 		elif skill.id == FieldSkills.HolyOrb.ID:
 			tip += "\n반경 %d타일 · 지속 %d초 · 발당 마법 공격력 %d%%" % [
 				skill.radius / float(ui.Expedition.TILE), skill.effectDuration / 1000, roundi(skill.multiplier * 100)]
@@ -361,20 +367,20 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content.offset_left = 14
 	content.offset_right = -14
-	content.offset_top = 4 if dense else (5 if compact else 11)
+	content.offset_top = 3 if short_card else (4 if dense else (5 if compact else 11))
 	content.offset_bottom = -content.offset_top
-	content.add_theme_constant_override("separation", 3 if dense else 5)
+	content.add_theme_constant_override("separation", 1 if short_card else (3 if dense else 5))
 	var head: HBoxContainer = ui._row(content)
 	head.add_theme_constant_override("separation", 4 if narrow else 9)
-	head.custom_minimum_size.y = 28 if dense else 32
+	head.custom_minimum_size.y = 24 if short_card else (28 if dense else 32)
 	if active:
 		ui._texture_rect(head, Game.texture(skill.icon), Vector2(24, 24) if narrow else Vector2(32, 32))
-	var name_label: Label = ui._label(head, skill.name, CAPTION_SIZE)
+	var name_label: Label = ui._label(head, skill.name, title_size)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# Let the level reserve its width before fitting long names into the remaining space.
 	name_label.clip_text = true
-	name_label.resized.connect(_fit_skill_name.bind(name_label))
+	name_label.resized.connect(_fit_skill_name.bind(name_label, title_size))
 	var rank: Label = ui._label(head, "잠김" if locked else ("Lv.%d" if narrow else "Lv. %d") % level, detail_size, Color("#88491d"))
 	rank.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var line: HBoxContainer = ui._row(content)

@@ -2,6 +2,7 @@ extends "res://scripts/field_holy_fx.gd"
 
 const ARROW := "holy_arrow"
 const BUSTER := "holy_buster"
+const HAMMER := "holy_hammer"
 const TIP := 104.0
 const HIT_TIME := 0.52
 const PEARL := Color("#fffef9")

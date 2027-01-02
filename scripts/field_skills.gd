@@ -20,6 +20,7 @@ const ChainLightning := preload("res://scripts/chain_lightning.gd")
 const GroundFire := preload("res://scripts/field_ground_fire.gd")
 const Holy := preload("res://scripts/field_holy_magic.gd")
 const HolyAttack := preload("res://scripts/field_holy_attack_fx.gd")
+const HammerFx := preload("res://scripts/field_holy_hammer_fx.gd")
 const HolyBullet := preload("res://scripts/field_holy_bullet_fx.gd")
 const HolyOrb := preload("res://scripts/field_holy_orb.gd")
 const ALLY_TARGETS := ["heal", Holy.HEAL, Holy.REGEN, Holy.WARD, Holy.BLESSING]
@@ -318,13 +319,15 @@ func select(id: String, from_button: bool) -> void:
 		return
 	var skill: Dictionary = Game.data.active[id]
 	var kind: String = skill.castType
-	if kind in ["area", "target", "meleeArea"] or (from_button and kind == "projectile"):
+	if kind in ["area", "target", "meleeArea", "cone"] or (from_button and kind == "projectile"):
 		aiming = id
 		holy.aim_started = field.clock
 		field.attack_held = false
 		field.attack_duration = 0
 		field.pending_offhand = {}
-		if id == Holy.BLESSING:
+		if id == HolyAttack.HAMMER:
+			Toast.post("망치를 내려칠 방향을 클릭하세요.")
+		elif id == Holy.BLESSING:
 			Toast.post("자신이나 축복할 동료를 클릭하세요.")
 		elif id == Holy.WARD:
 			Toast.post("자신이나 보호할 동료를 클릭하세요.")
@@ -577,18 +580,23 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			var swing = field.swing
 			var impact: float = duration * (swing.start + swing.end) / 2.0 if swing else 0.08
 			scheduled.append({"id": id, "epoch":field.party.orders.epoch, "targets": targets, "damage": damage, "practice": practice, "due": field.clock + impact})
-		HolyAttack.ARROW, HolyAttack.BUSTER, HolyOrb.ID:
-			if id != HolyOrb.ID:
+		HolyAttack.ARROW, HolyAttack.BUSTER, HolyAttack.HAMMER, HolyOrb.ID:
+			var ray := direction(origin if id == HolyAttack.HAMMER else field._weapon_center(), point)
+			if id == HolyAttack.HAMMER:
+				field.aim_direction = ray
+				if absf(ray.x) > 0.001:
+					field.facing = 1 if ray.x > 0 else -1
+			elif id != HolyOrb.ID:
 				field._track_aim(point)
 			field.attack_held = false
 			field.attack_duration = 0.0
 			field.pending_offhand = {}
-			if id == HolyOrb.ID:
+			if id in [HolyOrb.ID, HolyAttack.HAMMER]:
 				healing.begin(field.clock, {}, 0, true, true)
 			else:
 				healing.gesture_only(field.clock)
-			var delay: float = skill.impactDelay if id == HolyAttack.BUSTER else skill.castDuration
-			holy_cast = {"id":id, "damage":damage, "point":point, "ray":direction(field._weapon_center(), point),
+			var delay: float = skill.impactDelay if skill.has("impactDelay") else skill.castDuration
+			holy_cast = {"id":id, "damage":damage, "point":point, "ray":ray,
 				"epoch":field.party.orders.epoch, "start":field.clock, "due":field.clock + delay / 1000.0}
 		"chain_lightning":
 			var struck: Array[Dictionary] = []
@@ -760,6 +768,27 @@ func emit(skill: Dictionary, point: Vector2, damage: float, launched := -1, cast
 			missiles.back().launch_stats = caster.combat
 
 
+func _strike_hammer(skill: Dictionary, cast: Dictionary) -> void:
+	# The cone follows the caster until impact. Its afterglow stays at that point.
+	var origin: Vector2 = field.position_on_map
+	var fx := effect(skill.id, origin, HammerFx.DURATION)
+	fx.start = cast.start
+	fx.ray = cast.ray
+	var radius: float = skill.radius
+	var half_cos := cos(HeavySwing.aperture(skill))
+	for enemy: Dictionary in field.enemies:
+		if enemy.hp <= 0 or enemy.has("companion") or field._airborne(enemy):
+			continue
+		if cast.epoch < enemy.get("party_protected_epoch", 0):
+			continue
+		var offset: Vector2 = enemy.at - origin
+		# Include the two boundary rays despite rounding at map coordinates.
+		if offset.length_squared() > (radius + 0.001) ** 2 or offset.dot(cast.ray) + 0.001 < half_cos * offset.length():
+			continue
+		if field._clear_line(origin, enemy.at):
+			hit(enemy, skill, cast.damage, {}, cast.epoch)
+
+
 # The direction or ground point is locked on confirmation. Only the windup is
 # interruptible. Already launched arrows and detonated flashes finish independently.
 func _release_holy() -> void:
@@ -770,6 +799,9 @@ func _release_holy() -> void:
 	var skill: Dictionary = Game.data.active[cast.id]
 	if cast.id == HolyOrb.ID:
 		orb = HolyOrb.new(cast)
+		return
+	if cast.id == HolyAttack.HAMMER:
+		_strike_hammer(skill, cast)
 		return
 	if cast.id == HolyAttack.BUSTER:
 		effect(cast.id, cast.point, (skill.effectDuration - skill.impactDelay) / 1000.0)
@@ -849,6 +881,12 @@ func advance(delta: float) -> void:
 		else:
 			emit(skill, cursor(), event.damage, event.epoch)
 	for i in range(visuals.size() - 1, -1, -1):
+		if visuals[i].id == HolyAttack.HAMMER and not visuals[i].has("spark"):
+			# The world transform is reset each frame by Expedition._update_camera.
+			var elapsed: float = field.clock - visuals[i].start - HammerFx.IMPACT
+			if elapsed >= 0 and elapsed < 0.155:
+				var kick := Vector2(-1.3 * sin(elapsed * 126 + 2), 3.1 * cos(elapsed * 145))
+				field.world_view.position += (kick * pow(1.0 - elapsed / 0.155, 2)).round()
 		if visuals[i].id == "taming":
 			var fx := visuals[i]
 			if fx.target.hp <= 0:
@@ -955,7 +993,7 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictiona
 		popup.at.y = minf(popup.at.y - 10, field._enemy_overhead_anchor(enemy).y + 30)
 		if skill.id == "lightning_bolt":
 			popup.at.x += 44
-	if skill.get("id") == HolyAttack.BUSTER:
+	if skill.get("id") in [HolyAttack.BUSTER, HolyAttack.HAMMER]:
 		effect(skill.id, field._enemy_bounds(enemy).get_center(), HolyAttack.HIT_TIME).spark = true
 	if skill.get("id") == HolyBullet.ID:
 		effect(HolyBullet.ID, field._enemy_bounds(enemy).get_center(), HolyBullet.IMPACT_TIME)
@@ -1083,6 +1121,10 @@ func draw_ground() -> void:
 	elif aiming == Shield.BASH:
 		var origin: Vector2 = field.position_on_map
 		HeavySwing.draw_aim(field.world_view, origin, direction(origin, cursor()), Game.data.active[aiming], 1.0)
+	elif aiming == HolyAttack.HAMMER:
+		var origin: Vector2 = field.position_on_map
+		HeavySwing.draw_aim(field.world_view, origin, direction(origin, cursor()), Game.data.active[aiming],
+			1.0, Color("#4caf5040"), Color("#72d572cc"))
 	elif aiming == Charge.ID:
 		var skill: Dictionary = Game.data.active[aiming]
 		var origin: Vector2 = field.position_on_map
@@ -1102,9 +1144,13 @@ func draw_ground() -> void:
 	holy.draw_ground(field)
 	if holy_cast.get("id") == HolyAttack.BUSTER:
 		HolyAttack.buster_ground(field.world_view, holy_cast.point, field.clock - holy_cast.due)
+	elif holy_cast.get("id") == HolyAttack.HAMMER:
+		HammerFx.draw_ground(field.world_view, field.position_on_map, holy_cast.ray, field.clock - holy_cast.start)
 	for fx: Dictionary in visuals:
 		if fx.id == HolyAttack.BUSTER and not fx.has("spark"):
 			HolyAttack.buster_ground(field.world_view, fx.at, field.clock - fx.start)
+		elif fx.id == HolyAttack.HAMMER and not fx.has("spark"):
+			HammerFx.draw_ground(field.world_view, fx.at, fx.ray, field.clock - fx.start)
 	for shot: Dictionary in missiles:
 		if shot.id == HolyAttack.ARROW:
 			HolyAttack.arrow_ground(field.world_view, shot.at, shot.ray)
@@ -1240,7 +1286,9 @@ func draw() -> void:
 	if holy_cast.get("id") == HolyOrb.ID or orb:
 		var age: float = field.clock - (orb.started if orb else holy_cast.start)
 		HolyOrb.Fx.draw_orb(field.world_view, HolyOrb.center(field.position_on_map, age), age)
-	if not holy_cast.is_empty() and holy_cast.id != HolyOrb.ID:
+	if holy_cast.get("id") == HolyAttack.HAMMER:
+		HammerFx.draw_front(field.world_view, field.position_on_map, holy_cast.ray, field.clock - holy_cast.start)
+	elif not holy_cast.is_empty() and holy_cast.id != HolyOrb.ID:
 		HolyAttack.draw_windup(field, holy_cast)
 	for shot: Dictionary in missiles:
 		if shot.id == HolyOrb.ID:
@@ -1273,15 +1321,18 @@ func draw() -> void:
 		Thrust.SpearPose.draw_flash(field.world_view, thrust.shape, thrust.dimensions, field.attack_elapsed)
 	if aiming.begins_with("give:"):
 		field.world_view.draw_arc(field.position_on_map, field.Care.GIVE_RANGE, 0, TAU, 64, Color("#a7fcbeaa"), 2)
-	elif aiming not in ["", Thrust.PIERCING, Charge.ID, Wave.ID, AuraStrike.AXE, AuraStrike.WAVE, Shield.BASH]:
+	elif aiming not in ["", Thrust.PIERCING, Charge.ID, Wave.ID, AuraStrike.AXE, AuraStrike.WAVE, Shield.BASH, HolyAttack.HAMMER]:
 		draw_aim(Game.data.active[aiming])
 
 
 func draw_effect(fx: Dictionary) -> void:
+	if fx.id == HolyAttack.HAMMER and not fx.has("spark"):
+		HammerFx.draw_front(field.world_view, fx.at, fx.ray, field.clock - fx.start)
+		return
 	if fx.id == HolyOrb.ID:
 		HolyOrb.Fx.draw_impact(field.world_view, fx.at, field.clock - fx.start)
 		return
-	if fx.id == HolyAttack.ARROW or fx.id == HolyAttack.BUSTER:
+	if fx.id in [HolyAttack.ARROW, HolyAttack.BUSTER, HolyAttack.HAMMER]:
 		HolyAttack.draw_effect(field.world_view, fx, field.clock - fx.start)
 		return
 	if fx.id == HolyBullet.ID:

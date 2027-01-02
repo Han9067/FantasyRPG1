@@ -375,6 +375,7 @@ func run() -> void:
 	load("res://tests/holy_bullet.gd").new().run(self)
 	load("res://tests/holy_attacks.gd").new().run(self)
 	load("res://tests/holy_orb.gd").new().run(self)
+	load("res://tests/holy_hammer.gd").new().run(self)
 	load("res://tests/party_care.gd").new().run(self)
 	load("res://tests/pet_growth.gd").new().run(self)
 	load("res://tests/taunt.gd").new().run(self)
@@ -7984,7 +7985,7 @@ func test_combat_growth() -> void:
 			var power: float = field.FieldSkills.magic_power(skill, 7, level)
 			check(power > previous and field.FieldSkills.resource_cost(skill, level) == skill.cost, "magic growth and MP " + skill.id)
 			previous = power
-	check(count == 17 and field.FieldSkills.resource_cost(game.data.active["return"], 10) == 37, "offensive spells and cheaper Return")
+	check(count == 18 and field.FieldSkills.resource_cost(game.data.active["return"], 10) == 37, "offensive spells and cheaper Return")
 	hand.type = "staff"
 	p.attributes["int"] = 5
 	p.attributes["for"] = 5
@@ -8403,7 +8404,7 @@ func test_active_skills() -> void:
 	check(game.player.skillSchema == 3 and game.player.skills.sword.level == 2 and game.player.skills.sword.xp == 15, "convert 105 old sword XP")
 	for id in ["holy_magic", "aura"]:
 		check(game.player.skills[id].level == 0 and game.player.skills[id].xp == 0, "add missing progress for " + id)
-	for id in ["holy_heal", "regeneration", "healing_spring", "holy_bullet", "mass_heal", "divine_ward", "divine_blessing", "holy_buster", "holy_arrow", "holy_orb"]:
+	for id in ["holy_heal", "regeneration", "healing_spring", "holy_bullet", "mass_heal", "divine_ward", "divine_blessing", "holy_buster", "holy_arrow", "holy_orb", "holy_hammer"]:
 		check(id not in game.player.activeSkills and "skill:" + id not in game.player.quickSlots,
 			"loading legacy saves does not grant holy spells " + id)
 	check(game.save_slot(3) == OK and game.load_slot(3) and game.player.skills.sword.xp == 15 and game.player.skills.sword.level == 2
@@ -8910,12 +8911,16 @@ func test_character_info() -> void:
 				if tab == 2:
 					check(grid.get_child_count() == game.data.active.size(), "every learned skill has a visible card")
 					var definitions: Array = game.data.active.keys()
-					for id in ["holy_heal", "regeneration", "healing_spring", "holy_bullet", "mass_heal", "divine_ward", "divine_blessing", "holy_buster", "holy_arrow", "holy_orb"]:
+					for id in ["holy_heal", "regeneration", "healing_spring", "holy_bullet", "mass_heal", "divine_ward", "divine_blessing", "holy_buster", "holy_arrow", "holy_orb", "holy_hammer"]:
 						var tip: String = grid.get_child(definitions.find(id)).tooltip_text
 						if id in ["holy_bullet", "holy_arrow"]:
 							var power := "280%" if id == "holy_arrow" else "110%"
 							check("발사 거리 10타일" in tip and power in tip and "회복량" not in tip,
 								"Holy projectile attack and range tooltip " + id)
+							continue
+						if id == "holy_hammer":
+							check("전방 3타일" in tip and "부채꼴 120도" in tip and "마법 공격력 165%" in tip
+								and "회복량" not in tip, "Holy Hammer directional range and damage tooltip")
 							continue
 						if id == "holy_orb":
 							check("반경 5타일" in tip and "지속 6초" in tip and "발당 마법 공격력 70%" in tip

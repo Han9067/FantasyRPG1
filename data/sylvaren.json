@@ -34325,6 +34325,28 @@
       "description": "머리 위에 시전자를 따라다니는 빛의 구슬을 소환한다. 0.5초 후부터 1초마다 범위 안의 가장 가까운 적 한 명에게 신성 피해를 주는 빛살을 최대 6발 발사한다. 대상이 없으면 해당 발사는 건너뛴다.",
       "icon": "assets/skills/holy_orb.png"
     },
+    "holy_hammer": {
+      "id": "holy_hammer",
+      "name": "신성 망치",
+      "englishName": "Holy Hammer",
+      "category": "마법",
+      "school": "신성 마법",
+      "grade": "D",
+      "resource": "mp",
+      "cost": 32,
+      "additionalCost": 0,
+      "cooldown": 7,
+      "multiplier": 1.65,
+      "additionalDamage": 0,
+      "castType": "cone",
+      "radius": 192,
+      "angle": 120,
+      "impactDelay": 400,
+      "statusEffect": null,
+      "statusChance": 0,
+      "description": "시전 방향을 고정하고 0.4초 후 빛의 망치로 지면을 내려친다. 타격 순간 전방 부채꼴 안에 보이는 적에게 각각 한 번씩 신성 피해를 준다. 둔기를 장착하지 않아도 사용할 수 있다.",
+      "icon": "assets/skills/holy_hammer.png"
+    },
     "taming": {
       "id": "taming",
       "name": "길들이기",
