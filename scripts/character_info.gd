@@ -306,6 +306,9 @@ func _skill_card(grid: GridContainer, skill: Dictionary, category: String, progr
 		tip = "소모 %s %d, 쿨타임 %s초\n%s" % [str(skill.resource).to_upper(), FieldSkills.resource_cost(skill, level), str(skill.cooldown).trim_suffix(".0"), tip]
 		if skill.id in [FieldSkills.HolyBullet.ID, FieldSkills.HolyAttack.ARROW]:
 			tip += "\n발사 거리 %d타일 · 마법 공격력 %d%%" % [skill.range / float(ui.Expedition.TILE), roundi(skill.multiplier * 100)]
+		elif skill.id == FieldSkills.HolyOrb.ID:
+			tip += "\n반경 %d타일 · 지속 %d초 · 발당 마법 공격력 %d%%" % [
+				skill.radius / float(ui.Expedition.TILE), skill.effectDuration / 1000, roundi(skill.multiplier * 100)]
 		elif skill.id == FieldSkills.HolyAttack.BUSTER:
 			var tile := float(ui.Expedition.TILE)
 			tip += "\n시전 거리 %d타일 · 반경 %.1f타일 · 마법 공격력 %d%%" % [skill.castDistance / tile, skill.radius / tile, roundi(skill.multiplier * 100)]

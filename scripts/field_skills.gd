@@ -21,6 +21,7 @@ const GroundFire := preload("res://scripts/field_ground_fire.gd")
 const Holy := preload("res://scripts/field_holy_magic.gd")
 const HolyAttack := preload("res://scripts/field_holy_attack_fx.gd")
 const HolyBullet := preload("res://scripts/field_holy_bullet_fx.gd")
+const HolyOrb := preload("res://scripts/field_holy_orb.gd")
 const ALLY_TARGETS := ["heal", Holy.HEAL, Holy.REGEN, Holy.WARD, Holy.BLESSING]
 const TamingFx := preload("res://scripts/field_taming_fx.gd")
 const DODGE_SECONDS := 0.12
@@ -59,6 +60,7 @@ var healing := preload("res://scripts/field_heal_fx.gd").new()
 var holy := Holy.new()
 var missiles: Array[Dictionary] = []
 var holy_cast: Dictionary = {}
+var orb: HolyOrb
 
 
 func _init(owner_field: Control) -> void:
@@ -109,6 +111,7 @@ func reset() -> void:
 	visuals.clear()
 	scheduled.clear()
 	missiles.clear()
+	orb = null
 	ground_fire.points.clear()
 	healing.reset()
 	holy.reset()
@@ -574,13 +577,17 @@ func cast(id: String, point: Vector2, portrait: Dictionary = {}) -> bool:
 			var swing = field.swing
 			var impact: float = duration * (swing.start + swing.end) / 2.0 if swing else 0.08
 			scheduled.append({"id": id, "epoch":field.party.orders.epoch, "targets": targets, "damage": damage, "practice": practice, "due": field.clock + impact})
-		HolyAttack.ARROW, HolyAttack.BUSTER:
-			field._track_aim(point)
+		HolyAttack.ARROW, HolyAttack.BUSTER, HolyOrb.ID:
+			if id != HolyOrb.ID:
+				field._track_aim(point)
 			field.attack_held = false
 			field.attack_duration = 0.0
 			field.pending_offhand = {}
-			healing.gesture_only(field.clock)
-			var delay: float = skill.castDuration if id == HolyAttack.ARROW else skill.impactDelay
+			if id == HolyOrb.ID:
+				healing.begin(field.clock, {}, 0, true, true)
+			else:
+				healing.gesture_only(field.clock)
+			var delay: float = skill.impactDelay if id == HolyAttack.BUSTER else skill.castDuration
 			holy_cast = {"id":id, "damage":damage, "point":point, "ray":direction(field._weapon_center(), point),
 				"epoch":field.party.orders.epoch, "start":field.clock, "due":field.clock + delay / 1000.0}
 		"chain_lightning":
@@ -761,6 +768,9 @@ func _release_holy() -> void:
 	if Game.player.hp <= 0 or field.clock < field.player_stun_until or field.closed:
 		return
 	var skill: Dictionary = Game.data.active[cast.id]
+	if cast.id == HolyOrb.ID:
+		orb = HolyOrb.new(cast)
+		return
 	if cast.id == HolyAttack.BUSTER:
 		effect(cast.id, cast.point, (skill.effectDuration - skill.impactDelay) / 1000.0)
 		area_hit(skill, cast.point, cast.damage, cast.epoch)
@@ -822,6 +832,8 @@ func advance(delta: float) -> void:
 			missiles.remove_at(i)
 	if not holy_cast.is_empty() and field.clock >= holy_cast.due:
 		_release_holy()
+	if orb and orb.advance(field):
+		orb = null
 	# Preserve chronological order when a slow frame crosses multiple due times.
 	for event: Dictionary in scheduled.duplicate():
 		if event.due > field.clock:
@@ -857,6 +869,8 @@ func advance(delta: float) -> void:
 
 
 func advance_missile(shot: Dictionary, delta: float) -> bool:
+	if shot.id == HolyOrb.ID:
+		return HolyOrb.advance_bolt(field, shot, delta)
 	var skill: Dictionary = Game.data.active[shot.id]
 	var distance := minf(shot.remaining, skill.speed * delta)
 	var previous: Vector2 = shot.at
@@ -945,6 +959,8 @@ func hit(enemy: Dictionary, skill: Dictionary, damage: float, practice: Dictiona
 		effect(skill.id, field._enemy_bounds(enemy).get_center(), HolyAttack.HIT_TIME).spark = true
 	if skill.get("id") == HolyBullet.ID:
 		effect(HolyBullet.ID, field._enemy_bounds(enemy).get_center(), HolyBullet.IMPACT_TIME)
+	if skill.get("id") == HolyOrb.ID:
+		effect(HolyOrb.ID, field._enemy_bounds(enemy).get_center(), HolyOrb.FADE)
 	if skill.get("id") == "iceball":
 		# Clear the shatter animation.
 		var number: Dictionary = field.effects.back()
@@ -1221,9 +1237,15 @@ func draw() -> void:
 	if leap_mark:
 		leap_mark.fx.draw_front(field.world_view, field.clock - leap_mark.started)
 	ground_fire.draw(field.world_view, field.clock, false)
-	if not holy_cast.is_empty():
+	if holy_cast.get("id") == HolyOrb.ID or orb:
+		var age: float = field.clock - (orb.started if orb else holy_cast.start)
+		HolyOrb.Fx.draw_orb(field.world_view, HolyOrb.center(field.position_on_map, age), age)
+	if not holy_cast.is_empty() and holy_cast.id != HolyOrb.ID:
 		HolyAttack.draw_windup(field, holy_cast)
 	for shot: Dictionary in missiles:
+		if shot.id == HolyOrb.ID:
+			HolyOrb.Fx.draw_flight(field.world_view, shot.at, shot.ray, shot.distance)
+			continue
 		if shot.id == HolyAttack.ARROW:
 			HolyAttack.draw_arrow(field.world_view, shot)
 			continue
@@ -1256,6 +1278,9 @@ func draw() -> void:
 
 
 func draw_effect(fx: Dictionary) -> void:
+	if fx.id == HolyOrb.ID:
+		HolyOrb.Fx.draw_impact(field.world_view, fx.at, field.clock - fx.start)
+		return
 	if fx.id == HolyAttack.ARROW or fx.id == HolyAttack.BUSTER:
 		HolyAttack.draw_effect(field.world_view, fx, field.clock - fx.start)
 		return
